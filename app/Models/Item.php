@@ -1,0 +1,151 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+
+class Item extends Model
+{
+    use HasFactory, SoftDeletes;
+
+    protected $fillable = [
+        'location_id',
+        'name',
+        'item_number',
+        'sku',
+        'price',
+        'quantity_on_hand',
+        'restock_threshold',
+        'consumable',
+        'vendor_id',
+        'product_link',
+        'notes',
+        'photo_path',
+        'storage_location',
+        'custom_field_values',
+    ];
+
+    protected $casts = [
+        'price' => 'decimal:2',
+        'quantity_on_hand' => 'integer',
+        'restock_threshold' => 'integer',
+        'consumable' => 'boolean',
+        'custom_field_values' => 'array',
+    ];
+
+    /**
+     * Get the location that owns the item.
+     */
+    public function location(): BelongsTo
+    {
+        return $this->belongsTo(Location::class);
+    }
+
+    /**
+     * Get the vendor for this item.
+     */
+    public function vendor(): BelongsTo
+    {
+        return $this->belongsTo(Vendor::class);
+    }
+
+    /**
+     * Get the categories for this item.
+     */
+    public function categories(): BelongsToMany
+    {
+        return $this->belongsToMany(Category::class)->withTimestamps();
+    }
+
+    /**
+     * Get all checkouts for this item.
+     */
+    public function checkouts(): HasMany
+    {
+        return $this->hasMany(ItemCheckout::class);
+    }
+
+    /**
+     * Get active checkouts (not returned).
+     */
+    public function activeCheckouts(): HasMany
+    {
+        return $this->checkouts()->whereNull('returned_at');
+    }
+
+    /**
+     * Get the history entries for this item.
+     */
+    public function history(): HasMany
+    {
+        return $this->hasMany(ItemHistory::class);
+    }
+
+    /**
+     * Scope to get items with low stock.
+     */
+    public function scopeLowStock(Builder $query): Builder
+    {
+        return $query->whereNotNull('restock_threshold')
+            ->whereColumn('quantity_on_hand', '<=', 'restock_threshold');
+    }
+
+    /**
+     * Scope to get consumable items.
+     */
+    public function scopeConsumable(Builder $query): Builder
+    {
+        return $query->where('consumable', true);
+    }
+
+    /**
+     * Scope to get durable items.
+     */
+    public function scopeDurable(Builder $query): Builder
+    {
+        return $query->where('consumable', false);
+    }
+
+    /**
+     * Adjust the quantity of this item.
+     */
+    public function adjustQuantity(int $amount, string $reason = null): void
+    {
+        $this->quantity_on_hand += $amount;
+        $this->save();
+    }
+
+    /**
+     * Check if item is low on stock.
+     */
+    public function isLowStock(): bool
+    {
+        if ($this->restock_threshold === null) {
+            return false;
+        }
+
+        return $this->quantity_on_hand <= $this->restock_threshold;
+    }
+
+    /**
+     * Get the quantity currently checked out.
+     */
+    public function getCheckedOutQuantityAttribute(): int
+    {
+        return $this->activeCheckouts()->sum('quantity');
+    }
+
+    /**
+     * Get the available quantity (on hand - checked out).
+     */
+    public function getAvailableQuantityAttribute(): int
+    {
+        return $this->quantity_on_hand - $this->checked_out_quantity;
+    }
+}

@@ -1,0 +1,81 @@
+<?php
+
+namespace App\Notifications;
+
+use App\Models\ItemCheckout;
+use App\Models\NotificationPreference;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Notifications\Notification;
+
+class CheckoutOverdueNotification extends Notification implements ShouldQueue
+{
+    use Queueable;
+
+    /**
+     * Create a new notification instance.
+     */
+    public function __construct(public ItemCheckout $checkout)
+    {
+        //
+    }
+
+    /**
+     * Get the notification's delivery channels.
+     *
+     * @return array<int, string>
+     */
+    public function via(object $notifiable): array
+    {
+        $channels = [];
+
+        if (NotificationPreference::shouldNotify($notifiable, 'checkout_overdue', $this->checkout->item->location, 'in_app')) {
+            $channels[] = 'database';
+        }
+
+        if (NotificationPreference::shouldNotify($notifiable, 'checkout_overdue', $this->checkout->item->location, 'email')) {
+            $channels[] = 'mail';
+        }
+
+        return $channels;
+    }
+
+    /**
+     * Get the mail representation of the notification.
+     */
+    public function toMail(object $notifiable): MailMessage
+    {
+        $daysOverdue = now()->diffInDays($this->checkout->expected_return_at);
+
+        return (new MailMessage)
+            ->subject("Overdue Checkout: {$this->checkout->item->name}")
+            ->line("You have an overdue item checkout.")
+            ->line("Item: {$this->checkout->item->name}")
+            ->line("Quantity: {$this->checkout->quantity}")
+            ->line("Expected Return: {$this->checkout->expected_return_at->format('M d, Y')}")
+            ->line("Days Overdue: {$daysOverdue}")
+            ->action('Return Item', url('/locations/' . $this->checkout->item->location_id . '/items/' . $this->checkout->item_id))
+            ->line('Please return this item as soon as possible.');
+    }
+
+    /**
+     * Get the array representation of the notification.
+     *
+     * @return array<string, mixed>
+     */
+    public function toArray(object $notifiable): array
+    {
+        return [
+            'type' => 'checkout_overdue',
+            'checkout_id' => $this->checkout->id,
+            'item_id' => $this->checkout->item_id,
+            'item_name' => $this->checkout->item->name,
+            'location_id' => $this->checkout->item->location_id,
+            'quantity' => $this->checkout->quantity,
+            'expected_return_at' => $this->checkout->expected_return_at->toDateTimeString(),
+            'days_overdue' => now()->diffInDays($this->checkout->expected_return_at),
+            'message' => "Overdue checkout for {$this->checkout->item->name}",
+        ];
+    }
+}

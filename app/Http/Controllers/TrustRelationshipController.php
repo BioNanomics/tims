@@ -1,0 +1,162 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Location;
+use App\Models\TrustRelationship;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class TrustRelationshipController extends Controller
+{
+    /**
+     * Display trust relationships for a location.
+     */
+    public function index(Location $location): Response
+    {
+        Gate::authorize('view', $location);
+
+        $outgoing = $location->outgoingTrustRequests()
+            ->with(['requestedLocation'])
+            ->latest()
+            ->get();
+
+        $incoming = $location->incomingTrustRequests()
+            ->with(['requesterLocation'])
+            ->latest()
+            ->get();
+
+        // Get locations that don't already have a trust relationship with this location
+        $existingLocationIds = $outgoing->pluck('requested_location_id')
+            ->merge($incoming->pluck('requester_location_id'))
+            ->push($location->id)
+            ->unique();
+
+        $availableLocations = \App\Models\Location::whereNotIn('id', $existingLocationIds)
+            ->orderBy('name')
+            ->get(['id', 'name', 'description']);
+
+        return Inertia::render('Locations/Trust/Index', [
+            'location' => $location,
+            'outgoing' => $outgoing,
+            'incoming' => $incoming,
+            'availableLocations' => $availableLocations,
+        ]);
+    }
+
+    /**
+     * Display pending trust requests for a location.
+     */
+    public function pending(Location $location): Response
+    {
+        Gate::authorize('manageAccessRequests', $location);
+
+        $pendingRequests = $location->incomingTrustRequests()
+            ->pending()
+            ->with(['requesterLocation'])
+            ->latest()
+            ->get();
+
+        return Inertia::render('Locations/Trust/Requests', [
+            'location' => $location,
+            'pendingRequests' => $pendingRequests,
+        ]);
+    }
+
+    /**
+     * Store a new trust request.
+     * Global admins' requests are auto-approved.
+     */
+    public function store(Request $request, Location $location): RedirectResponse
+    {
+        Gate::authorize('view', $location);
+
+        $validated = $request->validate([
+            'requested_location_id' => 'required|exists:locations,id',
+        ]);
+
+        // Check if trust relationship already exists
+        $existing = TrustRelationship::where(function ($query) use ($location, $validated) {
+            $query->where('requester_location_id', $location->id)
+                ->where('requested_location_id', $validated['requested_location_id']);
+        })->orWhere(function ($query) use ($location, $validated) {
+            $query->where('requester_location_id', $validated['requested_location_id'])
+                ->where('requested_location_id', $location->id);
+        })->first();
+
+        if ($existing) {
+            return back()->with('error', 'A trust relationship already exists with this location.');
+        }
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location->id,
+            'requested_location_id' => $validated['requested_location_id'],
+            'status' => 'pending',
+        ]);
+
+        // Global admins' trust requests are auto-approved
+        if ($request->user()->isAdmin()) {
+            $trustRelationship->approve();
+            return back()->with('success', 'Trust relationship established (auto-approved as system admin).');
+        }
+
+        return back()->with('success', 'Trust request sent successfully.');
+    }
+
+    /**
+     * Approve a trust request.
+     */
+    public function approve(TrustRelationship $trustRelationship): RedirectResponse
+    {
+        Gate::authorize('manageAccessRequests', $trustRelationship->requestedLocation);
+
+        if ($trustRelationship->status !== 'pending') {
+            return back()->with('error', 'This trust request has already been processed.');
+        }
+
+        $trustRelationship->approve();
+
+        return back()->with('success', 'Trust request approved successfully.');
+    }
+
+    /**
+     * Reject a trust request.
+     */
+    public function reject(TrustRelationship $trustRelationship): RedirectResponse
+    {
+        Gate::authorize('manageAccessRequests', $trustRelationship->requestedLocation);
+
+        if ($trustRelationship->status !== 'pending') {
+            return back()->with('error', 'This trust request has already been processed.');
+        }
+
+        $trustRelationship->reject();
+
+        return back()->with('success', 'Trust request rejected.');
+    }
+
+    /**
+     * Revoke a trust relationship.
+     */
+    public function destroy(Location $location, TrustRelationship $trustRelationship): RedirectResponse
+    {
+        Gate::authorize('manageAccessRequests', $location);
+
+        // Verify the location is part of this trust relationship
+        if ($trustRelationship->requester_location_id !== $location->id &&
+            $trustRelationship->requested_location_id !== $location->id) {
+            abort(403, 'Unauthorized');
+        }
+
+        if ($trustRelationship->status !== 'approved') {
+            return back()->with('error', 'Only approved trust relationships can be revoked.');
+        }
+
+        $trustRelationship->revoke($location);
+
+        return back()->with('success', 'Trust relationship revoked successfully.');
+    }
+}

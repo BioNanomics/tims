@@ -1,7 +1,221 @@
 <?php
 
+use App\Http\Controllers\AccessRequestController;
+use App\Http\Controllers\CategoryController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\ItemCheckoutController;
+use App\Http\Controllers\ItemController;
+use App\Http\Controllers\LocationController;
+use App\Http\Controllers\LocationUserController;
+use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\NotificationPreferenceController;
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\TransferController;
+use App\Http\Controllers\TrustAccountController;
+use App\Http\Controllers\TrustRelationshipController;
+use App\Http\Controllers\VendorController;
+use App\Http\Controllers\VendorRelationshipController;
+use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
 
 Route::get('/', function () {
-    return view('welcome');
+    return Inertia::render('Welcome', [
+        'canLogin' => Route::has('login'),
+        'canRegister' => Route::has('register'),
+        'laravelVersion' => Application::VERSION,
+        'phpVersion' => PHP_VERSION,
+    ]);
 });
+
+Route::get('/dashboard', [DashboardController::class, 'index'])
+    ->middleware(['auth', 'verified'])
+    ->name('dashboard');
+
+Route::middleware(['auth', 'verified'])->group(function () {
+    // Profile routes
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+
+    // Browse locations (must come before resource routes)
+    Route::get('/locations/browse', [AccessRequestController::class, 'browse'])
+        ->name('locations.browse');
+
+    // Location routes
+    Route::resource('locations', LocationController::class);
+
+    // Location balance adjustment (global admin only)
+    Route::post('/locations/{location}/adjust-balance', [LocationController::class, 'adjustBalance'])
+        ->name('locations.adjust-balance');
+
+    // Location users routes
+    Route::get('/locations/{location}/users', [LocationUserController::class, 'index'])
+        ->name('locations.users.index');
+    Route::get('/locations/{location}/users/create', [LocationUserController::class, 'create'])
+        ->name('locations.users.create');
+    Route::post('/locations/{location}/users', [LocationUserController::class, 'store'])
+        ->name('locations.users.store');
+    Route::patch('/locations/{location}/users/{user}', [LocationUserController::class, 'update'])
+        ->name('locations.users.update');
+    Route::delete('/locations/{location}/users/{user}', [LocationUserController::class, 'destroy'])
+        ->name('locations.users.destroy');
+    Route::post('/locations/{location}/transfer-ownership', [LocationUserController::class, 'transferOwnership'])
+        ->name('locations.transfer-ownership');
+
+    // Access request routes
+    Route::get('/locations/{location}/access-requests', [AccessRequestController::class, 'index'])
+        ->name('locations.access-requests.index');
+    Route::post('/locations/{location}/access-requests', [AccessRequestController::class, 'store'])
+        ->name('locations.access-requests.store');
+    Route::patch('/access-requests/{accessRequest}/approve', [AccessRequestController::class, 'approve'])
+        ->name('access-requests.approve');
+    Route::patch('/access-requests/{accessRequest}/reject', [AccessRequestController::class, 'reject'])
+        ->name('access-requests.reject');
+
+    // Trust relationship routes
+    Route::get('/locations/{location}/trust-relationships', [TrustRelationshipController::class, 'index'])
+        ->name('locations.trust-relationships.index');
+    Route::get('/locations/{location}/trust-requests/pending', [TrustRelationshipController::class, 'pending'])
+        ->name('locations.trust-requests.pending');
+    Route::post('/locations/{location}/trust-requests', [TrustRelationshipController::class, 'store'])
+        ->name('locations.trust-requests.store');
+    Route::patch('/trust-relationships/{trustRelationship}/approve', [TrustRelationshipController::class, 'approve'])
+        ->name('trust-relationships.approve');
+    Route::patch('/trust-relationships/{trustRelationship}/reject', [TrustRelationshipController::class, 'reject'])
+        ->name('trust-relationships.reject');
+    Route::delete('/locations/{location}/trust-relationships/{trustRelationship}', [TrustRelationshipController::class, 'destroy'])
+        ->name('locations.trust-relationships.destroy');
+
+    // Trust account routes
+    Route::get('/locations/{location}/trust-accounts', [TrustAccountController::class, 'index'])
+        ->name('locations.trust-accounts.index');
+    Route::get('/locations/{location}/trust-accounts/{trustedLocation}', [TrustAccountController::class, 'show'])
+        ->name('locations.trust-accounts.show');
+    Route::post('/locations/{location}/trust-accounts/{trustedLocation}/credit', [TrustAccountController::class, 'credit'])
+        ->name('locations.trust-accounts.credit');
+    Route::post('/locations/{location}/trust-accounts/{trustedLocation}/debit', [TrustAccountController::class, 'debit'])
+        ->name('locations.trust-accounts.debit');
+    Route::patch('/locations/{location}/trust-accounts/{trustedLocation}', [TrustAccountController::class, 'update'])
+        ->name('locations.trust-accounts.update');
+
+    // Category routes
+    Route::get('/locations/{location}/categories', [CategoryController::class, 'index'])
+        ->name('locations.categories.index');
+    Route::get('/locations/{location}/categories/create', [CategoryController::class, 'create'])
+        ->name('locations.categories.create');
+    Route::post('/locations/{location}/categories', [CategoryController::class, 'store'])
+        ->name('locations.categories.store');
+    Route::get('/locations/{location}/categories/{category}', [CategoryController::class, 'show'])
+        ->name('locations.categories.show');
+    Route::get('/locations/{location}/categories/{category}/edit', [CategoryController::class, 'edit'])
+        ->name('locations.categories.edit');
+    Route::patch('/locations/{location}/categories/{category}', [CategoryController::class, 'update'])
+        ->name('locations.categories.update');
+    Route::delete('/locations/{location}/categories/{category}', [CategoryController::class, 'destroy'])
+        ->name('locations.categories.destroy');
+    Route::patch('/locations/{location}/categories/{category}/move', [CategoryController::class, 'move'])
+        ->name('locations.categories.move');
+
+    // Vendor routes
+    Route::get('/vendors', [VendorController::class, 'index'])
+        ->name('vendors.index');
+    Route::get('/vendors/create', [VendorController::class, 'create'])
+        ->name('vendors.create');
+    Route::post('/vendors', [VendorController::class, 'store'])
+        ->name('vendors.store');
+    Route::get('/vendors/{vendor}', [VendorController::class, 'show'])
+        ->name('vendors.show');
+    Route::get('/vendors/{vendor}/edit', [VendorController::class, 'edit'])
+        ->name('vendors.edit');
+    Route::patch('/vendors/{vendor}', [VendorController::class, 'update'])
+        ->name('vendors.update');
+    Route::delete('/vendors/{vendor}', [VendorController::class, 'destroy'])
+        ->name('vendors.destroy');
+
+    // Location-specific vendor routes
+    Route::get('/locations/{location}/vendors', [VendorController::class, 'forLocation'])
+        ->name('locations.vendors.index');
+
+    // Vendor relationship routes
+    Route::get('/locations/{location}/vendor-relationships', [VendorRelationshipController::class, 'index'])
+        ->name('locations.vendor-relationships.index');
+    Route::post('/locations/{location}/vendor-relationships', [VendorRelationshipController::class, 'store'])
+        ->name('locations.vendor-relationships.store');
+    Route::get('/locations/{location}/vendor-relationships/{vendorRelationship}', [VendorRelationshipController::class, 'show'])
+        ->name('locations.vendor-relationships.show');
+    Route::patch('/locations/{location}/vendor-relationships/{vendorRelationship}', [VendorRelationshipController::class, 'update'])
+        ->name('locations.vendor-relationships.update');
+    Route::delete('/locations/{location}/vendor-relationships/{vendorRelationship}', [VendorRelationshipController::class, 'destroy'])
+        ->name('locations.vendor-relationships.destroy');
+
+    // Item routes
+    Route::get('/locations/{location}/items', [ItemController::class, 'index'])
+        ->name('locations.items.index');
+    Route::get('/locations/{location}/items/create', [ItemController::class, 'create'])
+        ->name('locations.items.create');
+    Route::post('/locations/{location}/items', [ItemController::class, 'store'])
+        ->name('locations.items.store');
+    Route::get('/locations/{location}/items/{item}', [ItemController::class, 'show'])
+        ->name('locations.items.show');
+    Route::get('/locations/{location}/items/{item}/edit', [ItemController::class, 'edit'])
+        ->name('locations.items.edit');
+    Route::patch('/locations/{location}/items/{item}', [ItemController::class, 'update'])
+        ->name('locations.items.update');
+    Route::delete('/locations/{location}/items/{item}', [ItemController::class, 'destroy'])
+        ->name('locations.items.destroy');
+    Route::post('/locations/{location}/items/{item}/adjust', [ItemController::class, 'adjust'])
+        ->name('locations.items.adjust');
+    Route::post('/locations/{location}/items/{item}/photo', [ItemController::class, 'uploadPhoto'])
+        ->name('locations.items.upload-photo');
+
+    // Item checkout routes
+    Route::get('/locations/{location}/checkouts', [ItemCheckoutController::class, 'index'])
+        ->name('locations.checkouts.index');
+    Route::get('/locations/{location}/checkouts/overdue', [ItemCheckoutController::class, 'overdue'])
+        ->name('locations.checkouts.overdue');
+    Route::post('/locations/{location}/items/{item}/checkout', [ItemCheckoutController::class, 'checkout'])
+        ->name('locations.items.checkout');
+    Route::post('/locations/{location}/items/{item}/checkouts/{checkout}/checkin', [ItemCheckoutController::class, 'checkin'])
+        ->name('locations.items.checkin');
+
+    // Transfer routes
+    Route::get('/locations/{location}/transfers', [TransferController::class, 'index'])
+        ->name('locations.transfers.index');
+    Route::get('/locations/{location}/transfers/create', [TransferController::class, 'create'])
+        ->name('locations.transfers.create');
+    Route::get('/locations/{location}/transfers/items-from/{sourceLocation}', [TransferController::class, 'getItemsFromLocation'])
+        ->name('locations.transfers.items-from');
+    Route::post('/locations/{location}/transfers', [TransferController::class, 'store'])
+        ->name('locations.transfers.store');
+    Route::get('/locations/{location}/transfers/{transfer}', [TransferController::class, 'show'])
+        ->name('locations.transfers.show');
+    Route::post('/locations/{location}/transfers/{transfer}/approve', [TransferController::class, 'approve'])
+        ->name('locations.transfers.approve');
+    Route::post('/locations/{location}/transfers/{transfer}/reject', [TransferController::class, 'reject'])
+        ->name('locations.transfers.reject');
+    Route::post('/locations/{location}/transfers/{transfer}/cancel', [TransferController::class, 'cancel'])
+        ->name('locations.transfers.cancel');
+    Route::post('/locations/{location}/transfers/{transfer}/complete', [TransferController::class, 'complete'])
+        ->name('locations.transfers.complete');
+    Route::post('/locations/{location}/transfers/{transfer}/return', [TransferController::class, 'returnLoan'])
+        ->name('locations.transfers.return');
+
+    // Notification routes
+    Route::get('/notifications', [NotificationController::class, 'index'])
+        ->name('notifications.index');
+    Route::patch('/notifications/{notification}/read', [NotificationController::class, 'markAsRead'])
+        ->name('notifications.read');
+    Route::post('/notifications/read-all', [NotificationController::class, 'markAllAsRead'])
+        ->name('notifications.read-all');
+    Route::delete('/notifications/{notification}', [NotificationController::class, 'destroy'])
+        ->name('notifications.destroy');
+
+    // Notification preference routes
+    Route::get('/notification-preferences', [NotificationPreferenceController::class, 'index'])
+        ->name('notification-preferences.index');
+    Route::patch('/notification-preferences', [NotificationPreferenceController::class, 'update'])
+        ->name('notification-preferences.update');
+});
+
+require __DIR__.'/auth.php';
