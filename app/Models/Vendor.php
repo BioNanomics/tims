@@ -49,6 +49,14 @@ class Vendor extends Model
     }
 
     /**
+     * Get all items from this vendor.
+     */
+    public function items(): HasMany
+    {
+        return $this->hasMany(Item::class);
+    }
+
+    /**
      * Scope to get only global vendors.
      */
     public function scopeGlobal(Builder $query): Builder

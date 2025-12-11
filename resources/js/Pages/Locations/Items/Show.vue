@@ -14,6 +14,17 @@ interface Checkout {
     user: { id: number; name: string };
 }
 
+interface Vendor {
+    id: number;
+    name: string;
+    is_global: boolean;
+}
+
+interface Category {
+    id: number;
+    name: string;
+}
+
 interface Item {
     id: number;
     name: string;
@@ -23,10 +34,12 @@ interface Item {
     quantity_on_hand: number;
     restock_threshold: number;
     consumable: boolean;
+    vendor: Vendor | null;
     product_link: string | null;
     notes: string | null;
     storage_location: string | null;
     active_checkouts: Checkout[];
+    categories: Category[];
 }
 
 interface Location {
@@ -133,9 +146,24 @@ function formatDate(dateString: string): string {
                                 <dt class="text-sm font-medium text-gray-500">Type</dt>
                                 <dd class="mt-1 text-sm text-gray-900">{{ item.consumable ? 'Consumable' : 'Durable' }}</dd>
                             </div>
+                            <div v-if="item.vendor">
+                                <dt class="text-sm font-medium text-gray-500">Vendor</dt>
+                                <dd class="mt-1 text-sm text-gray-900">
+                                    {{ item.vendor.name }}
+                                    <span v-if="item.vendor.is_global" class="ml-1 text-xs text-gray-500">(Global)</span>
+                                </dd>
+                            </div>
                             <div v-if="item.storage_location">
                                 <dt class="text-sm font-medium text-gray-500">Storage Location</dt>
                                 <dd class="mt-1 text-sm text-gray-900">{{ item.storage_location }}</dd>
+                            </div>
+                            <div v-if="item.categories && item.categories.length > 0">
+                                <dt class="text-sm font-medium text-gray-500">Categories</dt>
+                                <dd class="mt-1 text-sm text-gray-900">
+                                    <span v-for="(category, index) in item.categories" :key="category.id">
+                                        {{ category.name }}<span v-if="index < item.categories.length - 1">, </span>
+                                    </span>
+                                </dd>
                             </div>
                             <div v-if="item.product_link">
                                 <dt class="text-sm font-medium text-gray-500">Product Link</dt>

@@ -2,24 +2,33 @@
 
 namespace Database\Seeders;
 
+use App\Models\Category;
+use App\Models\Item;
+use App\Models\Location;
+use App\Models\Transfer;
+use App\Models\TransferItem;
+use App\Models\TrustAccount;
+use App\Models\TrustRelationship;
 use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
+use App\Models\Vendor;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Hash;
 
 class DatabaseSeeder extends Seeder
 {
-    use WithoutModelEvents;
-
     /**
      * Seed the application's database.
      */
     public function run(): void
     {
-        // User::factory(10)->create();
-
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
+        $this->call([
+            UserSeeder::class,
+            LocationSeeder::class,
+            CategorySeeder::class,
+            VendorSeeder::class,
+            ItemSeeder::class,
+            TrustSeeder::class,
+            TransferSeeder::class,
         ]);
     }
 }

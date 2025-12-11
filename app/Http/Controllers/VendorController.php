@@ -111,8 +111,15 @@ class VendorController extends Controller
     {
         $vendor->load('createdBy', 'location');
 
+        // Get items from this vendor with their locations
+        $items = $vendor->items()
+            ->with('location')
+            ->orderBy('name')
+            ->get();
+
         return Inertia::render('Vendors/Show', [
             'vendor' => $vendor,
+            'items' => $items,
         ]);
     }
 

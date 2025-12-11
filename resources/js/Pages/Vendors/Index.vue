@@ -48,7 +48,7 @@ defineProps<{
                             <tbody class="bg-white divide-y divide-gray-200">
                                 <tr v-for="vendor in vendors" :key="vendor.id">
                                     <td class="px-6 py-4 whitespace-nowrap">
-                                        <div class="text-sm font-medium text-gray-900">{{ vendor.name }}</div>
+                                        <Link :href="route('vendors.show', vendor.id)" class="text-sm font-medium text-indigo-600 hover:text-indigo-900">{{ vendor.name }}</Link>
                                         <div v-if="vendor.website" class="text-sm text-gray-500">
                                             <a :href="vendor.website" target="_blank" class="text-indigo-600 hover:text-indigo-900">{{ vendor.website }}</a>
                                         </div>
@@ -57,6 +57,7 @@ defineProps<{
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ vendor.email || '-' }}</td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ vendor.phone || '-' }}</td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                                        <Link :href="route('vendors.show', vendor.id)" class="text-indigo-600 hover:text-indigo-900 mr-3">View</Link>
                                         <Link :href="route('vendors.edit', vendor.id)" class="text-indigo-600 hover:text-indigo-900 mr-3">Edit</Link>
                                     </td>
                                 </tr>

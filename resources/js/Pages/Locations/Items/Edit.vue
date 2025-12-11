@@ -9,6 +9,17 @@ import TextInput from '@/Components/TextInput.vue';
 import InputError from '@/Components/InputError.vue';
 import Checkbox from '@/Components/Checkbox.vue';
 
+interface Vendor {
+    id: number;
+    name: string;
+    is_global: boolean;
+}
+
+interface Category {
+    id: number;
+    name: string;
+}
+
 interface Item {
     id: number;
     name: string;
@@ -18,9 +29,12 @@ interface Item {
     quantity_on_hand: number;
     restock_threshold: number;
     consumable: boolean;
+    vendor_id: number | null;
+    vendor: Vendor | null;
     product_link: string | null;
     notes: string | null;
     storage_location: string | null;
+    categories: Category[];
 }
 
 interface Location {
@@ -31,6 +45,8 @@ interface Location {
 const props = defineProps<{
     location: Location;
     item: Item;
+    vendors: Vendor[];
+    categories: Category[];
 }>();
 
 const form = useForm({
@@ -41,9 +57,11 @@ const form = useForm({
     quantity_on_hand: props.item.quantity_on_hand,
     restock_threshold: props.item.restock_threshold,
     consumable: props.item.consumable,
+    vendor_id: props.item.vendor_id || '' as string | number,
     product_link: props.item.product_link || '',
     notes: props.item.notes || '',
     storage_location: props.item.storage_location || '',
+    category_ids: props.item.categories?.map(c => c.id) || [] as number[],
 });
 
 const submit = () => {
@@ -120,10 +138,49 @@ const deleteItem = () => {
                             </div>
 
                             <div>
+                                <InputLabel for="vendor_id" value="Vendor" />
+                                <select
+                                    id="vendor_id"
+                                    v-model="form.vendor_id"
+                                    class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                                    required
+                                >
+                                    <option value="">Select a vendor...</option>
+                                    <optgroup v-if="vendors.filter(v => v.is_global).length > 0" label="Global Vendors">
+                                        <option v-for="vendor in vendors.filter(v => v.is_global)" :key="vendor.id" :value="vendor.id">
+                                            {{ vendor.name }}
+                                        </option>
+                                    </optgroup>
+                                    <optgroup v-if="vendors.filter(v => !v.is_global).length > 0" label="Local Vendors">
+                                        <option v-for="vendor in vendors.filter(v => !v.is_global)" :key="vendor.id" :value="vendor.id">
+                                            {{ vendor.name }}
+                                        </option>
+                                    </optgroup>
+                                </select>
+                                <InputError :message="form.errors.vendor_id" class="mt-2" />
+                            </div>
+
+                            <div>
                                 <InputLabel for="product_link" value="Product Link (Optional)" />
                                 <TextInput id="product_link" v-model="form.product_link" type="url" class="mt-1 block w-full" />
                                 <InputError :message="form.errors.product_link" class="mt-2" />
                             </div>
+                        </div>
+
+                        <div v-if="categories.length > 0">
+                            <InputLabel value="Categories (Optional)" />
+                            <div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                                <label v-for="category in categories" :key="category.id" class="flex items-center">
+                                    <input
+                                        type="checkbox"
+                                        :value="category.id"
+                                        v-model="form.category_ids"
+                                        class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
+                                    />
+                                    <span class="ml-2 text-sm text-gray-600">{{ category.name }}</span>
+                                </label>
+                            </div>
+                            <InputError :message="form.errors.category_ids" class="mt-2" />
                         </div>
 
                         <div>
