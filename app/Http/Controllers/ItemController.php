@@ -171,19 +171,8 @@ class ItemController extends Controller
 
         $items = $query->orderBy('name')->paginate(20)->withQueryString();
 
-        // Get all categories for the location with their hierarchy
-        $categories = $location->categories()
-            ->with('parent')
-            ->orderBy('name')
-            ->get()
-            ->map(function ($category) {
-                return [
-                    'id' => $category->id,
-                    'name' => $category->name,
-                    'full_path' => $category->getFullPath(),
-                    'custom_fields' => $category->custom_fields ?? [],
-                ];
-            });
+        // Get all categories for the location with their hierarchy (reuse helper method)
+        $categories = $this->getCategoriesWithHierarchy($location);
 
         // Get all vendors that have items in this location
         $vendorsWithItems = \App\Models\Vendor::whereHas('items', function ($q) use ($location) {
@@ -231,11 +220,8 @@ class ItemController extends Controller
     {
         Gate::authorize('manageInventory', $location);
 
-        // Get categories with custom_fields for dynamic field rendering
-        $categories = $location->categories()
-            ->select(['id', 'name', 'custom_fields'])
-            ->orderBy('name')
-            ->get();
+        // Get categories with hierarchy data for tree display
+        $categories = $this->getCategoriesWithHierarchy($location);
         $vendors = \App\Models\Vendor::forLocation($location->id)->orderBy('name')->get();
 
         return Inertia::render('Locations/Items/Create', [
@@ -329,11 +315,8 @@ class ItemController extends Controller
         abort_if($item->location_id !== $location->id, 404);
 
         $item->load(['categories', 'vendors']);
-        // Get categories with custom_fields for dynamic field rendering
-        $categories = $location->categories()
-            ->select(['id', 'name', 'custom_fields'])
-            ->orderBy('name')
-            ->get();
+        // Get categories with hierarchy data for tree display
+        $categories = $this->getCategoriesWithHierarchy($location);
         $vendors = \App\Models\Vendor::forLocation($location->id)->orderBy('name')->get();
 
         return Inertia::render('Locations/Items/Edit', [
@@ -479,5 +462,49 @@ class ItemController extends Controller
 
         return redirect()->route('locations.items.show', [$location, $item])
             ->with('success', 'Photo uploaded successfully.');
+    }
+
+    /**
+     * Get categories with hierarchy data for tree display.
+     *
+     * @return \Illuminate\Support\Collection
+     */
+    private function getCategoriesWithHierarchy(Location $location)
+    {
+        // Fetch all categories with their parent relationships
+        $categories = $location->categories()
+            ->select(['id', 'name', 'parent_id', 'custom_fields'])
+            ->orderBy('name')
+            ->get();
+
+        // Build hierarchy data: compute depth and full_path for each category
+        $categoryMap = $categories->keyBy('id');
+
+        return $categories->map(function ($category) use ($categoryMap) {
+            // Compute depth and full_path by traversing up the tree
+            $depth = 0;
+            $pathParts = [$category->name];
+            $currentId = $category->parent_id;
+
+            while ($currentId !== null && isset($categoryMap[$currentId])) {
+                $parent = $categoryMap[$currentId];
+                $pathParts[] = $parent->name;
+                $currentId = $parent->parent_id;
+                $depth++;
+                // Safety: prevent infinite loops
+                if ($depth > 20) {
+                    break;
+                }
+            }
+
+            return [
+                'id' => $category->id,
+                'name' => $category->name,
+                'parent_id' => $category->parent_id,
+                'custom_fields' => $category->custom_fields,
+                'depth' => $depth,
+                'full_path' => implode(' > ', array_reverse($pathParts)),
+            ];
+        })->sortBy('full_path')->values();
     }
 }

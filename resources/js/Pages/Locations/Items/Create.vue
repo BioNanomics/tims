@@ -10,6 +10,7 @@ import TextInput from '@/Components/TextInput.vue';
 import InputError from '@/Components/InputError.vue';
 import Checkbox from '@/Components/Checkbox.vue';
 import CustomFieldInput, { type CustomFieldDefinition } from '@/Components/CustomFieldInput.vue';
+import CategoryTreeSelect, { type CategoryWithHierarchy } from '@/Components/CategoryTreeSelect.vue';
 
 interface Location {
     id: number;
@@ -29,9 +30,7 @@ interface CustomField {
     options: string[];
 }
 
-interface Category {
-    id: number;
-    name: string;
+interface Category extends CategoryWithHierarchy {
     custom_fields: CustomField[] | null;
 }
 
@@ -234,21 +233,12 @@ const submit = () => {
                             </div>
                         </div>
 
-                        <div v-if="categories.length > 0">
-                            <InputLabel value="Categories (Optional)" />
-                            <div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                                <label v-for="category in categories" :key="category.id" class="flex items-center">
-                                    <input
-                                        type="checkbox"
-                                        :value="category.id"
-                                        v-model="form.category_ids"
-                                        class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
-                                    />
-                                    <span class="ml-2 text-sm text-gray-600">{{ category.name }}</span>
-                                </label>
-                            </div>
-                            <InputError :message="form.errors.category_ids" class="mt-2" />
-                        </div>
+                        <CategoryTreeSelect
+                            :categories="categories"
+                            v-model="form.category_ids"
+                            label="Categories (Optional)"
+                            :error="form.errors.category_ids"
+                        />
 
                         <!-- Dynamic Custom Fields from Categories -->
                         <div v-if="mergedCustomFields.length > 0" class="border-t pt-6">

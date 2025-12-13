@@ -3,6 +3,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
+import CategoryTreeSelect, { type CategoryWithHierarchy } from '@/Components/CategoryTreeSelect.vue';
 import { ref, watch, computed } from 'vue';
 
 interface Item {
@@ -20,10 +21,7 @@ interface Location {
     name: string;
 }
 
-interface Category {
-    id: number;
-    name: string;
-    full_path: string;
+interface Category extends CategoryWithHierarchy {
     custom_fields: CustomFieldDefinition[];
 }
 
@@ -212,26 +210,16 @@ const removeFilter = (type: string, value?: any) => {
     applyFilters(true);
 };
 
-// Get category name by ID
+// Get category full path by ID (for display in active filters)
 const getCategoryName = (id: number) => {
     const cat = props.categories.find(c => c.id === id);
-    return cat?.name || 'Unknown';
+    return cat?.full_path || 'Unknown';
 };
 
 // Get vendor name by ID
 const getVendorName = (id: number) => {
     const vendor = props.vendors.find(v => v.id === id);
     return vendor?.name || 'Unknown';
-};
-
-// Toggle category selection
-const toggleCategory = (categoryId: number) => {
-    const index = selectedCategoryIds.value.indexOf(categoryId);
-    if (index === -1) {
-        selectedCategoryIds.value.push(categoryId);
-    } else {
-        selectedCategoryIds.value.splice(index, 1);
-    }
 };
 
 // Toggle vendor selection
@@ -361,24 +349,11 @@ const toggleMultiselectOption = (fieldName: string, option: string) => {
                         </div>
 
                         <!-- Categories Filter -->
-                        <div v-if="categories.length > 0">
-                            <label class="block text-sm font-medium text-gray-700 mb-1">Categories</label>
-                            <div class="max-h-40 overflow-y-auto border border-gray-300 rounded-md p-2 bg-white">
-                                <label
-                                    v-for="category in categories"
-                                    :key="category.id"
-                                    class="flex items-center gap-2 py-1 hover:bg-gray-50 cursor-pointer"
-                                >
-                                    <input
-                                        type="checkbox"
-                                        :checked="selectedCategoryIds.includes(category.id)"
-                                        @change="toggleCategory(category.id)"
-                                        class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
-                                    />
-                                    <span class="text-sm text-gray-700">{{ category.full_path }}</span>
-                                </label>
-                            </div>
-                        </div>
+                        <CategoryTreeSelect
+                            :categories="categories"
+                            v-model="selectedCategoryIds"
+                            label="Categories"
+                        />
 
                         <!-- Vendors Filter -->
                         <div v-if="vendors.length > 0">
