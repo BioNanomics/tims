@@ -37,12 +37,12 @@ interface Item {
     quantity_on_hand: number;
     restock_threshold: number;
     consumable: boolean;
-    vendor: Vendor | null;
     notes: string | null;
     storage_location: string | null;
     active_checkouts: Checkout[];
     categories: Category[];
     vendors: Vendor[];
+    custom_field_values: Record<string, any> | null;
 }
 
 interface Location {
@@ -92,6 +92,21 @@ function formatDate(dateString: string): string {
         hour: 'numeric',
         minute: '2-digit',
     });
+}
+
+const hasCustomFields = props.item.custom_field_values && Object.keys(props.item.custom_field_values).length > 0;
+
+function formatCustomFieldValue(value: any): string {
+    if (value === null || value === undefined || value === '') {
+        return '—';
+    }
+    if (typeof value === 'boolean') {
+        return value ? 'Yes' : 'No';
+    }
+    if (Array.isArray(value)) {
+        return value.join(', ') || '—';
+    }
+    return String(value);
 }
 </script>
 
@@ -160,6 +175,19 @@ function formatDate(dateString: string): string {
                             <div v-if="item.notes" class="sm:col-span-2">
                                 <dt class="text-sm font-medium text-gray-500">Notes</dt>
                                 <dd class="mt-1 text-sm text-gray-900">{{ item.notes }}</dd>
+                            </div>
+                        </dl>
+                    </div>
+                </div>
+
+                <!-- Custom Fields Section -->
+                <div v-if="hasCustomFields" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div class="p-6">
+                        <h3 class="text-lg font-medium text-gray-900 mb-4">Custom Fields</h3>
+                        <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <div v-for="(value, key) in item.custom_field_values" :key="key">
+                                <dt class="text-sm font-medium text-gray-500">{{ key }}</dt>
+                                <dd class="mt-1 text-sm text-gray-900">{{ formatCustomFieldValue(value) }}</dd>
                             </div>
                         </dl>
                     </div>

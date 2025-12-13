@@ -7,12 +7,14 @@ import DangerButton from '@/Components/DangerButton.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputError from '@/Components/InputError.vue';
+import CustomFieldBuilder, { type CustomField } from '@/Components/CustomFieldBuilder.vue';
 
 interface Category {
     id: number;
     name: string;
     description: string | null;
     parent_id: number | null;
+    custom_fields: CustomField[] | null;
 }
 
 interface Location {
@@ -30,10 +32,11 @@ const form = useForm({
     name: props.category.name,
     description: props.category.description || '',
     parent_id: props.category.parent_id,
+    custom_fields: (props.category.custom_fields || []) as CustomField[],
 });
 
 const submit = () => {
-    form.put(route('locations.categories.update', [props.location.id, props.category.id]));
+    form.patch(route('locations.categories.update', [props.location.id, props.category.id]));
 };
 
 const deleteCategory = () => {
@@ -101,6 +104,14 @@ const deleteCategory = () => {
                                 </option>
                             </select>
                             <InputError :message="form.errors.parent_id" class="mt-2" />
+                        </div>
+
+                        <!-- Custom Fields Builder -->
+                        <div class="border-t pt-6">
+                            <CustomFieldBuilder
+                                v-model="form.custom_fields"
+                                :errors="form.errors as Record<string, string>"
+                            />
                         </div>
 
                         <div class="flex items-center justify-between">

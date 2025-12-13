@@ -6,6 +6,7 @@ import SecondaryButton from '@/Components/SecondaryButton.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputError from '@/Components/InputError.vue';
+import CustomFieldBuilder, { type CustomField } from '@/Components/CustomFieldBuilder.vue';
 
 interface Category {
     id: number;
@@ -26,6 +27,7 @@ const form = useForm({
     name: '',
     description: '',
     parent_id: null as number | null,
+    custom_fields: [] as CustomField[],
 });
 
 const submit = () => {
@@ -91,6 +93,14 @@ const submit = () => {
                                 </option>
                             </select>
                             <InputError :message="form.errors.parent_id" class="mt-2" />
+                        </div>
+
+                        <!-- Custom Fields Builder -->
+                        <div class="border-t pt-6">
+                            <CustomFieldBuilder
+                                v-model="form.custom_fields"
+                                :errors="form.errors as Record<string, string>"
+                            />
                         </div>
 
                         <div class="flex items-center gap-4">

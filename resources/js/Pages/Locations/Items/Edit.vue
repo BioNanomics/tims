@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, useForm, router } from '@inertiajs/vue3';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
@@ -8,6 +9,7 @@ import InputLabel from '@/Components/InputLabel.vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputError from '@/Components/InputError.vue';
 import Checkbox from '@/Components/Checkbox.vue';
+import CustomFieldInput, { type CustomFieldDefinition } from '@/Components/CustomFieldInput.vue';
 
 interface Vendor {
     id: number;
@@ -19,9 +21,17 @@ interface Vendor {
     };
 }
 
+interface CustomField {
+    name: string;
+    type: 'text' | 'number' | 'select' | 'multiselect' | 'date' | 'boolean';
+    required: boolean;
+    options: string[];
+}
+
 interface Category {
     id: number;
     name: string;
+    custom_fields: CustomField[] | null;
 }
 
 interface VendorAssociation {
@@ -38,12 +48,11 @@ interface Item {
     quantity_on_hand: number;
     restock_threshold: number;
     consumable: boolean;
-    vendor_id: number | null;
-    vendor: Vendor | null;
     notes: string | null;
     storage_location: string | null;
     categories: Category[];
     vendors: Vendor[];
+    custom_field_values: Record<string, any> | null;
 }
 
 interface Location {
@@ -76,6 +85,39 @@ const form = useForm({
     storage_location: props.item.storage_location || '',
     category_ids: props.item.categories?.map(c => c.id) || [] as number[],
     vendors: initialVendors,
+    custom_field_values: (props.item.custom_field_values || {}) as Record<string, any>,
+});
+
+// Compute merged custom fields from all selected categories
+const mergedCustomFields = computed(() => {
+    const fieldsMap = new Map<string, CustomFieldDefinition>();
+
+    props.categories
+        .filter(cat => form.category_ids.includes(cat.id))
+        .forEach(cat => {
+            if (cat.custom_fields && Array.isArray(cat.custom_fields)) {
+                cat.custom_fields.forEach(field => {
+                    // If field already exists, merge (keep the one with required=true if conflict)
+                    const existing = fieldsMap.get(field.name);
+                    if (existing) {
+                        // Merge: keep required if either is required, merge options
+                        fieldsMap.set(field.name, {
+                            ...existing,
+                            required: existing.required || field.required,
+                            options: [...new Set([...(existing.options || []), ...(field.options || [])])],
+                            categoryName: existing.categoryName + ', ' + cat.name,
+                        });
+                    } else {
+                        fieldsMap.set(field.name, {
+                            ...field,
+                            categoryName: cat.name,
+                        });
+                    }
+                });
+            }
+        });
+
+    return Array.from(fieldsMap.values());
 });
 
 const addVendor = () => {
@@ -239,6 +281,20 @@ const deleteItem = () => {
                                 </label>
                             </div>
                             <InputError :message="form.errors.category_ids" class="mt-2" />
+                        </div>
+
+                        <!-- Dynamic Custom Fields from Categories -->
+                        <div v-if="mergedCustomFields.length > 0" class="border-t pt-6">
+                            <h3 class="text-base font-medium text-gray-900 mb-4">Custom Fields</h3>
+                            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                <CustomFieldInput
+                                    v-for="field in mergedCustomFields"
+                                    :key="field.name"
+                                    :field="field"
+                                    v-model="form.custom_field_values[field.name]"
+                                    :error="(form.errors as any)[`custom_field_values.${field.name}`]"
+                                />
+                            </div>
                         </div>
 
                         <div>

@@ -496,4 +496,705 @@ class ItemTest extends TestCase
             ->where('items.0.pivot.product_link', 'https://vendor.com/product/999')
         );
     }
+
+    public function test_admin_can_create_item_with_custom_fields(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        // Create category with custom fields
+        $category = $location->categories()->create([
+            'name' => 'Electronics',
+            'custom_fields' => [
+                ['name' => 'Serial Number', 'type' => 'text', 'required' => false, 'options' => []],
+                ['name' => 'Warranty Expires', 'type' => 'date', 'required' => false, 'options' => []],
+            ],
+        ]);
+
+        $response = $this->actingAs($user)->post(route('locations.items.store', $location), [
+            'name' => 'Laptop',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+            'category_ids' => [$category->id],
+            'custom_field_values' => [
+                'Serial Number' => 'SN-12345',
+                'Warranty Expires' => '2025-12-31',
+            ],
+        ]);
+
+        $response->assertRedirect(route('locations.items.index', $location));
+
+        $item = Item::where('name', 'Laptop')->first();
+        $this->assertNotNull($item);
+        $this->assertEquals('SN-12345', $item->custom_field_values['Serial Number']);
+        $this->assertEquals('2025-12-31', $item->custom_field_values['Warranty Expires']);
+    }
+
+    public function test_required_custom_field_validation(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        // Create category with required custom field
+        $category = $location->categories()->create([
+            'name' => 'Serialized Items',
+            'custom_fields' => [
+                ['name' => 'Serial Number', 'type' => 'text', 'required' => true, 'options' => []],
+            ],
+        ]);
+
+        // Try to create item without required custom field
+        $response = $this->actingAs($user)->post(route('locations.items.store', $location), [
+            'name' => 'Test Item',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+            'category_ids' => [$category->id],
+            'custom_field_values' => [], // Missing required Serial Number
+        ]);
+
+        $response->assertSessionHasErrors(['custom_field_values.Serial Number']);
+    }
+
+    public function test_required_custom_field_passes_when_provided(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        // Create category with required custom field
+        $category = $location->categories()->create([
+            'name' => 'Serialized Items',
+            'custom_fields' => [
+                ['name' => 'Serial Number', 'type' => 'text', 'required' => true, 'options' => []],
+            ],
+        ]);
+
+        // Create item with required custom field
+        $response = $this->actingAs($user)->post(route('locations.items.store', $location), [
+            'name' => 'Test Item',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+            'category_ids' => [$category->id],
+            'custom_field_values' => [
+                'Serial Number' => 'SN-ABC123',
+            ],
+        ]);
+
+        $response->assertRedirect(route('locations.items.index', $location));
+
+        $item = Item::where('name', 'Test Item')->first();
+        $this->assertNotNull($item);
+        $this->assertEquals('SN-ABC123', $item->custom_field_values['Serial Number']);
+    }
+
+    public function test_custom_fields_from_multiple_categories_are_merged(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        // Create categories with different custom fields
+        $category1 = $location->categories()->create([
+            'name' => 'Electronics',
+            'custom_fields' => [
+                ['name' => 'Serial Number', 'type' => 'text', 'required' => true, 'options' => []],
+            ],
+        ]);
+
+        $category2 = $location->categories()->create([
+            'name' => 'Warranty Items',
+            'custom_fields' => [
+                ['name' => 'Warranty Expires', 'type' => 'date', 'required' => false, 'options' => []],
+            ],
+        ]);
+
+        // Create item with both categories - should require Serial Number
+        $response = $this->actingAs($user)->post(route('locations.items.store', $location), [
+            'name' => 'Laptop',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+            'category_ids' => [$category1->id, $category2->id],
+            'custom_field_values' => [
+                'Serial Number' => 'SN-XYZ789',
+                'Warranty Expires' => '2026-06-30',
+            ],
+        ]);
+
+        $response->assertRedirect(route('locations.items.index', $location));
+
+        $item = Item::where('name', 'Laptop')->first();
+        $this->assertNotNull($item);
+        $this->assertEquals('SN-XYZ789', $item->custom_field_values['Serial Number']);
+        $this->assertEquals('2026-06-30', $item->custom_field_values['Warranty Expires']);
+    }
+
+    public function test_admin_can_update_item_custom_fields(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        // Create category with custom fields
+        $category = $location->categories()->create([
+            'name' => 'Electronics',
+            'custom_fields' => [
+                ['name' => 'Serial Number', 'type' => 'text', 'required' => false, 'options' => []],
+            ],
+        ]);
+
+        $item = $location->items()->create([
+            'name' => 'Laptop',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+            'custom_field_values' => ['Serial Number' => 'OLD-SN'],
+        ]);
+        $item->categories()->attach($category->id);
+
+        $response = $this->actingAs($user)->patch(route('locations.items.update', [$location, $item]), [
+            'name' => 'Laptop',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+            'category_ids' => [$category->id],
+            'custom_field_values' => [
+                'Serial Number' => 'NEW-SN-12345',
+            ],
+        ]);
+
+        $response->assertRedirect(route('locations.items.show', [$location, $item]));
+
+        $item->refresh();
+        $this->assertEquals('NEW-SN-12345', $item->custom_field_values['Serial Number']);
+    }
+
+    public function test_item_create_page_includes_categories_with_custom_fields(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $category = $location->categories()->create([
+            'name' => 'Electronics',
+            'custom_fields' => [
+                ['name' => 'Serial Number', 'type' => 'text', 'required' => true, 'options' => []],
+                ['name' => 'Condition', 'type' => 'select', 'required' => false, 'options' => ['New', 'Used', 'Refurbished']],
+            ],
+        ]);
+
+        $response = $this->actingAs($user)->get(route('locations.items.create', $location));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Items/Create')
+            ->has('categories', 1)
+            ->where('categories.0.custom_fields.0.name', 'Serial Number')
+            ->where('categories.0.custom_fields.0.required', true)
+            ->where('categories.0.custom_fields.1.name', 'Condition')
+            ->where('categories.0.custom_fields.1.options', ['New', 'Used', 'Refurbished'])
+        );
+    }
+
+    public function test_item_show_page_displays_custom_field_values(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $item = $location->items()->create([
+            'name' => 'Test Device',
+            'quantity_on_hand' => 1,
+            'consumable' => false,
+            'custom_field_values' => [
+                'Serial Number' => 'SN-SHOW-TEST',
+                'Condition' => 'New',
+            ],
+        ]);
+
+        $response = $this->actingAs($user)->get(route('locations.items.show', [$location, $item]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Items/Show')
+            ->where('item.custom_field_values.Serial Number', 'SN-SHOW-TEST')
+            ->where('item.custom_field_values.Condition', 'New')
+        );
+    }
+
+    // ==========================================
+    // Filtering and Search Tests
+    // ==========================================
+
+    public function test_items_index_returns_filter_metadata(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $category = $location->categories()->create([
+            'name' => 'Electronics',
+            'custom_fields' => [
+                ['name' => 'Serial Number', 'type' => 'text', 'required' => false, 'options' => []],
+            ],
+        ]);
+
+        $vendor = Vendor::create([
+            'name' => 'Test Vendor',
+            'is_global' => true,
+            'created_by_user_id' => $user->id,
+        ]);
+        $item = $location->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+        $item->vendors()->attach($vendor->id);
+
+        $response = $this->actingAs($user)->get(route('locations.items.index', $location));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Items/Index')
+            ->has('categories')
+            ->has('vendors')
+            ->has('customFieldDefinitions')
+            ->has('totalCount')
+            ->has('filteredCount')
+        );
+    }
+
+    public function test_search_by_item_name(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $location->items()->create(['name' => 'Widget Alpha', 'quantity_on_hand' => 10, 'consumable' => false]);
+        $location->items()->create(['name' => 'Widget Beta', 'quantity_on_hand' => 5, 'consumable' => false]);
+        $location->items()->create(['name' => 'Gadget Gamma', 'quantity_on_hand' => 3, 'consumable' => true]);
+
+        $response = $this->actingAs($user)->get(route('locations.items.index', [
+            'location' => $location->id,
+            'search' => 'Widget',
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Items/Index')
+            ->has('items.data', 2)
+            ->where('filteredCount', 2)
+        );
+    }
+
+    public function test_search_by_sku(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $location->items()->create(['name' => 'Item One', 'sku' => 'SKU-001', 'quantity_on_hand' => 10, 'consumable' => false]);
+        $location->items()->create(['name' => 'Item Two', 'sku' => 'SKU-002', 'quantity_on_hand' => 5, 'consumable' => false]);
+        $location->items()->create(['name' => 'Item Three', 'sku' => 'ABC-999', 'quantity_on_hand' => 3, 'consumable' => true]);
+
+        $response = $this->actingAs($user)->get(route('locations.items.index', [
+            'location' => $location->id,
+            'search' => 'SKU-00',
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->has('items.data', 2)
+        );
+    }
+
+    public function test_search_by_description(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $location->items()->create([
+            'name' => 'Item One',
+            'notes' => 'This is a special widget for testing',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+        $location->items()->create([
+            'name' => 'Item Two',
+            'notes' => 'Regular gadget',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+        ]);
+
+        $response = $this->actingAs($user)->get(route('locations.items.index', [
+            'location' => $location->id,
+            'search' => 'special widget',
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->has('items.data', 1)
+            ->where('items.data.0.name', 'Item One')
+        );
+    }
+
+    public function test_filter_by_consumable_type(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $location->items()->create(['name' => 'Consumable Item', 'quantity_on_hand' => 10, 'consumable' => true]);
+        $location->items()->create(['name' => 'Durable Item 1', 'quantity_on_hand' => 5, 'consumable' => false]);
+        $location->items()->create(['name' => 'Durable Item 2', 'quantity_on_hand' => 3, 'consumable' => false]);
+
+        // Filter consumable only
+        $response = $this->actingAs($user)->get(route('locations.items.index', [
+            'location' => $location->id,
+            'consumable' => 'true',
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->has('items.data', 1)
+            ->where('items.data.0.name', 'Consumable Item')
+        );
+
+        // Filter non-consumable only
+        $response = $this->actingAs($user)->get(route('locations.items.index', [
+            'location' => $location->id,
+            'consumable' => 'false',
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->has('items.data', 2)
+        );
+    }
+
+    public function test_filter_by_single_category(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $electronics = $location->categories()->create(['name' => 'Electronics']);
+        $tools = $location->categories()->create(['name' => 'Tools']);
+
+        $item1 = $location->items()->create(['name' => 'Laptop', 'quantity_on_hand' => 10, 'consumable' => false]);
+        $item1->categories()->attach($electronics->id);
+
+        $item2 = $location->items()->create(['name' => 'Hammer', 'quantity_on_hand' => 5, 'consumable' => false]);
+        $item2->categories()->attach($tools->id);
+
+        $item3 = $location->items()->create(['name' => 'Drill', 'quantity_on_hand' => 3, 'consumable' => false]);
+        $item3->categories()->attach([$electronics->id, $tools->id]);
+
+        $response = $this->actingAs($user)->get(route('locations.items.index', [
+            'location' => $location->id,
+            'category_ids' => [$electronics->id],
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->has('items.data', 2) // Laptop and Drill
+        );
+    }
+
+    public function test_filter_by_multiple_categories_or_logic(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $electronics = $location->categories()->create(['name' => 'Electronics']);
+        $tools = $location->categories()->create(['name' => 'Tools']);
+        $office = $location->categories()->create(['name' => 'Office']);
+
+        $item1 = $location->items()->create(['name' => 'Laptop', 'quantity_on_hand' => 10, 'consumable' => false]);
+        $item1->categories()->attach($electronics->id);
+
+        $item2 = $location->items()->create(['name' => 'Hammer', 'quantity_on_hand' => 5, 'consumable' => false]);
+        $item2->categories()->attach($tools->id);
+
+        $item3 = $location->items()->create(['name' => 'Stapler', 'quantity_on_hand' => 3, 'consumable' => false]);
+        $item3->categories()->attach($office->id);
+
+        $response = $this->actingAs($user)->get(route('locations.items.index', [
+            'location' => $location->id,
+            'category_ids' => [$electronics->id, $tools->id],
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->has('items.data', 2) // Laptop and Hammer (OR logic)
+        );
+    }
+
+    public function test_filter_by_single_vendor(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $vendor1 = Vendor::create(['name' => 'Vendor A', 'is_global' => true, 'created_by_user_id' => $user->id]);
+        $vendor2 = Vendor::create(['name' => 'Vendor B', 'is_global' => true, 'created_by_user_id' => $user->id]);
+
+        $item1 = $location->items()->create(['name' => 'Item from Vendor A', 'quantity_on_hand' => 10, 'consumable' => false]);
+        $item1->vendors()->attach($vendor1->id);
+
+        $item2 = $location->items()->create(['name' => 'Item from Vendor B', 'quantity_on_hand' => 5, 'consumable' => false]);
+        $item2->vendors()->attach($vendor2->id);
+
+        $item3 = $location->items()->create(['name' => 'Item from Both', 'quantity_on_hand' => 3, 'consumable' => false]);
+        $item3->vendors()->attach([$vendor1->id, $vendor2->id]);
+
+        $response = $this->actingAs($user)->get(route('locations.items.index', [
+            'location' => $location->id,
+            'vendor_ids' => [$vendor1->id],
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->has('items.data', 2) // Items from Vendor A and Both
+        );
+    }
+
+    public function test_filter_by_multiple_vendors_or_logic(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $vendor1 = Vendor::create(['name' => 'Vendor A', 'is_global' => true, 'created_by_user_id' => $user->id]);
+        $vendor2 = Vendor::create(['name' => 'Vendor B', 'is_global' => true, 'created_by_user_id' => $user->id]);
+        $vendor3 = Vendor::create(['name' => 'Vendor C', 'is_global' => true, 'created_by_user_id' => $user->id]);
+
+        $item1 = $location->items()->create(['name' => 'Item A', 'quantity_on_hand' => 10, 'consumable' => false]);
+        $item1->vendors()->attach($vendor1->id);
+
+        $item2 = $location->items()->create(['name' => 'Item B', 'quantity_on_hand' => 5, 'consumable' => false]);
+        $item2->vendors()->attach($vendor2->id);
+
+        $item3 = $location->items()->create(['name' => 'Item C', 'quantity_on_hand' => 3, 'consumable' => false]);
+        $item3->vendors()->attach($vendor3->id);
+
+        $response = $this->actingAs($user)->get(route('locations.items.index', [
+            'location' => $location->id,
+            'vendor_ids' => [$vendor1->id, $vendor2->id],
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->has('items.data', 2) // Item A and Item B (OR logic)
+        );
+    }
+
+    public function test_filter_by_custom_field_text(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $location->items()->create([
+            'name' => 'Device 1',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+            'custom_field_values' => ['Serial Number' => 'SN-ABC-123'],
+        ]);
+
+        $location->items()->create([
+            'name' => 'Device 2',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+            'custom_field_values' => ['Serial Number' => 'SN-XYZ-789'],
+        ]);
+
+        $response = $this->actingAs($user)->get(route('locations.items.index', [
+            'location' => $location->id,
+            'custom_fields' => ['Serial Number' => 'ABC'],
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->has('items.data', 1)
+            ->where('items.data.0.name', 'Device 1')
+        );
+    }
+
+    public function test_filter_by_custom_field_select(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $location->items()->create([
+            'name' => 'New Device',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+            'custom_field_values' => ['Condition' => 'New'],
+        ]);
+
+        $location->items()->create([
+            'name' => 'Used Device',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+            'custom_field_values' => ['Condition' => 'Used'],
+        ]);
+
+        $response = $this->actingAs($user)->get(route('locations.items.index', [
+            'location' => $location->id,
+            'custom_fields' => ['Condition' => 'New'],
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->has('items.data', 1)
+            ->where('items.data.0.name', 'New Device')
+        );
+    }
+
+    public function test_combine_multiple_filters(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $electronics = $location->categories()->create(['name' => 'Electronics']);
+
+        $item1 = $location->items()->create([
+            'name' => 'Consumable Widget',
+            'quantity_on_hand' => 10,
+            'consumable' => true,
+        ]);
+        $item1->categories()->attach($electronics->id);
+
+        $item2 = $location->items()->create([
+            'name' => 'Durable Widget',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+        ]);
+        $item2->categories()->attach($electronics->id);
+
+        $item3 = $location->items()->create([
+            'name' => 'Consumable Gadget',
+            'quantity_on_hand' => 3,
+            'consumable' => true,
+        ]);
+
+        // Search + consumable + category
+        $response = $this->actingAs($user)->get(route('locations.items.index', [
+            'location' => $location->id,
+            'search' => 'Widget',
+            'consumable' => 'true',
+            'category_ids' => [$electronics->id],
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->has('items.data', 1)
+            ->where('items.data.0.name', 'Consumable Widget')
+        );
+    }
+
+    public function test_pagination_works_with_filters(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        // Create 25 consumable items (more than one page)
+        for ($i = 1; $i <= 25; $i++) {
+            $location->items()->create([
+                'name' => "Consumable Item $i",
+                'quantity_on_hand' => $i,
+                'consumable' => true,
+            ]);
+        }
+
+        // Create 5 non-consumable items
+        for ($i = 1; $i <= 5; $i++) {
+            $location->items()->create([
+                'name' => "Durable Item $i",
+                'quantity_on_hand' => $i,
+                'consumable' => false,
+            ]);
+        }
+
+        // First page of consumable items
+        $response = $this->actingAs($user)->get(route('locations.items.index', [
+            'location' => $location->id,
+            'consumable' => 'true',
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->has('items.data', 20) // First page
+            ->where('items.current_page', 1)
+            ->where('items.last_page', 2)
+            ->where('filteredCount', 25)
+            ->where('totalCount', 30)
+        );
+
+        // Second page
+        $response = $this->actingAs($user)->get(route('locations.items.index', [
+            'location' => $location->id,
+            'consumable' => 'true',
+            'page' => 2,
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->has('items.data', 5) // Remaining items
+            ->where('items.current_page', 2)
+        );
+    }
+
+    public function test_empty_filters_return_all_items(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $location->items()->create(['name' => 'Item 1', 'quantity_on_hand' => 10, 'consumable' => true]);
+        $location->items()->create(['name' => 'Item 2', 'quantity_on_hand' => 5, 'consumable' => false]);
+        $location->items()->create(['name' => 'Item 3', 'quantity_on_hand' => 3, 'consumable' => true]);
+
+        $response = $this->actingAs($user)->get(route('locations.items.index', [
+            'location' => $location->id,
+            'consumable' => 'all', // Should be ignored
+            'search' => '', // Should be ignored
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->has('items.data', 3)
+            ->where('filteredCount', 3)
+            ->where('totalCount', 3)
+        );
+    }
+
+    public function test_filter_returns_categories_and_vendors_for_location(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $category = $location->categories()->create(['name' => 'Test Category']);
+        $vendor = Vendor::create(['name' => 'Test Vendor', 'is_global' => true, 'created_by_user_id' => $user->id]);
+
+        $item = $location->items()->create(['name' => 'Test Item', 'quantity_on_hand' => 10, 'consumable' => false]);
+        $item->categories()->attach($category->id);
+        $item->vendors()->attach($vendor->id);
+
+        $response = $this->actingAs($user)->get(route('locations.items.index', $location));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->has('categories', 1)
+            ->where('categories.0.name', 'Test Category')
+            ->has('vendors', 1)
+            ->where('vendors.0.name', 'Test Vendor')
+        );
+    }
 }

@@ -2,16 +2,62 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Category;
 use App\Models\Item;
 use App\Models\Location;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class ItemController extends Controller
 {
+    /**
+     * Validate custom field values against category field definitions.
+     *
+     * @param array $categoryIds The selected category IDs
+     * @param array $customFieldValues The submitted custom field values
+     * @return array Validation errors for custom fields
+     */
+    protected function validateCustomFields(array $categoryIds, array $customFieldValues): array
+    {
+        $errors = [];
+
+        if (empty($categoryIds)) {
+            return $errors;
+        }
+
+        // Get all custom field definitions from selected categories
+        $categories = Category::whereIn('id', $categoryIds)->get();
+        $requiredFields = [];
+
+        foreach ($categories as $category) {
+            if (is_array($category->custom_fields)) {
+                foreach ($category->custom_fields as $field) {
+                    if (!empty($field['required'])) {
+                        $fieldName = $field['name'];
+                        // Track required fields (if same field is in multiple categories, required wins)
+                        if (!isset($requiredFields[$fieldName]) || $field['required']) {
+                            $requiredFields[$fieldName] = $field;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Validate required fields
+        foreach ($requiredFields as $fieldName => $field) {
+            $value = $customFieldValues[$fieldName] ?? null;
+
+            if ($value === null || $value === '' || (is_array($value) && empty($value))) {
+                $errors["custom_field_values.{$fieldName}"] = "The {$fieldName} field is required.";
+            }
+        }
+
+        return $errors;
+    }
     /**
      * Display a listing of items for a location.
      */
@@ -21,35 +67,41 @@ class ItemController extends Controller
 
         $query = $location->items()->with(['categories', 'vendors']);
 
-        // Search
+        // Search across name, SKU, and description
         if ($request->filled('search')) {
             $search = $request->input('search');
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
                   ->orWhere('sku', 'like', "%{$search}%")
+                  ->orWhere('notes', 'like', "%{$search}%")
                   ->orWhereHas('vendors', function ($vq) use ($search) {
                       $vq->where('item_vendor.item_number', 'like', "%{$search}%");
                   });
             });
         }
 
-        // Filter by category
-        if ($request->filled('category_id')) {
-            $query->whereHas('categories', function ($q) use ($request) {
-                $q->where('categories.id', $request->input('category_id'));
+        // Filter by multiple categories (OR logic)
+        if ($request->filled('category_ids')) {
+            $categoryIds = (array) $request->input('category_ids');
+            $query->whereHas('categories', function ($q) use ($categoryIds) {
+                $q->whereIn('categories.id', $categoryIds);
             });
         }
 
-        // Filter by vendor (now uses the many-to-many relationship)
-        if ($request->filled('vendor_id')) {
-            $query->whereHas('vendors', function ($q) use ($request) {
-                $q->where('vendors.id', $request->input('vendor_id'));
+        // Filter by multiple vendors (OR logic)
+        if ($request->filled('vendor_ids')) {
+            $vendorIds = (array) $request->input('vendor_ids');
+            $query->whereHas('vendors', function ($q) use ($vendorIds) {
+                $q->whereIn('vendors.id', $vendorIds);
             });
         }
 
-        // Filter by consumable
+        // Filter by consumable type
         if ($request->filled('consumable')) {
-            $query->where('consumable', $request->boolean('consumable'));
+            $consumable = $request->input('consumable');
+            if ($consumable !== '' && $consumable !== 'all') {
+                $query->where('consumable', $consumable === 'true' || $consumable === '1' || $consumable === true);
+            }
         }
 
         // Filter by low stock
@@ -57,13 +109,116 @@ class ItemController extends Controller
             $query->lowStock();
         }
 
-        $items = $query->orderBy('name')->paginate(20);
+        // Filter by custom fields (AND logic - all conditions must match)
+        if ($request->filled('custom_fields')) {
+            $customFieldFilters = $request->input('custom_fields');
+
+            foreach ($customFieldFilters as $fieldName => $filter) {
+                if (is_array($filter)) {
+                    // Range filter (for numbers/dates) or multi-select
+                    if (isset($filter['min']) && $filter['min'] !== '' && $filter['min'] !== null) {
+                        $query->whereRaw(
+                            "JSON_UNQUOTE(JSON_EXTRACT(custom_field_values, ?)) >= ?",
+                            ['$."' . $fieldName . '"', $filter['min']]
+                        );
+                    }
+                    if (isset($filter['max']) && $filter['max'] !== '' && $filter['max'] !== null) {
+                        $query->whereRaw(
+                            "JSON_UNQUOTE(JSON_EXTRACT(custom_field_values, ?)) <= ?",
+                            ['$."' . $fieldName . '"', $filter['max']]
+                        );
+                    }
+                    // Multi-select: check if any of the selected values match
+                    if (isset($filter['values']) && is_array($filter['values']) && !empty($filter['values'])) {
+                        $query->where(function ($q) use ($fieldName, $filter) {
+                            foreach ($filter['values'] as $value) {
+                                $q->orWhereRaw(
+                                    "JSON_UNQUOTE(JSON_EXTRACT(custom_field_values, ?)) = ?",
+                                    ['$."' . $fieldName . '"', $value]
+                                );
+                                // Also check if value is in a JSON array (for multiselect field values)
+                                $q->orWhereRaw(
+                                    "JSON_CONTAINS(JSON_EXTRACT(custom_field_values, ?), ?)",
+                                    ['$."' . $fieldName . '"', json_encode($value)]
+                                );
+                            }
+                        });
+                    }
+                } elseif ($filter !== '' && $filter !== null) {
+                    // Boolean filter
+                    if ($filter === 'true' || $filter === 'false' || is_bool($filter)) {
+                        $boolValue = $filter === 'true' || $filter === true;
+                        $query->whereRaw(
+                            "JSON_UNQUOTE(JSON_EXTRACT(custom_field_values, ?)) = ?",
+                            ['$."' . $fieldName . '"', $boolValue ? 'true' : 'false']
+                        );
+                    } else {
+                        // Text search (partial match)
+                        $query->whereRaw(
+                            "JSON_UNQUOTE(JSON_EXTRACT(custom_field_values, ?)) LIKE ?",
+                            ['$."' . $fieldName . '"', '%' . $filter . '%']
+                        );
+                    }
+                }
+            }
+        }
+
+        // Get total count before pagination for "X of Y items" display
+        $totalCount = $location->items()->count();
+        $filteredCount = $query->count();
+
+        $items = $query->orderBy('name')->paginate(20)->withQueryString();
+
+        // Get all categories for the location with their hierarchy
+        $categories = $location->categories()
+            ->with('parent')
+            ->orderBy('name')
+            ->get()
+            ->map(function ($category) {
+                return [
+                    'id' => $category->id,
+                    'name' => $category->name,
+                    'full_path' => $category->getFullPath(),
+                    'custom_fields' => $category->custom_fields ?? [],
+                ];
+            });
+
+        // Get all vendors that have items in this location
+        $vendorsWithItems = \App\Models\Vendor::whereHas('items', function ($q) use ($location) {
+            $q->where('items.location_id', $location->id);
+        })->orderBy('name')->get(['id', 'name']);
+
+        // Get all custom field definitions from categories in this location
+        $allCustomFields = [];
+        foreach ($categories as $category) {
+            if (!empty($category['custom_fields'])) {
+                foreach ($category['custom_fields'] as $field) {
+                    $fieldName = $field['name'];
+                    if (!isset($allCustomFields[$fieldName])) {
+                        $allCustomFields[$fieldName] = $field;
+                    } else {
+                        // Merge options for select/multiselect fields
+                        if (isset($field['options']) && is_array($field['options'])) {
+                            $existingOptions = $allCustomFields[$fieldName]['options'] ?? [];
+                            $allCustomFields[$fieldName]['options'] = array_unique(
+                                array_merge($existingOptions, $field['options'])
+                            );
+                        }
+                    }
+                }
+            }
+        }
 
         return Inertia::render('Locations/Items/Index', [
             'location' => $location,
             'items' => $items,
-            'filters' => $request->only(['search', 'category_id', 'vendor_id', 'consumable', 'low_stock']),
+            'filters' => $request->only(['search', 'category_ids', 'vendor_ids', 'consumable', 'low_stock', 'custom_fields']),
             'canManageInventory' => Gate::allows('manageInventory', $location),
+            'categories' => $categories,
+            'vendors' => $vendorsWithItems,
+            'customFieldDefinitions' => array_values($allCustomFields),
+            'totalCount' => $totalCount,
+            'filteredCount' => $filteredCount,
         ]);
     }
 
@@ -74,7 +229,11 @@ class ItemController extends Controller
     {
         Gate::authorize('manageInventory', $location);
 
-        $categories = $location->categories()->orderBy('name')->get();
+        // Get categories with custom_fields for dynamic field rendering
+        $categories = $location->categories()
+            ->select(['id', 'name', 'custom_fields'])
+            ->orderBy('name')
+            ->get();
         $vendors = \App\Models\Vendor::forLocation($location->id)->orderBy('name')->get();
 
         return Inertia::render('Locations/Items/Create', [
@@ -108,6 +267,15 @@ class ItemController extends Controller
             'vendors.*.item_number' => 'nullable|string|max:255',
             'vendors.*.product_link' => 'nullable|url',
         ]);
+
+        // Validate custom fields against category definitions
+        $categoryIds = $request->input('category_ids', []);
+        $customFieldValues = $request->input('custom_field_values', []);
+        $customFieldErrors = $this->validateCustomFields($categoryIds, $customFieldValues);
+
+        if (!empty($customFieldErrors)) {
+            return back()->withErrors($customFieldErrors)->withInput();
+        }
 
         $item = $location->items()->create($validated);
 
@@ -159,7 +327,11 @@ class ItemController extends Controller
         abort_if($item->location_id !== $location->id, 404);
 
         $item->load(['categories', 'vendors']);
-        $categories = $location->categories()->orderBy('name')->get();
+        // Get categories with custom_fields for dynamic field rendering
+        $categories = $location->categories()
+            ->select(['id', 'name', 'custom_fields'])
+            ->orderBy('name')
+            ->get();
         $vendors = \App\Models\Vendor::forLocation($location->id)->orderBy('name')->get();
 
         return Inertia::render('Locations/Items/Edit', [
@@ -196,6 +368,15 @@ class ItemController extends Controller
             'vendors.*.item_number' => 'nullable|string|max:255',
             'vendors.*.product_link' => 'nullable|url',
         ]);
+
+        // Validate custom fields against category definitions
+        $categoryIds = $request->input('category_ids', []);
+        $customFieldValues = $request->input('custom_field_values', []);
+        $customFieldErrors = $this->validateCustomFields($categoryIds, $customFieldValues);
+
+        if (!empty($customFieldErrors)) {
+            return back()->withErrors($customFieldErrors)->withInput();
+        }
 
         $item->update($validated);
 
