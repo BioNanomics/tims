@@ -11,6 +11,7 @@ export interface CustomFieldDefinition {
     type: 'text' | 'number' | 'select' | 'multiselect' | 'date' | 'boolean';
     required: boolean;
     options: string[];
+    sort_order?: number;
     categoryName?: string; // To show which category the field comes from
 }
 
@@ -85,8 +86,7 @@ const toggleMultiSelectOption = (option: string) => {
 <template>
     <div>
         <InputLabel :for="fieldId">
-            {{ field.name }}
-            <span v-if="field.required" class="text-red-500">*</span>
+            {{ field.name }}<span v-if="!field.required" class="text-gray-500"> (Optional)</span>
             <span v-if="field.categoryName" class="text-xs text-gray-400 ml-1">({{ field.categoryName }})</span>
         </InputLabel>
 

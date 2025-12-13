@@ -28,11 +28,31 @@ const props = defineProps<{
     categories: Category[];
 }>();
 
+// Ensure all custom fields have sort_order values, preserving original order for fields without one
+const initializeCustomFields = (): CustomField[] => {
+    const fields = props.category.custom_fields || [];
+    // Check if any field has a sort_order set
+    const hasAnySortOrder = fields.some(f => f.sort_order !== undefined && f.sort_order !== null);
+
+    if (!hasAnySortOrder) {
+        // No sort_order values exist - assign based on current array position
+        return fields.map((f, i) => ({ ...f, sort_order: i * 10 })) as CustomField[];
+    }
+
+    // Some fields have sort_order - sort by it (fields without default to 0)
+    return [...fields]
+        .map((f, i) => ({ ...f, sort_order: f.sort_order ?? i * 10 }))
+        .sort((a, b) => {
+            if (a.sort_order !== b.sort_order) return a.sort_order - b.sort_order;
+            return a.name.localeCompare(b.name);
+        }) as CustomField[];
+};
+
 const form = useForm({
     name: props.category.name,
     description: props.category.description || '',
     parent_id: props.category.parent_id,
-    custom_fields: (props.category.custom_fields || []) as CustomField[],
+    custom_fields: initializeCustomFields(),
 });
 
 const submit = () => {

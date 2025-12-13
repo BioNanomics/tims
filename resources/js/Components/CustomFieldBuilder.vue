@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { defineProps, defineEmits } from 'vue';
+import { defineProps, defineEmits, ref } from 'vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import InputLabel from '@/Components/InputLabel.vue';
@@ -12,6 +12,7 @@ export interface CustomField {
     type: 'text' | 'number' | 'select' | 'multiselect' | 'date' | 'boolean';
     required: boolean;
     options: string[];
+    sort_order: number;
 }
 
 const props = defineProps<{
@@ -32,14 +33,22 @@ const fieldTypes = [
     { value: 'multiselect', label: 'Dropdown (Multi Select)' },
 ];
 
+// Drag and drop state
+const draggedIndex = ref<number | null>(null);
+const dragOverIndex = ref<number | null>(null);
+
 const addField = () => {
-    const newFields = [...props.modelValue, { name: '', type: 'text' as const, required: false, options: [] }];
+    // New fields get sort_order based on array position (will be recalculated on reorder)
+    const nextOrder = props.modelValue.length * 10;
+    const newFields = [...props.modelValue, { name: '', type: 'text' as const, required: false, options: [], sort_order: nextOrder }];
     emit('update:modelValue', newFields);
 };
 
 const removeField = (index: number) => {
     const newFields = props.modelValue.filter((_, i) => i !== index);
-    emit('update:modelValue', newFields);
+    // Recalculate sort_order after removal
+    const reorderedFields = newFields.map((f, i) => ({ ...f, sort_order: i * 10 }));
+    emit('update:modelValue', reorderedFields);
 };
 
 const updateField = (index: number, key: keyof CustomField, value: any) => {
@@ -75,6 +84,53 @@ const updateOption = (fieldIndex: number, optionIndex: number, value: string) =>
 };
 
 const needsOptions = (type: string) => type === 'select' || type === 'multiselect';
+
+// Drag and drop handlers
+const onDragStart = (index: number, event: DragEvent) => {
+    draggedIndex.value = index;
+    if (event.dataTransfer) {
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', index.toString());
+    }
+};
+
+const onDragOver = (index: number, event: DragEvent) => {
+    event.preventDefault();
+    if (event.dataTransfer) {
+        event.dataTransfer.dropEffect = 'move';
+    }
+    dragOverIndex.value = index;
+};
+
+const onDragLeave = () => {
+    dragOverIndex.value = null;
+};
+
+const onDrop = (targetIndex: number, event: DragEvent) => {
+    event.preventDefault();
+
+    if (draggedIndex.value === null || draggedIndex.value === targetIndex) {
+        draggedIndex.value = null;
+        dragOverIndex.value = null;
+        return;
+    }
+
+    const newFields = [...props.modelValue];
+    const [draggedItem] = newFields.splice(draggedIndex.value, 1);
+    newFields.splice(targetIndex, 0, draggedItem);
+
+    // Recalculate sort_order based on new positions
+    const reorderedFields = newFields.map((f, i) => ({ ...f, sort_order: i * 10 }));
+
+    emit('update:modelValue', reorderedFields);
+    draggedIndex.value = null;
+    dragOverIndex.value = null;
+};
+
+const onDragEnd = () => {
+    draggedIndex.value = null;
+    dragOverIndex.value = null;
+};
 </script>
 
 <template>
@@ -90,9 +146,36 @@ const needsOptions = (type: string) => type === 'select' || type === 'multiselec
             No custom fields defined. Click "Add Custom Field" to define fields for items in this category.
         </div>
 
-        <div v-for="(field, index) in modelValue" :key="index" class="p-4 border rounded-lg bg-gray-50 space-y-4">
+        <div v-if="modelValue.length > 1" class="text-xs text-gray-500">
+            Drag fields to reorder them.
+        </div>
+
+        <div
+            v-for="(field, index) in modelValue"
+            :key="index"
+            :draggable="modelValue.length > 1"
+            @dragstart="onDragStart(index, $event)"
+            @dragover="onDragOver(index, $event)"
+            @dragleave="onDragLeave"
+            @drop="onDrop(index, $event)"
+            @dragend="onDragEnd"
+            class="p-4 border rounded-lg bg-gray-50 space-y-4 transition-all duration-150"
+            :class="{
+                'opacity-50': draggedIndex === index,
+                'border-indigo-400 border-2 bg-indigo-50': dragOverIndex === index && draggedIndex !== index,
+                'cursor-grab': modelValue.length > 1
+            }"
+        >
             <div class="flex items-start justify-between">
-                <span class="text-sm font-medium text-gray-700">Field {{ index + 1 }}</span>
+                <div class="flex items-center gap-2">
+                    <!-- Drag handle -->
+                    <div v-if="modelValue.length > 1" class="cursor-grab text-gray-400 hover:text-gray-600">
+                        <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8h16M4 16h16" />
+                        </svg>
+                    </div>
+                    <span class="text-sm font-medium text-gray-700">Field {{ index + 1 }}</span>
+                </div>
                 <DangerButton type="button" @click="removeField(index)" class="text-xs py-1 px-2">
                     Remove
                 </DangerButton>

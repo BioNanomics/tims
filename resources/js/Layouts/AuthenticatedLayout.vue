@@ -5,6 +5,8 @@ import Dropdown from '@/Components/Dropdown.vue';
 import DropdownLink from '@/Components/DropdownLink.vue';
 import NavLink from '@/Components/NavLink.vue';
 import ResponsiveNavLink from '@/Components/ResponsiveNavLink.vue';
+import LocationNavigationDropdown from '@/Components/LocationNavigationDropdown.vue';
+import ResponsiveLocationNavigation from '@/Components/ResponsiveLocationNavigation.vue';
 import { Link } from '@inertiajs/vue3';
 
 const showingNavigationDropdown = ref(false);
@@ -31,7 +33,7 @@ const showingNavigationDropdown = ref(false);
 
                             <!-- Navigation Links -->
                             <div
-                                class="hidden space-x-8 sm:-my-px sm:ms-10 sm:flex"
+                                class="hidden space-x-4 sm:-my-px sm:ms-10 sm:flex sm:items-center"
                             >
                                 <NavLink
                                     :href="route('dashboard')"
@@ -39,12 +41,7 @@ const showingNavigationDropdown = ref(false);
                                 >
                                     Dashboard
                                 </NavLink>
-                                <NavLink
-                                    :href="route('locations.index')"
-                                    :active="route().current('locations.*')"
-                                >
-                                    Locations
-                                </NavLink>
+                                <LocationNavigationDropdown />
                                 <NavLink
                                     :href="route('vendors.index')"
                                     :active="route().current('vendors.*')"
@@ -165,12 +162,6 @@ const showingNavigationDropdown = ref(false);
                             Dashboard
                         </ResponsiveNavLink>
                         <ResponsiveNavLink
-                            :href="route('locations.index')"
-                            :active="route().current('locations.*')"
-                        >
-                            Locations
-                        </ResponsiveNavLink>
-                        <ResponsiveNavLink
                             :href="route('vendors.index')"
                             :active="route().current('vendors.*')"
                         >
@@ -183,6 +174,9 @@ const showingNavigationDropdown = ref(false);
                             Notifications
                         </ResponsiveNavLink>
                     </div>
+
+                    <!-- Responsive Location Navigation -->
+                    <ResponsiveLocationNavigation />
 
                     <!-- Responsive Settings Options -->
                     <div

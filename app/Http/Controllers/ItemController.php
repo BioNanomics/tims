@@ -442,7 +442,8 @@ class ItemController extends Controller
 
         abort_if($item->location_id !== $location->id, 404);
 
-        $item->load(['categories', 'activeCheckouts.user', 'vendors']);
+        // Load categories with custom_fields for proper ordering of custom field values
+        $item->load(['categories:id,name,custom_fields', 'activeCheckouts.user', 'vendors']);
 
         return Inertia::render('Locations/Items/Show', [
             'location' => $location,

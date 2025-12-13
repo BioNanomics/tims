@@ -11,6 +11,7 @@ import InputError from '@/Components/InputError.vue';
 import Checkbox from '@/Components/Checkbox.vue';
 import CustomFieldInput, { type CustomFieldDefinition } from '@/Components/CustomFieldInput.vue';
 import CategoryTreeSelect, { type CategoryWithHierarchy } from '@/Components/CategoryTreeSelect.vue';
+import VendorPreferenceButtons from '@/Components/VendorPreferenceButtons.vue';
 
 interface Vendor {
     id: number;
@@ -28,6 +29,7 @@ interface CustomField {
     type: 'text' | 'number' | 'select' | 'multiselect' | 'date' | 'boolean';
     required: boolean;
     options: string[];
+    sort_order?: number;
 }
 
 interface Category extends CategoryWithHierarchy {
@@ -45,9 +47,9 @@ interface Item {
     id: number;
     name: string;
     sku: string | null;
-    price: number;
+    price: number | null;
     quantity_on_hand: number;
-    restock_threshold: number;
+    restock_threshold: number | null;
     consumable: boolean;
     notes: string | null;
     storage_location: string | null;
@@ -79,9 +81,9 @@ const initialVendors: VendorAssociation[] = (props.item.vendors || []).map(v => 
 const form = useForm({
     name: props.item.name,
     sku: props.item.sku || '',
-    price: props.item.price,
+    price: props.item.price ?? '',
     quantity_on_hand: props.item.quantity_on_hand,
-    restock_threshold: props.item.restock_threshold,
+    restock_threshold: props.item.restock_threshold ?? '',
     consumable: props.item.consumable,
     notes: props.item.notes || '',
     storage_location: props.item.storage_location || '',
@@ -93,6 +95,7 @@ const form = useForm({
 // Compute merged custom fields from all selected categories
 const mergedCustomFields = computed(() => {
     const fieldsMap = new Map<string, CustomFieldDefinition>();
+    let fieldIndex = 0;
 
     props.categories
         .filter(cat => form.category_ids.includes(cat.id))
@@ -101,25 +104,36 @@ const mergedCustomFields = computed(() => {
                 cat.custom_fields.forEach(field => {
                     // If field already exists, merge (keep the one with required=true if conflict)
                     const existing = fieldsMap.get(field.name);
+                    // Use sort_order if set, otherwise use index-based order
+                    const effectiveSortOrder = field.sort_order ?? (fieldIndex * 10);
                     if (existing) {
-                        // Merge: keep required if either is required, merge options
+                        // Merge: keep required if either is required, merge options, use lower sort_order
                         fieldsMap.set(field.name, {
                             ...existing,
                             required: existing.required || field.required,
                             options: [...new Set([...(existing.options || []), ...(field.options || [])])],
+                            sort_order: Math.min(existing.sort_order ?? 9999, effectiveSortOrder),
                             categoryName: existing.categoryName + ', ' + cat.name,
                         });
                     } else {
                         fieldsMap.set(field.name, {
                             ...field,
+                            sort_order: effectiveSortOrder,
                             categoryName: cat.name,
                         });
                     }
+                    fieldIndex++;
                 });
             }
         });
 
-    return Array.from(fieldsMap.values());
+    // Sort by sort_order (lower values first), then by name for stable ordering
+    return Array.from(fieldsMap.values()).sort((a, b) => {
+        const orderA = a.sort_order ?? 9999;
+        const orderB = b.sort_order ?? 9999;
+        if (orderA !== orderB) return orderA - orderB;
+        return a.name.localeCompare(b.name);
+    });
 });
 
 const addVendor = () => {
@@ -187,8 +201,8 @@ const deleteItem = () => {
                             </div>
 
                             <div>
-                                <InputLabel for="price" value="Price" />
-                                <TextInput id="price" v-model="form.price" type="number" step="0.01" class="mt-1 block w-full" required />
+                                <InputLabel for="price" value="Price (Optional)" />
+                                <TextInput id="price" v-model="form.price" type="number" step="0.01" min="0" class="mt-1 block w-full" placeholder="0.00" />
                                 <InputError :message="form.errors.price" class="mt-2" />
                             </div>
 
@@ -199,8 +213,8 @@ const deleteItem = () => {
                             </div>
 
                             <div>
-                                <InputLabel for="restock_threshold" value="Restock Threshold" />
-                                <TextInput id="restock_threshold" v-model="form.restock_threshold" type="number" class="mt-1 block w-full" required />
+                                <InputLabel for="restock_threshold" value="Restock Threshold (Optional)" />
+                                <TextInput id="restock_threshold" v-model="form.restock_threshold" type="number" min="0" class="mt-1 block w-full" placeholder="Leave blank if not tracked" />
                                 <InputError :message="form.errors.restock_threshold" class="mt-2" />
                             </div>
 
@@ -226,58 +240,62 @@ const deleteItem = () => {
                                 No vendors added. Click "Add Vendor" to associate vendors with this item.
                             </div>
 
-                            <div v-for="(vendorAssoc, index) in form.vendors" :key="index" class="mb-4 p-4 border rounded-lg bg-gray-50">
-                                <div class="flex items-start justify-between mb-3">
-                                    <span class="text-sm font-medium text-gray-700">Vendor {{ index + 1 }}</span>
-                                    <DangerButton type="button" @click="removeVendor(index)" class="text-xs py-1 px-2">
-                                        Remove
-                                    </DangerButton>
-                                </div>
-                                <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                                    <div>
-                                        <InputLabel :for="`vendor_${index}`" value="Vendor" />
+                            <div v-for="(vendorAssoc, index) in form.vendors" :key="index" class="mb-3 p-3 border rounded-lg bg-gray-50">
+                                <div class="flex flex-wrap items-end gap-2">
+                                    <!-- Vendor Select -->
+                                    <div class="flex-1 min-w-[150px]">
+                                        <InputLabel :for="`vendor_${index}`" value="Vendor" class="text-xs" />
                                         <select
                                             :id="`vendor_${index}`"
                                             v-model="vendorAssoc.vendor_id"
-                                            class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                                            class="mt-1 block w-full text-sm border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
                                             required
                                         >
-                                            <option value="">Select a vendor...</option>
-                                            <optgroup v-if="getAvailableVendors(index).filter(v => v.is_global).length > 0" label="Global Vendors">
+                                            <option value="">Select...</option>
+                                            <optgroup v-if="getAvailableVendors(index).filter(v => v.is_global).length > 0" label="Global">
                                                 <option v-for="vendor in getAvailableVendors(index).filter(v => v.is_global)" :key="vendor.id" :value="vendor.id">
                                                     {{ vendor.name }}
                                                 </option>
                                             </optgroup>
-                                            <optgroup v-if="getAvailableVendors(index).filter(v => !v.is_global).length > 0" label="Local Vendors">
+                                            <optgroup v-if="getAvailableVendors(index).filter(v => !v.is_global).length > 0" label="Local">
                                                 <option v-for="vendor in getAvailableVendors(index).filter(v => !v.is_global)" :key="vendor.id" :value="vendor.id">
                                                     {{ vendor.name }}
                                                 </option>
                                             </optgroup>
                                         </select>
-                                        <InputError :message="(form.errors as any)[`vendors.${index}.vendor_id`]" class="mt-2" />
+                                        <InputError :message="(form.errors as any)[`vendors.${index}.vendor_id`]" class="mt-1 text-xs" />
                                     </div>
-                                    <div>
-                                        <InputLabel :for="`item_number_${index}`" value="Item Number" />
-                                        <TextInput :id="`item_number_${index}`" v-model="vendorAssoc.item_number" type="text" class="mt-1 block w-full" placeholder="Vendor's SKU/Part #" />
-                                        <InputError :message="(form.errors as any)[`vendors.${index}.item_number`]" class="mt-2" />
+                                    <!-- Item Number -->
+                                    <div class="w-32">
+                                        <InputLabel :for="`item_number_${index}`" value="Item #" class="text-xs" />
+                                        <TextInput :id="`item_number_${index}`" v-model="vendorAssoc.item_number" type="text" class="mt-1 block w-full text-sm" placeholder="SKU" />
+                                        <InputError :message="(form.errors as any)[`vendors.${index}.item_number`]" class="mt-1 text-xs" />
                                     </div>
-                                    <div>
-                                        <InputLabel :for="`product_link_${index}`" value="Product Link" />
-                                        <TextInput :id="`product_link_${index}`" v-model="vendorAssoc.product_link" type="url" class="mt-1 block w-full" placeholder="https://..." />
-                                        <InputError :message="(form.errors as any)[`vendors.${index}.product_link`]" class="mt-2" />
+                                    <!-- Product Link -->
+                                    <div class="flex-1 min-w-[120px]">
+                                        <InputLabel :for="`product_link_${index}`" value="Link" class="text-xs" />
+                                        <TextInput :id="`product_link_${index}`" v-model="vendorAssoc.product_link" type="url" class="mt-1 block w-full text-sm" placeholder="https://..." />
+                                        <InputError :message="(form.errors as any)[`vendors.${index}.product_link`]" class="mt-1 text-xs" />
                                     </div>
-                                    <div>
-                                        <InputLabel :for="`preference_${index}`" value="Preference" />
-                                        <select
-                                            :id="`preference_${index}`"
-                                            v-model="vendorAssoc.preference"
-                                            class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                                    <!-- Preference Buttons -->
+                                    <div class="flex-shrink-0">
+                                        <InputLabel value="Pref" class="text-xs" />
+                                        <div class="mt-1">
+                                            <VendorPreferenceButtons v-model="vendorAssoc.preference" />
+                                        </div>
+                                    </div>
+                                    <!-- Remove Button -->
+                                    <div class="flex-shrink-0">
+                                        <button
+                                            type="button"
+                                            @click="removeVendor(index)"
+                                            class="p-2 text-red-600 hover:text-red-800 hover:bg-red-50 rounded-md transition-colors"
+                                            title="Remove vendor"
                                         >
-                                            <option value="">Neutral</option>
-                                            <option value="preferred">Preferred</option>
-                                            <option value="discouraged">Discouraged</option>
-                                        </select>
-                                        <InputError :message="(form.errors as any)[`vendors.${index}.preference`]" class="mt-2" />
+                                            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                            </svg>
+                                        </button>
                                     </div>
                                 </div>
                             </div>

@@ -2,12 +2,22 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link } from '@inertiajs/vue3';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
+import { computed } from 'vue';
+
+interface CustomField {
+    name: string;
+    type: 'text' | 'number' | 'select' | 'multiselect' | 'date' | 'boolean';
+    required: boolean;
+    options: string[];
+    sort_order?: number;
+}
 
 interface Category {
     id: number;
     name: string;
     description: string | null;
     parent_id: number | null;
+    custom_fields: CustomField[] | null;
     children?: Category[];
     parent?: Category;
 }
@@ -17,11 +27,47 @@ interface Location {
     name: string;
 }
 
-defineProps<{
+const props = defineProps<{
     location: Location;
     category: Category;
     fullPath: string;
 }>();
+
+// Sort custom fields by sort_order, preserving original order for fields without sort_order
+const sortedCustomFields = computed(() => {
+    if (!props.category.custom_fields || !Array.isArray(props.category.custom_fields)) {
+        return [];
+    }
+    const fields = props.category.custom_fields;
+    // Check if any field has a sort_order set
+    const hasAnySortOrder = fields.some(f => f.sort_order !== undefined && f.sort_order !== null);
+
+    if (!hasAnySortOrder) {
+        // No sort_order values - return in original order
+        return fields;
+    }
+
+    // Sort by sort_order (fields without sort_order get their index position)
+    return [...fields]
+        .map((f, i) => ({ ...f, _sortOrder: f.sort_order ?? i * 10 }))
+        .sort((a, b) => {
+            if (a._sortOrder !== b._sortOrder) return a._sortOrder - b._sortOrder;
+            return a.name.localeCompare(b.name);
+        });
+});
+
+// Format field type for display
+const formatFieldType = (type: string): string => {
+    const typeLabels: Record<string, string> = {
+        'text': 'Text',
+        'number': 'Number',
+        'date': 'Date',
+        'boolean': 'Checkbox (Yes/No)',
+        'select': 'Dropdown (Single)',
+        'multiselect': 'Dropdown (Multi)',
+    };
+    return typeLabels[type] || type;
+};
 </script>
 
 <template>
@@ -70,6 +116,57 @@ defineProps<{
                                 </dd>
                             </div>
                         </dl>
+                    </div>
+                </div>
+
+                <!-- Custom Fields -->
+                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div class="p-6">
+                        <h3 class="text-lg font-medium text-gray-900 mb-4">Custom Fields ({{ sortedCustomFields.length }})</h3>
+
+                        <div v-if="sortedCustomFields.length === 0" class="text-sm text-gray-500 italic">
+                            No custom fields defined for this category.
+                        </div>
+
+                        <div v-else class="overflow-x-auto">
+                            <table class="min-w-full divide-y divide-gray-200">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Field Name</th>
+                                        <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Type</th>
+                                        <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Required</th>
+                                        <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Options</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="bg-white divide-y divide-gray-200">
+                                    <tr v-for="(field, index) in sortedCustomFields" :key="index">
+                                        <td class="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900">
+                                            {{ field.name }}
+                                        </td>
+                                        <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-500">
+                                            {{ formatFieldType(field.type) }}
+                                        </td>
+                                        <td class="px-4 py-3 whitespace-nowrap text-sm">
+                                            <span v-if="field.required" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                                Yes
+                                            </span>
+                                            <span v-else class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
+                                                No
+                                            </span>
+                                        </td>
+                                        <td class="px-4 py-3 text-sm text-gray-500">
+                                            <template v-if="field.type === 'select' || field.type === 'multiselect'">
+                                                <span v-if="field.options && field.options.length > 0" class="text-xs">
+                                                    {{ field.options.join(', ') }}
+                                                </span>
+                                                <span v-else class="text-gray-400 italic">No options defined</span>
+                                            </template>
+                                            <span v-else class="text-gray-400">—</span>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
 

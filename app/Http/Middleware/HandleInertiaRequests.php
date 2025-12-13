@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Location;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -34,6 +35,38 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $request->user(),
             ],
+            'locations' => fn () => $this->getUserLocations($request),
         ];
+    }
+
+    /**
+     * Get the locations the current user has access to.
+     *
+     * @return array<int, array{id: int, name: string}>
+     */
+    private function getUserLocations(Request $request): array
+    {
+        $user = $request->user();
+
+        if (!$user) {
+            return [];
+        }
+
+        // Global admins can see all locations
+        if ($user->isAdmin()) {
+            return Location::orderBy('name')
+                ->get(['id', 'name'])
+                ->toArray();
+        }
+
+        // Regular users see their associated locations
+        return $user->locations()
+            ->orderBy('name')
+            ->get(['locations.id', 'locations.name'])
+            ->map(fn ($location) => [
+                'id' => $location->id,
+                'name' => $location->name,
+            ])
+            ->toArray();
     }
 }

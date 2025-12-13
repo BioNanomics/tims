@@ -4,7 +4,8 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import CategoryTreeSelect, { type CategoryWithHierarchy } from '@/Components/CategoryTreeSelect.vue';
-import { ref, watch, computed } from 'vue';
+import BarcodeScanner from '@/Components/BarcodeScanner.vue';
+import { ref, watch, computed, onMounted } from 'vue';
 import { decimalToFraction } from '@/Utils/fractionUtils';
 
 interface ItemCategory {
@@ -17,8 +18,8 @@ interface Item {
     name: string;
     sku: string | null;
     quantity_on_hand: number;
-    restock_threshold: number;
-    price: number;
+    restock_threshold: number | null;
+    price: number | null;
     consumable: boolean;
     categories: ItemCategory[];
 }
@@ -48,6 +49,7 @@ interface CustomFieldDefinition {
     type: 'text' | 'number' | 'date' | 'boolean' | 'select' | 'multiselect';
     required: boolean;
     options?: string[];
+    sort_order?: number;
     unique_values?: NumberValueInfo[]; // For number fields with few distinct values
 }
 
@@ -102,6 +104,51 @@ const selectedVendorIds = ref<number[]>(
 );
 const customFieldFilters = ref<CustomFieldFilters>(props.filters.custom_fields || {});
 const showFilters = ref(false);
+
+// Barcode scanner state
+const showBarcodeScanner = ref(false);
+const isMobileDevice = ref(false);
+const barcodeError = ref('');
+
+// Detect mobile/touch devices
+onMounted(() => {
+    isMobileDevice.value = 'ontouchstart' in window ||
+        navigator.maxTouchPoints > 0 ||
+        window.matchMedia('(pointer: coarse)').matches;
+});
+
+// Handle barcode scan result
+const handleBarcodeScan = (barcode: string) => {
+    showBarcodeScanner.value = false;
+    barcodeError.value = '';
+
+    // Set the search value to the scanned barcode
+    search.value = barcode;
+
+    // Perform search and check for single match
+    const params = buildFilterParams();
+    router.get(route('locations.items.index', props.location.id), params, {
+        preserveState: true,
+        replace: true,
+        onSuccess: (page: any) => {
+            const items = page.props.items as PaginatedItems;
+            // If exactly one item matches, navigate directly to it
+            if (items.data.length === 1) {
+                router.visit(route('locations.items.show', [props.location.id, items.data[0].id]));
+            }
+        },
+    });
+};
+
+// Handle barcode scanner error
+const handleBarcodeError = (message: string) => {
+    barcodeError.value = message;
+};
+
+// Close barcode scanner
+const closeBarcodeScanner = () => {
+    showBarcodeScanner.value = false;
+};
 
 // Debounce timer
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -413,13 +460,26 @@ const hasCustomFieldValue = (value: any): boolean => {
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
                 <!-- Search and Filter Toggle -->
                 <div class="mb-4 flex flex-wrap gap-4 items-center">
-                    <div class="flex-1 min-w-64">
+                    <div class="flex-1 min-w-64 flex gap-2">
                         <input
                             v-model="search"
                             type="text"
                             placeholder="Search by name, SKU, or description..."
-                            class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                            class="flex-1 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                         />
+                        <!-- Barcode Scanner Button (Mobile Only) -->
+                        <button
+                            v-if="isMobileDevice"
+                            @click="showBarcodeScanner = true"
+                            type="button"
+                            class="inline-flex items-center justify-center px-3 py-2 border border-gray-300 rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            title="Scan barcode"
+                            aria-label="Scan barcode"
+                        >
+                            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" />
+                            </svg>
+                        </button>
                     </div>
                     <button
                         @click="showFilters = !showFilters"
@@ -433,6 +493,21 @@ const hasCustomFieldValue = (value: any): boolean => {
                             Active
                         </span>
                     </button>
+                </div>
+
+                <!-- Barcode Error Message -->
+                <div v-if="barcodeError" class="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg">
+                    <div class="flex items-start gap-2">
+                        <svg class="h-5 w-5 text-red-500 flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
+                            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd" />
+                        </svg>
+                        <p class="text-sm text-red-700">{{ barcodeError }}</p>
+                        <button @click="barcodeError = ''" class="ml-auto text-red-500 hover:text-red-700">
+                            <svg class="h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
+                                <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" />
+                            </svg>
+                        </button>
+                    </div>
                 </div>
 
                 <!-- Filter Panel -->
@@ -714,11 +789,14 @@ const hasCustomFieldValue = (value: any): boolean => {
                                                 <span v-else class="text-sm text-gray-400">—</span>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap">
-                                                <span :class="['text-sm', item.quantity_on_hand <= item.restock_threshold ? 'text-red-600 font-semibold' : 'text-gray-900']">
+                                                <span :class="['text-sm', item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold ? 'text-red-600 font-semibold' : 'text-gray-900']">
                                                     {{ item.quantity_on_hand }}
                                                 </span>
                                             </td>
-                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${{ Number(item.price).toFixed(2) }}</td>
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                                                <template v-if="item.price !== null">${{ Number(item.price).toFixed(2) }}</template>
+                                                <span v-else class="text-gray-400">—</span>
+                                            </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ item.consumable ? 'Consumable' : 'Durable' }}</td>
                                             <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                                                 <Link :href="route('locations.items.edit', [location.id, item.id])" class="text-indigo-600 hover:text-indigo-900">
@@ -766,4 +844,12 @@ const hasCustomFieldValue = (value: any): boolean => {
             </div>
         </div>
     </AuthenticatedLayout>
+
+    <!-- Barcode Scanner Modal -->
+    <BarcodeScanner
+        v-if="showBarcodeScanner"
+        @scanned="handleBarcodeScan"
+        @error="handleBarcodeError"
+        @close="closeBarcodeScanner"
+    />
 </template>

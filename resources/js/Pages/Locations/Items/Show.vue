@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, useForm, router } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import TextInput from '@/Components/TextInput.vue';
@@ -25,18 +26,27 @@ interface Vendor {
     };
 }
 
+interface CustomFieldDefinition {
+    name: string;
+    type: string;
+    required: boolean;
+    options: string[];
+    sort_order?: number;
+}
+
 interface Category {
     id: number;
     name: string;
+    custom_fields?: CustomFieldDefinition[] | null;
 }
 
 interface Item {
     id: number;
     name: string;
     sku: string | null;
-    price: number;
+    price: number | null;
     quantity_on_hand: number;
-    restock_threshold: number;
+    restock_threshold: number | null;
     consumable: boolean;
     notes: string | null;
     storage_location: string | null;
@@ -97,6 +107,56 @@ function formatDate(dateString: string): string {
 
 const hasCustomFields = props.item.custom_field_values && Object.keys(props.item.custom_field_values).length > 0;
 
+// Sort vendors by preference: preferred first, then neutral, then discouraged
+const sortedVendors = computed(() => {
+    if (!props.item.vendors || props.item.vendors.length === 0) return [];
+
+    const preferenceOrder: Record<string, number> = {
+        'preferred': 0,
+        '': 1,
+        'discouraged': 2,
+    };
+
+    return [...props.item.vendors].sort((a, b) => {
+        const prefA = a.pivot?.preference || '';
+        const prefB = b.pivot?.preference || '';
+        return (preferenceOrder[prefA] ?? 1) - (preferenceOrder[prefB] ?? 1);
+    });
+});
+
+// Build a sorted list of custom field entries based on category definitions
+const sortedCustomFieldEntries = computed(() => {
+    if (!props.item.custom_field_values) return [];
+
+    // Build a map of field name -> sort_order from category custom_fields
+    // Track original index for fields without sort_order
+    const fieldOrderMap = new Map<string, number>();
+    let fieldIndex = 0;
+    props.item.categories.forEach(cat => {
+        if (cat.custom_fields && Array.isArray(cat.custom_fields)) {
+            cat.custom_fields.forEach(field => {
+                const existingOrder = fieldOrderMap.get(field.name);
+                // Use sort_order if set, otherwise use index-based order
+                const fieldOrder = field.sort_order ?? (fieldIndex * 10);
+                if (existingOrder === undefined || fieldOrder < existingOrder) {
+                    fieldOrderMap.set(field.name, fieldOrder);
+                }
+                fieldIndex++;
+            });
+        }
+    });
+
+    // Convert custom_field_values to sorted array of [key, value] pairs
+    // For fields not in any category definition, use a high default order
+    const entries = Object.entries(props.item.custom_field_values);
+    return entries.sort((a, b) => {
+        const orderA = fieldOrderMap.get(a[0]) ?? 9999;
+        const orderB = fieldOrderMap.get(b[0]) ?? 9999;
+        if (orderA !== orderB) return orderA - orderB;
+        return a[0].localeCompare(b[0]);
+    });
+});
+
 function formatCustomFieldValue(value: any): string {
     if (value === null || value === undefined || value === '') {
         return '—';
@@ -144,18 +204,24 @@ function formatCustomFieldValue(value: any): string {
                             </div>
                             <div>
                                 <dt class="text-sm font-medium text-gray-500">Price</dt>
-                                <dd class="mt-1 text-sm text-gray-900">${{ Number(item.price).toFixed(2) }}</dd>
+                                <dd class="mt-1 text-sm text-gray-900">
+                                    <template v-if="item.price !== null">${{ Number(item.price).toFixed(2) }}</template>
+                                    <span v-else class="text-gray-400">—</span>
+                                </dd>
                             </div>
                             <div>
                                 <dt class="text-sm font-medium text-gray-500">Quantity on Hand</dt>
-                                <dd :class="['mt-1 text-sm font-semibold', item.quantity_on_hand <= item.restock_threshold ? 'text-red-600' : 'text-gray-900']">
+                                <dd :class="['mt-1 text-sm font-semibold', item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold ? 'text-red-600' : 'text-gray-900']">
                                     {{ item.quantity_on_hand }}
-                                    <span v-if="item.quantity_on_hand <= item.restock_threshold" class="text-xs">(Low Stock)</span>
+                                    <span v-if="item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold" class="text-xs">(Low Stock)</span>
                                 </dd>
                             </div>
                             <div>
                                 <dt class="text-sm font-medium text-gray-500">Restock Threshold</dt>
-                                <dd class="mt-1 text-sm text-gray-900">{{ item.restock_threshold }}</dd>
+                                <dd class="mt-1 text-sm text-gray-900">
+                                    <template v-if="item.restock_threshold !== null">{{ item.restock_threshold }}</template>
+                                    <span v-else class="text-gray-400">Not tracked</span>
+                                </dd>
                             </div>
                             <div>
                                 <dt class="text-sm font-medium text-gray-500">Type</dt>
@@ -186,7 +252,7 @@ function formatCustomFieldValue(value: any): string {
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Custom Fields</h3>
                         <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <div v-for="(value, key) in item.custom_field_values" :key="key">
+                            <div v-for="[key, value] in sortedCustomFieldEntries" :key="key">
                                 <dt class="text-sm font-medium text-gray-500">{{ key }}</dt>
                                 <dd class="mt-1 text-sm text-gray-900">{{ formatCustomFieldValue(value) }}</dd>
                             </div>
@@ -209,7 +275,7 @@ function formatCustomFieldValue(value: any): string {
                                     </tr>
                                 </thead>
                                 <tbody class="bg-white divide-y divide-gray-200">
-                                    <tr v-for="vendor in item.vendors" :key="vendor.id">
+                                    <tr v-for="vendor in sortedVendors" :key="vendor.id">
                                         <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                                             {{ vendor.name }}
                                             <span v-if="vendor.is_global" class="ml-1 text-xs text-gray-500">(Global)</span>

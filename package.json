@@ -21,7 +21,11 @@
         "tailwindcss": "^3.4.0",
         "typescript": "^5.6.3",
         "vite": "^6.0.0",
+        "vitest": "^4.0.15",
         "vue": "^3.4.0",
         "vue-tsc": "^2.0.24"
+    },
+    "dependencies": {
+        "html5-qrcode": "^2.3.8"
     }
 }
