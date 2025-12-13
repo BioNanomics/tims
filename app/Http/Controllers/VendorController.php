@@ -111,7 +111,7 @@ class VendorController extends Controller
     {
         $vendor->load('createdBy', 'location');
 
-        // Get items from this vendor with their locations
+        // Get items from this vendor with their locations (using the many-to-many relationship)
         $items = $vendor->items()
             ->with('location')
             ->orderBy('name')

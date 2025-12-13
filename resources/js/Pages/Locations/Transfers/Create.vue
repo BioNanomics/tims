@@ -15,7 +15,7 @@ interface Location {
 interface Item {
     id: number;
     name: string;
-    item_number: string;
+    sku: string | null;
     quantity_on_hand: number;
 }
 
@@ -178,7 +178,7 @@ const submit = () => {
                                         }}
                                     </option>
                                     <option v-for="item in availableItems" :key="item.id" :value="item.id">
-                                        {{ item.name }} ({{ item.item_number }}) - Qty: {{ item.quantity_on_hand }}
+                                        {{ item.name }}{{ item.sku ? ` (${item.sku})` : '' }} - Qty: {{ item.quantity_on_hand }}
                                     </option>
                                 </select>
                                 <InputError :message="form.errors.item_id" class="mt-2" />

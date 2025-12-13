@@ -21,21 +21,13 @@ class ItemTest extends TestCase
         $location = Location::factory()->create();
         $location->addUser($user, 'admin');
 
-        $vendor = Vendor::create([
-            'name' => 'Test Vendor',
-            'is_global' => true,
-            'created_by_user_id' => $user->id,
-        ]);
-
         $response = $this->actingAs($user)->post(route('locations.items.store', $location), [
             'name' => 'Test Item',
-            'item_number' => 'ITEM-001',
             'sku' => 'SKU-001',
             'price' => 99.99,
             'quantity_on_hand' => 10,
             'restock_threshold' => 5,
             'consumable' => false,
-            'vendor_id' => $vendor->id,
             'storage_location' => 'Shelf A1',
         ]);
 
@@ -44,7 +36,6 @@ class ItemTest extends TestCase
         $this->assertDatabaseHas('items', [
             'location_id' => $location->id,
             'name' => 'Test Item',
-            'item_number' => 'ITEM-001',
             'sku' => 'SKU-001',
             'quantity_on_hand' => 10,
         ]);
@@ -320,5 +311,189 @@ class ItemTest extends TestCase
         ]);
 
         $response->assertForbidden();
+    }
+
+    public function test_admin_can_create_item_with_multiple_vendors(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $vendor1 = Vendor::create([
+            'name' => 'Vendor One',
+            'is_global' => true,
+            'created_by_user_id' => $user->id,
+        ]);
+
+        $vendor2 = Vendor::create([
+            'name' => 'Vendor Two',
+            'is_global' => true,
+            'created_by_user_id' => $user->id,
+        ]);
+
+        $response = $this->actingAs($user)->post(route('locations.items.store', $location), [
+            'name' => 'Multi-Vendor Item',
+            'sku' => 'SKU-MV-001',
+            'price' => 49.99,
+            'quantity_on_hand' => 20,
+            'restock_threshold' => 5,
+            'consumable' => false,
+            'vendors' => [
+                [
+                    'vendor_id' => $vendor1->id,
+                    'item_number' => 'V1-PART-123',
+                    'product_link' => 'https://vendor1.com/product/123',
+                ],
+                [
+                    'vendor_id' => $vendor2->id,
+                    'item_number' => 'V2-SKU-456',
+                    'product_link' => 'https://vendor2.com/item/456',
+                ],
+            ],
+        ]);
+
+        $response->assertRedirect(route('locations.items.index', $location));
+
+        $item = Item::where('name', 'Multi-Vendor Item')->first();
+        $this->assertNotNull($item);
+        $this->assertCount(2, $item->vendors);
+
+        // Check vendor 1 pivot data
+        $itemVendor1 = $item->vendors->where('id', $vendor1->id)->first();
+        $this->assertNotNull($itemVendor1);
+        $this->assertEquals('V1-PART-123', $itemVendor1->pivot->item_number);
+        $this->assertEquals('https://vendor1.com/product/123', $itemVendor1->pivot->product_link);
+
+        // Check vendor 2 pivot data
+        $itemVendor2 = $item->vendors->where('id', $vendor2->id)->first();
+        $this->assertNotNull($itemVendor2);
+        $this->assertEquals('V2-SKU-456', $itemVendor2->pivot->item_number);
+        $this->assertEquals('https://vendor2.com/item/456', $itemVendor2->pivot->product_link);
+    }
+
+    public function test_admin_can_update_item_vendors(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $vendor1 = Vendor::create([
+            'name' => 'Vendor One',
+            'is_global' => true,
+            'created_by_user_id' => $user->id,
+        ]);
+
+        $vendor2 = Vendor::create([
+            'name' => 'Vendor Two',
+            'is_global' => true,
+            'created_by_user_id' => $user->id,
+        ]);
+
+        $item = $location->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Initially attach vendor1
+        $item->vendors()->attach($vendor1->id, [
+            'item_number' => 'OLD-PART-NUM',
+            'product_link' => 'https://old-link.com',
+        ]);
+
+        // Update to replace vendor1 with vendor2 and new data
+        $response = $this->actingAs($user)->patch(route('locations.items.update', [$location, $item]), [
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+            'vendors' => [
+                [
+                    'vendor_id' => $vendor2->id,
+                    'item_number' => 'NEW-PART-789',
+                    'product_link' => 'https://new-vendor.com/product',
+                ],
+            ],
+        ]);
+
+        $response->assertRedirect(route('locations.items.show', [$location, $item]));
+
+        $item->refresh();
+        $this->assertCount(1, $item->vendors);
+        $this->assertFalse($item->vendors->contains('id', $vendor1->id));
+        $this->assertTrue($item->vendors->contains('id', $vendor2->id));
+
+        $itemVendor2 = $item->vendors->first();
+        $this->assertEquals('NEW-PART-789', $itemVendor2->pivot->item_number);
+        $this->assertEquals('https://new-vendor.com/product', $itemVendor2->pivot->product_link);
+    }
+
+    public function test_admin_can_remove_all_vendors_from_item(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $vendor = Vendor::create([
+            'name' => 'Test Vendor',
+            'is_global' => true,
+            'created_by_user_id' => $user->id,
+        ]);
+
+        $item = $location->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $item->vendors()->attach($vendor->id, [
+            'item_number' => 'PART-123',
+            'product_link' => null,
+        ]);
+
+        // Update with empty vendors array
+        $response = $this->actingAs($user)->patch(route('locations.items.update', [$location, $item]), [
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+            'vendors' => [],
+        ]);
+
+        $response->assertRedirect(route('locations.items.show', [$location, $item]));
+
+        $item->refresh();
+        $this->assertCount(0, $item->vendors);
+    }
+
+    public function test_vendor_show_page_displays_items_with_pivot_data(): void
+    {
+        $user = User::factory()->create(['is_admin' => true]);
+        $location = Location::factory()->create();
+
+        $vendor = Vendor::create([
+            'name' => 'Test Vendor',
+            'is_global' => true,
+            'created_by_user_id' => $user->id,
+        ]);
+
+        $item = $location->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $item->vendors()->attach($vendor->id, [
+            'item_number' => 'VENDOR-SKU-999',
+            'product_link' => 'https://vendor.com/product/999',
+        ]);
+
+        $response = $this->actingAs($user)->get(route('vendors.show', $vendor));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Vendors/Show')
+            ->has('items', 1)
+            ->where('items.0.pivot.item_number', 'VENDOR-SKU-999')
+            ->where('items.0.pivot.product_link', 'https://vendor.com/product/999')
+        );
     }
 }

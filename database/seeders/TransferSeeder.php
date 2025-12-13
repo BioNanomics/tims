@@ -113,7 +113,6 @@ class TransferSeeder extends Seeder
         Item::create([
             'location_id' => $teamAlpha->id,
             'name' => 'SPARK MAX Motor Controller',
-            'item_number' => 'CTL-002-RECV',
             'sku' => 'REV-11-2158',
             'price' => 90.00,
             'quantity_on_hand' => 2,

@@ -111,7 +111,7 @@ class TransferController extends Controller
         }
 
         $items = $sourceLocation->items()
-            ->select(['id', 'name', 'item_number', 'quantity_on_hand'])
+            ->select(['id', 'name', 'sku', 'quantity_on_hand'])
             ->orderBy('name')
             ->get();
 
@@ -516,14 +516,11 @@ class TransferController extends Controller
                 // Create new item at destination
                 $newItem = $destinationLocation->items()->create([
                     'name' => $sourceItem->name,
-                    'item_number' => $sourceItem->item_number,
                     'sku' => $sourceItem->sku,
                     'price' => $sourceItem->price,
                     'quantity_on_hand' => $quantityApproved,
                     'restock_threshold' => $sourceItem->restock_threshold,
                     'consumable' => $sourceItem->consumable,
-                    'vendor_id' => $sourceItem->vendor_id,
-                    'product_link' => $sourceItem->product_link,
                     'notes' => $sourceItem->notes,
                     'storage_location' => $sourceItem->storage_location,
                     'custom_field_values' => $sourceItem->custom_field_values,
@@ -531,6 +528,14 @@ class TransferController extends Controller
 
                 // Copy categories
                 $newItem->categories()->attach($sourceItem->categories->pluck('id'));
+
+                // Copy vendor associations with their pivot data
+                foreach ($sourceItem->vendors as $vendor) {
+                    $newItem->vendors()->attach($vendor->id, [
+                        'item_number' => $vendor->pivot->item_number,
+                        'product_link' => $vendor->pivot->product_link,
+                    ]);
+                }
 
                 // Update transfer item
                 $transferItem->update([

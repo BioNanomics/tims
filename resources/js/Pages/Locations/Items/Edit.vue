@@ -13,6 +13,10 @@ interface Vendor {
     id: number;
     name: string;
     is_global: boolean;
+    pivot?: {
+        item_number: string | null;
+        product_link: string | null;
+    };
 }
 
 interface Category {
@@ -20,10 +24,15 @@ interface Category {
     name: string;
 }
 
+interface VendorAssociation {
+    vendor_id: number | '';
+    item_number: string;
+    product_link: string;
+}
+
 interface Item {
     id: number;
     name: string;
-    item_number: string;
     sku: string | null;
     price: number;
     quantity_on_hand: number;
@@ -31,10 +40,10 @@ interface Item {
     consumable: boolean;
     vendor_id: number | null;
     vendor: Vendor | null;
-    product_link: string | null;
     notes: string | null;
     storage_location: string | null;
     categories: Category[];
+    vendors: Vendor[];
 }
 
 interface Location {
@@ -49,20 +58,45 @@ const props = defineProps<{
     categories: Category[];
 }>();
 
+// Transform existing vendors to the form format
+const initialVendors: VendorAssociation[] = (props.item.vendors || []).map(v => ({
+    vendor_id: v.id,
+    item_number: v.pivot?.item_number || '',
+    product_link: v.pivot?.product_link || '',
+}));
+
 const form = useForm({
     name: props.item.name,
-    item_number: props.item.item_number,
     sku: props.item.sku || '',
     price: props.item.price,
     quantity_on_hand: props.item.quantity_on_hand,
     restock_threshold: props.item.restock_threshold,
     consumable: props.item.consumable,
-    vendor_id: props.item.vendor_id || '' as string | number,
-    product_link: props.item.product_link || '',
     notes: props.item.notes || '',
     storage_location: props.item.storage_location || '',
     category_ids: props.item.categories?.map(c => c.id) || [] as number[],
+    vendors: initialVendors,
 });
+
+const addVendor = () => {
+    form.vendors.push({
+        vendor_id: '',
+        item_number: '',
+        product_link: '',
+    });
+};
+
+const removeVendor = (index: number) => {
+    form.vendors.splice(index, 1);
+};
+
+const getAvailableVendors = (currentIndex: number) => {
+    const selectedVendorIds = form.vendors
+        .filter((_, index) => index !== currentIndex)
+        .map(v => v.vendor_id)
+        .filter(id => id !== '');
+    return props.vendors.filter(v => !selectedVendorIds.includes(v.id));
+};
 
 const submit = () => {
     form.patch(route('locations.items.update', [props.location.id, props.item.id]));
@@ -102,12 +136,6 @@ const deleteItem = () => {
                             </div>
 
                             <div>
-                                <InputLabel for="item_number" value="Item Number" />
-                                <TextInput id="item_number" v-model="form.item_number" type="text" class="mt-1 block w-full" required />
-                                <InputError :message="form.errors.item_number" class="mt-2" />
-                            </div>
-
-                            <div>
                                 <InputLabel for="sku" value="SKU (Optional)" />
                                 <TextInput id="sku" v-model="form.sku" type="text" class="mt-1 block w-full" />
                                 <InputError :message="form.errors.sku" class="mt-2" />
@@ -137,33 +165,63 @@ const deleteItem = () => {
                                 <InputError :message="form.errors.storage_location" class="mt-2" />
                             </div>
 
-                            <div>
-                                <InputLabel for="vendor_id" value="Vendor" />
-                                <select
-                                    id="vendor_id"
-                                    v-model="form.vendor_id"
-                                    class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
-                                    required
-                                >
-                                    <option value="">Select a vendor...</option>
-                                    <optgroup v-if="vendors.filter(v => v.is_global).length > 0" label="Global Vendors">
-                                        <option v-for="vendor in vendors.filter(v => v.is_global)" :key="vendor.id" :value="vendor.id">
-                                            {{ vendor.name }}
-                                        </option>
-                                    </optgroup>
-                                    <optgroup v-if="vendors.filter(v => !v.is_global).length > 0" label="Local Vendors">
-                                        <option v-for="vendor in vendors.filter(v => !v.is_global)" :key="vendor.id" :value="vendor.id">
-                                            {{ vendor.name }}
-                                        </option>
-                                    </optgroup>
-                                </select>
-                                <InputError :message="form.errors.vendor_id" class="mt-2" />
+                        </div>
+
+                        <!-- Vendors Section -->
+                        <div class="border-t pt-6">
+                            <div class="flex items-center justify-between mb-4">
+                                <InputLabel value="Vendors (Optional)" class="text-base font-medium" />
+                                <SecondaryButton type="button" @click="addVendor" :disabled="form.vendors.length >= vendors.length">
+                                    + Add Vendor
+                                </SecondaryButton>
+                            </div>
+                            <InputError :message="form.errors.vendors" class="mt-2" />
+
+                            <div v-if="form.vendors.length === 0" class="text-sm text-gray-500 italic">
+                                No vendors added. Click "Add Vendor" to associate vendors with this item.
                             </div>
 
-                            <div>
-                                <InputLabel for="product_link" value="Product Link (Optional)" />
-                                <TextInput id="product_link" v-model="form.product_link" type="url" class="mt-1 block w-full" />
-                                <InputError :message="form.errors.product_link" class="mt-2" />
+                            <div v-for="(vendorAssoc, index) in form.vendors" :key="index" class="mb-4 p-4 border rounded-lg bg-gray-50">
+                                <div class="flex items-start justify-between mb-3">
+                                    <span class="text-sm font-medium text-gray-700">Vendor {{ index + 1 }}</span>
+                                    <DangerButton type="button" @click="removeVendor(index)" class="text-xs py-1 px-2">
+                                        Remove
+                                    </DangerButton>
+                                </div>
+                                <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                                    <div>
+                                        <InputLabel :for="`vendor_${index}`" value="Vendor" />
+                                        <select
+                                            :id="`vendor_${index}`"
+                                            v-model="vendorAssoc.vendor_id"
+                                            class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                                            required
+                                        >
+                                            <option value="">Select a vendor...</option>
+                                            <optgroup v-if="getAvailableVendors(index).filter(v => v.is_global).length > 0" label="Global Vendors">
+                                                <option v-for="vendor in getAvailableVendors(index).filter(v => v.is_global)" :key="vendor.id" :value="vendor.id">
+                                                    {{ vendor.name }}
+                                                </option>
+                                            </optgroup>
+                                            <optgroup v-if="getAvailableVendors(index).filter(v => !v.is_global).length > 0" label="Local Vendors">
+                                                <option v-for="vendor in getAvailableVendors(index).filter(v => !v.is_global)" :key="vendor.id" :value="vendor.id">
+                                                    {{ vendor.name }}
+                                                </option>
+                                            </optgroup>
+                                        </select>
+                                        <InputError :message="(form.errors as any)[`vendors.${index}.vendor_id`]" class="mt-2" />
+                                    </div>
+                                    <div>
+                                        <InputLabel :for="`item_number_${index}`" value="Item Number" />
+                                        <TextInput :id="`item_number_${index}`" v-model="vendorAssoc.item_number" type="text" class="mt-1 block w-full" placeholder="Vendor's SKU/Part #" />
+                                        <InputError :message="(form.errors as any)[`vendors.${index}.item_number`]" class="mt-2" />
+                                    </div>
+                                    <div>
+                                        <InputLabel :for="`product_link_${index}`" value="Product Link" />
+                                        <TextInput :id="`product_link_${index}`" v-model="vendorAssoc.product_link" type="url" class="mt-1 block w-full" placeholder="https://..." />
+                                        <InputError :message="(form.errors as any)[`vendors.${index}.product_link`]" class="mt-2" />
+                                    </div>
+                                </div>
                             </div>
                         </div>
 

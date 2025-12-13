@@ -11,10 +11,13 @@ interface Location {
 interface Item {
     id: number;
     name: string;
-    item_number: string;
     price: number;
     quantity_on_hand: number;
     location: Location;
+    pivot?: {
+        item_number: string | null;
+        product_link: string | null;
+    };
 }
 
 interface Vendor {
@@ -119,7 +122,7 @@ defineProps<{
                                                 {{ item.name }}
                                             </Link>
                                         </td>
-                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ item.item_number }}</td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ item.pivot?.item_number || '—' }}</td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                                             <Link :href="route('locations.show', item.location.id)" class="text-indigo-600 hover:text-indigo-900">
                                                 {{ item.location.name }}

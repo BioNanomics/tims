@@ -19,15 +19,17 @@ class ItemController extends Controller
     {
         Gate::authorize('view', $location);
 
-        $query = $location->items()->with(['vendor', 'categories']);
+        $query = $location->items()->with(['categories', 'vendors']);
 
         // Search
         if ($request->filled('search')) {
             $search = $request->input('search');
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('item_number', 'like', "%{$search}%")
-                  ->orWhere('sku', 'like', "%{$search}%");
+                  ->orWhere('sku', 'like', "%{$search}%")
+                  ->orWhereHas('vendors', function ($vq) use ($search) {
+                      $vq->where('item_vendor.item_number', 'like', "%{$search}%");
+                  });
             });
         }
 
@@ -38,9 +40,11 @@ class ItemController extends Controller
             });
         }
 
-        // Filter by vendor
+        // Filter by vendor (now uses the many-to-many relationship)
         if ($request->filled('vendor_id')) {
-            $query->where('vendor_id', $request->input('vendor_id'));
+            $query->whereHas('vendors', function ($q) use ($request) {
+                $q->where('vendors.id', $request->input('vendor_id'));
+            });
         }
 
         // Filter by consumable
@@ -89,25 +93,37 @@ class ItemController extends Controller
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'item_number' => 'nullable|string|max:255',
             'sku' => 'nullable|string|max:255',
             'price' => 'nullable|numeric|min:0',
             'quantity_on_hand' => 'required|integer|min:0',
             'restock_threshold' => 'nullable|integer|min:0',
             'consumable' => 'required|boolean',
-            'vendor_id' => 'nullable|exists:vendors,id',
-            'product_link' => 'nullable|url',
             'notes' => 'nullable|string',
             'storage_location' => 'nullable|string|max:255',
             'custom_field_values' => 'nullable|array',
             'category_ids' => 'nullable|array',
             'category_ids.*' => 'exists:categories,id',
+            'vendors' => 'nullable|array',
+            'vendors.*.vendor_id' => 'required|exists:vendors,id',
+            'vendors.*.item_number' => 'nullable|string|max:255',
+            'vendors.*.product_link' => 'nullable|url',
         ]);
 
         $item = $location->items()->create($validated);
 
         if ($request->filled('category_ids')) {
             $item->categories()->attach($request->input('category_ids'));
+        }
+
+        // Sync vendors with pivot data
+        if ($request->has('vendors')) {
+            $vendorData = collect($request->input('vendors'))->mapWithKeys(function ($vendor) {
+                return [$vendor['vendor_id'] => [
+                    'item_number' => $vendor['item_number'] ?? null,
+                    'product_link' => $vendor['product_link'] ?? null,
+                ]];
+            })->all();
+            $item->vendors()->sync($vendorData);
         }
 
         return redirect()->route('locations.items.index', $location)
@@ -123,7 +139,7 @@ class ItemController extends Controller
 
         abort_if($item->location_id !== $location->id, 404);
 
-        $item->load(['vendor', 'categories', 'activeCheckouts.user']);
+        $item->load(['categories', 'activeCheckouts.user', 'vendors']);
 
         return Inertia::render('Locations/Items/Show', [
             'location' => $location,
@@ -142,7 +158,7 @@ class ItemController extends Controller
 
         abort_if($item->location_id !== $location->id, 404);
 
-        $item->load(['vendor', 'categories']);
+        $item->load(['categories', 'vendors']);
         $categories = $location->categories()->orderBy('name')->get();
         $vendors = \App\Models\Vendor::forLocation($location->id)->orderBy('name')->get();
 
@@ -165,25 +181,39 @@ class ItemController extends Controller
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'item_number' => 'nullable|string|max:255',
             'sku' => 'nullable|string|max:255',
             'price' => 'nullable|numeric|min:0',
             'quantity_on_hand' => 'required|integer|min:0',
             'restock_threshold' => 'nullable|integer|min:0',
             'consumable' => 'required|boolean',
-            'vendor_id' => 'nullable|exists:vendors,id',
-            'product_link' => 'nullable|url',
             'notes' => 'nullable|string',
             'storage_location' => 'nullable|string|max:255',
             'custom_field_values' => 'nullable|array',
             'category_ids' => 'nullable|array',
             'category_ids.*' => 'exists:categories,id',
+            'vendors' => 'nullable|array',
+            'vendors.*.vendor_id' => 'required|exists:vendors,id',
+            'vendors.*.item_number' => 'nullable|string|max:255',
+            'vendors.*.product_link' => 'nullable|url',
         ]);
 
         $item->update($validated);
 
         if ($request->has('category_ids')) {
             $item->categories()->sync($request->input('category_ids'));
+        }
+
+        // Sync vendors with pivot data
+        if ($request->has('vendors')) {
+            $vendorData = collect($request->input('vendors'))->mapWithKeys(function ($vendor) {
+                return [$vendor['vendor_id'] => [
+                    'item_number' => $vendor['item_number'] ?? null,
+                    'product_link' => $vendor['product_link'] ?? null,
+                ]];
+            })->all();
+            $item->vendors()->sync($vendorData);
+        } else {
+            $item->vendors()->detach();
         }
 
         return redirect()->route('locations.items.show', [$location, $item])

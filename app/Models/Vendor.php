@@ -5,7 +5,8 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany; // Used for vendorRelationships()
 
 class Vendor extends Model
 {
@@ -49,11 +50,13 @@ class Vendor extends Model
     }
 
     /**
-     * Get all items from this vendor.
+     * Get items associated with this vendor with vendor-specific information.
      */
-    public function items(): HasMany
+    public function items(): BelongsToMany
     {
-        return $this->hasMany(Item::class);
+        return $this->belongsToMany(Item::class, 'item_vendor')
+            ->withPivot(['item_number', 'product_link'])
+            ->withTimestamps();
     }
 
     /**

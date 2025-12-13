@@ -18,6 +18,10 @@ interface Vendor {
     id: number;
     name: string;
     is_global: boolean;
+    pivot?: {
+        item_number: string | null;
+        product_link: string | null;
+    };
 }
 
 interface Category {
@@ -28,18 +32,17 @@ interface Category {
 interface Item {
     id: number;
     name: string;
-    item_number: string;
     sku: string | null;
     price: number;
     quantity_on_hand: number;
     restock_threshold: number;
     consumable: boolean;
     vendor: Vendor | null;
-    product_link: string | null;
     notes: string | null;
     storage_location: string | null;
     active_checkouts: Checkout[];
     categories: Category[];
+    vendors: Vendor[];
 }
 
 interface Location {
@@ -119,10 +122,6 @@ function formatDate(dateString: string): string {
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Item Details</h3>
                         <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <div>
-                                <dt class="text-sm font-medium text-gray-500">Item Number</dt>
-                                <dd class="mt-1 text-sm text-gray-900">{{ item.item_number }}</dd>
-                            </div>
                             <div v-if="item.sku">
                                 <dt class="text-sm font-medium text-gray-500">SKU</dt>
                                 <dd class="mt-1 text-sm text-gray-900">{{ item.sku }}</dd>
@@ -146,13 +145,6 @@ function formatDate(dateString: string): string {
                                 <dt class="text-sm font-medium text-gray-500">Type</dt>
                                 <dd class="mt-1 text-sm text-gray-900">{{ item.consumable ? 'Consumable' : 'Durable' }}</dd>
                             </div>
-                            <div v-if="item.vendor">
-                                <dt class="text-sm font-medium text-gray-500">Vendor</dt>
-                                <dd class="mt-1 text-sm text-gray-900">
-                                    {{ item.vendor.name }}
-                                    <span v-if="item.vendor.is_global" class="ml-1 text-xs text-gray-500">(Global)</span>
-                                </dd>
-                            </div>
                             <div v-if="item.storage_location">
                                 <dt class="text-sm font-medium text-gray-500">Storage Location</dt>
                                 <dd class="mt-1 text-sm text-gray-900">{{ item.storage_location }}</dd>
@@ -165,17 +157,46 @@ function formatDate(dateString: string): string {
                                     </span>
                                 </dd>
                             </div>
-                            <div v-if="item.product_link">
-                                <dt class="text-sm font-medium text-gray-500">Product Link</dt>
-                                <dd class="mt-1 text-sm">
-                                    <a :href="item.product_link" target="_blank" class="text-indigo-600 hover:text-indigo-900">View Product</a>
-                                </dd>
-                            </div>
                             <div v-if="item.notes" class="sm:col-span-2">
                                 <dt class="text-sm font-medium text-gray-500">Notes</dt>
                                 <dd class="mt-1 text-sm text-gray-900">{{ item.notes }}</dd>
                             </div>
                         </dl>
+                    </div>
+                </div>
+
+                <!-- Vendors Section -->
+                <div v-if="item.vendors && item.vendors.length > 0" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div class="p-6">
+                        <h3 class="text-lg font-medium text-gray-900 mb-4">Vendors</h3>
+                        <div class="overflow-x-auto">
+                            <table class="min-w-full divide-y divide-gray-200">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Vendor</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Item Number</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Product Link</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="bg-white divide-y divide-gray-200">
+                                    <tr v-for="vendor in item.vendors" :key="vendor.id">
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                                            {{ vendor.name }}
+                                            <span v-if="vendor.is_global" class="ml-1 text-xs text-gray-500">(Global)</span>
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                            {{ vendor.pivot?.item_number || '—' }}
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm">
+                                            <a v-if="vendor.pivot?.product_link" :href="vendor.pivot.product_link" target="_blank" class="text-indigo-600 hover:text-indigo-900">
+                                                View Product
+                                            </a>
+                                            <span v-else class="text-gray-500">—</span>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
 

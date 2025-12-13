@@ -31,50 +31,48 @@ class ItemSeeder extends Seeder
         $swerve = Item::create([
             'location_id' => $supplier->id,
             'name' => 'Swerve Drive Module',
-            'item_number' => 'SWV-001',
             'sku' => 'MAXSwerve-Complete',
             'price' => 509.00,
             'quantity_on_hand' => 10,
             'restock_threshold' => 4,
             'consumable' => false,
-            'vendor_id' => $revRobotics->id,
-            'product_link' => 'https://www.revrobotics.com/maxswerve/',
             'notes' => 'Complete swerve module with NEO motor',
             'storage_location' => 'Shelf A1',
+        ]);
+        $swerve->vendors()->attach($revRobotics->id, [
+            'item_number' => 'SWV-001',
+            'product_link' => 'https://www.revrobotics.com/maxswerve/',
         ]);
 
         $neo = Item::create([
             'location_id' => $supplier->id,
             'name' => 'NEO Brushless Motor',
-            'item_number' => 'MTR-001',
             'sku' => 'REV-21-1650',
             'price' => 60.00,
             'quantity_on_hand' => 25,
             'restock_threshold' => 10,
             'consumable' => false,
-            'vendor_id' => $revRobotics->id,
             'storage_location' => 'Shelf A2',
         ]);
         $neo->categories()->attach($motors);
+        $neo->vendors()->attach($revRobotics->id, ['item_number' => 'MTR-001']);
 
         $falcon = Item::create([
             'location_id' => $supplier->id,
             'name' => 'Falcon 500 Motor',
-            'item_number' => 'MTR-002',
             'sku' => 'am-6515',
             'price' => 140.00,
             'quantity_on_hand' => 15,
             'restock_threshold' => 5,
             'consumable' => false,
-            'vendor_id' => $andyMark->id,
             'storage_location' => 'Shelf A2',
         ]);
         $falcon->categories()->attach($motors);
+        $falcon->vendors()->attach($andyMark->id, ['item_number' => 'MTR-002']);
 
         $roborio = Item::create([
             'location_id' => $supplier->id,
             'name' => 'RoboRIO 2',
-            'item_number' => 'CTL-001',
             'price' => 500.00,
             'quantity_on_hand' => 5,
             'restock_threshold' => 2,
@@ -86,42 +84,39 @@ class ItemSeeder extends Seeder
         $sparkMax = Item::create([
             'location_id' => $supplier->id,
             'name' => 'SPARK MAX Motor Controller',
-            'item_number' => 'CTL-002',
             'sku' => 'REV-11-2158',
             'price' => 90.00,
             'quantity_on_hand' => 20,
             'restock_threshold' => 8,
             'consumable' => false,
-            'vendor_id' => $revRobotics->id,
             'storage_location' => 'Shelf B1',
         ]);
         $sparkMax->categories()->attach($controllers);
+        $sparkMax->vendors()->attach($revRobotics->id, ['item_number' => 'CTL-002']);
 
-        Item::create([
+        $colorSensor = Item::create([
             'location_id' => $supplier->id,
             'name' => 'Color Sensor V3',
-            'item_number' => 'SNS-001',
             'sku' => 'REV-31-1557',
             'price' => 35.00,
             'quantity_on_hand' => 12,
             'restock_threshold' => 5,
             'consumable' => false,
-            'vendor_id' => $revRobotics->id,
             'storage_location' => 'Shelf B2',
         ]);
+        $colorSensor->vendors()->attach($revRobotics->id, ['item_number' => 'SNS-001']);
 
-        Item::create([
+        $encoder = Item::create([
             'location_id' => $supplier->id,
             'name' => 'Through Bore Encoder',
-            'item_number' => 'SNS-002',
             'sku' => 'REV-11-1271',
             'price' => 45.00,
             'quantity_on_hand' => 18,
             'restock_threshold' => 6,
             'consumable' => false,
-            'vendor_id' => $revRobotics->id,
             'storage_location' => 'Shelf B2',
         ]);
+        $encoder->vendors()->attach($revRobotics->id, ['item_number' => 'SNS-002']);
 
         // Team Alpha inventory
         $robotParts = Category::where('name', 'Robot Parts')
@@ -130,7 +125,6 @@ class ItemSeeder extends Seeder
         Item::create([
             'location_id' => $teamAlpha->id,
             'name' => 'Aluminum Extrusion 1x1',
-            'item_number' => 'STR-001',
             'price' => 15.00,
             'quantity_on_hand' => 50,
             'restock_threshold' => 10,
@@ -142,7 +136,6 @@ class ItemSeeder extends Seeder
         Item::create([
             'location_id' => $teamAlpha->id,
             'name' => '10-32 Button Head Screws (100pk)',
-            'item_number' => 'FST-001',
             'price' => 8.00,
             'quantity_on_hand' => 15,
             'restock_threshold' => 5,

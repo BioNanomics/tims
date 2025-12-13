@@ -7,7 +7,7 @@ import { ref, watch } from 'vue';
 interface Item {
     id: number;
     name: string;
-    item_number: string;
+    sku: string | null;
     quantity_on_hand: number;
     restock_threshold: number;
     price: number;
@@ -113,7 +113,7 @@ watch([search, lowStockOnly], () => {
                                     <thead class="bg-gray-50">
                                         <tr>
                                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Item</th>
-                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Item #</th>
+                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">SKU</th>
                                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Quantity</th>
                                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Price</th>
                                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Type</th>
@@ -127,7 +127,7 @@ watch([search, lowStockOnly], () => {
                                                     {{ item.name }}
                                                 </Link>
                                             </td>
-                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ item.item_number }}</td>
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ item.sku || '—' }}</td>
                                             <td class="px-6 py-4 whitespace-nowrap">
                                                 <span :class="['text-sm', item.quantity_on_hand <= item.restock_threshold ? 'text-red-600 font-semibold' : 'text-gray-900']">
                                                     {{ item.quantity_on_hand }}

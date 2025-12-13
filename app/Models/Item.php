@@ -17,14 +17,11 @@ class Item extends Model
     protected $fillable = [
         'location_id',
         'name',
-        'item_number',
         'sku',
         'price',
         'quantity_on_hand',
         'restock_threshold',
         'consumable',
-        'vendor_id',
-        'product_link',
         'notes',
         'photo_path',
         'storage_location',
@@ -48,11 +45,13 @@ class Item extends Model
     }
 
     /**
-     * Get the vendor for this item.
+     * Get the vendors for this item with their vendor-specific information.
      */
-    public function vendor(): BelongsTo
+    public function vendors(): BelongsToMany
     {
-        return $this->belongsTo(Vendor::class);
+        return $this->belongsToMany(Vendor::class, 'item_vendor')
+            ->withPivot(['item_number', 'product_link'])
+            ->withTimestamps();
     }
 
     /**
@@ -115,7 +114,7 @@ class Item extends Model
     /**
      * Adjust the quantity of this item.
      */
-    public function adjustQuantity(int $amount, string $reason = null): void
+    public function adjustQuantity(int $amount, ?string $reason = null): void
     {
         $this->quantity_on_hand += $amount;
         $this->save();
