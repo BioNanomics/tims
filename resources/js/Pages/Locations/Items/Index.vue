@@ -6,6 +6,11 @@ import SecondaryButton from '@/Components/SecondaryButton.vue';
 import CategoryTreeSelect, { type CategoryWithHierarchy } from '@/Components/CategoryTreeSelect.vue';
 import { ref, watch, computed } from 'vue';
 
+interface ItemCategory {
+    id: number;
+    name: string;
+}
+
 interface Item {
     id: number;
     name: string;
@@ -14,6 +19,7 @@ interface Item {
     restock_threshold: number;
     price: number;
     consumable: boolean;
+    categories: ItemCategory[];
 }
 
 interface Location {
@@ -210,11 +216,14 @@ const removeFilter = (type: string, value?: any) => {
     applyFilters(true);
 };
 
-// Get category full path by ID (for display in active filters)
-const getCategoryName = (id: number) => {
+// Get category full path by ID (for display in active filters and tooltips)
+const getCategoryFullPath = (id: number) => {
     const cat = props.categories.find(c => c.id === id);
     return cat?.full_path || 'Unknown';
 };
+
+// Alias for getCategoryFullPath (used in active filter chips)
+const getCategoryName = getCategoryFullPath;
 
 // Get vendor name by ID
 const getVendorName = (id: number) => {
@@ -552,6 +561,7 @@ const toggleMultiselectOption = (fieldName: string, option: string) => {
                                         <tr>
                                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Item</th>
                                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">SKU</th>
+                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Categories</th>
                                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Quantity</th>
                                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Price</th>
                                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Type</th>
@@ -566,6 +576,19 @@ const toggleMultiselectOption = (fieldName: string, option: string) => {
                                                 </Link>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ item.sku || '—' }}</td>
+                                            <td class="px-6 py-4">
+                                                <div v-if="item.categories && item.categories.length > 0" class="flex flex-wrap gap-1">
+                                                    <span
+                                                        v-for="cat in item.categories"
+                                                        :key="cat.id"
+                                                        class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-800"
+                                                        :title="getCategoryFullPath(cat.id)"
+                                                    >
+                                                        {{ cat.name }}
+                                                    </span>
+                                                </div>
+                                                <span v-else class="text-sm text-gray-400">—</span>
+                                            </td>
                                             <td class="px-6 py-4 whitespace-nowrap">
                                                 <span :class="['text-sm', item.quantity_on_hand <= item.restock_threshold ? 'text-red-600 font-semibold' : 'text-gray-900']">
                                                     {{ item.quantity_on_hand }}
