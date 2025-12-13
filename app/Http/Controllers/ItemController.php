@@ -200,6 +200,31 @@ class ItemController extends Controller
             }
         }
 
+        // For number fields, get unique values from items if there are few distinct values
+        $maxUniqueValuesForList = 15;
+        foreach ($allCustomFields as $fieldName => &$field) {
+            if ($field['type'] === 'number') {
+                // Query unique values for this number field
+                $uniqueValues = $location->items()
+                    ->whereNotNull('custom_field_values')
+                    ->selectRaw("DISTINCT JSON_UNQUOTE(JSON_EXTRACT(custom_field_values, ?)) as field_value", ['$."' . $fieldName . '"'])
+                    ->whereRaw("JSON_EXTRACT(custom_field_values, ?) IS NOT NULL", ['$."' . $fieldName . '"'])
+                    ->pluck('field_value')
+                    ->filter(fn($v) => $v !== null && $v !== '' && $v !== 'null')
+                    ->map(fn($v) => is_numeric($v) ? (float) $v : $v)
+                    ->unique()
+                    ->sort()
+                    ->values()
+                    ->all();
+
+                // Only provide unique values if there are 15 or fewer distinct values
+                if (count($uniqueValues) > 0 && count($uniqueValues) <= $maxUniqueValuesForList) {
+                    $field['unique_values'] = $uniqueValues;
+                }
+            }
+        }
+        unset($field); // Break reference
+
         return Inertia::render('Locations/Items/Index', [
             'location' => $location,
             'items' => $items,

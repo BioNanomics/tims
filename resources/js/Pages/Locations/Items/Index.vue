@@ -41,6 +41,7 @@ interface CustomFieldDefinition {
     type: 'text' | 'number' | 'date' | 'boolean' | 'select' | 'multiselect';
     required: boolean;
     options?: string[];
+    unique_values?: number[]; // For number fields with few distinct values
 }
 
 interface CustomFieldFilters {
@@ -287,6 +288,73 @@ const toggleMultiselectOption = (fieldName: string, option: string) => {
         : [...current, option];
     customFieldFilters.value[fieldName] = { values: newValues };
 };
+
+// Get selected number values for value list filter
+const getNumberValues = (fieldName: string): string[] => {
+    const val = customFieldFilters.value[fieldName];
+    if (typeof val === 'object' && val !== null && 'values' in val) {
+        return (val as { values?: string[] }).values || [];
+    }
+    return [];
+};
+
+// Toggle number value selection
+const toggleNumberValue = (fieldName: string, value: number) => {
+    const current = getNumberValues(fieldName);
+    const valueStr = String(value);
+    const newValues = current.includes(valueStr)
+        ? current.filter(v => v !== valueStr)
+        : [...current, valueStr];
+    customFieldFilters.value[fieldName] = { values: newValues };
+};
+
+// Check if number field should show value list (has unique_values)
+const hasNumberValueList = (field: CustomFieldDefinition): boolean => {
+    return field.type === 'number' && Array.isArray(field.unique_values) && field.unique_values.length > 0;
+};
+
+// Format custom field filter value for display in active filters
+const formatCustomFieldDisplay = (fieldName: string, value: any): string => {
+    if (typeof value === 'object' && value !== null) {
+        // Check for values array (multiselect or number values)
+        if ('values' in value && Array.isArray(value.values) && value.values.length > 0) {
+            const values = value.values;
+            if (values.length <= 3) {
+                return `${fieldName}: ${values.join(', ')}`;
+            }
+            return `${fieldName}: ${values.slice(0, 2).join(', ')} +${values.length - 2} more`;
+        }
+        // Check for range filter
+        const min = value.min;
+        const max = value.max;
+        if (min && max) {
+            return `${fieldName}: ${min} - ${max}`;
+        } else if (min) {
+            return `${fieldName}: ≥ ${min}`;
+        } else if (max) {
+            return `${fieldName}: ≤ ${max}`;
+        }
+    } else if (value === 'true' || value === true) {
+        return `${fieldName}: Yes`;
+    } else if (value === 'false' || value === false) {
+        return `${fieldName}: No`;
+    } else if (value) {
+        return `${fieldName}: ${value}`;
+    }
+    return fieldName;
+};
+
+// Check if custom field filter has an actual value to display
+const hasCustomFieldValue = (value: any): boolean => {
+    if (value === '' || value === null || value === undefined) return false;
+    if (typeof value === 'object' && !Array.isArray(value)) {
+        return Object.values(value).some(v =>
+            v !== '' && v !== null && v !== undefined &&
+            (!Array.isArray(v) || v.length > 0)
+        );
+    }
+    return true;
+};
 </script>
 
 <template>
@@ -335,16 +403,12 @@ const toggleMultiselectOption = (fieldName: string, option: string) => {
                             Active
                         </span>
                     </button>
-                    <label class="flex items-center gap-2">
-                        <input v-model="lowStockOnly" type="checkbox" class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500" />
-                        <span class="text-sm text-gray-700">Low Stock Only</span>
-                    </label>
                 </div>
 
                 <!-- Filter Panel -->
                 <div v-if="showFilters" class="mb-6 bg-white rounded-lg shadow-sm border border-gray-200 p-4">
                     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                        <!-- Consumable Filter -->
+                        <!-- Item Type Filter -->
                         <div>
                             <label class="block text-sm font-medium text-gray-700 mb-1">Item Type</label>
                             <select
@@ -355,6 +419,19 @@ const toggleMultiselectOption = (fieldName: string, option: string) => {
                                 <option value="true">Consumable</option>
                                 <option value="false">Non-Consumable (Durable)</option>
                             </select>
+                        </div>
+
+                        <!-- Stock Status Filter -->
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Stock Status</label>
+                            <label class="flex items-center gap-2 mt-2 cursor-pointer">
+                                <input
+                                    v-model="lowStockOnly"
+                                    type="checkbox"
+                                    class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
+                                />
+                                <span class="text-sm text-gray-700">Low Stock Only</span>
+                            </label>
                         </div>
 
                         <!-- Categories Filter -->
@@ -399,7 +476,24 @@ const toggleMultiselectOption = (fieldName: string, option: string) => {
                                     class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                                 />
 
-                                <!-- Number field (range) -->
+                                <!-- Number field with value list (few unique values) -->
+                                <div v-else-if="field.type === 'number' && hasNumberValueList(field)" class="max-h-40 overflow-y-auto border border-gray-300 rounded-md p-2 bg-white">
+                                    <label
+                                        v-for="value in field.unique_values"
+                                        :key="value"
+                                        class="flex items-center gap-2 py-1 hover:bg-gray-50 cursor-pointer"
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            :checked="getNumberValues(field.name).includes(String(value))"
+                                            @change="toggleNumberValue(field.name, value)"
+                                            class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                        />
+                                        <span class="text-sm text-gray-700">{{ value }}</span>
+                                    </label>
+                                </div>
+
+                                <!-- Number field (range) - for many unique values -->
                                 <div v-else-if="field.type === 'number'" class="flex gap-2">
                                     <input
                                         type="number"
@@ -509,8 +603,8 @@ const toggleMultiselectOption = (fieldName: string, option: string) => {
                     </span>
 
                     <template v-for="(value, key) in customFieldFilters" :key="`cf-${key}`">
-                        <span v-if="value !== '' && value !== null" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
-                            {{ key }}
+                        <span v-if="hasCustomFieldValue(value)" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
+                            {{ formatCustomFieldDisplay(String(key), value) }}
                             <button @click="removeFilter('custom_field', key)" class="hover:text-yellow-600">×</button>
                         </span>
                     </template>
