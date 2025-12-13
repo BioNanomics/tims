@@ -117,7 +117,46 @@ onMounted(() => {
         window.matchMedia('(pointer: coarse)').matches;
 });
 
-// Handle barcode scan result
+// Check if query matches exactly one item's SKU (case-insensitive)
+const findExactSkuMatch = (query: string, items: Item[]): Item | null => {
+    const normalizedQuery = query.trim().toLowerCase();
+    const skuMatches = items.filter(item =>
+        item.sku && item.sku.toLowerCase() === normalizedQuery
+    );
+    return skuMatches.length === 1 ? skuMatches[0] : null;
+};
+
+// Handle search with exact SKU matching (called on Enter key)
+const handleSearchEnter = () => {
+    const query = search.value.trim();
+    if (!query) return;
+
+    // Cancel any pending debounced search
+    if (debounceTimer) clearTimeout(debounceTimer);
+
+    const params = buildFilterParams();
+    router.get(route('locations.items.index', props.location.id), params, {
+        preserveState: true,
+        replace: true,
+        onSuccess: (page: any) => {
+            const items = page.props.items as PaginatedItems;
+
+            // Check for exact SKU match first
+            const exactMatch = findExactSkuMatch(query, items.data);
+            if (exactMatch) {
+                router.visit(route('locations.items.show', [props.location.id, exactMatch.id]));
+                return;
+            }
+
+            // If exactly one item matches, navigate directly to it
+            if (items.data.length === 1) {
+                router.visit(route('locations.items.show', [props.location.id, items.data[0].id]));
+            }
+        },
+    });
+};
+
+// Handle barcode scan result (treat as exact SKU match)
 const handleBarcodeScan = (barcode: string) => {
     showBarcodeScanner.value = false;
     barcodeError.value = '';
@@ -125,13 +164,21 @@ const handleBarcodeScan = (barcode: string) => {
     // Set the search value to the scanned barcode
     search.value = barcode;
 
-    // Perform search and check for single match
+    // Perform search and check for exact SKU match
     const params = buildFilterParams();
     router.get(route('locations.items.index', props.location.id), params, {
         preserveState: true,
         replace: true,
         onSuccess: (page: any) => {
             const items = page.props.items as PaginatedItems;
+
+            // Check for exact SKU match first (barcode should match SKU exactly)
+            const exactMatch = findExactSkuMatch(barcode, items.data);
+            if (exactMatch) {
+                router.visit(route('locations.items.show', [props.location.id, exactMatch.id]));
+                return;
+            }
+
             // If exactly one item matches, navigate directly to it
             if (items.data.length === 1) {
                 router.visit(route('locations.items.show', [props.location.id, items.data[0].id]));
@@ -466,6 +513,7 @@ const hasCustomFieldValue = (value: any): boolean => {
                             type="text"
                             placeholder="Search by name, SKU, or description..."
                             class="flex-1 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                            @keydown.enter="handleSearchEnter"
                         />
                         <!-- Barcode Scanner Button (Mobile Only) -->
                         <button

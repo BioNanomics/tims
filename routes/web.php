@@ -3,6 +3,7 @@
 use App\Http\Controllers\AccessRequestController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\GlobalItemSearchController;
 use App\Http\Controllers\ItemCheckoutController;
 use App\Http\Controllers\ItemController;
 use App\Http\Controllers\LocationController;
@@ -37,6 +38,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+
+    // Global item search
+    Route::get('/search/items', [GlobalItemSearchController::class, 'search'])->name('search.items');
 
     // Browse locations (must come before resource routes)
     Route::get('/locations/browse', [AccessRequestController::class, 'browse'])
