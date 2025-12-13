@@ -1197,4 +1197,192 @@ class ItemTest extends TestCase
             ->where('vendors.0.name', 'Test Vendor')
         );
     }
+
+    // ==========================================
+    // Hierarchical Category Filtering Tests
+    // ==========================================
+
+    public function test_filter_by_parent_category_includes_items_from_child_categories(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        // Create category hierarchy: Electronics > Laptops
+        $electronics = $location->categories()->create(['name' => 'Electronics']);
+        $laptops = $location->categories()->create(['name' => 'Laptops', 'parent_id' => $electronics->id]);
+
+        // Item in child category
+        $laptop = $location->items()->create(['name' => 'Gaming Laptop', 'quantity_on_hand' => 5, 'consumable' => false]);
+        $laptop->categories()->attach($laptops->id);
+
+        // Item in parent category
+        $charger = $location->items()->create(['name' => 'USB Charger', 'quantity_on_hand' => 10, 'consumable' => true]);
+        $charger->categories()->attach($electronics->id);
+
+        // Item in unrelated category
+        $tools = $location->categories()->create(['name' => 'Tools']);
+        $hammer = $location->items()->create(['name' => 'Hammer', 'quantity_on_hand' => 3, 'consumable' => false]);
+        $hammer->categories()->attach($tools->id);
+
+        // Filter by parent category (Electronics) - should include items from both Electronics and Laptops
+        $response = $this->actingAs($user)->get(route('locations.items.index', [
+            'location' => $location->id,
+            'category_ids' => [$electronics->id],
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->has('items.data', 2) // Gaming Laptop (in Laptops) and USB Charger (in Electronics)
+        );
+    }
+
+    public function test_filter_by_grandparent_category_includes_items_from_all_descendants(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        // Create deep hierarchy: Electronics > Laptops > Gaming Laptops
+        $electronics = $location->categories()->create(['name' => 'Electronics']);
+        $laptops = $location->categories()->create(['name' => 'Laptops', 'parent_id' => $electronics->id]);
+        $gamingLaptops = $location->categories()->create(['name' => 'Gaming Laptops', 'parent_id' => $laptops->id]);
+
+        // Items at different levels
+        $item1 = $location->items()->create(['name' => 'Generic Electronic', 'quantity_on_hand' => 10, 'consumable' => false]);
+        $item1->categories()->attach($electronics->id);
+
+        $item2 = $location->items()->create(['name' => 'Work Laptop', 'quantity_on_hand' => 5, 'consumable' => false]);
+        $item2->categories()->attach($laptops->id);
+
+        $item3 = $location->items()->create(['name' => 'ROG Gaming Laptop', 'quantity_on_hand' => 2, 'consumable' => false]);
+        $item3->categories()->attach($gamingLaptops->id);
+
+        // Unrelated item
+        $tools = $location->categories()->create(['name' => 'Tools']);
+        $item4 = $location->items()->create(['name' => 'Hammer', 'quantity_on_hand' => 3, 'consumable' => false]);
+        $item4->categories()->attach($tools->id);
+
+        // Filter by root category (Electronics) - should include all 3 electronic items
+        $response = $this->actingAs($user)->get(route('locations.items.index', [
+            'location' => $location->id,
+            'category_ids' => [$electronics->id],
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->has('items.data', 3) // All electronics items
+        );
+    }
+
+    public function test_filter_by_child_category_does_not_include_parent_items(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        // Create hierarchy: Electronics > Laptops
+        $electronics = $location->categories()->create(['name' => 'Electronics']);
+        $laptops = $location->categories()->create(['name' => 'Laptops', 'parent_id' => $electronics->id]);
+
+        // Item in parent category only
+        $charger = $location->items()->create(['name' => 'USB Charger', 'quantity_on_hand' => 10, 'consumable' => true]);
+        $charger->categories()->attach($electronics->id);
+
+        // Item in child category
+        $laptop = $location->items()->create(['name' => 'Gaming Laptop', 'quantity_on_hand' => 5, 'consumable' => false]);
+        $laptop->categories()->attach($laptops->id);
+
+        // Filter by child category (Laptops) - should NOT include parent's items
+        $response = $this->actingAs($user)->get(route('locations.items.index', [
+            'location' => $location->id,
+            'category_ids' => [$laptops->id],
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->has('items.data', 1) // Only Gaming Laptop
+            ->where('items.data.0.name', 'Gaming Laptop')
+        );
+    }
+
+    public function test_filter_by_multiple_parent_categories_includes_all_descendants(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        // Create two hierarchies
+        $electronics = $location->categories()->create(['name' => 'Electronics']);
+        $laptops = $location->categories()->create(['name' => 'Laptops', 'parent_id' => $electronics->id]);
+
+        $tools = $location->categories()->create(['name' => 'Tools']);
+        $powerTools = $location->categories()->create(['name' => 'Power Tools', 'parent_id' => $tools->id]);
+
+        $office = $location->categories()->create(['name' => 'Office']);
+
+        // Items in different hierarchies
+        $laptop = $location->items()->create(['name' => 'Laptop', 'quantity_on_hand' => 5, 'consumable' => false]);
+        $laptop->categories()->attach($laptops->id);
+
+        $drill = $location->items()->create(['name' => 'Drill', 'quantity_on_hand' => 3, 'consumable' => false]);
+        $drill->categories()->attach($powerTools->id);
+
+        $stapler = $location->items()->create(['name' => 'Stapler', 'quantity_on_hand' => 10, 'consumable' => true]);
+        $stapler->categories()->attach($office->id);
+
+        // Filter by both Electronics and Tools - should include Laptop and Drill (from descendants)
+        $response = $this->actingAs($user)->get(route('locations.items.index', [
+            'location' => $location->id,
+            'category_ids' => [$electronics->id, $tools->id],
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->has('items.data', 2) // Laptop and Drill (not Stapler)
+        );
+    }
+
+    public function test_category_expand_with_descendants_helper(): void
+    {
+        $location = Location::factory()->create();
+
+        // Create hierarchy
+        $root = $location->categories()->create(['name' => 'Root']);
+        $child1 = $location->categories()->create(['name' => 'Child 1', 'parent_id' => $root->id]);
+        $child2 = $location->categories()->create(['name' => 'Child 2', 'parent_id' => $root->id]);
+        $grandchild = $location->categories()->create(['name' => 'Grandchild', 'parent_id' => $child1->id]);
+
+        // Test expandWithDescendants
+        $expandedIds = Category::expandWithDescendants([$root->id]);
+
+        $this->assertCount(4, $expandedIds);
+        $this->assertContains($root->id, $expandedIds);
+        $this->assertContains($child1->id, $expandedIds);
+        $this->assertContains($child2->id, $expandedIds);
+        $this->assertContains($grandchild->id, $expandedIds);
+    }
+
+    public function test_category_get_descendant_ids(): void
+    {
+        $location = Location::factory()->create();
+
+        // Create hierarchy
+        $root = $location->categories()->create(['name' => 'Root']);
+        $child = $location->categories()->create(['name' => 'Child', 'parent_id' => $root->id]);
+        $grandchild = $location->categories()->create(['name' => 'Grandchild', 'parent_id' => $child->id]);
+
+        // Test getDescendantIds
+        $descendantIds = $root->getDescendantIds();
+
+        $this->assertCount(3, $descendantIds);
+        $this->assertContains($root->id, $descendantIds);
+        $this->assertContains($child->id, $descendantIds);
+        $this->assertContains($grandchild->id, $descendantIds);
+
+        // Test on leaf node
+        $leafIds = $grandchild->getDescendantIds();
+        $this->assertCount(1, $leafIds);
+        $this->assertContains($grandchild->id, $leafIds);
+    }
 }

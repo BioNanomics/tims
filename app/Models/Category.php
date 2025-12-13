@@ -87,6 +87,39 @@ class Category extends Model
     }
 
     /**
+     * Get all descendant IDs of this category (including this category's ID).
+     */
+    public function getDescendantIds(): array
+    {
+        $ids = [$this->id];
+
+        foreach ($this->children as $child) {
+            $ids = array_merge($ids, $child->getDescendantIds());
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Get all descendant IDs for multiple categories.
+     *
+     * @param array $categoryIds Array of category IDs
+     * @return array Array of all category IDs including descendants
+     */
+    public static function expandWithDescendants(array $categoryIds): array
+    {
+        $allIds = [];
+
+        $categories = static::whereIn('id', $categoryIds)->get();
+
+        foreach ($categories as $category) {
+            $allIds = array_merge($allIds, $category->getDescendantIds());
+        }
+
+        return array_unique($allIds);
+    }
+
+    /**
      * Get the full path of this category (e.g., "Electronics > Sensors > Temperature").
      */
     public function getFullPath(): string

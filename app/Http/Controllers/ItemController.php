@@ -80,11 +80,13 @@ class ItemController extends Controller
             });
         }
 
-        // Filter by multiple categories (OR logic)
+        // Filter by multiple categories (OR logic) - includes items from descendant categories
         if ($request->filled('category_ids')) {
             $categoryIds = (array) $request->input('category_ids');
-            $query->whereHas('categories', function ($q) use ($categoryIds) {
-                $q->whereIn('categories.id', $categoryIds);
+            // Expand category IDs to include all descendant categories
+            $expandedCategoryIds = Category::expandWithDescendants($categoryIds);
+            $query->whereHas('categories', function ($q) use ($expandedCategoryIds) {
+                $q->whereIn('categories.id', $expandedCategoryIds);
             });
         }
 
