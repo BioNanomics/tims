@@ -5,6 +5,7 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import CategoryTreeSelect, { type CategoryWithHierarchy } from '@/Components/CategoryTreeSelect.vue';
 import { ref, watch, computed } from 'vue';
+import { decimalToFraction } from '@/Utils/fractionUtils';
 
 interface ItemCategory {
     id: number;
@@ -36,12 +37,18 @@ interface Vendor {
     name: string;
 }
 
+interface NumberValueInfo {
+    decimal: number;
+    display: string;
+    representations: string[];
+}
+
 interface CustomFieldDefinition {
     name: string;
     type: 'text' | 'number' | 'date' | 'boolean' | 'select' | 'multiselect';
     required: boolean;
     options?: string[];
-    unique_values?: number[]; // For number fields with few distinct values
+    unique_values?: NumberValueInfo[]; // For number fields with few distinct values
 }
 
 interface CustomFieldFilters {
@@ -298,14 +305,20 @@ const getNumberValues = (fieldName: string): string[] => {
     return [];
 };
 
-// Toggle number value selection
-const toggleNumberValue = (fieldName: string, value: number) => {
+// Toggle number value selection - use the decimal value for filtering
+const toggleNumberValue = (fieldName: string, valueInfo: NumberValueInfo) => {
     const current = getNumberValues(fieldName);
-    const valueStr = String(value);
-    const newValues = current.includes(valueStr)
-        ? current.filter(v => v !== valueStr)
-        : [...current, valueStr];
+    const decimalStr = String(valueInfo.decimal);
+    const newValues = current.includes(decimalStr)
+        ? current.filter(v => v !== decimalStr)
+        : [...current, decimalStr];
     customFieldFilters.value[fieldName] = { values: newValues };
+};
+
+// Check if a number value is selected
+const isNumberValueSelected = (fieldName: string, valueInfo: NumberValueInfo): boolean => {
+    const selected = getNumberValues(fieldName);
+    return selected.includes(String(valueInfo.decimal));
 };
 
 // Check if number field should show value list (has unique_values)
@@ -313,12 +326,27 @@ const hasNumberValueList = (field: CustomFieldDefinition): boolean => {
     return field.type === 'number' && Array.isArray(field.unique_values) && field.unique_values.length > 0;
 };
 
+// Format a number for display in active filters (convert decimal to fraction if applicable)
+const formatNumberForDisplay = (value: number | string): string => {
+    const num = typeof value === 'string' ? parseFloat(value) : value;
+    if (isNaN(num)) return String(value);
+    const fraction = decimalToFraction(num);
+    const decimalStr = String(num);
+    if (fraction !== decimalStr && fraction !== '') {
+        return fraction;
+    }
+    return decimalStr;
+};
+
 // Format custom field filter value for display in active filters
 const formatCustomFieldDisplay = (fieldName: string, value: any): string => {
     if (typeof value === 'object' && value !== null) {
         // Check for values array (multiselect or number values)
         if ('values' in value && Array.isArray(value.values) && value.values.length > 0) {
-            const values = value.values;
+            const values = value.values.map((v: string) => {
+                const num = parseFloat(v);
+                return !isNaN(num) ? formatNumberForDisplay(num) : v;
+            });
             if (values.length <= 3) {
                 return `${fieldName}: ${values.join(', ')}`;
             }
@@ -327,12 +355,14 @@ const formatCustomFieldDisplay = (fieldName: string, value: any): string => {
         // Check for range filter
         const min = value.min;
         const max = value.max;
+        const minDisplay = min ? formatNumberForDisplay(parseFloat(min)) : min;
+        const maxDisplay = max ? formatNumberForDisplay(parseFloat(max)) : max;
         if (min && max) {
-            return `${fieldName}: ${min} - ${max}`;
+            return `${fieldName}: ${minDisplay} - ${maxDisplay}`;
         } else if (min) {
-            return `${fieldName}: ≥ ${min}`;
+            return `${fieldName}: ≥ ${minDisplay}`;
         } else if (max) {
-            return `${fieldName}: ≤ ${max}`;
+            return `${fieldName}: ≤ ${maxDisplay}`;
         }
     } else if (value === 'true' || value === true) {
         return `${fieldName}: Yes`;
@@ -479,17 +509,17 @@ const hasCustomFieldValue = (value: any): boolean => {
                                 <!-- Number field with value list (few unique values) -->
                                 <div v-else-if="field.type === 'number' && hasNumberValueList(field)" class="max-h-40 overflow-y-auto border border-gray-300 rounded-md p-2 bg-white">
                                     <label
-                                        v-for="value in field.unique_values"
-                                        :key="value"
+                                        v-for="valueInfo in field.unique_values"
+                                        :key="valueInfo.decimal"
                                         class="flex items-center gap-2 py-1 hover:bg-gray-50 cursor-pointer"
                                     >
                                         <input
                                             type="checkbox"
-                                            :checked="getNumberValues(field.name).includes(String(value))"
-                                            @change="toggleNumberValue(field.name, value)"
+                                            :checked="isNumberValueSelected(field.name, valueInfo)"
+                                            @change="toggleNumberValue(field.name, valueInfo)"
                                             class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
                                         />
-                                        <span class="text-sm text-gray-700">{{ value }}</span>
+                                        <span class="text-sm text-gray-700">{{ valueInfo.display }}</span>
                                     </label>
                                 </div>
 

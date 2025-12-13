@@ -19,6 +19,7 @@ interface Vendor {
     pivot?: {
         item_number: string | null;
         product_link: string | null;
+        preference: 'preferred' | 'discouraged' | null;
     };
 }
 
@@ -37,6 +38,7 @@ interface VendorAssociation {
     vendor_id: number | '';
     item_number: string;
     product_link: string;
+    preference: 'preferred' | 'discouraged' | '';
 }
 
 interface Item {
@@ -71,6 +73,7 @@ const initialVendors: VendorAssociation[] = (props.item.vendors || []).map(v => 
     vendor_id: v.id,
     item_number: v.pivot?.item_number || '',
     product_link: v.pivot?.product_link || '',
+    preference: v.pivot?.preference || '',
 }));
 
 const form = useForm({
@@ -124,6 +127,7 @@ const addVendor = () => {
         vendor_id: '',
         item_number: '',
         product_link: '',
+        preference: '',
     });
 };
 
@@ -261,6 +265,19 @@ const deleteItem = () => {
                                         <InputLabel :for="`product_link_${index}`" value="Product Link" />
                                         <TextInput :id="`product_link_${index}`" v-model="vendorAssoc.product_link" type="url" class="mt-1 block w-full" placeholder="https://..." />
                                         <InputError :message="(form.errors as any)[`vendors.${index}.product_link`]" class="mt-2" />
+                                    </div>
+                                    <div>
+                                        <InputLabel :for="`preference_${index}`" value="Preference" />
+                                        <select
+                                            :id="`preference_${index}`"
+                                            v-model="vendorAssoc.preference"
+                                            class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                                        >
+                                            <option value="">Neutral</option>
+                                            <option value="preferred">Preferred</option>
+                                            <option value="discouraged">Discouraged</option>
+                                        </select>
+                                        <InputError :message="(form.errors as any)[`vendors.${index}.preference`]" class="mt-2" />
                                     </div>
                                 </div>
                             </div>

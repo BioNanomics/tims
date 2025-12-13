@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Category;
 use App\Models\Item;
 use App\Models\Location;
+use App\Support\FractionParser;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
@@ -111,40 +112,131 @@ class ItemController extends Controller
             $query->lowStock();
         }
 
+        // Get all categories for the location with their hierarchy (needed for field type lookup)
+        $categories = $this->getCategoriesWithHierarchy($location);
+
         // Filter by custom fields (AND logic - all conditions must match)
         if ($request->filled('custom_fields')) {
             $customFieldFilters = $request->input('custom_fields');
 
+            // Build a map of field types from categories
+            $fieldTypes = [];
+            foreach ($categories as $category) {
+                if (!empty($category['custom_fields'])) {
+                    foreach ($category['custom_fields'] as $field) {
+                        $fieldTypes[$field['name']] = $field['type'];
+                    }
+                }
+            }
+
             foreach ($customFieldFilters as $fieldName => $filter) {
+                $fieldType = $fieldTypes[$fieldName] ?? 'text';
+
                 if (is_array($filter)) {
-                    // Range filter (for numbers/dates) or multi-select
-                    if (isset($filter['min']) && $filter['min'] !== '' && $filter['min'] !== null) {
-                        $query->whereRaw(
-                            "JSON_UNQUOTE(JSON_EXTRACT(custom_field_values, ?)) >= ?",
-                            ['$."' . $fieldName . '"', $filter['min']]
-                        );
-                    }
-                    if (isset($filter['max']) && $filter['max'] !== '' && $filter['max'] !== null) {
-                        $query->whereRaw(
-                            "JSON_UNQUOTE(JSON_EXTRACT(custom_field_values, ?)) <= ?",
-                            ['$."' . $fieldName . '"', $filter['max']]
-                        );
-                    }
-                    // Multi-select: check if any of the selected values match
-                    if (isset($filter['values']) && is_array($filter['values']) && !empty($filter['values'])) {
-                        $query->where(function ($q) use ($fieldName, $filter) {
-                            foreach ($filter['values'] as $value) {
-                                $q->orWhereRaw(
-                                    "JSON_UNQUOTE(JSON_EXTRACT(custom_field_values, ?)) = ?",
-                                    ['$."' . $fieldName . '"', $value]
-                                );
-                                // Also check if value is in a JSON array (for multiselect field values)
-                                $q->orWhereRaw(
-                                    "JSON_CONTAINS(JSON_EXTRACT(custom_field_values, ?), ?)",
-                                    ['$."' . $fieldName . '"', json_encode($value)]
+                    // Range filter (for numbers/dates)
+                    $hasMin = isset($filter['min']) && $filter['min'] !== '' && $filter['min'] !== null;
+                    $hasMax = isset($filter['max']) && $filter['max'] !== '' && $filter['max'] !== null;
+
+                    if ($hasMin || $hasMax) {
+                        if ($fieldType === 'number') {
+                            // For number fields, we need to parse fractions for comparison
+                            // Get all item IDs that match the numeric range
+                            $minValue = $hasMin ? FractionParser::parse($filter['min']) : null;
+                            $maxValue = $hasMax ? FractionParser::parse($filter['max']) : null;
+
+                            $query->where(function ($q) use ($fieldName, $minValue, $maxValue) {
+                                $q->whereNotNull('custom_field_values')
+                                  ->whereRaw("JSON_EXTRACT(custom_field_values, ?) IS NOT NULL", ['$."' . $fieldName . '"']);
+
+                                // We'll filter in PHP since MySQL can't parse fractions
+                                // Get matching item IDs and use whereIn
+                            });
+
+                            // Get all items with this field and filter in PHP
+                            $matchingIds = $location->items()
+                                ->whereNotNull('custom_field_values')
+                                ->whereRaw("JSON_EXTRACT(custom_field_values, ?) IS NOT NULL", ['$."' . $fieldName . '"'])
+                                ->get()
+                                ->filter(function ($item) use ($fieldName, $minValue, $maxValue) {
+                                    $storedValue = $item->custom_field_values[$fieldName] ?? null;
+                                    $numericValue = FractionParser::parse($storedValue);
+                                    if ($numericValue === null) {
+                                        return false;
+                                    }
+                                    if ($minValue !== null && $numericValue < $minValue) {
+                                        return false;
+                                    }
+                                    if ($maxValue !== null && $numericValue > $maxValue) {
+                                        return false;
+                                    }
+                                    return true;
+                                })
+                                ->pluck('id')
+                                ->all();
+
+                            $query->whereIn('id', $matchingIds ?: [0]); // [0] ensures empty result if no matches
+                        } else {
+                            // For date/other fields, use string comparison
+                            if ($hasMin) {
+                                $query->whereRaw(
+                                    "JSON_UNQUOTE(JSON_EXTRACT(custom_field_values, ?)) >= ?",
+                                    ['$."' . $fieldName . '"', $filter['min']]
                                 );
                             }
-                        });
+                            if ($hasMax) {
+                                $query->whereRaw(
+                                    "JSON_UNQUOTE(JSON_EXTRACT(custom_field_values, ?)) <= ?",
+                                    ['$."' . $fieldName . '"', $filter['max']]
+                                );
+                            }
+                        }
+                    }
+
+                    // Multi-select: check if any of the selected values match
+                    if (isset($filter['values']) && is_array($filter['values']) && !empty($filter['values'])) {
+                        if ($fieldType === 'number') {
+                            // For number fields, match by parsed decimal value
+                            $targetDecimals = array_map(fn($v) => FractionParser::parse($v), $filter['values']);
+                            $targetDecimals = array_filter($targetDecimals, fn($v) => $v !== null);
+
+                            $matchingIds = $location->items()
+                                ->whereNotNull('custom_field_values')
+                                ->whereRaw("JSON_EXTRACT(custom_field_values, ?) IS NOT NULL", ['$."' . $fieldName . '"'])
+                                ->get()
+                                ->filter(function ($item) use ($fieldName, $targetDecimals) {
+                                    $storedValue = $item->custom_field_values[$fieldName] ?? null;
+                                    $numericValue = FractionParser::parse($storedValue);
+                                    if ($numericValue === null) {
+                                        return false;
+                                    }
+                                    // Check if this value matches any of the target decimals (with small epsilon for float comparison)
+                                    foreach ($targetDecimals as $target) {
+                                        if (abs($numericValue - $target) < 0.0001) {
+                                            return true;
+                                        }
+                                    }
+                                    return false;
+                                })
+                                ->pluck('id')
+                                ->all();
+
+                            $query->whereIn('id', $matchingIds ?: [0]);
+                        } else {
+                            // For non-number fields, use exact string match
+                            $query->where(function ($q) use ($fieldName, $filter) {
+                                foreach ($filter['values'] as $value) {
+                                    $q->orWhereRaw(
+                                        "JSON_UNQUOTE(JSON_EXTRACT(custom_field_values, ?)) = ?",
+                                        ['$."' . $fieldName . '"', $value]
+                                    );
+                                    // Also check if value is in a JSON array (for multiselect field values)
+                                    $q->orWhereRaw(
+                                        "JSON_CONTAINS(JSON_EXTRACT(custom_field_values, ?), ?)",
+                                        ['$."' . $fieldName . '"', json_encode($value)]
+                                    );
+                                }
+                            });
+                        }
                     }
                 } elseif ($filter !== '' && $filter !== null) {
                     // Boolean filter
@@ -170,9 +262,6 @@ class ItemController extends Controller
         $filteredCount = $query->count();
 
         $items = $query->orderBy('name')->paginate(20)->withQueryString();
-
-        // Get all categories for the location with their hierarchy (reuse helper method)
-        $categories = $this->getCategoriesWithHierarchy($location);
 
         // Get all vendors that have items in this location
         $vendorsWithItems = \App\Models\Vendor::whereHas('items', function ($q) use ($location) {
@@ -201,25 +290,56 @@ class ItemController extends Controller
         }
 
         // For number fields, get unique values from items if there are few distinct values
+        // Group equivalent fractional/decimal values together
         $maxUniqueValuesForList = 15;
         foreach ($allCustomFields as $fieldName => &$field) {
             if ($field['type'] === 'number') {
-                // Query unique values for this number field
-                $uniqueValues = $location->items()
+                // Query all stored values for this number field
+                $storedValues = $location->items()
                     ->whereNotNull('custom_field_values')
-                    ->selectRaw("DISTINCT JSON_UNQUOTE(JSON_EXTRACT(custom_field_values, ?)) as field_value", ['$."' . $fieldName . '"'])
+                    ->selectRaw("JSON_UNQUOTE(JSON_EXTRACT(custom_field_values, ?)) as field_value", ['$."' . $fieldName . '"'])
                     ->whereRaw("JSON_EXTRACT(custom_field_values, ?) IS NOT NULL", ['$."' . $fieldName . '"'])
                     ->pluck('field_value')
                     ->filter(fn($v) => $v !== null && $v !== '' && $v !== 'null')
-                    ->map(fn($v) => is_numeric($v) ? (float) $v : $v)
-                    ->unique()
-                    ->sort()
-                    ->values()
                     ->all();
+
+                // Group by decimal value, keeping track of all string representations
+                $valueGroups = [];
+                foreach ($storedValues as $storedValue) {
+                    $decimal = FractionParser::parse($storedValue);
+                    if ($decimal !== null) {
+                        $key = (string) round($decimal, 6); // Use rounded string as key for grouping
+                        if (!isset($valueGroups[$key])) {
+                            $valueGroups[$key] = [
+                                'decimal' => $decimal,
+                                'representations' => [],
+                            ];
+                        }
+                        // Track unique string representations
+                        if (!in_array($storedValue, $valueGroups[$key]['representations'])) {
+                            $valueGroups[$key]['representations'][] = $storedValue;
+                        }
+                    }
+                }
+
+                // Sort by decimal value and build the unique values array
+                usort($valueGroups, fn($a, $b) => $a['decimal'] <=> $b['decimal']);
+
+                // Create unique_values array with display info
+                // Format: [{ decimal: 1.25, display: "1-1/4", representations: ["1-1/4", "1.25"] }]
+                $uniqueValues = array_map(function ($group) {
+                    // Use the first representation as the display value
+                    $display = $group['representations'][0];
+                    return [
+                        'decimal' => $group['decimal'],
+                        'display' => $display,
+                        'representations' => $group['representations'],
+                    ];
+                }, $valueGroups);
 
                 // Only provide unique values if there are 15 or fewer distinct values
                 if (count($uniqueValues) > 0 && count($uniqueValues) <= $maxUniqueValuesForList) {
-                    $field['unique_values'] = $uniqueValues;
+                    $field['unique_values'] = array_values($uniqueValues);
                 }
             }
         }
@@ -279,6 +399,7 @@ class ItemController extends Controller
             'vendors.*.vendor_id' => 'required|exists:vendors,id',
             'vendors.*.item_number' => 'nullable|string|max:255',
             'vendors.*.product_link' => 'nullable|url',
+            'vendors.*.preference' => 'nullable|in:preferred,discouraged',
         ]);
 
         // Validate custom fields against category definitions
@@ -302,6 +423,7 @@ class ItemController extends Controller
                 return [$vendor['vendor_id'] => [
                     'item_number' => $vendor['item_number'] ?? null,
                     'product_link' => $vendor['product_link'] ?? null,
+                    'preference' => $vendor['preference'] ?? null,
                 ]];
             })->all();
             $item->vendors()->sync($vendorData);
@@ -377,6 +499,7 @@ class ItemController extends Controller
             'vendors.*.vendor_id' => 'required|exists:vendors,id',
             'vendors.*.item_number' => 'nullable|string|max:255',
             'vendors.*.product_link' => 'nullable|url',
+            'vendors.*.preference' => 'nullable|in:preferred,discouraged',
         ]);
 
         // Validate custom fields against category definitions
@@ -400,6 +523,7 @@ class ItemController extends Controller
                 return [$vendor['vendor_id'] => [
                     'item_number' => $vendor['item_number'] ?? null,
                     'product_link' => $vendor['product_link'] ?? null,
+                    'preference' => $vendor['preference'] ?? null,
                 ]];
             })->all();
             $item->vendors()->sync($vendorData);

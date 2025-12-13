@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import TextInput from '@/Components/TextInput.vue';
 import Checkbox from '@/Components/Checkbox.vue';
 import InputError from '@/Components/InputError.vue';
+import { parseFraction, formatNumberDisplay, isValidFractionInput } from '@/Utils/fractionUtils';
 
 export interface CustomFieldDefinition {
     name: string;
@@ -25,8 +26,50 @@ const emit = defineEmits<{
 
 const fieldId = computed(() => `custom_field_${props.field.name.replace(/\s+/g, '_').toLowerCase()}`);
 
+// For number fields: track the display value (which may be a fraction)
+const numberDisplayValue = ref('');
+const numberInputError = ref('');
+
+// Initialize and watch modelValue for number fields
+watch(() => props.modelValue, (newVal) => {
+    if (props.field.type === 'number') {
+        // Display the value exactly as stored (preserve original format)
+        numberDisplayValue.value = newVal !== null && newVal !== undefined ? String(newVal) : '';
+    }
+}, { immediate: true });
+
 const updateValue = (value: any) => {
     emit('update:modelValue', value);
+};
+
+// Handle number input with fraction support - preserve original format
+const handleNumberInput = (inputValue: string) => {
+    numberDisplayValue.value = inputValue;
+    numberInputError.value = '';
+
+    if (inputValue.trim() === '') {
+        updateValue(null);
+        return;
+    }
+
+    if (!isValidFractionInput(inputValue)) {
+        numberInputError.value = 'Invalid number format. Use decimals (1.25) or fractions (1-1/4, 3/4)';
+        return;
+    }
+
+    // Store the original string format instead of converting to decimal
+    // Validation passed, so we know it's a valid number/fraction
+    updateValue(inputValue.trim());
+};
+
+// No formatting on blur - preserve original user input
+const handleNumberBlur = () => {
+    // Just validate, don't reformat
+    if (numberDisplayValue.value.trim() !== '' && !numberInputError.value) {
+        if (!isValidFractionInput(numberDisplayValue.value)) {
+            numberInputError.value = 'Invalid number format. Use decimals (1.25) or fractions (1-1/4, 3/4)';
+        }
+    }
 };
 
 const toggleMultiSelectOption = (option: string) => {
@@ -58,17 +101,23 @@ const toggleMultiSelectOption = (option: string) => {
             :required="field.required"
         />
 
-        <!-- Number Input -->
-        <TextInput
-            v-else-if="field.type === 'number'"
-            :id="fieldId"
-            :model-value="modelValue"
-            @update:model-value="updateValue($event)"
-            type="number"
-            step="any"
-            class="mt-1 block w-full"
-            :required="field.required"
-        />
+        <!-- Number Input (supports fractions like 1-1/4, 3/4) -->
+        <div v-else-if="field.type === 'number'" class="mt-1">
+            <input
+                :id="fieldId"
+                :value="numberDisplayValue"
+                @input="handleNumberInput(($event.target as HTMLInputElement).value)"
+                @blur="handleNumberBlur"
+                type="text"
+                inputmode="decimal"
+                class="block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                :class="{ 'border-red-300': numberInputError }"
+                :required="field.required"
+                placeholder="e.g., 1.25 or 1-1/4"
+            />
+            <p v-if="numberInputError" class="mt-1 text-xs text-red-600">{{ numberInputError }}</p>
+            <p v-else class="mt-1 text-xs text-gray-500">Accepts decimals (1.25) or fractions (3/4, 1-1/4)</p>
+        </div>
 
         <!-- Date Input -->
         <TextInput
