@@ -4,9 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\Category;
 use App\Models\Item;
+use App\Models\ItemHistory;
 use App\Models\Location;
 use App\Support\FractionParser;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
@@ -445,9 +447,16 @@ class ItemController extends Controller
         // Load categories with custom_fields for proper ordering of custom field values
         $item->load(['categories:id,name,custom_fields', 'activeCheckouts.user', 'vendors']);
 
+        // Load transaction history with user information, paginated
+        $history = $item->history()
+            ->with('user:id,name')
+            ->latest('created_at')
+            ->paginate(20);
+
         return Inertia::render('Locations/Items/Show', [
             'location' => $location,
             'item' => $item,
+            'history' => $history,
             'canManageInventory' => Gate::allows('manageInventory', $location),
             'canAdjustStock' => Gate::allows('adjustStock', $location),
         ]);
@@ -564,12 +573,38 @@ class ItemController extends Controller
         $validated = $request->validate([
             'amount' => 'required|integer',
             'reason' => 'nullable|string|max:255',
+            'confirm_negative' => 'nullable|boolean',
         ]);
+
+        // Calculate what the new available quantity would be after this adjustment
+        $newQuantityOnHand = $item->quantity_on_hand + $validated['amount'];
+        $checkedOutQuantity = $item->checked_out_quantity;
+        $newAvailableQuantity = $newQuantityOnHand - $checkedOutQuantity;
+
+        // Warn about adjustments that would result in negative available quantity
+        // Require explicit confirmation to proceed
+        if ($newAvailableQuantity < 0 && empty($validated['confirm_negative'])) {
+            return back()->withErrors([
+                'negative_warning' => "This adjustment will result in a negative available quantity ({$newAvailableQuantity}). " .
+                    "Current quantity on hand: {$item->quantity_on_hand}. " .
+                    "Currently checked out: {$checkedOutQuantity}. " .
+                    "Please confirm you want to proceed.",
+            ])->withInput();
+        }
 
         // Check if item was above threshold before adjustment
         $wasAboveThreshold = !$item->isLowStock();
 
         $item->adjustQuantity($validated['amount'], $validated['reason'] ?? null);
+
+        // Log stock adjustment in item history
+        ItemHistory::log(
+            $item,
+            'stock_adjustment',
+            Auth::user(),
+            $validated['amount'],
+            $validated['reason'] ?? null
+        );
 
         // Refresh to get updated quantity
         $item->refresh();

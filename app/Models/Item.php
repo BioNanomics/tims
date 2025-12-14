@@ -37,6 +37,14 @@ class Item extends Model
     ];
 
     /**
+     * The accessors to append to the model's array form.
+     */
+    protected $appends = [
+        'checked_out_quantity',
+        'available_quantity',
+    ];
+
+    /**
      * Get the location that owns the item.
      */
     public function location(): BelongsTo

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Item;
 use App\Models\ItemCheckout;
+use App\Models\ItemHistory;
 use App\Models\Location;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -68,13 +69,22 @@ class ItemCheckoutController extends Controller
             'quantity' => 'required|integer|min:1',
             'expected_return_at' => 'nullable|date|after:now',
             'notes' => 'nullable|string',
+            'confirm_overbook' => 'nullable|boolean',
         ]);
 
-        // Check if enough quantity available
-        if ($item->available_quantity < $validated['quantity']) {
+        // Check if enough quantity available - warn but allow override
+        if ($item->available_quantity < $validated['quantity'] && empty($validated['confirm_overbook'])) {
+            $checkedOutQuantity = $item->checked_out_quantity;
+            $availableQuantity = $item->available_quantity;
+            $shortfall = $validated['quantity'] - $availableQuantity;
+
             return back()->withErrors([
-                'quantity' => 'Not enough quantity available. Available: ' . $item->available_quantity,
-            ]);
+                'overbook_warning' => "This checkout exceeds available quantity by {$shortfall} items. " .
+                    "Quantity on hand: {$item->quantity_on_hand}. " .
+                    "Currently checked out: {$checkedOutQuantity}. " .
+                    "Available for checkout: {$availableQuantity}. " .
+                    "Please confirm you want to proceed.",
+            ])->withInput();
         }
 
         $checkout = $item->checkouts()->create([
@@ -84,6 +94,16 @@ class ItemCheckoutController extends Controller
             'expected_return_at' => $validated['expected_return_at'] ?? null,
             'notes' => $validated['notes'] ?? null,
         ]);
+
+        // Log checkout in item history
+        ItemHistory::log(
+            $item,
+            'checkout',
+            Auth::user(),
+            -$validated['quantity'], // Negative because it reduces available quantity
+            $validated['notes'] ?? null,
+            ['checkout_id' => $checkout->id]
+        );
 
         return redirect()->route('locations.items.show', [$location, $item])
             ->with('success', 'Item checked out successfully.');
@@ -105,7 +125,18 @@ class ItemCheckoutController extends Controller
             ]);
         }
 
+        $quantityReturned = $checkout->quantity;
         $checkout->markAsReturned();
+
+        // Log checkin in item history
+        ItemHistory::log(
+            $item,
+            'checkin',
+            Auth::user(),
+            $quantityReturned, // Positive because it increases available quantity
+            null,
+            ['checkout_id' => $checkout->id]
+        );
 
         return redirect()->route('locations.items.show', [$location, $item])
             ->with('success', 'Item checked in successfully.');

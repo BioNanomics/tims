@@ -3,8 +3,10 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, useForm, router } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
+import SecondaryButton from '@/Components/SecondaryButton.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import TextInput from '@/Components/TextInput.vue';
+import InputError from '@/Components/InputError.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 
 interface Checkout {
@@ -46,6 +48,8 @@ interface Item {
     sku: string | null;
     price: number | null;
     quantity_on_hand: number;
+    checked_out_quantity: number;
+    available_quantity: number;
     restock_threshold: number | null;
     consumable: boolean;
     notes: string | null;
@@ -61,9 +65,29 @@ interface Location {
     name: string;
 }
 
+interface HistoryEntry {
+    id: number;
+    event_type: string;
+    quantity_change: number | null;
+    notes: string | null;
+    metadata: Record<string, any> | null;
+    created_at: string;
+    user: { id: number; name: string } | null;
+}
+
+interface PaginatedHistory {
+    data: HistoryEntry[];
+    current_page: number;
+    last_page: number;
+    per_page: number;
+    total: number;
+    links: { url: string | null; label: string; active: boolean }[];
+}
+
 const props = defineProps<{
     location: Location;
     item: Item;
+    history: PaginatedHistory;
     canManageInventory: boolean;
     canAdjustStock: boolean;
 }>();
@@ -72,23 +96,41 @@ const checkoutForm = useForm({
     quantity: 1,
     expected_return_at: '',
     notes: '',
+    confirm_overbook: false,
 });
 
 const adjustForm = useForm({
     amount: 0,
     reason: '',
+    confirm_negative: false,
 });
 
 const checkout = () => {
     checkoutForm.post(route('locations.items.checkout', [props.location.id, props.item.id]), {
-        onSuccess: () => checkoutForm.reset(),
+        onSuccess: () => {
+            checkoutForm.reset();
+            checkoutForm.confirm_overbook = false;
+        },
     });
+};
+
+const confirmOverbookCheckout = () => {
+    checkoutForm.confirm_overbook = true;
+    checkout();
 };
 
 const adjust = () => {
     adjustForm.post(route('locations.items.adjust', [props.location.id, props.item.id]), {
-        onSuccess: () => adjustForm.reset(),
+        onSuccess: () => {
+            adjustForm.reset();
+            adjustForm.confirm_negative = false;
+        },
     });
+};
+
+const confirmNegativeAdjustment = () => {
+    adjustForm.confirm_negative = true;
+    adjust();
 };
 
 const returnCheckout = (checkoutId: number) => {
@@ -169,6 +211,54 @@ function formatCustomFieldValue(value: any): string {
     }
     return String(value);
 }
+
+// Format event type for display
+function formatEventType(eventType: string): string {
+    const eventTypeMap: Record<string, string> = {
+        'created': 'Created',
+        'updated': 'Updated',
+        'stock_adjustment': 'Stock Adjustment',
+        'checkout': 'Checked Out',
+        'checkin': 'Checked In',
+        'transfer_out': 'Transferred Out',
+        'transfer_in': 'Transferred In',
+        'loan_out': 'Loaned Out',
+        'loan_return': 'Loan Returned',
+        'deleted': 'Deleted',
+        'restored': 'Restored',
+    };
+    return eventTypeMap[eventType] || eventType.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+}
+
+// Get CSS class for event type badge
+function getEventTypeClass(eventType: string): string {
+    const positiveEvents = ['created', 'checkin', 'transfer_in', 'loan_return', 'restored'];
+    const negativeEvents = ['deleted', 'checkout', 'transfer_out', 'loan_out'];
+    const neutralEvents = ['updated', 'stock_adjustment'];
+
+    if (positiveEvents.includes(eventType)) {
+        return 'bg-green-100 text-green-800';
+    }
+    if (negativeEvents.includes(eventType)) {
+        return 'bg-red-100 text-red-800';
+    }
+    if (neutralEvents.includes(eventType)) {
+        return 'bg-blue-100 text-blue-800';
+    }
+    return 'bg-gray-100 text-gray-800';
+}
+
+// Format quantity change with + or - sign
+function formatQuantityChange(change: number | null): string {
+    if (change === null || change === 0) return '—';
+    return change > 0 ? `+${change}` : `${change}`;
+}
+
+// Get color class for quantity change
+function getQuantityChangeClass(change: number | null): string {
+    if (change === null || change === 0) return 'text-gray-500';
+    return change > 0 ? 'text-green-600' : 'text-red-600';
+}
 </script>
 
 <template>
@@ -214,6 +304,21 @@ function formatCustomFieldValue(value: any): string {
                                 <dd :class="['mt-1 text-sm font-semibold', item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold ? 'text-red-600' : 'text-gray-900']">
                                     {{ item.quantity_on_hand }}
                                     <span v-if="item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold" class="text-xs">(Low Stock)</span>
+                                </dd>
+                            </div>
+                            <div>
+                                <dt class="text-sm font-medium text-gray-500">Checked Out</dt>
+                                <dd class="mt-1 text-sm text-gray-900">
+                                    <template v-if="item.checked_out_quantity > 0">
+                                        <span class="text-orange-600 font-semibold">{{ item.checked_out_quantity }}</span>
+                                    </template>
+                                    <template v-else>0</template>
+                                </dd>
+                            </div>
+                            <div>
+                                <dt class="text-sm font-medium text-gray-500">Available for Checkout</dt>
+                                <dd class="mt-1 text-sm font-semibold" :class="item.available_quantity > 0 ? 'text-green-600' : 'text-red-600'">
+                                    {{ item.available_quantity }}
                                 </dd>
                             </div>
                             <div>
@@ -317,16 +422,49 @@ function formatCustomFieldValue(value: any): string {
                     <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                         <div class="p-6">
                             <h3 class="text-lg font-medium text-gray-900 mb-4">Checkout Item</h3>
-                            <form @submit.prevent="checkout" class="space-y-4">
+                            <p v-if="item.available_quantity > 0" class="text-sm text-gray-600 mb-4">
+                                {{ item.available_quantity }} available for checkout
+                            </p>
+                            <p v-else class="text-sm text-orange-600 mb-4">
+                                No items currently available (all checked out)
+                            </p>
+
+                            <!-- Warning for overbooking -->
+                            <div v-if="checkoutForm.errors.overbook_warning" class="mb-4 p-4 bg-amber-50 border border-amber-300 rounded-lg">
+                                <div class="flex items-start">
+                                    <svg class="h-5 w-5 text-amber-600 mt-0.5 mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                                    </svg>
+                                    <div class="flex-1">
+                                        <h4 class="text-sm font-semibold text-amber-800">Warning: Overbooking</h4>
+                                        <p class="mt-1 text-sm text-amber-700">{{ checkoutForm.errors.overbook_warning }}</p>
+                                        <div class="mt-3 flex gap-3">
+                                            <DangerButton @click="confirmOverbookCheckout" :disabled="checkoutForm.processing">
+                                                Yes, Proceed Anyway
+                                            </DangerButton>
+                                            <SecondaryButton @click="checkoutForm.clearErrors('overbook_warning')">
+                                                Cancel
+                                            </SecondaryButton>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <form v-if="!checkoutForm.errors.overbook_warning" @submit.prevent="checkout" class="space-y-4">
                                 <div>
                                     <InputLabel for="checkout_quantity" value="Quantity" />
-                                    <TextInput id="checkout_quantity" v-model="checkoutForm.quantity" type="number" min="1" :max="item.quantity_on_hand" class="mt-1 block w-full" required />
+                                    <TextInput id="checkout_quantity" v-model="checkoutForm.quantity" type="number" min="1" class="mt-1 block w-full" required />
+                                    <InputError :message="checkoutForm.errors.quantity" class="mt-2" />
                                 </div>
                                 <div>
                                     <InputLabel for="expected_return_at" value="Expected Return Date (Optional)" />
                                     <TextInput id="expected_return_at" v-model="checkoutForm.expected_return_at" type="date" class="mt-1 block w-full" />
                                 </div>
-                                <PrimaryButton :disabled="checkoutForm.processing || item.quantity_on_hand === 0">Checkout</PrimaryButton>
+                                <div>
+                                    <InputLabel for="checkout_notes" value="Notes (Optional)" />
+                                    <TextInput id="checkout_notes" v-model="checkoutForm.notes" type="text" class="mt-1 block w-full" />
+                                </div>
+                                <PrimaryButton :disabled="checkoutForm.processing">Checkout</PrimaryButton>
                             </form>
                         </div>
                     </div>
@@ -335,10 +473,39 @@ function formatCustomFieldValue(value: any): string {
                     <div v-if="canAdjustStock" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                         <div class="p-6">
                             <h3 class="text-lg font-medium text-gray-900 mb-4">Adjust Quantity</h3>
-                            <form @submit.prevent="adjust" class="space-y-4">
+                            <p class="text-sm text-gray-600 mb-4">
+                                On hand: {{ item.quantity_on_hand }} | Checked out: {{ item.checked_out_quantity }} | Available: {{ item.available_quantity }}
+                            </p>
+
+                            <!-- Warning for negative available quantity -->
+                            <div v-if="adjustForm.errors.negative_warning" class="mb-4 p-4 bg-amber-50 border border-amber-300 rounded-lg">
+                                <div class="flex items-start">
+                                    <svg class="h-5 w-5 text-amber-600 mt-0.5 mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                                    </svg>
+                                    <div class="flex-1">
+                                        <h4 class="text-sm font-semibold text-amber-800">Warning: Negative Available Quantity</h4>
+                                        <p class="mt-1 text-sm text-amber-700">{{ adjustForm.errors.negative_warning }}</p>
+                                        <div class="mt-3 flex gap-3">
+                                            <DangerButton @click="confirmNegativeAdjustment" :disabled="adjustForm.processing">
+                                                Yes, Proceed Anyway
+                                            </DangerButton>
+                                            <SecondaryButton @click="adjustForm.clearErrors('negative_warning')">
+                                                Cancel
+                                            </SecondaryButton>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <form v-if="!adjustForm.errors.negative_warning" @submit.prevent="adjust" class="space-y-4">
                                 <div>
                                     <InputLabel for="adjust_amount" value="Adjustment (+ or -)" />
                                     <TextInput id="adjust_amount" v-model="adjustForm.amount" type="number" class="mt-1 block w-full" required />
+                                    <InputError :message="adjustForm.errors.amount" class="mt-2" />
+                                    <p class="mt-1 text-xs text-gray-500">
+                                        Use positive numbers to add stock, negative to reduce.
+                                    </p>
                                 </div>
                                 <div>
                                     <InputLabel for="reason" value="Reason" />
@@ -379,6 +546,83 @@ function formatCustomFieldValue(value: any): string {
                                     </tr>
                                 </tbody>
                             </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Transaction History -->
+                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div class="p-6">
+                        <h3 class="text-lg font-medium text-gray-900 mb-4">Transaction History</h3>
+
+                        <div v-if="history.data.length === 0" class="text-sm text-gray-500">
+                            No transaction history available.
+                        </div>
+
+                        <div v-else>
+                            <div class="overflow-x-auto">
+                                <table class="min-w-full divide-y divide-gray-200">
+                                    <thead class="bg-gray-50">
+                                        <tr>
+                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
+                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Event</th>
+                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Quantity</th>
+                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">User</th>
+                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Notes</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="bg-white divide-y divide-gray-200">
+                                        <tr v-for="entry in history.data" :key="entry.id">
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                                {{ formatDate(entry.created_at) }}
+                                            </td>
+                                            <td class="px-6 py-4 whitespace-nowrap">
+                                                <span
+                                                    class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium"
+                                                    :class="getEventTypeClass(entry.event_type)"
+                                                >
+                                                    {{ formatEventType(entry.event_type) }}
+                                                </span>
+                                            </td>
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm font-medium" :class="getQuantityChangeClass(entry.quantity_change)">
+                                                {{ formatQuantityChange(entry.quantity_change) }}
+                                            </td>
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                                                {{ entry.user?.name || '—' }}
+                                            </td>
+                                            <td class="px-6 py-4 text-sm text-gray-500 max-w-xs truncate" :title="entry.notes || ''">
+                                                {{ entry.notes || '—' }}
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <!-- Pagination -->
+                            <div v-if="history.last_page > 1" class="mt-4 flex items-center justify-between border-t border-gray-200 pt-4">
+                                <div class="text-sm text-gray-700">
+                                    Showing {{ (history.current_page - 1) * history.per_page + 1 }} to
+                                    {{ Math.min(history.current_page * history.per_page, history.total) }} of
+                                    {{ history.total }} entries
+                                </div>
+                                <div class="flex gap-1">
+                                    <template v-for="link in history.links" :key="link.label">
+                                        <Link
+                                            v-if="link.url"
+                                            :href="link.url"
+                                            class="px-3 py-1 text-sm border rounded"
+                                            :class="link.active ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'"
+                                            v-html="link.label"
+                                            preserve-scroll
+                                        />
+                                        <span
+                                            v-else
+                                            class="px-3 py-1 text-sm border rounded bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed"
+                                            v-html="link.label"
+                                        />
+                                    </template>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
