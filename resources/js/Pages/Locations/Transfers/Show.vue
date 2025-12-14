@@ -20,8 +20,8 @@ interface User {
 
 interface Transfer {
     id: number;
-    source_location_id: number;
-    destination_location_id: number;
+    source_location_id: number | null;
+    destination_location_id: number | null;
     transfer_type: string;
     status: string;
     quantity_requested: number;
@@ -29,8 +29,8 @@ interface Transfer {
     expected_return_at: string | null;
     actual_return_at: string | null;
     notes: string | null;
-    source_location: Location;
-    destination_location: Location;
+    source_location: Location | null;
+    destination_location: Location | null;
     requested_by: User;
     approved_by: User | null;
     created_at: string;
@@ -170,11 +170,11 @@ const getStatusColor = (status: string) => {
                         <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <div>
                                 <dt class="text-sm font-medium text-gray-500">From</dt>
-                                <dd class="mt-1 text-sm text-gray-900">{{ transfer.source_location.name }}</dd>
+                                <dd class="mt-1 text-sm text-gray-900">{{ transfer.source_location?.name || 'Awaiting pairing' }}</dd>
                             </div>
                             <div>
                                 <dt class="text-sm font-medium text-gray-500">To</dt>
-                                <dd class="mt-1 text-sm text-gray-900">{{ transfer.destination_location.name }}</dd>
+                                <dd class="mt-1 text-sm text-gray-900">{{ transfer.destination_location?.name || 'Awaiting pairing' }}</dd>
                             </div>
                             <div>
                                 <dt class="text-sm font-medium text-gray-500">Type</dt>

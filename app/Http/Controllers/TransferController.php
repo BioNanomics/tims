@@ -366,7 +366,11 @@ class TransferController extends Controller
         Gate::authorize('view', $location);
 
         // Verify transfer involves this location
-        if ($transfer->source_location_id !== $location->id && $transfer->destination_location_id !== $location->id) {
+        // For ad-hoc transfers, one location may be null (awaiting pairing code)
+        $involvesLocation = $transfer->source_location_id === $location->id
+            || $transfer->destination_location_id === $location->id;
+
+        if (!$involvesLocation) {
             abort(403, 'This transfer does not involve your location.');
         }
 
@@ -398,14 +402,18 @@ class TransferController extends Controller
 
         // Get trust account balance from the current location's perspective
         $otherLocationId = $isSource ? $transfer->destination_location_id : $transfer->source_location_id;
-        $otherLocationName = $isSource ? $transfer->destinationLocation->name : $transfer->sourceLocation->name;
+        $otherLocationName = $isSource
+            ? ($transfer->destinationLocation?->name ?? 'Awaiting pairing')
+            : ($transfer->sourceLocation?->name ?? 'Awaiting pairing');
 
         $trustAccountBalance = null;
-        $trustAccount = TrustAccount::where('location_id', $location->id)
-            ->where('trusted_location_id', $otherLocationId)
-            ->first();
-        if ($trustAccount) {
-            $trustAccountBalance = $trustAccount->balance;
+        if ($otherLocationId) {
+            $trustAccount = TrustAccount::where('location_id', $location->id)
+                ->where('trusted_location_id', $otherLocationId)
+                ->first();
+            if ($trustAccount) {
+                $trustAccountBalance = $trustAccount->balance;
+            }
         }
 
         // Calculate total transfer value from all transfer items
