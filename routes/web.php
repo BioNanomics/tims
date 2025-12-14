@@ -14,6 +14,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\TransferController;
 use App\Http\Controllers\TrustAccountController;
 use App\Http\Controllers\TrustRelationshipController;
+use App\Http\Controllers\StorageLocationController;
 use App\Http\Controllers\VendorController;
 use App\Http\Controllers\VendorRelationshipController;
 use Illuminate\Foundation\Application;
@@ -153,6 +154,20 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('/locations/{location}/vendor-relationships/{vendorRelationship}', [VendorRelationshipController::class, 'destroy'])
         ->name('locations.vendor-relationships.destroy');
 
+    // Storage location routes
+    Route::get('/locations/{location}/storage-locations', [StorageLocationController::class, 'index'])
+        ->name('locations.storage-locations.index');
+    Route::post('/locations/{location}/storage-locations', [StorageLocationController::class, 'store'])
+        ->name('locations.storage-locations.store');
+    Route::patch('/locations/{location}/storage-locations/{storageLocation}', [StorageLocationController::class, 'update'])
+        ->name('locations.storage-locations.update');
+    Route::delete('/locations/{location}/storage-locations/{storageLocation}', [StorageLocationController::class, 'destroy'])
+        ->name('locations.storage-locations.destroy');
+    Route::post('/locations/{location}/storage-locations/reorder', [StorageLocationController::class, 'reorder'])
+        ->name('locations.storage-locations.reorder');
+    Route::patch('/locations/{location}/storage-location-mode', [StorageLocationController::class, 'updateMode'])
+        ->name('locations.storage-location-mode.update');
+
     // Item routes
     Route::get('/locations/{location}/items', [ItemController::class, 'index'])
         ->name('locations.items.index');
@@ -188,6 +203,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('locations.transfers.index');
     Route::get('/locations/{location}/transfers/create', [TransferController::class, 'create'])
         ->name('locations.transfers.create');
+    Route::get('/locations/{location}/transfers/join', [TransferController::class, 'showJoinForm'])
+        ->name('locations.transfers.join');
+    Route::post('/locations/{location}/transfers/join', [TransferController::class, 'joinWithPairingCode'])
+        ->name('locations.transfers.join.submit');
+    Route::post('/locations/{location}/transfers/lookup-code', [TransferController::class, 'lookupPairingCode'])
+        ->name('locations.transfers.lookup-code');
     Route::get('/locations/{location}/transfers/items-from/{sourceLocation}', [TransferController::class, 'getItemsFromLocation'])
         ->name('locations.transfers.items-from');
     Route::post('/locations/{location}/transfers', [TransferController::class, 'store'])
@@ -196,6 +217,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('locations.transfers.show');
     Route::post('/locations/{location}/transfers/{transfer}/approve', [TransferController::class, 'approve'])
         ->name('locations.transfers.approve');
+    Route::post('/locations/{location}/transfers/{transfer}/sender-approve', [TransferController::class, 'senderApprove'])
+        ->name('locations.transfers.sender-approve');
+    Route::post('/locations/{location}/transfers/{transfer}/receiver-approve', [TransferController::class, 'receiverApprove'])
+        ->name('locations.transfers.receiver-approve');
     Route::post('/locations/{location}/transfers/{transfer}/reject', [TransferController::class, 'reject'])
         ->name('locations.transfers.reject');
     Route::post('/locations/{location}/transfers/{transfer}/cancel', [TransferController::class, 'cancel'])

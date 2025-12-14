@@ -12,6 +12,7 @@ import Checkbox from '@/Components/Checkbox.vue';
 import CustomFieldInput, { type CustomFieldDefinition } from '@/Components/CustomFieldInput.vue';
 import CategoryTreeSelect, { type CategoryWithHierarchy } from '@/Components/CategoryTreeSelect.vue';
 import VendorPreferenceButtons from '@/Components/VendorPreferenceButtons.vue';
+import StorageLocationInput, { type StorageLocationNode } from '@/Components/StorageLocationInput.vue';
 
 interface Location {
     id: number;
@@ -47,6 +48,8 @@ const props = defineProps<{
     location: Location;
     vendors: Vendor[];
     categories: Category[];
+    storageLocations: StorageLocationNode[];
+    storageLocationMode: 'freeform' | 'hierarchy' | 'both';
 }>();
 
 const form = useForm({
@@ -58,6 +61,7 @@ const form = useForm({
     consumable: false,
     notes: '',
     storage_location: '',
+    storage_location_ids: [] as number[],
     category_ids: [] as number[],
     vendors: [] as VendorAssociation[],
     custom_field_values: {} as Record<string, any>,
@@ -184,9 +188,14 @@ const submit = () => {
                             </div>
 
                             <div>
-                                <InputLabel for="storage_location" value="Storage Location (Optional)" />
-                                <TextInput id="storage_location" v-model="form.storage_location" type="text" class="mt-1 block w-full" />
-                                <InputError :message="form.errors.storage_location" class="mt-2" />
+                                <StorageLocationInput
+                                    :mode="storageLocationMode"
+                                    :storage-locations="storageLocations"
+                                    v-model:freeform-value="form.storage_location"
+                                    v-model:selected-ids="form.storage_location_ids"
+                                    :freeform-error="form.errors.storage_location"
+                                    :hierarchy-error="form.errors.storage_location_ids"
+                                />
                             </div>
 
                         </div>

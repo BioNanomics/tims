@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
 
@@ -26,6 +26,27 @@ const props = defineProps<{
 const emit = defineEmits<{
     (e: 'update:modelValue', value: number[]): void;
 }>();
+
+// Track which categories are expanded (by id)
+const expandedIds = ref<Set<number>>(new Set());
+
+const isExpanded = (categoryId: number) => {
+    return expandedIds.value.has(categoryId);
+};
+
+const toggleExpand = (categoryId: number) => {
+    const newSet = new Set(expandedIds.value);
+    if (newSet.has(categoryId)) {
+        newSet.delete(categoryId);
+    } else {
+        newSet.add(categoryId);
+    }
+    expandedIds.value = newSet;
+};
+
+const hasChildren = (node: CategoryTreeNode) => {
+    return node.children && node.children.length > 0;
+};
 
 // Build tree structure from flat list
 const categoryTree = computed((): CategoryTreeNode[] => {
@@ -63,13 +84,76 @@ const categoryTree = computed((): CategoryTreeNode[] => {
     return roots;
 });
 
+// Flatten the category tree for lookup
+const flattenedCategories = computed(() => {
+    const result: CategoryTreeNode[] = [];
+
+    const flatten = (nodes: CategoryTreeNode[]) => {
+        for (const node of nodes) {
+            result.push(node);
+            if (node.children && node.children.length > 0) {
+                flatten(node.children);
+            }
+        }
+    };
+
+    flatten(categoryTree.value);
+    return result;
+});
+
+// Build a parent map: child ID -> parent ID (using the original categories with parent_id)
+const parentMap = computed(() => {
+    const map = new Map<number, number>();
+
+    for (const cat of props.categories) {
+        if (cat.parent_id !== null) {
+            map.set(cat.id, cat.parent_id);
+        }
+    }
+
+    return map;
+});
+
+// Get all ancestor IDs for a given category ID
+const getAncestorIds = (categoryId: number): number[] => {
+    const ancestors: number[] = [];
+    let currentId: number | undefined = parentMap.value.get(categoryId);
+
+    while (currentId !== undefined) {
+        ancestors.push(currentId);
+        currentId = parentMap.value.get(currentId);
+    }
+
+    return ancestors;
+};
+
 const toggleCategory = (categoryId: number) => {
     const current = [...props.modelValue];
     const index = current.indexOf(categoryId);
     if (index > -1) {
+        // Unchecking: only remove the selected node, don't cascade
         current.splice(index, 1);
     } else {
+        // Checking: add the node and cascade to ancestors
         current.push(categoryId);
+
+        // Auto-expand if the selected node has children
+        const node = flattenedCategories.value.find(cat => cat.id === categoryId);
+        if (node && hasChildren(node) && !isExpanded(categoryId)) {
+            toggleExpand(categoryId);
+        }
+
+        // Cascade selection to all ancestors
+        const ancestorIds = getAncestorIds(categoryId);
+        for (const ancestorId of ancestorIds) {
+            if (!current.includes(ancestorId)) {
+                current.push(ancestorId);
+                // Auto-expand ancestor to show the hierarchy
+                if (!isExpanded(ancestorId)) {
+                    toggleExpand(ancestorId);
+                }
+            }
+        }
     }
     emit('update:modelValue', current);
 };
@@ -91,59 +175,135 @@ const isSelected = (categoryId: number) => {
             <template v-for="category in categoryTree" :key="category.id">
                 <div class="category-node">
                     <!-- Root category -->
-                    <label class="flex items-center py-1 hover:bg-gray-50 rounded px-1 cursor-pointer">
-                        <input
-                            type="checkbox"
-                            :checked="isSelected(category.id)"
-                            @change="toggleCategory(category.id)"
-                            class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
-                        />
-                        <span class="ml-2 text-sm text-gray-700 font-medium">{{ category.name }}</span>
-                        <span v-if="category.children.length > 0" class="ml-1 text-xs text-gray-400">
-                            ({{ category.children.length }})
-                        </span>
-                    </label>
-                    
+                    <div class="flex items-center py-1 hover:bg-gray-50 rounded px-1">
+                        <button
+                            v-if="hasChildren(category)"
+                            type="button"
+                            @click="toggleExpand(category.id)"
+                            class="mr-1 p-0.5 text-gray-400 hover:text-gray-600 focus:outline-none"
+                        >
+                            <svg class="w-4 h-4 transition-transform" :class="{ 'rotate-90': isExpanded(category.id) }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                            </svg>
+                        </button>
+                        <span v-else class="w-5 mr-1"></span>
+                        <label class="flex items-center cursor-pointer flex-1">
+                            <input
+                                type="checkbox"
+                                :checked="isSelected(category.id)"
+                                @change="toggleCategory(category.id)"
+                                class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
+                            />
+                            <span class="ml-2 text-sm text-gray-700 font-medium">{{ category.name }}</span>
+                            <span v-if="hasChildren(category)" class="ml-1 text-xs text-gray-400">
+                                ({{ category.children.length }})
+                            </span>
+                        </label>
+                    </div>
+
                     <!-- First level children -->
-                    <div v-if="category.children.length > 0" class="ml-5 border-l border-gray-200 pl-3">
+                    <div v-if="hasChildren(category) && isExpanded(category.id)" class="ml-5 border-l border-gray-200 pl-3">
                         <template v-for="child in category.children" :key="child.id">
-                            <label class="flex items-center py-1 hover:bg-gray-50 rounded px-1 cursor-pointer">
-                                <input
-                                    type="checkbox"
-                                    :checked="isSelected(child.id)"
-                                    @change="toggleCategory(child.id)"
-                                    class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
-                                />
-                                <span class="ml-2 text-sm text-gray-600">{{ child.name }}</span>
-                                <span v-if="child.children.length > 0" class="ml-1 text-xs text-gray-400">
-                                    ({{ child.children.length }})
-                                </span>
-                            </label>
-                            
+                            <div class="flex items-center py-1 hover:bg-gray-50 rounded px-1">
+                                <button
+                                    v-if="hasChildren(child)"
+                                    type="button"
+                                    @click="toggleExpand(child.id)"
+                                    class="mr-1 p-0.5 text-gray-400 hover:text-gray-600 focus:outline-none"
+                                >
+                                    <svg class="w-4 h-4 transition-transform" :class="{ 'rotate-90': isExpanded(child.id) }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                                    </svg>
+                                </button>
+                                <span v-else class="w-5 mr-1"></span>
+                                <label class="flex items-center cursor-pointer flex-1">
+                                    <input
+                                        type="checkbox"
+                                        :checked="isSelected(child.id)"
+                                        @change="toggleCategory(child.id)"
+                                        class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
+                                    />
+                                    <span class="ml-2 text-sm text-gray-600">{{ child.name }}</span>
+                                    <span v-if="hasChildren(child)" class="ml-1 text-xs text-gray-400">
+                                        ({{ child.children.length }})
+                                    </span>
+                                </label>
+                            </div>
+
                             <!-- Second level children (grandchildren) -->
-                            <div v-if="child.children.length > 0" class="ml-5 border-l border-gray-200 pl-3">
+                            <div v-if="hasChildren(child) && isExpanded(child.id)" class="ml-5 border-l border-gray-200 pl-3">
                                 <template v-for="grandchild in child.children" :key="grandchild.id">
-                                    <label class="flex items-center py-1 hover:bg-gray-50 rounded px-1 cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            :checked="isSelected(grandchild.id)"
-                                            @change="toggleCategory(grandchild.id)"
-                                            class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
-                                        />
-                                        <span class="ml-2 text-sm text-gray-500">{{ grandchild.name }}</span>
-                                    </label>
-                                    
-                                    <!-- Third level (great-grandchildren) - show with full path -->
-                                    <div v-if="grandchild.children && grandchild.children.length > 0" class="ml-5 border-l border-gray-200 pl-3">
-                                        <label v-for="ggc in grandchild.children" :key="ggc.id" class="flex items-center py-1 hover:bg-gray-50 rounded px-1 cursor-pointer">
+                                    <div class="flex items-center py-1 hover:bg-gray-50 rounded px-1">
+                                        <button
+                                            v-if="hasChildren(grandchild)"
+                                            type="button"
+                                            @click="toggleExpand(grandchild.id)"
+                                            class="mr-1 p-0.5 text-gray-400 hover:text-gray-600 focus:outline-none"
+                                        >
+                                            <svg class="w-4 h-4 transition-transform" :class="{ 'rotate-90': isExpanded(grandchild.id) }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                                            </svg>
+                                        </button>
+                                        <span v-else class="w-5 mr-1"></span>
+                                        <label class="flex items-center cursor-pointer flex-1">
                                             <input
                                                 type="checkbox"
-                                                :checked="isSelected(ggc.id)"
-                                                @change="toggleCategory(ggc.id)"
+                                                :checked="isSelected(grandchild.id)"
+                                                @change="toggleCategory(grandchild.id)"
                                                 class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
                                             />
-                                            <span class="ml-2 text-sm text-gray-400">{{ ggc.name }}</span>
+                                            <span class="ml-2 text-sm text-gray-500">{{ grandchild.name }}</span>
+                                            <span v-if="hasChildren(grandchild)" class="ml-1 text-xs text-gray-400">
+                                                ({{ grandchild.children.length }})
+                                            </span>
                                         </label>
+                                    </div>
+
+                                    <!-- Third level (great-grandchildren) -->
+                                    <div v-if="hasChildren(grandchild) && isExpanded(grandchild.id)" class="ml-5 border-l border-gray-200 pl-3">
+                                        <template v-for="ggc in grandchild.children" :key="ggc.id">
+                                            <div class="flex items-center py-1 hover:bg-gray-50 rounded px-1">
+                                                <button
+                                                    v-if="hasChildren(ggc)"
+                                                    type="button"
+                                                    @click="toggleExpand(ggc.id)"
+                                                    class="mr-1 p-0.5 text-gray-400 hover:text-gray-600 focus:outline-none"
+                                                >
+                                                    <svg class="w-4 h-4 transition-transform" :class="{ 'rotate-90': isExpanded(ggc.id) }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                                                    </svg>
+                                                </button>
+                                                <span v-else class="w-5 mr-1"></span>
+                                                <label class="flex items-center cursor-pointer flex-1">
+                                                    <input
+                                                        type="checkbox"
+                                                        :checked="isSelected(ggc.id)"
+                                                        @change="toggleCategory(ggc.id)"
+                                                        class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
+                                                    />
+                                                    <span class="ml-2 text-sm text-gray-400">{{ ggc.name }}</span>
+                                                    <span v-if="hasChildren(ggc)" class="ml-1 text-xs text-gray-400">
+                                                        ({{ ggc.children.length }})
+                                                    </span>
+                                                </label>
+                                            </div>
+
+                                            <!-- Fourth level (great-great-grandchildren) - leaf nodes -->
+                                            <div v-if="hasChildren(ggc) && isExpanded(ggc.id)" class="ml-5 border-l border-gray-200 pl-3">
+                                                <div v-for="gggc in ggc.children" :key="gggc.id" class="flex items-center py-1 hover:bg-gray-50 rounded px-1">
+                                                    <span class="w-5 mr-1"></span>
+                                                    <label class="flex items-center cursor-pointer flex-1">
+                                                        <input
+                                                            type="checkbox"
+                                                            :checked="isSelected(gggc.id)"
+                                                            @change="toggleCategory(gggc.id)"
+                                                            class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
+                                                        />
+                                                        <span class="ml-2 text-sm text-gray-300">{{ gggc.name }}</span>
+                                                    </label>
+                                                </div>
+                                            </div>
+                                        </template>
                                     </div>
                                 </template>
                             </div>

@@ -34,6 +34,14 @@ interface Transfer {
     requested_by: User;
     approved_by: User | null;
     created_at: string;
+    // Dual approval fields
+    is_trusted_transfer: boolean;
+    pairing_code: string | null;
+    pairing_code_expires_at: string | null;
+    sender_approved_at: string | null;
+    sender_approved_by: User | null;
+    receiver_approved_at: string | null;
+    receiver_approved_by: User | null;
 }
 
 interface Item {
@@ -51,6 +59,8 @@ const props = defineProps<{
     otherLocationName: string;
     transferValue: number;
     canApprove: boolean;
+    canSenderApprove: boolean;
+    canReceiverApprove: boolean;
     canCancel: boolean;
     canComplete: boolean;
     isSource: boolean;
@@ -76,6 +86,18 @@ const approve = () => {
     approveForm.post(route('locations.transfers.approve', [props.location.id, props.transfer.id]));
 };
 
+const senderApprove = () => {
+    if (confirm('Approve this transfer as the sender?')) {
+        useForm({}).post(route('locations.transfers.sender-approve', [props.location.id, props.transfer.id]));
+    }
+};
+
+const receiverApprove = () => {
+    if (confirm('Approve this transfer as the receiver?')) {
+        useForm({}).post(route('locations.transfers.receiver-approve', [props.location.id, props.transfer.id]));
+    }
+};
+
 const reject = () => {
     if (confirm('Are you sure you want to reject this transfer?')) {
         useForm({}).post(route('locations.transfers.reject', [props.location.id, props.transfer.id]));
@@ -96,6 +118,18 @@ const returnLoan = () => {
     if (confirm('Mark this loan as returned?')) {
         useForm({}).post(route('locations.transfers.return', [props.location.id, props.transfer.id]));
     }
+};
+
+const copyPairingCode = () => {
+    if (props.transfer.pairing_code) {
+        navigator.clipboard.writeText(props.transfer.pairing_code);
+        alert('Pairing code copied to clipboard!');
+    }
+};
+
+const isPairingCodeExpired = () => {
+    if (!props.transfer.pairing_code_expires_at) return true;
+    return new Date(props.transfer.pairing_code_expires_at) < new Date();
 };
 
 const getStatusColor = (status: string) => {
@@ -162,7 +196,103 @@ const getStatusColor = (status: string) => {
                                 <dt class="text-sm font-medium text-gray-500">Notes</dt>
                                 <dd class="mt-1 text-sm text-gray-900">{{ transfer.notes }}</dd>
                             </div>
+                            <div>
+                                <dt class="text-sm font-medium text-gray-500">Transfer Mode</dt>
+                                <dd class="mt-1">
+                                    <span v-if="transfer.is_trusted_transfer" class="inline-flex items-center gap-1 text-sm text-green-600">
+                                        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                                        </svg>
+                                        Trusted Transfer (Auto-approved)
+                                    </span>
+                                    <span v-else class="inline-flex items-center gap-1 text-sm text-amber-600">
+                                        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+                                        </svg>
+                                        Ad-hoc Transfer (Dual Approval Required)
+                                    </span>
+                                </dd>
+                            </div>
                         </dl>
+                    </div>
+                </div>
+
+                <!-- Pairing Code Section (for ad-hoc transfers) -->
+                <div v-if="!transfer.is_trusted_transfer && transfer.pairing_code && transfer.status === 'pending'" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div class="p-6">
+                        <h3 class="text-lg font-medium text-gray-900 mb-4">Pairing Code</h3>
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <p class="text-sm text-gray-600 mb-2">Share this code with the other location to complete the transfer:</p>
+                                <div class="flex items-center gap-4">
+                                    <span class="text-3xl font-mono font-bold tracking-widest text-indigo-600">{{ transfer.pairing_code }}</span>
+                                    <button @click="copyPairingCode" class="text-sm text-indigo-600 hover:text-indigo-500">
+                                        Copy
+                                    </button>
+                                </div>
+                                <p v-if="!isPairingCodeExpired()" class="text-xs text-gray-500 mt-2">
+                                    Expires: {{ new Date(transfer.pairing_code_expires_at!).toLocaleString() }}
+                                </p>
+                                <p v-else class="text-xs text-red-500 mt-2">
+                                    Pairing code has expired
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Approval Status (for pending transfers requiring approval) -->
+                <div v-if="transfer.status === 'pending'" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div class="p-6">
+                        <h3 class="text-lg font-medium text-gray-900 mb-4">Approval Status</h3>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div class="p-4 rounded-lg" :class="transfer.sender_approved_at ? 'bg-green-50 border border-green-200' : 'bg-gray-50 border border-gray-200'">
+                                <div class="flex items-center gap-2">
+                                    <svg v-if="transfer.sender_approved_at" class="h-5 w-5 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                                    </svg>
+                                    <svg v-else class="h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                    </svg>
+                                    <span class="font-medium" :class="transfer.sender_approved_at ? 'text-green-700' : 'text-gray-600'">
+                                        Sender ({{ transfer.source_location?.name || 'Awaiting pairing' }})
+                                    </span>
+                                </div>
+                                <p v-if="transfer.sender_approved_at" class="text-sm text-green-600 mt-1">
+                                    Approved {{ transfer.sender_approved_by ? `by ${transfer.sender_approved_by.name}` : '' }}
+                                </p>
+                                <p v-else class="text-sm text-gray-500 mt-1">Awaiting approval</p>
+                            </div>
+                            <div class="p-4 rounded-lg" :class="transfer.receiver_approved_at ? 'bg-green-50 border border-green-200' : 'bg-gray-50 border border-gray-200'">
+                                <div class="flex items-center gap-2">
+                                    <svg v-if="transfer.receiver_approved_at" class="h-5 w-5 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                                    </svg>
+                                    <svg v-else class="h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                    </svg>
+                                    <span class="font-medium" :class="transfer.receiver_approved_at ? 'text-green-700' : 'text-gray-600'">
+                                        Receiver ({{ transfer.destination_location?.name || 'Awaiting pairing' }})
+                                    </span>
+                                </div>
+                                <p v-if="transfer.receiver_approved_at" class="text-sm text-green-600 mt-1">
+                                    Approved {{ transfer.receiver_approved_by ? `by ${transfer.receiver_approved_by.name}` : '' }}
+                                </p>
+                                <p v-else class="text-sm text-gray-500 mt-1">Awaiting approval</p>
+                            </div>
+                        </div>
+                        <!-- Approval buttons -->
+                        <div v-if="canSenderApprove || canReceiverApprove" class="mt-4 flex gap-3">
+                            <PrimaryButton v-if="canSenderApprove" @click="senderApprove">
+                                Approve Transfer
+                            </PrimaryButton>
+                            <PrimaryButton v-if="canReceiverApprove" @click="receiverApprove">
+                                Approve Transfer
+                            </PrimaryButton>
+                            <DangerButton @click="reject">
+                                Reject Transfer
+                            </DangerButton>
+                        </div>
                     </div>
                 </div>
 

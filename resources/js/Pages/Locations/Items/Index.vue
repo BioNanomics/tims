@@ -38,6 +38,14 @@ interface Vendor {
     name: string;
 }
 
+interface StorageLocationNode {
+    id: number;
+    name: string;
+    path: string;
+    depth: number;
+    children?: StorageLocationNode[];
+}
+
 interface NumberValueInfo {
     decimal: number;
     display: string;
@@ -72,6 +80,7 @@ const props = defineProps<{
         search?: string;
         category_ids?: number[];
         vendor_ids?: number[];
+        storage_location_ids?: number[];
         consumable?: string;
         low_stock?: boolean;
         custom_fields?: CustomFieldFilters;
@@ -79,6 +88,8 @@ const props = defineProps<{
     canManageInventory: boolean;
     categories: Category[];
     vendors: Vendor[];
+    storageLocations?: StorageLocationNode[];
+    storageLocationMode?: 'freeform' | 'hierarchy' | 'both';
     customFieldDefinitions: CustomFieldDefinition[];
     totalCount: number;
     filteredCount: number;
@@ -102,8 +113,18 @@ const selectedVendorIds = ref<number[]>(
             ? [Number(props.filters.vendor_ids)]
             : []
 );
+const selectedStorageLocationIds = ref<number[]>(
+    Array.isArray(props.filters.storage_location_ids)
+        ? props.filters.storage_location_ids.map(Number)
+        : props.filters.storage_location_ids
+            ? [Number(props.filters.storage_location_ids)]
+            : []
+);
 const customFieldFilters = ref<CustomFieldFilters>(props.filters.custom_fields || {});
 const showFilters = ref(false);
+
+// Storage location accordion state
+const expandedStorageLocationIds = ref<Set<number>>(new Set());
 
 // Barcode scanner state
 const showBarcodeScanner = ref(false);
@@ -209,6 +230,7 @@ const buildFilterParams = () => {
     if (consumableFilter.value !== 'all') params.consumable = consumableFilter.value;
     if (selectedCategoryIds.value.length > 0) params.category_ids = selectedCategoryIds.value;
     if (selectedVendorIds.value.length > 0) params.vendor_ids = selectedVendorIds.value;
+    if (selectedStorageLocationIds.value.length > 0) params.storage_location_ids = selectedStorageLocationIds.value;
 
     // Custom field filters
     const activeCustomFields: CustomFieldFilters = {};
@@ -254,7 +276,7 @@ const applyFilters = (immediate = false) => {
 watch(search, () => applyFilters(false));
 
 // Watch other filters - apply immediately
-watch([lowStockOnly, consumableFilter, selectedCategoryIds, selectedVendorIds], () => {
+watch([lowStockOnly, consumableFilter, selectedCategoryIds, selectedVendorIds, selectedStorageLocationIds], () => {
     applyFilters(true);
 }, { deep: true });
 
@@ -270,6 +292,7 @@ const hasActiveFilters = computed(() => {
         consumableFilter.value !== 'all' ||
         selectedCategoryIds.value.length > 0 ||
         selectedVendorIds.value.length > 0 ||
+        selectedStorageLocationIds.value.length > 0 ||
         Object.keys(customFieldFilters.value).some(key => {
             const val = customFieldFilters.value[key];
             if (typeof val === 'object' && !Array.isArray(val)) {
@@ -289,6 +312,7 @@ const clearAllFilters = () => {
     consumableFilter.value = 'all';
     selectedCategoryIds.value = [];
     selectedVendorIds.value = [];
+    selectedStorageLocationIds.value = [];
     customFieldFilters.value = {};
     applyFilters(true);
 };
@@ -310,6 +334,9 @@ const removeFilter = (type: string, value?: any) => {
             break;
         case 'vendor':
             selectedVendorIds.value = selectedVendorIds.value.filter(id => id !== value);
+            break;
+        case 'storage_location':
+            selectedStorageLocationIds.value = selectedStorageLocationIds.value.filter(id => id !== value);
             break;
         case 'custom_field':
             delete customFieldFilters.value[value];
@@ -341,6 +368,107 @@ const toggleVendor = (vendorId: number) => {
     } else {
         selectedVendorIds.value.splice(index, 1);
     }
+};
+
+// Storage location helper functions
+const flattenStorageLocations = (nodes: StorageLocationNode[]): StorageLocationNode[] => {
+    const result: StorageLocationNode[] = [];
+    const flatten = (items: StorageLocationNode[]) => {
+        for (const item of items) {
+            result.push(item);
+            if (item.children && item.children.length > 0) {
+                flatten(item.children);
+            }
+        }
+    };
+    flatten(nodes);
+    return result;
+};
+
+const getStorageLocationPath = (id: number): string => {
+    const locations = props.storageLocations ?? [];
+    const flattened = flattenStorageLocations(locations);
+    const loc = flattened.find(l => l.id === id);
+    return loc?.path || 'Unknown';
+};
+
+const hasStorageLocationChildren = (node: StorageLocationNode): boolean => {
+    return !!(node.children && node.children.length > 0);
+};
+
+const isStorageLocationExpanded = (locationId: number): boolean => {
+    return expandedStorageLocationIds.value.has(locationId);
+};
+
+const toggleStorageLocationExpand = (locationId: number) => {
+    const newSet = new Set(expandedStorageLocationIds.value);
+    if (newSet.has(locationId)) {
+        newSet.delete(locationId);
+    } else {
+        newSet.add(locationId);
+    }
+    expandedStorageLocationIds.value = newSet;
+};
+
+// Build parent map for storage locations
+const buildStorageLocationParentMap = (nodes: StorageLocationNode[], parentId: number | null = null): Map<number, number> => {
+    const map = new Map<number, number>();
+    for (const node of nodes) {
+        if (parentId !== null) {
+            map.set(node.id, parentId);
+        }
+        if (node.children && node.children.length > 0) {
+            const childMap = buildStorageLocationParentMap(node.children, node.id);
+            childMap.forEach((value, key) => map.set(key, value));
+        }
+    }
+    return map;
+};
+
+// Get ancestor IDs for a storage location
+const getStorageLocationAncestorIds = (locationId: number): number[] => {
+    const parentMap = buildStorageLocationParentMap(props.storageLocations ?? []);
+    const ancestors: number[] = [];
+    let currentId: number | undefined = parentMap.get(locationId);
+    while (currentId !== undefined) {
+        ancestors.push(currentId);
+        currentId = parentMap.get(currentId);
+    }
+    return ancestors;
+};
+
+const toggleStorageLocation = (locationId: number) => {
+    const index = selectedStorageLocationIds.value.indexOf(locationId);
+    if (index === -1) {
+        // Checking: add the node and cascade to ancestors
+        selectedStorageLocationIds.value.push(locationId);
+
+        // Auto-expand if the selected node has children
+        const flattened = flattenStorageLocations(props.storageLocations ?? []);
+        const node = flattened.find(l => l.id === locationId);
+        if (node && hasStorageLocationChildren(node) && !isStorageLocationExpanded(locationId)) {
+            toggleStorageLocationExpand(locationId);
+        }
+
+        // Cascade selection to all ancestors
+        const ancestorIds = getStorageLocationAncestorIds(locationId);
+        for (const ancestorId of ancestorIds) {
+            if (!selectedStorageLocationIds.value.includes(ancestorId)) {
+                selectedStorageLocationIds.value.push(ancestorId);
+                // Auto-expand ancestor to show the hierarchy
+                if (!isStorageLocationExpanded(ancestorId)) {
+                    toggleStorageLocationExpand(ancestorId);
+                }
+            }
+        }
+    } else {
+        // Unchecking: only remove the selected node
+        selectedStorageLocationIds.value.splice(index, 1);
+    }
+};
+
+const isStorageLocationSelected = (locationId: number): boolean => {
+    return selectedStorageLocationIds.value.includes(locationId);
 };
 
 // Initialize custom field filter value
@@ -614,6 +742,140 @@ const hasCustomFieldValue = (value: any): boolean => {
                             </div>
                         </div>
 
+                        <!-- Storage Locations Filter -->
+                        <div v-if="storageLocations && storageLocations.length > 0 && storageLocationMode !== 'freeform'">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Storage Locations</label>
+                            <div class="max-h-48 overflow-y-auto border border-gray-300 rounded-md p-2 bg-white">
+                                <!-- Level 1: Root storage locations -->
+                                <div v-for="loc in storageLocations" :key="loc.id">
+                                    <div class="flex items-center py-1 hover:bg-gray-50 rounded px-1">
+                                        <button
+                                            v-if="hasStorageLocationChildren(loc)"
+                                            type="button"
+                                            @click="toggleStorageLocationExpand(loc.id)"
+                                            class="mr-1 p-0.5 text-gray-400 hover:text-gray-600 focus:outline-none"
+                                        >
+                                            <svg class="w-4 h-4 transition-transform" :class="{ 'rotate-90': isStorageLocationExpanded(loc.id) }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                                            </svg>
+                                        </button>
+                                        <span v-else class="w-5 mr-1"></span>
+                                        <label class="flex items-center cursor-pointer flex-1">
+                                            <input
+                                                type="checkbox"
+                                                :checked="isStorageLocationSelected(loc.id)"
+                                                @change="toggleStorageLocation(loc.id)"
+                                                class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                            />
+                                            <span class="ml-2 text-sm text-gray-700">{{ loc.name }}</span>
+                                            <span v-if="hasStorageLocationChildren(loc)" class="ml-1 text-xs text-gray-400">({{ loc.children?.length }})</span>
+                                        </label>
+                                    </div>
+                                    <!-- Level 2: Children -->
+                                    <div v-if="hasStorageLocationChildren(loc) && isStorageLocationExpanded(loc.id)" class="ml-5 border-l border-gray-200 pl-3">
+                                        <div v-for="child in loc.children" :key="child.id">
+                                            <div class="flex items-center py-1 hover:bg-gray-50 rounded px-1">
+                                                <button
+                                                    v-if="hasStorageLocationChildren(child)"
+                                                    type="button"
+                                                    @click="toggleStorageLocationExpand(child.id)"
+                                                    class="mr-1 p-0.5 text-gray-400 hover:text-gray-600 focus:outline-none"
+                                                >
+                                                    <svg class="w-4 h-4 transition-transform" :class="{ 'rotate-90': isStorageLocationExpanded(child.id) }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                                                    </svg>
+                                                </button>
+                                                <span v-else class="w-5 mr-1"></span>
+                                                <label class="flex items-center cursor-pointer flex-1">
+                                                    <input
+                                                        type="checkbox"
+                                                        :checked="isStorageLocationSelected(child.id)"
+                                                        @change="toggleStorageLocation(child.id)"
+                                                        class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                                    />
+                                                    <span class="ml-2 text-sm text-gray-600">{{ child.name }}</span>
+                                                    <span v-if="hasStorageLocationChildren(child)" class="ml-1 text-xs text-gray-400">({{ child.children?.length }})</span>
+                                                </label>
+                                            </div>
+                                            <!-- Level 3: Grandchildren -->
+                                            <div v-if="hasStorageLocationChildren(child) && isStorageLocationExpanded(child.id)" class="ml-5 border-l border-gray-200 pl-3">
+                                                <div v-for="grandchild in child.children" :key="grandchild.id">
+                                                    <div class="flex items-center py-1 hover:bg-gray-50 rounded px-1">
+                                                        <button
+                                                            v-if="hasStorageLocationChildren(grandchild)"
+                                                            type="button"
+                                                            @click="toggleStorageLocationExpand(grandchild.id)"
+                                                            class="mr-1 p-0.5 text-gray-400 hover:text-gray-600 focus:outline-none"
+                                                        >
+                                                            <svg class="w-4 h-4 transition-transform" :class="{ 'rotate-90': isStorageLocationExpanded(grandchild.id) }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                                                            </svg>
+                                                        </button>
+                                                        <span v-else class="w-5 mr-1"></span>
+                                                        <label class="flex items-center cursor-pointer flex-1">
+                                                            <input
+                                                                type="checkbox"
+                                                                :checked="isStorageLocationSelected(grandchild.id)"
+                                                                @change="toggleStorageLocation(grandchild.id)"
+                                                                class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                                            />
+                                                            <span class="ml-2 text-sm text-gray-500">{{ grandchild.name }}</span>
+                                                            <span v-if="hasStorageLocationChildren(grandchild)" class="ml-1 text-xs text-gray-400">({{ grandchild.children?.length }})</span>
+                                                        </label>
+                                                    </div>
+                                                    <!-- Level 4: Great-grandchildren -->
+                                                    <div v-if="hasStorageLocationChildren(grandchild) && isStorageLocationExpanded(grandchild.id)" class="ml-5 border-l border-gray-200 pl-3">
+                                                        <div v-for="greatgrandchild in grandchild.children" :key="greatgrandchild.id">
+                                                            <div class="flex items-center py-1 hover:bg-gray-50 rounded px-1">
+                                                                <button
+                                                                    v-if="hasStorageLocationChildren(greatgrandchild)"
+                                                                    type="button"
+                                                                    @click="toggleStorageLocationExpand(greatgrandchild.id)"
+                                                                    class="mr-1 p-0.5 text-gray-400 hover:text-gray-600 focus:outline-none"
+                                                                >
+                                                                    <svg class="w-4 h-4 transition-transform" :class="{ 'rotate-90': isStorageLocationExpanded(greatgrandchild.id) }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                                                                    </svg>
+                                                                </button>
+                                                                <span v-else class="w-5 mr-1"></span>
+                                                                <label class="flex items-center cursor-pointer flex-1">
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        :checked="isStorageLocationSelected(greatgrandchild.id)"
+                                                                        @change="toggleStorageLocation(greatgrandchild.id)"
+                                                                        class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                                                    />
+                                                                    <span class="ml-2 text-sm text-gray-400">{{ greatgrandchild.name }}</span>
+                                                                    <span v-if="hasStorageLocationChildren(greatgrandchild)" class="ml-1 text-xs text-gray-400">({{ greatgrandchild.children?.length }})</span>
+                                                                </label>
+                                                            </div>
+                                                            <!-- Level 5: Great-great-grandchildren -->
+                                                            <div v-if="hasStorageLocationChildren(greatgrandchild) && isStorageLocationExpanded(greatgrandchild.id)" class="ml-5 border-l border-gray-200 pl-3">
+                                                                <div v-for="ggrandchild in greatgrandchild.children" :key="ggrandchild.id">
+                                                                    <div class="flex items-center py-1 hover:bg-gray-50 rounded px-1">
+                                                                        <span class="w-5 mr-1"></span>
+                                                                        <label class="flex items-center cursor-pointer flex-1">
+                                                                            <input
+                                                                                type="checkbox"
+                                                                                :checked="isStorageLocationSelected(ggrandchild.id)"
+                                                                                @change="toggleStorageLocation(ggrandchild.id)"
+                                                                                class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                                                            />
+                                                                            <span class="ml-2 text-sm text-gray-300">{{ ggrandchild.name }}</span>
+                                                                        </label>
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
                         <!-- Custom Field Filters -->
                         <template v-for="field in customFieldDefinitions" :key="field.name">
                             <div>
@@ -753,6 +1015,11 @@ const hasCustomFieldValue = (value: any): boolean => {
                     <span v-for="vendorId in selectedVendorIds" :key="`vendor-${vendorId}`" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
                         {{ getVendorName(vendorId) }}
                         <button @click="removeFilter('vendor', vendorId)" class="hover:text-purple-600">×</button>
+                    </span>
+
+                    <span v-for="locId in selectedStorageLocationIds" :key="`loc-${locId}`" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-teal-100 text-teal-800">
+                        {{ getStorageLocationPath(locId) }}
+                        <button @click="removeFilter('storage_location', locId)" class="hover:text-teal-600">×</button>
                     </span>
 
                     <template v-for="(value, key) in customFieldFilters" :key="`cf-${key}`">

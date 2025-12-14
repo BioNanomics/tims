@@ -5,7 +5,7 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
-import { ref, watch } from 'vue';
+import { ref, watch, computed } from 'vue';
 
 interface Location {
     id: number;
@@ -23,31 +23,46 @@ const props = defineProps<{
     location: Location;
     items: Item[];
     trustedLocations: Location[];
+    preselectedItemId?: number | null;
 }>();
 
 // Track available items based on direction
 const availableItems = ref<Item[]>(props.items);
 const loadingItems = ref(false);
 
+// If we have a preselected item, default to outgoing direction
+const initialDirection = props.preselectedItemId ? 'outgoing' : 'incoming';
+const initialItemId = props.preselectedItemId ? String(props.preselectedItemId) : '';
+
 const form = useForm({
-    direction: 'incoming' as 'outgoing' | 'incoming',
+    direction: initialDirection as 'outgoing' | 'incoming',
     other_location_id: '',
-    item_id: '',
+    use_pairing_code: false,
+    item_id: initialItemId,
     quantity: 1,
     transfer_type: 'permanent',
     expected_return_at: '',
     notes: '',
 });
 
-// Watch for direction or location changes to load appropriate items
-watch([() => form.direction, () => form.other_location_id], async ([direction, otherLocationId]) => {
-    form.item_id = ''; // Reset item selection
+// Check if there are any trusted locations
+const hasTrustedLocations = computed(() => props.trustedLocations.length > 0);
 
-    if (direction === 'outgoing') {
+// Watch for direction or location changes to load appropriate items
+watch([() => form.direction, () => form.other_location_id, () => form.use_pairing_code], async ([direction, otherLocationId, usePairingCode]) => {
+    // Only reset item if not preselected
+    if (!props.preselectedItemId) {
+        form.item_id = '';
+    }
+
+    if (usePairingCode) {
+        // For pairing code transfers, use our items for outgoing, empty for incoming
+        availableItems.value = direction === 'outgoing' ? props.items : [];
+    } else if (direction === 'outgoing') {
         // Outgoing: use our location's items
         availableItems.value = props.items;
     } else if (direction === 'incoming' && otherLocationId) {
-        // Incoming: fetch items from the source location
+        // Incoming from trusted location: fetch items from the source location
         loadingItems.value = true;
         try {
             const response = await fetch(
@@ -69,6 +84,13 @@ watch([() => form.direction, () => form.other_location_id], async ([direction, o
         }
     } else {
         availableItems.value = [];
+    }
+});
+
+// Reset location when switching to pairing code mode
+watch(() => form.use_pairing_code, (usePairingCode) => {
+    if (usePairingCode) {
+        form.other_location_id = '';
     }
 });
 
@@ -135,8 +157,51 @@ const submit = () => {
                                 <InputError :message="form.errors.direction" class="mt-2" />
                             </div>
 
-                            <!-- Location Selection -->
+                            <!-- Transfer Mode Selection -->
                             <div>
+                                <InputLabel value="Transfer Mode" />
+                                <div class="mt-2 grid grid-cols-2 gap-4">
+                                    <button
+                                        type="button"
+                                        @click="form.use_pairing_code = false"
+                                        :class="[
+                                            'flex flex-col items-center justify-center gap-1 p-4 rounded-lg border-2 transition-colors',
+                                            !form.use_pairing_code
+                                                ? 'border-green-500 bg-green-50 text-green-700'
+                                                : 'border-gray-200 hover:border-gray-300'
+                                        ]"
+                                        :disabled="!hasTrustedLocations"
+                                    >
+                                        <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                                        </svg>
+                                        <span class="font-medium">Trusted Location</span>
+                                        <span class="text-xs text-gray-500">Auto-approved transfer</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="form.use_pairing_code = true"
+                                        :class="[
+                                            'flex flex-col items-center justify-center gap-1 p-4 rounded-lg border-2 transition-colors',
+                                            form.use_pairing_code
+                                                ? 'border-amber-500 bg-amber-50 text-amber-700'
+                                                : 'border-gray-200 hover:border-gray-300'
+                                        ]"
+                                    >
+                                        <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+                                        </svg>
+                                        <span class="font-medium">Use Pairing Code</span>
+                                        <span class="text-xs text-gray-500">For new or untrusted locations</span>
+                                    </button>
+                                </div>
+                                <p v-if="!hasTrustedLocations" class="mt-2 text-sm text-gray-500">
+                                    No trusted locations available. Use pairing code to transfer with any location.
+                                </p>
+                            </div>
+
+                            <!-- Trusted Location Selection (when not using pairing code) -->
+                            <div v-if="!form.use_pairing_code">
                                 <InputLabel
                                     for="other_location_id"
                                     :value="form.direction === 'incoming' ? 'Request From *' : 'Send To *'"
@@ -147,16 +212,42 @@ const submit = () => {
                                     class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                                     required
                                 >
-                                    <option value="">Select a location</option>
+                                    <option value="">Select a trusted location</option>
                                     <option v-for="loc in trustedLocations" :key="loc.id" :value="loc.id">
                                         {{ loc.name }}
                                     </option>
                                 </select>
                                 <InputError :message="form.errors.other_location_id" class="mt-2" />
+                                <p class="mt-1 text-sm text-green-600">
+                                    <svg class="inline-block h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                    </svg>
+                                    Transfers to trusted locations are auto-approved.
+                                </p>
                             </div>
 
-                            <!-- Item Selection -->
-                            <div>
+                            <!-- Pairing Code Info (when using pairing code) -->
+                            <div v-else class="rounded-md bg-amber-50 border border-amber-200 p-4">
+                                <div class="flex">
+                                    <svg class="h-5 w-5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                    </svg>
+                                    <div class="ml-3">
+                                        <h3 class="text-sm font-medium text-amber-800">Pairing Code Transfer</h3>
+                                        <div class="mt-2 text-sm text-amber-700">
+                                            <p v-if="form.direction === 'outgoing'">
+                                                A pairing code will be generated when you create this transfer. Share the code with the receiving location - they'll enter it to accept the transfer.
+                                            </p>
+                                            <p v-else>
+                                                A pairing code will be generated when you create this request. Share the code with the sending location - they'll enter it to select items and complete the transfer.
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Item Selection (only for outgoing or trusted incoming) -->
+                            <div v-if="form.direction === 'outgoing' || (!form.use_pairing_code && form.other_location_id)">
                                 <InputLabel for="item_id" value="Item *" />
                                 <div v-if="loadingItems" class="mt-1 text-sm text-gray-500">
                                     Loading items...
@@ -167,15 +258,10 @@ const submit = () => {
                                     v-model="form.item_id"
                                     class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                                     required
-                                    :disabled="form.direction === 'incoming' && !form.other_location_id"
+                                    :disabled="form.direction === 'incoming' && !form.other_location_id && !form.use_pairing_code"
                                 >
                                     <option value="">
-                                        {{ form.direction === 'incoming' && !form.other_location_id
-                                            ? 'Select a source location first'
-                                            : availableItems.length === 0
-                                                ? 'No items available'
-                                                : 'Select an item'
-                                        }}
+                                        {{ availableItems.length === 0 ? 'No items available' : 'Select an item' }}
                                     </option>
                                     <option v-for="item in availableItems" :key="item.id" :value="item.id">
                                         {{ item.name }}{{ item.sku ? ` (${item.sku})` : '' }} - Qty: {{ item.quantity_on_hand }}
@@ -184,7 +270,22 @@ const submit = () => {
                                 <InputError :message="form.errors.item_id" class="mt-2" />
                             </div>
 
-                            <div>
+                            <!-- Note for incoming pairing code transfers -->
+                            <div v-if="form.use_pairing_code && form.direction === 'incoming'" class="rounded-md bg-blue-50 border border-blue-200 p-4">
+                                <div class="flex">
+                                    <svg class="h-5 w-5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                    </svg>
+                                    <div class="ml-3">
+                                        <p class="text-sm text-blue-700">
+                                            Items will be selected by the sender when they join with the pairing code.
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Quantity (only for outgoing or trusted incoming) -->
+                            <div v-if="form.direction === 'outgoing' || (!form.use_pairing_code && form.other_location_id)">
                                 <InputLabel for="quantity" value="Quantity *" />
                                 <TextInput
                                     id="quantity"
@@ -235,7 +336,12 @@ const submit = () => {
 
                             <div class="flex items-center justify-end gap-4">
                                 <PrimaryButton :disabled="form.processing || loadingItems">
-                                    {{ form.direction === 'incoming' ? 'Request Transfer' : 'Send Transfer Request' }}
+                                    <template v-if="form.use_pairing_code">
+                                        {{ form.direction === 'incoming' ? 'Create Request & Get Pairing Code' : 'Create Transfer & Get Pairing Code' }}
+                                    </template>
+                                    <template v-else>
+                                        {{ form.direction === 'incoming' ? 'Request Transfer' : 'Send Transfer' }}
+                                    </template>
                                 </PrimaryButton>
                             </div>
                         </form>

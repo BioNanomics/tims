@@ -12,6 +12,7 @@ import Checkbox from '@/Components/Checkbox.vue';
 import CustomFieldInput, { type CustomFieldDefinition } from '@/Components/CustomFieldInput.vue';
 import CategoryTreeSelect, { type CategoryWithHierarchy } from '@/Components/CategoryTreeSelect.vue';
 import VendorPreferenceButtons from '@/Components/VendorPreferenceButtons.vue';
+import StorageLocationInput, { type StorageLocationNode } from '@/Components/StorageLocationInput.vue';
 
 interface Vendor {
     id: number;
@@ -53,6 +54,7 @@ interface Item {
     consumable: boolean;
     notes: string | null;
     storage_location: string | null;
+    storage_location_id: number | null;
     categories: Category[];
     vendors: Vendor[];
     custom_field_values: Record<string, any> | null;
@@ -68,6 +70,9 @@ const props = defineProps<{
     item: Item;
     vendors: Vendor[];
     categories: Category[];
+    storageLocations: StorageLocationNode[];
+    storageLocationMode: 'freeform' | 'hierarchy' | 'both';
+    selectedStorageLocationIds: number[];
 }>();
 
 // Transform existing vendors to the form format
@@ -87,6 +92,7 @@ const form = useForm({
     consumable: props.item.consumable,
     notes: props.item.notes || '',
     storage_location: props.item.storage_location || '',
+    storage_location_ids: props.selectedStorageLocationIds || [] as number[],
     category_ids: props.item.categories?.map(c => c.id) || [] as number[],
     vendors: initialVendors,
     custom_field_values: (props.item.custom_field_values || {}) as Record<string, any>,
@@ -219,9 +225,14 @@ const deleteItem = () => {
                             </div>
 
                             <div>
-                                <InputLabel for="storage_location" value="Storage Location (Optional)" />
-                                <TextInput id="storage_location" v-model="form.storage_location" type="text" class="mt-1 block w-full" />
-                                <InputError :message="form.errors.storage_location" class="mt-2" />
+                                <StorageLocationInput
+                                    :mode="storageLocationMode"
+                                    :storage-locations="storageLocations"
+                                    v-model:freeform-value="form.storage_location"
+                                    v-model:selected-ids="form.storage_location_ids"
+                                    :freeform-error="form.errors.storage_location"
+                                    :hierarchy-error="form.errors.storage_location_ids"
+                                />
                             </div>
 
                         </div>

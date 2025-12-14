@@ -42,6 +42,7 @@ class Item extends Model
     protected $appends = [
         'checked_out_quantity',
         'available_quantity',
+        'storage_location_display',
     ];
 
     /**
@@ -50,6 +51,30 @@ class Item extends Model
     public function location(): BelongsTo
     {
         return $this->belongsTo(Location::class);
+    }
+
+    /**
+     * Get the storage locations for this item (hierarchical, multiple).
+     */
+    public function storageLocations(): BelongsToMany
+    {
+        return $this->belongsToMany(StorageLocation::class, 'item_storage_location')
+            ->withTimestamps();
+    }
+
+    /**
+     * Get the effective storage location display string.
+     * Shows all hierarchical paths, falls back to freeform text.
+     */
+    public function getStorageLocationDisplayAttribute(): ?string
+    {
+        $locations = $this->storageLocations;
+
+        if ($locations->isNotEmpty()) {
+            return $locations->pluck('path')->implode(', ');
+        }
+
+        return $this->storage_location;
     }
 
     /**

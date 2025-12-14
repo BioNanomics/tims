@@ -33,31 +33,50 @@ const currentLocation = computed(() => {
 const currentSection = computed(() => {
     const routeName = route().current() || '';
     if (routeName.includes('.items.')) return 'items';
-    if (routeName.includes('.categories.')) return 'categories';
     if (routeName.includes('.vendors.')) return 'vendors';
     if (routeName.includes('.checkouts.')) return 'checkouts';
     if (routeName.includes('.transfers.')) return 'transfers';
     if (routeName.includes('.users.')) return 'users';
+    // Settings sections
+    if (routeName.includes('.categories.')) return 'categories';
+    if (routeName.includes('.trust-relationships.') || routeName.includes('.trust-accounts.')) return 'trust';
+    if (routeName.includes('.storage-locations.')) return 'storage';
     return null;
+});
+
+// Check if we're in a settings section
+const isInSettingsSection = computed(() => {
+    return ['categories', 'trust', 'storage'].includes(currentSection.value || '');
 });
 
 const open = ref(false);
 const expandedLocationId = ref<number | null>(null);
+const expandedSettingsLocationId = ref<number | null>(null);
 
 const toggleDropdown = () => {
     open.value = !open.value;
     if (!open.value) {
         expandedLocationId.value = null;
+        expandedSettingsLocationId.value = null;
     }
 };
 
 const closeDropdown = () => {
     open.value = false;
     expandedLocationId.value = null;
+    expandedSettingsLocationId.value = null;
 };
 
 const toggleLocation = (locationId: number) => {
     expandedLocationId.value = expandedLocationId.value === locationId ? null : locationId;
+    // Reset settings expansion when switching locations
+    if (expandedLocationId.value !== locationId) {
+        expandedSettingsLocationId.value = null;
+    }
+};
+
+const toggleSettings = (locationId: number) => {
+    expandedSettingsLocationId.value = expandedSettingsLocationId.value === locationId ? null : locationId;
 };
 
 // Close on Escape
@@ -74,10 +93,15 @@ onUnmounted(() => document.removeEventListener('keydown', closeOnEscape));
 
 const subMenuItems = [
     { key: 'items', label: 'Items', route: 'locations.items.index' },
-    { key: 'categories', label: 'Categories', route: 'locations.categories.index' },
     { key: 'vendors', label: 'Vendors', route: 'locations.vendors.index' },
     { key: 'checkouts', label: 'Checkouts', route: 'locations.checkouts.index' },
     { key: 'transfers', label: 'Transfers', route: 'locations.transfers.index' },
+];
+
+const settingsMenuItems = [
+    { key: 'categories', label: 'Categories', route: 'locations.categories.index' },
+    { key: 'trust', label: 'Trust Relationships', route: 'locations.trust-relationships.index' },
+    { key: 'storage', label: 'Storage Locations', route: 'locations.storage-locations.index' },
 ];
 </script>
 
@@ -154,6 +178,7 @@ const subMenuItems = [
                             leave-to-class="opacity-0 max-h-0"
                         >
                             <div v-show="expandedLocationId === location.id" class="overflow-hidden bg-gray-50">
+                                <!-- Main menu items -->
                                 <Link
                                     v-for="item in subMenuItems"
                                     :key="item.key"
@@ -166,6 +191,57 @@ const subMenuItems = [
                                 >
                                     {{ item.label }}
                                 </Link>
+
+                                <!-- Settings expandable section -->
+                                <button
+                                    type="button"
+                                    @click.stop="toggleSettings(location.id)"
+                                    class="w-full flex items-center justify-between pl-10 pr-4 py-2 text-sm text-left transition-colors"
+                                    :class="currentLocationId === location.id && isInSettingsSection
+                                        ? 'bg-indigo-50 text-indigo-700 font-medium'
+                                        : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'"
+                                >
+                                    <span class="flex items-center">
+                                        <svg class="h-4 w-4 mr-2 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                        </svg>
+                                        Settings
+                                    </span>
+                                    <svg
+                                        class="h-3 w-3 flex-shrink-0 transition-transform"
+                                        :class="{ 'rotate-180': expandedSettingsLocationId === location.id }"
+                                        fill="currentColor"
+                                        viewBox="0 0 20 20"
+                                    >
+                                        <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+                                    </svg>
+                                </button>
+
+                                <!-- Settings sub-items -->
+                                <Transition
+                                    enter-active-class="transition ease-out duration-100"
+                                    enter-from-class="opacity-0 max-h-0"
+                                    enter-to-class="opacity-100 max-h-48"
+                                    leave-active-class="transition ease-in duration-75"
+                                    leave-from-class="opacity-100 max-h-48"
+                                    leave-to-class="opacity-0 max-h-0"
+                                >
+                                    <div v-show="expandedSettingsLocationId === location.id" class="overflow-hidden bg-gray-100">
+                                        <Link
+                                            v-for="item in settingsMenuItems"
+                                            :key="item.key"
+                                            :href="route(item.route, location.id)"
+                                            @click="closeDropdown"
+                                            class="block pl-16 pr-4 py-2 text-sm transition-colors"
+                                            :class="currentLocationId === location.id && currentSection === item.key
+                                                ? 'bg-indigo-100 text-indigo-800 font-medium'
+                                                : 'text-gray-500 hover:bg-gray-200 hover:text-gray-900'"
+                                        >
+                                            {{ item.label }}
+                                        </Link>
+                                    </div>
+                                </Transition>
                             </div>
                         </Transition>
                     </div>

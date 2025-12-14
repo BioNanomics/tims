@@ -21,6 +21,8 @@ class Location extends Model
         'charge_for_transfers',
         'is_supplier',
         'settings',
+        'storage_location_mode',
+        'require_transfer_approval',
     ];
 
     protected function casts(): array
@@ -30,6 +32,7 @@ class Location extends Model
             'charge_for_transfers' => 'boolean',
             'is_supplier' => 'boolean',
             'settings' => 'array',
+            'require_transfer_approval' => 'boolean',
         ];
     }
 
@@ -161,6 +164,22 @@ class Location extends Model
     public function items(): HasMany
     {
         return $this->hasMany(Item::class);
+    }
+
+    /**
+     * Get all storage locations for this location.
+     */
+    public function storageLocations(): HasMany
+    {
+        return $this->hasMany(StorageLocation::class);
+    }
+
+    /**
+     * Get root storage locations (no parent).
+     */
+    public function rootStorageLocations(): HasMany
+    {
+        return $this->storageLocations()->whereNull('parent_id')->orderBy('sort_order')->orderBy('name');
     }
 
     /**

@@ -14,6 +14,7 @@ interface Location {
     contact_phone: string | null;
     charge_for_transfers: boolean;
     is_supplier: boolean;
+    require_transfer_approval: boolean;
 }
 
 const props = defineProps<{
@@ -28,6 +29,7 @@ const form = useForm({
     contact_phone: props.location.contact_phone || '',
     charge_for_transfers: props.location.charge_for_transfers,
     is_supplier: props.location.is_supplier,
+    require_transfer_approval: props.location.require_transfer_approval,
 });
 
 const submit = () => {
@@ -105,6 +107,23 @@ const submit = () => {
                             <label for="charge_for_transfers" class="ml-2 text-sm text-gray-600">
                                 Charge for transfers (deduct from trust account balance)
                             </label>
+                        </div>
+
+                        <div>
+                            <div class="flex items-center">
+                                <input
+                                    id="require_transfer_approval"
+                                    v-model="form.require_transfer_approval"
+                                    type="checkbox"
+                                    class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
+                                />
+                                <label for="require_transfer_approval" class="ml-2 text-sm text-gray-600">
+                                    Require transfer approval from the other party
+                                </label>
+                            </div>
+                            <p class="text-xs text-gray-500 mt-1 ml-6">
+                                When enabled, trusted transfers involving this location require explicit approval from the non-initiating party. When disabled, transfers auto-approve if neither location requires approval.
+                            </p>
                         </div>
 
                         <!-- Supplier toggle - only visible to global admins -->

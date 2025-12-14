@@ -26,6 +26,7 @@
         "vue-tsc": "^2.0.24"
     },
     "dependencies": {
-        "html5-qrcode": "^2.3.8"
+        "html5-qrcode": "^2.3.8",
+        "vuedraggable": "^4.1.0"
     }
 }

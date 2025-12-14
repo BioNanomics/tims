@@ -42,6 +42,12 @@ interface Category {
     custom_fields?: CustomFieldDefinition[] | null;
 }
 
+interface StorageLocation {
+    id: number;
+    name: string;
+    path: string;
+}
+
 interface Item {
     id: number;
     name: string;
@@ -54,6 +60,8 @@ interface Item {
     consumable: boolean;
     notes: string | null;
     storage_location: string | null;
+    storage_locations: StorageLocation[];
+    storage_location_display: string | null;
     active_checkouts: Checkout[];
     categories: Category[];
     vendors: Vendor[];
@@ -275,9 +283,19 @@ function getQuantityChangeClass(change: number | null): string {
                     </Link>
                     <h2 class="text-xl font-semibold leading-tight text-gray-800">{{ item.name }}</h2>
                 </div>
-                <Link v-if="canManageInventory" :href="route('locations.items.edit', [location.id, item.id])">
-                    <PrimaryButton>Edit</PrimaryButton>
-                </Link>
+                <div v-if="canManageInventory" class="flex items-center gap-2">
+                    <Link :href="route('locations.transfers.create', { location: location.id, item_id: item.id })">
+                        <SecondaryButton class="flex items-center gap-2">
+                            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                            </svg>
+                            Transfer
+                        </SecondaryButton>
+                    </Link>
+                    <Link :href="route('locations.items.edit', [location.id, item.id])">
+                        <PrimaryButton>Edit</PrimaryButton>
+                    </Link>
+                </div>
             </div>
         </template>
 
@@ -332,9 +350,27 @@ function getQuantityChangeClass(change: number | null): string {
                                 <dt class="text-sm font-medium text-gray-500">Type</dt>
                                 <dd class="mt-1 text-sm text-gray-900">{{ item.consumable ? 'Consumable' : 'Durable' }}</dd>
                             </div>
-                            <div v-if="item.storage_location">
-                                <dt class="text-sm font-medium text-gray-500">Storage Location</dt>
-                                <dd class="mt-1 text-sm text-gray-900">{{ item.storage_location }}</dd>
+                            <div v-if="item.storage_locations?.length > 0 || item.storage_location">
+                                <dt class="text-sm font-medium text-gray-500">Storage Location{{ item.storage_locations?.length > 1 ? 's' : '' }}</dt>
+                                <dd class="mt-1">
+                                    <!-- Hierarchical storage locations as badges -->
+                                    <div v-if="item.storage_locations?.length > 0" class="flex flex-wrap gap-1">
+                                        <span
+                                            v-for="loc in item.storage_locations"
+                                            :key="loc.id"
+                                            class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-indigo-100 text-indigo-800"
+                                        >
+                                            {{ loc.path }}
+                                        </span>
+                                    </div>
+                                    <!-- Freeform storage location -->
+                                    <div v-if="item.storage_location && item.storage_locations?.length === 0" class="text-sm text-gray-900">
+                                        {{ item.storage_location }}
+                                    </div>
+                                    <div v-else-if="item.storage_location" class="mt-1 text-sm text-gray-600">
+                                        <span class="text-xs text-gray-500">Additional:</span> {{ item.storage_location }}
+                                    </div>
+                                </dd>
                             </div>
                             <div v-if="item.categories && item.categories.length > 0">
                                 <dt class="text-sm font-medium text-gray-500">Categories</dt>

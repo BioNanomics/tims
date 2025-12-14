@@ -168,6 +168,7 @@ class LocationController extends Controller
             'contact_phone' => 'nullable|string|max:50',
             'charge_for_transfers' => 'boolean',
             'is_supplier' => 'boolean',
+            'require_transfer_approval' => 'boolean',
         ]);
 
         // Only global admins can set is_supplier

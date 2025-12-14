@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\Item;
 use App\Models\ItemHistory;
 use App\Models\Location;
+use App\Models\StorageLocation;
 use App\Support\FractionParser;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -98,6 +99,16 @@ class ItemController extends Controller
             $vendorIds = (array) $request->input('vendor_ids');
             $query->whereHas('vendors', function ($q) use ($vendorIds) {
                 $q->whereIn('vendors.id', $vendorIds);
+            });
+        }
+
+        // Filter by multiple storage locations (OR logic) - includes items from descendant locations
+        if ($request->filled('storage_location_ids')) {
+            $storageLocationIds = (array) $request->input('storage_location_ids');
+            // Expand storage location IDs to include all descendant locations
+            $expandedStorageLocationIds = StorageLocation::expandWithDescendants($storageLocationIds);
+            $query->whereHas('storageLocations', function ($q) use ($expandedStorageLocationIds) {
+                $q->whereIn('storage_locations.id', $expandedStorageLocationIds);
             });
         }
 
@@ -270,6 +281,22 @@ class ItemController extends Controller
             $q->where('items.location_id', $location->id);
         })->orderBy('name')->get(['id', 'name']);
 
+        // Get storage locations for hierarchy selection (5 levels deep)
+        $storageLocations = $location->rootStorageLocations()
+            ->with(['children' => function ($query) {
+                $query->orderBy('sort_order')->orderBy('name')
+                    ->with(['children' => function ($query) {
+                        $query->orderBy('sort_order')->orderBy('name')
+                            ->with(['children' => function ($query) {
+                                $query->orderBy('sort_order')->orderBy('name')
+                                    ->with(['children' => function ($query) {
+                                        $query->orderBy('sort_order')->orderBy('name');
+                                    }]);
+                            }]);
+                    }]);
+            }])
+            ->get();
+
         // Get all custom field definitions from categories in this location
         $allCustomFields = [];
         foreach ($categories as $category) {
@@ -350,10 +377,12 @@ class ItemController extends Controller
         return Inertia::render('Locations/Items/Index', [
             'location' => $location,
             'items' => $items,
-            'filters' => $request->only(['search', 'category_ids', 'vendor_ids', 'consumable', 'low_stock', 'custom_fields']),
+            'filters' => $request->only(['search', 'category_ids', 'vendor_ids', 'storage_location_ids', 'consumable', 'low_stock', 'custom_fields']),
             'canManageInventory' => Gate::allows('manageInventory', $location),
             'categories' => $categories,
             'vendors' => $vendorsWithItems,
+            'storageLocations' => $storageLocations,
+            'storageLocationMode' => $location->storage_location_mode,
             'customFieldDefinitions' => array_values($allCustomFields),
             'totalCount' => $totalCount,
             'filteredCount' => $filteredCount,
@@ -371,10 +400,28 @@ class ItemController extends Controller
         $categories = $this->getCategoriesWithHierarchy($location);
         $vendors = \App\Models\Vendor::forLocation($location->id)->orderBy('name')->get();
 
+        // Get storage locations for hierarchy selection (5 levels deep)
+        $storageLocations = $location->rootStorageLocations()
+            ->with(['children' => function ($query) {
+                $query->orderBy('sort_order')->orderBy('name')
+                    ->with(['children' => function ($query) {
+                        $query->orderBy('sort_order')->orderBy('name')
+                            ->with(['children' => function ($query) {
+                                $query->orderBy('sort_order')->orderBy('name')
+                                    ->with(['children' => function ($query) {
+                                        $query->orderBy('sort_order')->orderBy('name');
+                                    }]);
+                            }]);
+                    }]);
+            }])
+            ->get();
+
         return Inertia::render('Locations/Items/Create', [
             'location' => $location,
             'categories' => $categories,
             'vendors' => $vendors,
+            'storageLocations' => $storageLocations,
+            'storageLocationMode' => $location->storage_location_mode,
         ]);
     }
 
@@ -394,6 +441,8 @@ class ItemController extends Controller
             'consumable' => 'required|boolean',
             'notes' => 'nullable|string',
             'storage_location' => 'nullable|string|max:255',
+            'storage_location_ids' => 'nullable|array',
+            'storage_location_ids.*' => 'exists:storage_locations,id',
             'custom_field_values' => 'nullable|array',
             'category_ids' => 'nullable|array',
             'category_ids.*' => 'exists:categories,id',
@@ -403,6 +452,18 @@ class ItemController extends Controller
             'vendors.*.product_link' => 'nullable|url',
             'vendors.*.preference' => 'nullable|in:preferred,discouraged',
         ]);
+
+        // Validate storage_location_ids belong to this location
+        $storageLocationIds = $request->input('storage_location_ids', []);
+        if (!empty($storageLocationIds)) {
+            $validStorageLocations = \App\Models\StorageLocation::whereIn('id', $storageLocationIds)
+                ->where('location_id', $location->id)
+                ->pluck('id')
+                ->toArray();
+            if (count($validStorageLocations) !== count($storageLocationIds)) {
+                return back()->withErrors(['storage_location_ids' => 'One or more invalid storage locations selected.'])->withInput();
+            }
+        }
 
         // Validate custom fields against category definitions
         $categoryIds = $request->input('category_ids', []);
@@ -417,6 +478,11 @@ class ItemController extends Controller
 
         if ($request->filled('category_ids')) {
             $item->categories()->attach($request->input('category_ids'));
+        }
+
+        // Sync storage locations
+        if (!empty($storageLocationIds)) {
+            $item->storageLocations()->sync($storageLocationIds);
         }
 
         // Sync vendors with pivot data
@@ -445,7 +511,7 @@ class ItemController extends Controller
         abort_if($item->location_id !== $location->id, 404);
 
         // Load categories with custom_fields for proper ordering of custom field values
-        $item->load(['categories:id,name,custom_fields', 'activeCheckouts.user', 'vendors']);
+        $item->load(['categories:id,name,custom_fields', 'activeCheckouts.user', 'vendors', 'storageLocations']);
 
         // Load transaction history with user information, paginated
         $history = $item->history()
@@ -471,16 +537,35 @@ class ItemController extends Controller
 
         abort_if($item->location_id !== $location->id, 404);
 
-        $item->load(['categories', 'vendors']);
+        $item->load(['categories', 'vendors', 'storageLocations']);
         // Get categories with hierarchy data for tree display
         $categories = $this->getCategoriesWithHierarchy($location);
         $vendors = \App\Models\Vendor::forLocation($location->id)->orderBy('name')->get();
 
+        // Get storage locations for hierarchy selection (5 levels deep)
+        $storageLocations = $location->rootStorageLocations()
+            ->with(['children' => function ($query) {
+                $query->orderBy('sort_order')->orderBy('name')
+                    ->with(['children' => function ($query) {
+                        $query->orderBy('sort_order')->orderBy('name')
+                            ->with(['children' => function ($query) {
+                                $query->orderBy('sort_order')->orderBy('name')
+                                    ->with(['children' => function ($query) {
+                                        $query->orderBy('sort_order')->orderBy('name');
+                                    }]);
+                            }]);
+                    }]);
+            }])
+            ->get();
+
         return Inertia::render('Locations/Items/Edit', [
             'location' => $location,
             'item' => $item,
+            'selectedStorageLocationIds' => $item->storageLocations->pluck('id')->toArray(),
             'categories' => $categories,
             'vendors' => $vendors,
+            'storageLocations' => $storageLocations,
+            'storageLocationMode' => $location->storage_location_mode,
         ]);
     }
 
@@ -502,6 +587,8 @@ class ItemController extends Controller
             'consumable' => 'required|boolean',
             'notes' => 'nullable|string',
             'storage_location' => 'nullable|string|max:255',
+            'storage_location_ids' => 'nullable|array',
+            'storage_location_ids.*' => 'exists:storage_locations,id',
             'custom_field_values' => 'nullable|array',
             'category_ids' => 'nullable|array',
             'category_ids.*' => 'exists:categories,id',
@@ -511,6 +598,18 @@ class ItemController extends Controller
             'vendors.*.product_link' => 'nullable|url',
             'vendors.*.preference' => 'nullable|in:preferred,discouraged',
         ]);
+
+        // Validate storage_location_ids belong to this location
+        $storageLocationIds = $request->input('storage_location_ids', []);
+        if (!empty($storageLocationIds)) {
+            $validStorageLocations = \App\Models\StorageLocation::whereIn('id', $storageLocationIds)
+                ->where('location_id', $location->id)
+                ->pluck('id')
+                ->toArray();
+            if (count($validStorageLocations) !== count($storageLocationIds)) {
+                return back()->withErrors(['storage_location_ids' => 'One or more invalid storage locations selected.'])->withInput();
+            }
+        }
 
         // Validate custom fields against category definitions
         $categoryIds = $request->input('category_ids', []);
@@ -526,6 +625,9 @@ class ItemController extends Controller
         if ($request->has('category_ids')) {
             $item->categories()->sync($request->input('category_ids'));
         }
+
+        // Sync storage locations
+        $item->storageLocations()->sync($storageLocationIds);
 
         // Sync vendors with pivot data
         if ($request->has('vendors')) {

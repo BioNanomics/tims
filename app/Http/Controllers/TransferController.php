@@ -61,14 +61,14 @@ class TransferController extends Controller
     /**
      * Show the form for creating a new transfer.
      */
-    public function create(Location $location): Response
+    public function create(Request $request, Location $location): Response
     {
         Gate::authorize('manageInventory', $location);
 
         // Get items from this location (for outgoing transfers)
         $items = $location->items()->orderBy('name')->get();
 
-        // Get trusted locations (where we can send/request transfers)
+        // Get trusted locations (where we can send/request transfers with auto-approval)
         $outgoingTrusted = $location->outgoingTrustRequests()
             ->where('status', 'approved')
             ->with('requestedLocation')
@@ -81,12 +81,27 @@ class TransferController extends Controller
             ->get()
             ->pluck('requesterLocation');
 
-        $trustedLocations = $outgoingTrusted->merge($incomingTrusted)->unique('id')->values();
+        // Only return trusted locations - ad-hoc transfers use pairing code flow
+        $trustedLocations = $outgoingTrusted->merge($incomingTrusted)
+            ->unique('id')
+            ->map(fn ($loc) => ['id' => $loc->id, 'name' => $loc->name])
+            ->values();
+
+        // Check for pre-selected item (when coming from item show page)
+        $preselectedItemId = null;
+        if ($request->has('item_id')) {
+            $itemId = (int) $request->query('item_id');
+            // Verify the item belongs to this location
+            if ($items->contains('id', $itemId)) {
+                $preselectedItemId = $itemId;
+            }
+        }
 
         return Inertia::render('Locations/Transfers/Create', [
             'location' => $location,
             'items' => $items,
             'trustedLocations' => $trustedLocations,
+            'preselectedItemId' => $preselectedItemId,
         ]);
     }
 
@@ -125,96 +140,218 @@ class TransferController extends Controller
     {
         Gate::authorize('manageInventory', $location);
 
-        $validated = $request->validate([
-            'direction' => 'required|in:outgoing,incoming',
-            'other_location_id' => 'required|exists:locations,id|different:' . $location->id,
-            'item_id' => 'required|exists:items,id',
-            'quantity' => 'required|integer|min:1',
-            'transfer_type' => 'required|in:permanent,loan',
-            'expected_return_at' => 'required_if:transfer_type,loan|nullable|date|after:now',
-            'notes' => 'nullable|string',
-        ]);
+        $isAdHoc = $request->boolean('use_pairing_code');
 
-        // Determine source and destination based on direction
-        if ($validated['direction'] === 'outgoing') {
-            $sourceLocationId = $location->id;
-            $destinationLocationId = $validated['other_location_id'];
-            $sourceLocation = $location;
-            $destinationLocation = Location::findOrFail($destinationLocationId);
+        // Different validation rules for trusted vs ad-hoc transfers
+        if ($isAdHoc) {
+            // Ad-hoc transfer - no destination/source location required
+            $validated = $request->validate([
+                'direction' => 'required|in:outgoing,incoming',
+                'use_pairing_code' => 'required|boolean',
+                'item_id' => 'required_if:direction,outgoing|nullable|exists:items,id',
+                'quantity' => 'required_if:direction,outgoing|nullable|integer|min:1',
+                'transfer_type' => 'required|in:permanent,loan',
+                'expected_return_at' => 'required_if:transfer_type,loan|nullable|date|after:now',
+                'notes' => 'nullable|string',
+            ]);
         } else {
-            // Incoming: we are the destination, requesting from source
-            $sourceLocationId = $validated['other_location_id'];
-            $destinationLocationId = $location->id;
-            $sourceLocation = Location::findOrFail($sourceLocationId);
-            $destinationLocation = $location;
-        }
-
-        // Verify item belongs to source location
-        $item = Item::findOrFail($validated['item_id']);
-        if ($item->location_id !== $sourceLocationId) {
-            return back()->withErrors(['item_id' => 'Item does not belong to the source location.']);
-        }
-
-        // Check if item has enough available quantity
-        if ($item->available_quantity < $validated['quantity']) {
-            return back()->withErrors(['quantity' => 'Not enough available quantity. Available: ' . $item->available_quantity]);
-        }
-
-        // Check trust relationship exists
-        $trustAccount = TrustAccount::where('location_id', $sourceLocationId)
-            ->where('trusted_location_id', $destinationLocationId)
-            ->first();
-
-        if (!$trustAccount) {
-            // Try the reverse direction
-            $trustAccount = TrustAccount::where('location_id', $destinationLocationId)
-                ->where('trusted_location_id', $sourceLocationId)
-                ->first();
-        }
-
-        if (!$trustAccount) {
-            return back()->withErrors(['other_location_id' => 'No trust relationship exists with this location.']);
+            // Trusted transfer - destination/source required
+            $validated = $request->validate([
+                'direction' => 'required|in:outgoing,incoming',
+                'other_location_id' => 'required|exists:locations,id|different:' . $location->id,
+                'item_id' => 'required|exists:items,id',
+                'quantity' => 'required|integer|min:1',
+                'transfer_type' => 'required|in:permanent,loan',
+                'expected_return_at' => 'required_if:transfer_type,loan|nullable|date|after:now',
+                'notes' => 'nullable|string',
+            ]);
         }
 
         DB::beginTransaction();
         try {
-            // Create transfer
-            $transfer = Transfer::create([
-                'source_location_id' => $sourceLocationId,
-                'destination_location_id' => $destinationLocationId,
-                'transfer_type' => $validated['transfer_type'],
-                'status' => 'pending',
-                'quantity_requested' => $validated['quantity'],
-                'requested_by_user_id' => $request->user()->id,
-                'expected_return_at' => $validated['expected_return_at'] ?? null,
-                'notes' => $validated['notes'] ?? null,
-            ]);
+            if ($isAdHoc) {
+                // Ad-hoc transfer with pairing code
+                $pairingCode = Transfer::generatePairingCode();
 
-            // Create transfer item
-            TransferItem::create([
-                'transfer_id' => $transfer->id,
-                'source_item_id' => $item->id,
-                'quantity' => $validated['quantity'],
-            ]);
+                if ($validated['direction'] === 'outgoing') {
+                    // Sender-initiated: we are source, destination unknown
+                    $item = Item::findOrFail($validated['item_id']);
+                    if ($item->location_id !== $location->id) {
+                        return back()->withErrors(['item_id' => 'Item does not belong to this location.']);
+                    }
+                    if ($item->available_quantity < $validated['quantity']) {
+                        return back()->withErrors(['quantity' => 'Not enough available quantity. Available: ' . $item->available_quantity]);
+                    }
 
-            // Log history
-            $historyMessage = $validated['direction'] === 'outgoing'
-                ? "Transfer requested to {$destinationLocation->name}"
-                : "Transfer requested from {$sourceLocation->name}";
+                    $transfer = Transfer::create([
+                        'source_location_id' => $location->id,
+                        'destination_location_id' => null, // Will be set when receiver joins
+                        'transfer_type' => $validated['transfer_type'],
+                        'status' => 'pending',
+                        'quantity_requested' => $validated['quantity'],
+                        'requested_by_user_id' => $request->user()->id,
+                        'expected_return_at' => $validated['expected_return_at'] ?? null,
+                        'notes' => $validated['notes'] ?? null,
+                        'is_trusted_transfer' => false,
+                        'pairing_code' => $pairingCode,
+                        'pairing_code_expires_at' => now()->addMinutes(30),
+                        'sender_approved_at' => now(),
+                        'sender_approved_by_user_id' => $request->user()->id,
+                    ]);
 
-            ItemHistory::log(
-                $item,
-                'transfer_requested',
-                $request->user(),
-                null,
-                $historyMessage,
-                ['transfer_id' => $transfer->id]
-            );
+                    // Create transfer item
+                    TransferItem::create([
+                        'transfer_id' => $transfer->id,
+                        'source_item_id' => $item->id,
+                        'quantity' => $validated['quantity'],
+                    ]);
+
+                    // Log history
+                    ItemHistory::log(
+                        $item,
+                        'transfer_requested',
+                        $request->user(),
+                        null,
+                        "Ad-hoc transfer initiated (pairing code: {$pairingCode})",
+                        ['transfer_id' => $transfer->id]
+                    );
+
+                    $successMessage = "Transfer created! Share this pairing code with the recipient: {$pairingCode}";
+                } else {
+                    // Receiver-initiated: we are destination, source unknown
+                    // Can't select items since source is unknown
+                    $transfer = Transfer::create([
+                        'source_location_id' => null, // Will be set when sender joins
+                        'destination_location_id' => $location->id,
+                        'transfer_type' => $validated['transfer_type'],
+                        'status' => 'pending',
+                        'quantity_requested' => 0, // Will be set when sender joins with items
+                        'requested_by_user_id' => $request->user()->id,
+                        'expected_return_at' => $validated['expected_return_at'] ?? null,
+                        'notes' => $validated['notes'] ?? null,
+                        'is_trusted_transfer' => false,
+                        'pairing_code' => $pairingCode,
+                        'pairing_code_expires_at' => now()->addMinutes(30),
+                        'receiver_approved_at' => now(),
+                        'receiver_approved_by_user_id' => $request->user()->id,
+                    ]);
+
+                    $successMessage = "Transfer request created! Share this pairing code with the sender: {$pairingCode}";
+                }
+            } else {
+                // Trusted transfer with known location
+                if ($validated['direction'] === 'outgoing') {
+                    $sourceLocationId = $location->id;
+                    $destinationLocationId = $validated['other_location_id'];
+                    $sourceLocation = $location;
+                    $destinationLocation = Location::findOrFail($destinationLocationId);
+                } else {
+                    $sourceLocationId = $validated['other_location_id'];
+                    $destinationLocationId = $location->id;
+                    $sourceLocation = Location::findOrFail($sourceLocationId);
+                    $destinationLocation = $location;
+                }
+
+                // Verify item belongs to source location
+                $item = Item::findOrFail($validated['item_id']);
+                if ($item->location_id !== $sourceLocationId) {
+                    return back()->withErrors(['item_id' => 'Item does not belong to the source location.']);
+                }
+
+                if ($item->available_quantity < $validated['quantity']) {
+                    return back()->withErrors(['quantity' => 'Not enough available quantity. Available: ' . $item->available_quantity]);
+                }
+
+                // Verify trust relationship exists
+                $hasTrust = TrustAccount::where(function ($q) use ($sourceLocationId, $destinationLocationId) {
+                    $q->where('location_id', $sourceLocationId)
+                      ->where('trusted_location_id', $destinationLocationId);
+                })->orWhere(function ($q) use ($sourceLocationId, $destinationLocationId) {
+                    $q->where('location_id', $destinationLocationId)
+                      ->where('trusted_location_id', $sourceLocationId);
+                })->exists();
+
+                if (!$hasTrust) {
+                    return back()->withErrors(['other_location_id' => 'No trust relationship with this location. Use pairing code for ad-hoc transfers.']);
+                }
+
+                // Determine if approval is required from the other party
+                // If EITHER location requires approval, the non-initiator must approve
+                $requireApproval = $sourceLocation->require_transfer_approval || $destinationLocation->require_transfer_approval;
+
+                // Initiator is always considered approved (implicit approval by creation)
+                $isOutgoing = $validated['direction'] === 'outgoing';
+                $initiatorIsSender = $isOutgoing;
+
+                if ($requireApproval) {
+                    // Require approval from the other party
+                    $transfer = Transfer::create([
+                        'source_location_id' => $sourceLocationId,
+                        'destination_location_id' => $destinationLocationId,
+                        'transfer_type' => $validated['transfer_type'],
+                        'status' => 'pending',
+                        'quantity_requested' => $validated['quantity'],
+                        'requested_by_user_id' => $request->user()->id,
+                        'expected_return_at' => $validated['expected_return_at'] ?? null,
+                        'notes' => $validated['notes'] ?? null,
+                        'is_trusted_transfer' => true,
+                        // Initiator auto-approves
+                        'sender_approved_at' => $initiatorIsSender ? now() : null,
+                        'sender_approved_by_user_id' => $initiatorIsSender ? $request->user()->id : null,
+                        'receiver_approved_at' => $initiatorIsSender ? null : now(),
+                        'receiver_approved_by_user_id' => $initiatorIsSender ? null : $request->user()->id,
+                    ]);
+
+                    $successMessage = $initiatorIsSender
+                        ? 'Transfer created! Waiting for the receiver to approve.'
+                        : 'Transfer request created! Waiting for the sender to approve.';
+                } else {
+                    // Neither location requires approval - auto-approve immediately
+                    $transfer = Transfer::create([
+                        'source_location_id' => $sourceLocationId,
+                        'destination_location_id' => $destinationLocationId,
+                        'transfer_type' => $validated['transfer_type'],
+                        'status' => 'approved',
+                        'quantity_requested' => $validated['quantity'],
+                        'quantity_approved' => $validated['quantity'],
+                        'requested_by_user_id' => $request->user()->id,
+                        'approved_by_user_id' => $request->user()->id,
+                        'expected_return_at' => $validated['expected_return_at'] ?? null,
+                        'notes' => $validated['notes'] ?? null,
+                        'is_trusted_transfer' => true,
+                        'sender_approved_at' => now(),
+                        'sender_approved_by_user_id' => $request->user()->id,
+                        'receiver_approved_at' => now(),
+                        'receiver_approved_by_user_id' => $request->user()->id,
+                    ]);
+
+                    $successMessage = 'Transfer auto-approved! The destination can now receive the items.';
+                }
+
+                // Create transfer item
+                TransferItem::create([
+                    'transfer_id' => $transfer->id,
+                    'source_item_id' => $item->id,
+                    'quantity' => $validated['quantity'],
+                ]);
+
+                // Log history
+                ItemHistory::log(
+                    $item,
+                    'transfer_requested',
+                    $request->user(),
+                    null,
+                    $requireApproval
+                        ? "Trusted transfer created, awaiting approval from " . ($initiatorIsSender ? $destinationLocation->name : $sourceLocation->name)
+                        : "Trusted transfer auto-approved to {$destinationLocation->name}",
+                    ['transfer_id' => $transfer->id]
+                );
+            }
 
             DB::commit();
 
             return redirect()->route('locations.transfers.show', [$location, $transfer])
-                ->with('success', 'Transfer request created successfully.');
+                ->with('success', $successMessage);
         } catch (\Exception $e) {
             DB::rollBack();
             return back()->withErrors(['error' => 'Failed to create transfer: ' . $e->getMessage()]);
@@ -238,6 +375,8 @@ class TransferController extends Controller
             'destinationLocation',
             'requestedBy',
             'approvedBy',
+            'senderApprovedBy',
+            'receiverApprovedBy',
             'transferItems.sourceItem',
             'transferItems.destinationItem',
         ]);
@@ -258,7 +397,6 @@ class TransferController extends Controller
         $canManageInventory = Gate::allows('manageInventory', $location);
 
         // Get trust account balance from the current location's perspective
-        // This shows how much the OTHER location owes THIS location (or vice versa)
         $otherLocationId = $isSource ? $transfer->destination_location_id : $transfer->source_location_id;
         $otherLocationName = $isSource ? $transfer->destinationLocation->name : $transfer->sourceLocation->name;
 
@@ -278,8 +416,19 @@ class TransferController extends Controller
             $transferValue += $itemPrice * $quantity;
         }
 
-        // Source can approve/reject, or global admin from either side
-        $canApprove = $transfer->status === 'pending' && $canManageInventory && ($isSource || $isGlobalAdmin);
+        // Determine approval permissions based on transfer status
+        // For trusted transfers, the initiator auto-approves, and the other party may need to approve
+        // For ad-hoc transfers, dual approval is required
+        if ($transfer->status === 'pending' && $canManageInventory) {
+            // The user can approve as sender if they are at source and sender hasn't approved yet
+            $canSenderApprove = $isSource && !$transfer->sender_approved_at;
+            // The user can approve as receiver if they are at destination and receiver hasn't approved yet
+            $canReceiverApprove = $isDestination && !$transfer->receiver_approved_at;
+        } else {
+            $canSenderApprove = false;
+            $canReceiverApprove = false;
+        }
+        $canApprove = false; // Legacy single approval not used
 
         // Destination can cancel pending, source can cancel approved, admin can cancel any
         $canCancel = $canManageInventory && in_array($transfer->status, ['pending', 'approved']) && (
@@ -299,6 +448,8 @@ class TransferController extends Controller
             'otherLocationName' => $otherLocationName,
             'transferValue' => $transferValue,
             'canApprove' => $canApprove,
+            'canSenderApprove' => $canSenderApprove,
+            'canReceiverApprove' => $canReceiverApprove,
             'canCancel' => $canCancel,
             'canComplete' => $canComplete,
             'isSource' => $isSource,
@@ -308,7 +459,7 @@ class TransferController extends Controller
     }
 
     /**
-     * Approve a transfer (with optional partial approval).
+     * Approve a transfer (with optional partial approval) - for trusted transfers.
      */
     public function approve(Request $request, Location $location, Transfer $transfer)
     {
@@ -362,6 +513,144 @@ class TransferController extends Controller
 
             return redirect()->route('locations.transfers.show', [$location, $transfer])
                 ->with('success', 'Transfer approved successfully.');
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return back()->withErrors(['error' => 'Failed to approve transfer: ' . $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Sender approves their side of an ad-hoc transfer.
+     */
+    public function senderApprove(Request $request, Location $location, Transfer $transfer)
+    {
+        Gate::authorize('manageInventory', $location);
+
+        if ($transfer->source_location_id !== $location->id) {
+            return back()->withErrors(['error' => 'Only the source location can provide sender approval.']);
+        }
+
+        if ($transfer->is_trusted_transfer) {
+            return back()->withErrors(['error' => 'Trusted transfers do not require dual approval.']);
+        }
+
+        if ($transfer->sender_approved_at) {
+            return back()->withErrors(['error' => 'Sender has already approved this transfer.']);
+        }
+
+        if ($transfer->status !== 'pending') {
+            return back()->withErrors(['error' => 'Transfer is not pending.']);
+        }
+
+        DB::beginTransaction();
+        try {
+            $transfer->update([
+                'sender_approved_at' => now(),
+                'sender_approved_by_user_id' => $request->user()->id,
+            ]);
+
+            // Check if both parties have now approved
+            if ($transfer->receiver_approved_at) {
+                $transfer->update([
+                    'status' => 'approved',
+                    'quantity_approved' => $transfer->quantity_requested,
+                    'approved_by_user_id' => $request->user()->id,
+                ]);
+
+                // Update transfer items
+                foreach ($transfer->transferItems as $transferItem) {
+                    $transferItem->update(['quantity' => $transfer->quantity_requested]);
+                }
+            }
+
+            // Log history
+            $sourceItem = $transfer->transferItems->first()->sourceItem;
+            ItemHistory::log(
+                $sourceItem,
+                'transfer_sender_approved',
+                $request->user(),
+                null,
+                "Sender approved transfer from {$location->name}",
+                ['transfer_id' => $transfer->id]
+            );
+
+            DB::commit();
+
+            $message = $transfer->status === 'approved'
+                ? 'Transfer fully approved! Both parties have confirmed.'
+                : 'Sender approval recorded. Waiting for receiver approval.';
+
+            return redirect()->route('locations.transfers.show', [$location, $transfer])
+                ->with('success', $message);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return back()->withErrors(['error' => 'Failed to approve transfer: ' . $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Receiver approves their side of an ad-hoc transfer.
+     */
+    public function receiverApprove(Request $request, Location $location, Transfer $transfer)
+    {
+        Gate::authorize('manageInventory', $location);
+
+        if ($transfer->destination_location_id !== $location->id) {
+            return back()->withErrors(['error' => 'Only the destination location can provide receiver approval.']);
+        }
+
+        if ($transfer->is_trusted_transfer) {
+            return back()->withErrors(['error' => 'Trusted transfers do not require dual approval.']);
+        }
+
+        if ($transfer->receiver_approved_at) {
+            return back()->withErrors(['error' => 'Receiver has already approved this transfer.']);
+        }
+
+        if ($transfer->status !== 'pending') {
+            return back()->withErrors(['error' => 'Transfer is not pending.']);
+        }
+
+        DB::beginTransaction();
+        try {
+            $transfer->update([
+                'receiver_approved_at' => now(),
+                'receiver_approved_by_user_id' => $request->user()->id,
+            ]);
+
+            // Check if both parties have now approved
+            if ($transfer->sender_approved_at) {
+                $transfer->update([
+                    'status' => 'approved',
+                    'quantity_approved' => $transfer->quantity_requested,
+                    'approved_by_user_id' => $request->user()->id,
+                ]);
+
+                // Update transfer items
+                foreach ($transfer->transferItems as $transferItem) {
+                    $transferItem->update(['quantity' => $transfer->quantity_requested]);
+                }
+            }
+
+            // Log history
+            $sourceItem = $transfer->transferItems->first()->sourceItem;
+            ItemHistory::log(
+                $sourceItem,
+                'transfer_receiver_approved',
+                $request->user(),
+                null,
+                "Receiver approved transfer at {$location->name}",
+                ['transfer_id' => $transfer->id]
+            );
+
+            DB::commit();
+
+            $message = $transfer->status === 'approved'
+                ? 'Transfer fully approved! Both parties have confirmed.'
+                : 'Receiver approval recorded. Waiting for sender approval.';
+
+            return redirect()->route('locations.transfers.show', [$location, $transfer])
+                ->with('success', $message);
         } catch (\Exception $e) {
             DB::rollBack();
             return back()->withErrors(['error' => 'Failed to approve transfer: ' . $e->getMessage()]);
@@ -707,6 +996,206 @@ class TransferController extends Controller
         } catch (\Exception $e) {
             DB::rollBack();
             return back()->withErrors(['error' => 'Failed to return loan: ' . $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Show the pairing code entry form.
+     */
+    public function showJoinForm(Location $location): Response
+    {
+        Gate::authorize('manageInventory', $location);
+
+        // Get items from this location (for when joining as sender)
+        $items = $location->items()->orderBy('name')->get(['id', 'name', 'sku', 'quantity_on_hand']);
+
+        return Inertia::render('Locations/Transfers/Join', [
+            'location' => $location,
+            'items' => $items,
+        ]);
+    }
+
+    /**
+     * Lookup a transfer by pairing code (for AJAX validation).
+     */
+    public function lookupPairingCode(Request $request, Location $location)
+    {
+        Gate::authorize('manageInventory', $location);
+
+        $validated = $request->validate([
+            'pairing_code' => 'required|string|size:6',
+        ]);
+
+        $pairingCode = strtoupper($validated['pairing_code']);
+        $transfer = Transfer::byPairingCode($pairingCode)
+            ->with(['sourceLocation', 'destinationLocation', 'transferItems.sourceItem'])
+            ->first();
+
+        if (!$transfer) {
+            return response()->json(['error' => 'Invalid or expired pairing code.'], 404);
+        }
+
+        // Determine the role this location would play
+        $needsSource = $transfer->source_location_id === null;
+        $needsDestination = $transfer->destination_location_id === null;
+        $isExistingSource = $transfer->source_location_id === $location->id;
+        $isExistingDestination = $transfer->destination_location_id === $location->id;
+
+        // Check if location can join this transfer
+        if (!$needsSource && !$needsDestination && !$isExistingSource && !$isExistingDestination) {
+            return response()->json(['error' => 'This transfer is already fully assigned to other locations.'], 403);
+        }
+
+        return response()->json([
+            'transfer' => [
+                'id' => $transfer->id,
+                'transfer_type' => $transfer->transfer_type,
+                'notes' => $transfer->notes,
+                'source_location' => $transfer->sourceLocation,
+                'destination_location' => $transfer->destinationLocation,
+                'needs_source' => $needsSource,
+                'needs_destination' => $needsDestination,
+                'is_existing_source' => $isExistingSource,
+                'is_existing_destination' => $isExistingDestination,
+                'items' => $transfer->transferItems->map(fn ($ti) => [
+                    'name' => $ti->sourceItem?->name,
+                    'quantity' => $ti->quantity,
+                ]),
+                'quantity_requested' => $transfer->quantity_requested,
+            ],
+        ]);
+    }
+
+    /**
+     * Join a transfer using a pairing code.
+     */
+    public function joinWithPairingCode(Request $request, Location $location)
+    {
+        Gate::authorize('manageInventory', $location);
+
+        // Validation depends on whether sender needs to provide items
+        $validated = $request->validate([
+            'pairing_code' => 'required|string|size:6',
+            'item_id' => 'nullable|exists:items,id',
+            'quantity' => 'nullable|integer|min:1',
+        ]);
+
+        $pairingCode = strtoupper($validated['pairing_code']);
+
+        // Find the transfer with this pairing code
+        $transfer = Transfer::byPairingCode($pairingCode)->first();
+
+        if (!$transfer) {
+            return back()->withErrors(['pairing_code' => 'Invalid or expired pairing code.']);
+        }
+
+        // Determine how this location fits into the transfer
+        $needsSource = $transfer->source_location_id === null;
+        $needsDestination = $transfer->destination_location_id === null;
+        $isExistingSource = $transfer->source_location_id === $location->id;
+        $isExistingDestination = $transfer->destination_location_id === $location->id;
+
+        // Check if location can join this transfer
+        if (!$needsSource && !$needsDestination && !$isExistingSource && !$isExistingDestination) {
+            return back()->withErrors(['pairing_code' => 'This transfer is already assigned to other locations.']);
+        }
+
+        DB::beginTransaction();
+        try {
+            if ($needsSource) {
+                // Receiver-initiated transfer: this location becomes the source (sender)
+                // Sender needs to provide item and quantity
+                if (!$validated['item_id'] || !$validated['quantity']) {
+                    return back()->withErrors(['item_id' => 'Please select an item and quantity to send.']);
+                }
+
+                $item = Item::findOrFail($validated['item_id']);
+                if ($item->location_id !== $location->id) {
+                    return back()->withErrors(['item_id' => 'Item does not belong to this location.']);
+                }
+                if ($item->available_quantity < $validated['quantity']) {
+                    return back()->withErrors(['quantity' => 'Not enough available quantity. Available: ' . $item->available_quantity]);
+                }
+
+                // Set this location as source and add the items
+                $transfer->update([
+                    'source_location_id' => $location->id,
+                    'quantity_requested' => $validated['quantity'],
+                    'sender_approved_at' => now(),
+                    'sender_approved_by_user_id' => $request->user()->id,
+                ]);
+
+                // Create transfer item
+                TransferItem::create([
+                    'transfer_id' => $transfer->id,
+                    'source_item_id' => $item->id,
+                    'quantity' => $validated['quantity'],
+                ]);
+
+                // Log history
+                ItemHistory::log(
+                    $item,
+                    'transfer_joined',
+                    $request->user(),
+                    null,
+                    "{$location->name} joined as sender via pairing code",
+                    ['transfer_id' => $transfer->id]
+                );
+            } elseif ($needsDestination) {
+                // Sender-initiated transfer: this location becomes the destination (receiver)
+                $transfer->update([
+                    'destination_location_id' => $location->id,
+                    'receiver_approved_at' => now(),
+                    'receiver_approved_by_user_id' => $request->user()->id,
+                ]);
+
+                // Log history for existing items
+                $sourceItem = $transfer->transferItems->first()?->sourceItem;
+                if ($sourceItem) {
+                    ItemHistory::log(
+                        $sourceItem,
+                        'transfer_joined',
+                        $request->user(),
+                        null,
+                        "{$location->name} joined as receiver via pairing code",
+                        ['transfer_id' => $transfer->id]
+                    );
+                }
+            } elseif ($isExistingSource && !$transfer->sender_approved_at) {
+                // Source is already this location, just approve
+                $transfer->update([
+                    'sender_approved_at' => now(),
+                    'sender_approved_by_user_id' => $request->user()->id,
+                ]);
+            } elseif ($isExistingDestination && !$transfer->receiver_approved_at) {
+                // Destination is already this location, just approve
+                $transfer->update([
+                    'receiver_approved_at' => now(),
+                    'receiver_approved_by_user_id' => $request->user()->id,
+                ]);
+            }
+
+            // Check if both parties have now approved
+            $transfer->refresh();
+            if ($transfer->sender_approved_at && $transfer->receiver_approved_at && $transfer->source_location_id && $transfer->destination_location_id) {
+                $transfer->update([
+                    'status' => 'approved',
+                    'quantity_approved' => $transfer->quantity_requested,
+                    'approved_by_user_id' => $request->user()->id,
+                ]);
+            }
+
+            DB::commit();
+
+            $message = $transfer->status === 'approved'
+                ? 'Transfer joined and fully approved! Both parties have confirmed.'
+                : 'Successfully joined transfer. Waiting for the other party to approve.';
+
+            return redirect()->route('locations.transfers.show', [$location, $transfer])
+                ->with('success', $message);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return back()->withErrors(['error' => 'Failed to join transfer: ' . $e->getMessage()]);
         }
     }
 }
