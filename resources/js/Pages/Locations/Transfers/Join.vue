@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, Link, useForm, router } from '@inertiajs/vue3';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
-import { ref } from 'vue';
+import { ref, onMounted } from 'vue';
 
 interface Location {
     id: number;
@@ -39,7 +39,12 @@ const props = defineProps<{
     items: Item[];
 }>();
 
+// Get token from URL parameter if present
+const urlParams = new URLSearchParams(window.location.search);
+const tokenFromUrl = urlParams.get('token');
+
 const form = useForm({
+    token: tokenFromUrl || '',
     pairing_code: '',
     item_id: '',
     quantity: 1,
@@ -49,35 +54,30 @@ const transferInfo = ref<TransferInfo | null>(null);
 const lookupError = ref<string | null>(null);
 const lookingUp = ref(false);
 
-const lookupCode = async () => {
-    if (form.pairing_code.length !== 6) return;
+const lookupCode = async (token?: string) => {
+    const codeToLookup = token || form.token || form.pairing_code;
+    if (!codeToLookup || (codeToLookup.length < 6)) return;
 
     lookingUp.value = true;
     lookupError.value = null;
     transferInfo.value = null;
 
     try {
-        const response = await fetch(
+        const response = await window.axios.post(
             route('locations.transfers.lookup-code', props.location.id),
             {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
-                },
-                body: JSON.stringify({ pairing_code: form.pairing_code.toUpperCase() }),
+                token: codeToLookup.length > 6 ? codeToLookup : undefined,
+                pairing_code: codeToLookup.length === 6 ? codeToLookup.toUpperCase() : undefined
             }
         );
 
-        if (response.ok) {
-            const data = await response.json();
-            transferInfo.value = data.transfer;
+        transferInfo.value = response.data.transfer;
+    } catch (error: any) {
+        if (error.response?.data?.error) {
+            lookupError.value = error.response.data.error;
         } else {
-            const data = await response.json();
-            lookupError.value = data.error || 'Invalid pairing code';
+            lookupError.value = 'Failed to lookup transfer';
         }
-    } catch (error) {
-        lookupError.value = 'Failed to lookup pairing code';
     } finally {
         lookingUp.value = false;
     }
@@ -86,15 +86,25 @@ const lookupCode = async () => {
 const resetLookup = () => {
     transferInfo.value = null;
     lookupError.value = null;
+    form.token = '';
     form.pairing_code = '';
     form.item_id = '';
     form.quantity = 1;
 };
 
 const submit = () => {
-    form.pairing_code = form.pairing_code.toUpperCase();
+    if (form.pairing_code) {
+        form.pairing_code = form.pairing_code.toUpperCase();
+    }
     form.post(route('locations.transfers.join.submit', props.location.id));
 };
+
+// Auto-lookup if token is in URL
+onMounted(() => {
+    if (tokenFromUrl) {
+        lookupCode(tokenFromUrl);
+    }
+});
 </script>
 
 <template>
@@ -114,12 +124,23 @@ const submit = () => {
             <div class="mx-auto max-w-xl sm:px-6 lg:px-8">
                 <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
-                        <!-- Step 1: Enter Pairing Code -->
-                        <div v-if="!transferInfo">
+                        <!-- Loading state while looking up token -->
+                        <div v-if="lookingUp && !transferInfo" class="text-center py-8">
+                            <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-indigo-100">
+                                <svg class="animate-spin h-8 w-8 text-indigo-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                </svg>
+                            </div>
+                            <p class="text-sm text-gray-500">Looking up transfer...</p>
+                        </div>
+
+                        <!-- Step 1: Enter Pairing Code (only show if no token in URL) -->
+                        <div v-else-if="!transferInfo && !tokenFromUrl">
                             <div class="mb-6 text-center">
                                 <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-indigo-100">
                                     <svg class="h-8 w-8 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1721 9z" />
                                     </svg>
                                 </div>
                                 <h3 class="text-lg font-medium text-gray-900">Enter Pairing Code</h3>
@@ -157,8 +178,21 @@ const submit = () => {
                             </div>
                         </div>
 
+                        <!-- Error state -->
+                        <div v-else-if="lookupError && !transferInfo" class="text-center py-8">
+                            <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-red-100">
+                                <svg class="h-8 w-8 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                            </div>
+                            <p class="text-sm text-red-600 mb-4">{{ lookupError }}</p>
+                            <SecondaryButton @click="resetLookup">
+                                Try Again
+                            </SecondaryButton>
+                        </div>
+
                         <!-- Step 2: Transfer Details & Item Selection (if needed) -->
-                        <div v-else>
+                        <div v-else-if="transferInfo">
                             <div class="mb-6">
                                 <div class="flex items-center justify-between">
                                     <h3 class="text-lg font-medium text-gray-900">Transfer Found</h3>

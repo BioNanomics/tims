@@ -111,7 +111,7 @@ class TransferTest extends TestCase
             'transfer_type' => 'permanent',
         ]);
 
-        // Ad-hoc transfers are created with pending status, pairing code, and null destination
+        // Ad-hoc transfers are created with pending status, join token, and null destination
         $this->assertDatabaseHas('transfers', [
             'source_location_id' => $locationA->id,
             'destination_location_id' => null, // Destination unknown until receiver joins
@@ -120,15 +120,17 @@ class TransferTest extends TestCase
             'is_trusted_transfer' => false,
         ]);
 
-        // Verify pairing code was generated
+        // Verify join token was generated
         $transfer = \App\Models\Transfer::where('source_location_id', $locationA->id)
             ->whereNull('destination_location_id')
             ->first();
         $this->assertNotNull($transfer);
-        $this->assertNotNull($transfer->pairing_code);
-        $this->assertEquals(6, strlen($transfer->pairing_code));
-        $this->assertNotNull($transfer->pairing_code_expires_at);
-        $this->assertNotNull($transfer->sender_approved_at); // Sender auto-approves when initiating outgoing
+        $this->assertNotNull($transfer->join_token);
+        $this->assertEquals(64, strlen($transfer->join_token)); // 64-character hex string
+        $this->assertNotNull($transfer->join_token_expires_at);
+        // Sender approval is pending - they must approve after receiver joins
+        $this->assertNull($transfer->sender_approved_at);
+        $this->assertNull($transfer->receiver_approved_at);
     }
 
     public function test_source_can_approve_transfer(): void
@@ -648,8 +650,8 @@ class TransferTest extends TestCase
             'quantity_requested' => 5,
             'requested_by_user_id' => $userB->id,
             'is_trusted_transfer' => false,
-            'pairing_code' => 'ABC123',
-            'pairing_code_expires_at' => now()->addMinutes(30),
+            'join_token' => Transfer::generateJoinToken(),
+            'join_token_expires_at' => now()->addDays(7),
             'receiver_approved_at' => now(),
             'receiver_approved_by_user_id' => $userB->id,
         ]);
@@ -666,9 +668,11 @@ class TransferTest extends TestCase
         $response->assertRedirect();
         $this->assertDatabaseHas('transfers', [
             'id' => $transfer->id,
-            'status' => 'approved', // Both parties approved
+            'status' => 'completed', // Auto-completed after dual approval
         ]);
-        $this->assertNotNull($transfer->fresh()->sender_approved_at);
+        $transfer->refresh();
+        $this->assertNotNull($transfer->sender_approved_at);
+        $this->assertNotNull($transfer->completed_at);
     }
 
     public function test_adhoc_transfer_receiver_can_approve(): void
@@ -697,8 +701,8 @@ class TransferTest extends TestCase
             'quantity_requested' => 5,
             'requested_by_user_id' => $userA->id,
             'is_trusted_transfer' => false,
-            'pairing_code' => 'XYZ789',
-            'pairing_code_expires_at' => now()->addMinutes(30),
+            'join_token' => Transfer::generateJoinToken(),
+            'join_token_expires_at' => now()->addDays(7),
             'sender_approved_at' => now(),
             'sender_approved_by_user_id' => $userA->id,
         ]);
@@ -715,9 +719,11 @@ class TransferTest extends TestCase
         $response->assertRedirect();
         $this->assertDatabaseHas('transfers', [
             'id' => $transfer->id,
-            'status' => 'approved', // Both parties approved
+            'status' => 'completed', // Auto-completed after dual approval
         ]);
-        $this->assertNotNull($transfer->fresh()->receiver_approved_at);
+        $transfer->refresh();
+        $this->assertNotNull($transfer->receiver_approved_at);
+        $this->assertNotNull($transfer->completed_at);
     }
 
     public function test_can_join_transfer_with_pairing_code(): void
@@ -735,7 +741,8 @@ class TransferTest extends TestCase
             'consumable' => false,
         ]);
 
-        // Create ad-hoc transfer with pairing code
+        // Create ad-hoc transfer with join token
+        $joinToken = Transfer::generateJoinToken();
         $transfer = \App\Models\Transfer::create([
             'source_location_id' => $locationA->id,
             'destination_location_id' => $locationB->id,
@@ -744,8 +751,8 @@ class TransferTest extends TestCase
             'quantity_requested' => 5,
             'requested_by_user_id' => $userA->id,
             'is_trusted_transfer' => false,
-            'pairing_code' => 'JOIN99',
-            'pairing_code_expires_at' => now()->addMinutes(30),
+            'join_token' => $joinToken,
+            'join_token_expires_at' => now()->addDays(7),
             'sender_approved_at' => now(),
             'sender_approved_by_user_id' => $userA->id,
         ]);
@@ -756,17 +763,19 @@ class TransferTest extends TestCase
             'quantity' => 5,
         ]);
 
-        // Receiver joins with pairing code
+        // Receiver joins with join token
         $response = $this->actingAs($userB)->post(route('locations.transfers.join.submit', $locationB), [
-            'pairing_code' => 'JOIN99',
+            'token' => $joinToken,
         ]);
 
         $response->assertRedirect();
         $this->assertDatabaseHas('transfers', [
             'id' => $transfer->id,
-            'status' => 'approved', // Both parties approved after join
+            'status' => 'completed', // Auto-completed after dual approval
         ]);
-        $this->assertNotNull($transfer->fresh()->receiver_approved_at);
+        $transfer->refresh();
+        $this->assertNotNull($transfer->receiver_approved_at);
+        $this->assertNotNull($transfer->completed_at);
     }
 
     public function test_cannot_join_with_expired_pairing_code(): void
@@ -784,7 +793,8 @@ class TransferTest extends TestCase
             'consumable' => false,
         ]);
 
-        // Create ad-hoc transfer with expired pairing code
+        // Create ad-hoc transfer with expired join token
+        $expiredToken = Transfer::generateJoinToken();
         $transfer = \App\Models\Transfer::create([
             'source_location_id' => $locationA->id,
             'destination_location_id' => $locationB->id,
@@ -793,8 +803,8 @@ class TransferTest extends TestCase
             'quantity_requested' => 5,
             'requested_by_user_id' => $userA->id,
             'is_trusted_transfer' => false,
-            'pairing_code' => 'EXPIRD',
-            'pairing_code_expires_at' => now()->subMinutes(5), // Expired
+            'join_token' => $expiredToken,
+            'join_token_expires_at' => now()->subMinutes(5), // Expired
             'sender_approved_at' => now(),
             'sender_approved_by_user_id' => $userA->id,
         ]);
@@ -805,25 +815,25 @@ class TransferTest extends TestCase
             'quantity' => 5,
         ]);
 
-        // Try to join with expired code
+        // Try to join with expired token
         $response = $this->actingAs($userB)->post(route('locations.transfers.join.submit', $locationB), [
-            'pairing_code' => 'EXPIRD',
+            'token' => $expiredToken,
         ]);
 
-        $response->assertSessionHasErrors('pairing_code');
+        $response->assertSessionHasErrors('pairing_code'); // Error key is still 'pairing_code' for backward compat
         $this->assertDatabaseHas('transfers', [
             'id' => $transfer->id,
             'status' => 'pending', // Still pending
         ]);
     }
 
-    public function test_pairing_code_generation_format(): void
+    public function test_join_token_generation_format(): void
     {
-        // Test that pairing codes are 6 characters and don't contain confusing characters
+        // Test that join tokens are 64-character hex strings
         for ($i = 0; $i < 10; $i++) {
-            $code = \App\Models\Transfer::generatePairingCode();
-            $this->assertEquals(6, strlen($code));
-            $this->assertMatchesRegularExpression('/^[A-HJ-NP-Z2-9]+$/', $code);
+            $token = \App\Models\Transfer::generateJoinToken();
+            $this->assertEquals(64, strlen($token));
+            $this->assertMatchesRegularExpression('/^[a-f0-9]+$/', $token);
         }
     }
 
@@ -853,8 +863,9 @@ class TransferTest extends TestCase
             ->whereNull('source_location_id')
             ->first();
         $this->assertNotNull($transfer);
-        $this->assertNotNull($transfer->pairing_code);
-        $this->assertNotNull($transfer->receiver_approved_at); // Receiver auto-approves when initiating incoming
+        $this->assertNotNull($transfer->join_token);
+        // Receiver approval is pending - they must approve after sender joins
+        $this->assertNull($transfer->receiver_approved_at);
         $this->assertNull($transfer->sender_approved_at);
     }
 
@@ -882,28 +893,29 @@ class TransferTest extends TestCase
             'quantity_requested' => 0,
             'requested_by_user_id' => $userB->id,
             'is_trusted_transfer' => false,
-            'pairing_code' => 'TESTCD',
-            'pairing_code_expires_at' => now()->addMinutes(30),
+            'join_token' => $joinToken = Transfer::generateJoinToken(),
+            'join_token_expires_at' => now()->addDays(7),
             'receiver_approved_at' => now(),
             'receiver_approved_by_user_id' => $userB->id,
         ]);
 
         // Sender joins with item selection
         $response = $this->actingAs($userA)->post(route('locations.transfers.join.submit', $locationA), [
-            'pairing_code' => 'TESTCD',
+            'token' => $joinToken,
             'item_id' => $item->id,
             'quantity' => 5,
         ]);
 
         $response->assertRedirect();
 
-        // Transfer should now have source set and be approved (both parties approved)
+        // Transfer should now have source set and be completed (both parties approved)
         $transfer->refresh();
         $this->assertEquals($locationA->id, $transfer->source_location_id);
         $this->assertEquals($locationB->id, $transfer->destination_location_id);
         $this->assertEquals(5, $transfer->quantity_requested);
-        $this->assertEquals('approved', $transfer->status);
+        $this->assertEquals('completed', $transfer->status);
         $this->assertNotNull($transfer->sender_approved_at);
+        $this->assertNotNull($transfer->completed_at);
 
         // Transfer item should be created
         $this->assertDatabaseHas('transfer_items', [
@@ -937,10 +949,11 @@ class TransferTest extends TestCase
             'quantity_requested' => 5,
             'requested_by_user_id' => $userA->id,
             'is_trusted_transfer' => false,
-            'pairing_code' => 'TESTCD',
-            'pairing_code_expires_at' => now()->addMinutes(30),
-            'sender_approved_at' => now(),
-            'sender_approved_by_user_id' => $userA->id,
+            'join_token' => $joinToken = Transfer::generateJoinToken(),
+            'join_token_expires_at' => now()->addDays(7),
+            // Sender approval is pending - they must approve after receiver joins
+            'sender_approved_at' => null,
+            'sender_approved_by_user_id' => null,
         ]);
 
         \App\Models\TransferItem::create([
@@ -951,17 +964,40 @@ class TransferTest extends TestCase
 
         // Receiver joins (no item selection needed)
         $response = $this->actingAs($userB)->post(route('locations.transfers.join.submit', $locationB), [
-            'pairing_code' => 'TESTCD',
+            'token' => $joinToken,
         ]);
 
         $response->assertRedirect();
 
-        // Transfer should now have destination set and be approved
+        // Transfer should now have destination set and receiver approved, but still pending
         $transfer->refresh();
         $this->assertEquals($locationA->id, $transfer->source_location_id);
         $this->assertEquals($locationB->id, $transfer->destination_location_id);
-        $this->assertEquals('approved', $transfer->status);
+        $this->assertEquals('pending', $transfer->status); // Still pending until sender approves
         $this->assertNotNull($transfer->receiver_approved_at);
+        $this->assertNull($transfer->sender_approved_at); // Sender hasn't approved yet
+
+        // Now sender approves
+        $response = $this->actingAs($userA)->post(route('locations.transfers.sender-approve', [$locationA, $transfer]));
+        $response->assertRedirect();
+
+        // Transfer should now be auto-completed (ad-hoc transfers auto-complete after dual approval)
+        $transfer->refresh();
+        $this->assertEquals('completed', $transfer->status);
+        $this->assertNotNull($transfer->sender_approved_at);
+        $this->assertNotNull($transfer->receiver_approved_at);
+        $this->assertNotNull($transfer->completed_at);
+
+        // Verify destination item was created
+        $this->assertDatabaseHas('items', [
+            'location_id' => $locationB->id,
+            'name' => 'Test Item',
+            'quantity_on_hand' => 5,
+        ]);
+
+        // Verify source item quantity was reduced
+        $item->refresh();
+        $this->assertEquals(5, $item->quantity_on_hand); // Was 10, transferred 5
     }
 
     public function test_trusted_transfer_requires_approval_when_source_requires_it(): void
@@ -1117,5 +1153,246 @@ class TransferTest extends TestCase
         $transfer = Transfer::latest()->first();
         $this->assertNotNull($transfer->sender_approved_at);
         $this->assertNotNull($transfer->receiver_approved_at);
+    }
+
+    public function test_cannot_create_transfer_exceeding_available_quantity(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Location A']);
+        $locationB = Location::factory()->create(['name' => 'Location B']);
+
+        $locationA->users()->attach($user, ['role' => 'admin']);
+        $locationB->users()->attach($user, ['role' => 'admin']);
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        // Create item with 10 units
+        $item = Item::factory()->create([
+            'location_id' => $locationA->id,
+            'quantity_on_hand' => 10,
+        ]);
+
+        // Try to create transfer for 15 units (more than available)
+        $response = $this->actingAs($user)->post(route('locations.transfers.store', $locationA), [
+            'direction' => 'outgoing',
+            'other_location_id' => $locationB->id,
+            'item_id' => $item->id,
+            'quantity' => 15,
+            'transfer_type' => 'permanent',
+        ]);
+
+        $response->assertSessionHasErrors('quantity');
+        $this->assertEquals(0, Transfer::count());
+    }
+
+    public function test_cannot_create_adhoc_transfer_exceeding_available_quantity(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Location A']);
+
+        $locationA->users()->attach($user, ['role' => 'admin']);
+
+        // Create item with 5 units
+        $item = Item::factory()->create([
+            'location_id' => $locationA->id,
+            'quantity_on_hand' => 5,
+        ]);
+
+        // Try to create ad-hoc transfer for 10 units (more than available)
+        $response = $this->actingAs($user)->post(route('locations.transfers.store', $locationA), [
+            'direction' => 'outgoing',
+            'use_pairing_code' => true,
+            'item_id' => $item->id,
+            'quantity' => 10,
+            'transfer_type' => 'permanent',
+        ]);
+
+        $response->assertSessionHasErrors('quantity');
+        $this->assertEquals(0, Transfer::count());
+    }
+
+    public function test_cannot_approve_transfer_exceeding_available_quantity(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Location A']);
+        $locationB = Location::factory()->create(['name' => 'Location B']);
+
+        $locationA->users()->attach($user, ['role' => 'admin']);
+        $locationB->users()->attach($user, ['role' => 'admin']);
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        // Create item with 10 units
+        $item = Item::factory()->create([
+            'location_id' => $locationA->id,
+            'quantity_on_hand' => 10,
+        ]);
+
+        // Create transfer for 8 units
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'transfer_type' => 'permanent',
+            'status' => 'pending',
+            'quantity_requested' => 8,
+            'requested_by_user_id' => $user->id,
+            'is_trusted_transfer' => true,
+            'sender_approved_at' => now(),
+            'sender_approved_by_user_id' => $user->id,
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 8,
+        ]);
+
+        // Reduce available quantity to 5 (e.g., by checking out 5 units)
+        $item->checkouts()->create([
+            'user_id' => $user->id,
+            'quantity' => 5,
+            'checked_out_at' => now(),
+        ]);
+
+        // Refresh item to get updated available_quantity
+        $item->refresh();
+        $this->assertEquals(5, $item->available_quantity);
+
+        // Try to approve 8 units (more than the 5 available)
+        $response = $this->actingAs($user)->post(route('locations.transfers.approve', [$locationA, $transfer]), [
+            'quantity_approved' => 8,
+        ]);
+
+        $response->assertSessionHasErrors('quantity_approved');
+        $transfer->refresh();
+        $this->assertEquals('pending', $transfer->status);
+    }
+
+    public function test_cannot_sender_approve_adhoc_transfer_exceeding_available_quantity(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Location A']);
+        $locationB = Location::factory()->create(['name' => 'Location B']);
+
+        $locationA->users()->attach($user, ['role' => 'admin']);
+        $locationB->users()->attach($user, ['role' => 'admin']);
+
+        // Create item with 10 units
+        $item = Item::factory()->create([
+            'location_id' => $locationA->id,
+            'quantity_on_hand' => 10,
+        ]);
+
+        // Create ad-hoc transfer for 8 units
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'transfer_type' => 'permanent',
+            'status' => 'pending',
+            'quantity_requested' => 8,
+            'requested_by_user_id' => $user->id,
+            'is_trusted_transfer' => false,
+            'receiver_approved_at' => now(),
+            'receiver_approved_by_user_id' => $user->id,
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 8,
+        ]);
+
+        // Reduce available quantity to 5 (e.g., by checking out 5 units)
+        $item->checkouts()->create([
+            'user_id' => $user->id,
+            'quantity' => 5,
+            'checked_out_at' => now(),
+        ]);
+
+        // Refresh item to get updated available_quantity
+        $item->refresh();
+        $this->assertEquals(5, $item->available_quantity);
+
+        // Try to sender approve (which would auto-complete the transfer)
+        $response = $this->actingAs($user)->post(route('locations.transfers.sender-approve', [$locationA, $transfer]));
+
+        $response->assertSessionHasErrors('error');
+        $transfer->refresh();
+        $this->assertEquals('pending', $transfer->status);
+        $this->assertNull($transfer->sender_approved_at);
+    }
+
+    public function test_cannot_sender_approve_before_receiver_joins(): void
+    {
+        $userA = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationA->addUser($userA, 'admin');
+
+        $item = $locationA->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Create sender-initiated ad-hoc transfer (destination not yet set)
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => null, // Receiver hasn't joined yet
+            'transfer_type' => 'permanent',
+            'status' => 'pending',
+            'quantity_requested' => 5,
+            'requested_by_user_id' => $userA->id,
+            'is_trusted_transfer' => false,
+            'join_token' => Transfer::generateJoinToken(),
+            'join_token_expires_at' => now()->addDays(7),
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 5,
+        ]);
+
+        // Try to approve as sender before receiver joins - should fail
+        $response = $this->actingAs($userA)->post(route('locations.transfers.sender-approve', [$locationA, $transfer]));
+
+        $response->assertSessionHasErrors('error');
+        $this->assertStringContainsString('until the receiver has joined', session('errors')->first('error'));
+
+        // Verify sender_approved_at was not set
+        $transfer->refresh();
+        $this->assertNull($transfer->sender_approved_at);
+    }
+
+    public function test_cannot_receiver_approve_before_sender_joins(): void
+    {
+        $userB = User::factory()->create();
+        $locationB = Location::factory()->create();
+        $locationB->addUser($userB, 'admin');
+
+        // Create receiver-initiated ad-hoc transfer (source not yet set)
+        $transfer = Transfer::create([
+            'source_location_id' => null, // Sender hasn't joined yet
+            'destination_location_id' => $locationB->id,
+            'transfer_type' => 'permanent',
+            'status' => 'pending',
+            'quantity_requested' => 5,
+            'requested_by_user_id' => $userB->id,
+            'is_trusted_transfer' => false,
+            'join_token' => Transfer::generateJoinToken(),
+            'join_token_expires_at' => now()->addDays(7),
+        ]);
+
+        // Note: No TransferItem yet since sender hasn't joined
+
+        // Try to approve as receiver before sender joins - should fail
+        $response = $this->actingAs($userB)->post(route('locations.transfers.receiver-approve', [$locationB, $transfer]));
+
+        $response->assertSessionHasErrors('error');
+        $this->assertStringContainsString('until the sender has joined', session('errors')->first('error'));
+
+        // Verify receiver_approved_at was not set
+        $transfer->refresh();
+        $this->assertNull($transfer->receiver_approved_at);
     }
 }

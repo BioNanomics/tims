@@ -31,8 +31,9 @@ class Transfer extends Model
         'sender_approved_by_user_id',
         'receiver_approved_at',
         'receiver_approved_by_user_id',
-        'pairing_code',
-        'pairing_code_expires_at',
+        'join_token',
+        'join_token_expires_at',
+        'completed_at',
     ];
 
     protected $casts = [
@@ -43,7 +44,8 @@ class Transfer extends Model
         'is_trusted_transfer' => 'boolean',
         'sender_approved_at' => 'datetime',
         'receiver_approved_at' => 'datetime',
-        'pairing_code_expires_at' => 'datetime',
+        'join_token_expires_at' => 'datetime',
+        'completed_at' => 'datetime',
     ];
 
     /**
@@ -204,15 +206,23 @@ class Transfer extends Model
     }
 
     /**
-     * Check if the pairing code is still valid.
+     * Check if the join token is still valid.
      */
-    public function isPairingCodeValid(): bool
+    public function isJoinTokenValid(): bool
     {
-        if (!$this->pairing_code || !$this->pairing_code_expires_at) {
+        if (!$this->join_token || !$this->join_token_expires_at) {
             return false;
         }
 
-        return $this->pairing_code_expires_at->isFuture();
+        return $this->join_token_expires_at->isFuture();
+    }
+
+    /**
+     * Backward compatibility alias for isPairingCodeValid.
+     */
+    public function isPairingCodeValid(): bool
+    {
+        return $this->isJoinTokenValid();
     }
 
     /**
@@ -240,34 +250,56 @@ class Transfer extends Model
     }
 
     /**
-     * Check if the transfer is waiting for the other party to join via pairing code.
+     * Check if the transfer is waiting for the other party to join via join token.
      */
     public function isAwaitingPairing(): bool
     {
-        return $this->isAdHoc() && $this->status === 'pending' && !$this->receiver_approved_at && $this->isPairingCodeValid();
+        return $this->isAdHoc() && $this->status === 'pending' && !$this->receiver_approved_at && $this->isJoinTokenValid();
     }
 
     /**
-     * Generate a new pairing code.
+     * Generate a new join token (32-character URL-safe random string).
+     */
+    public static function generateJoinToken(): string
+    {
+        return bin2hex(random_bytes(32)); // 64-character hex string
+    }
+
+    /**
+     * Backward compatibility alias for generateJoinToken.
      */
     public static function generatePairingCode(): string
     {
-        // Generate a 6-character uppercase alphanumeric code
-        $characters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // Exclude confusing characters (0, O, I, 1)
-        $code = '';
-        for ($i = 0; $i < 6; $i++) {
-            $code .= $characters[random_int(0, strlen($characters) - 1)];
-        }
-        return $code;
+        return self::generateJoinToken();
     }
 
     /**
-     * Scope to find transfer by pairing code.
+     * Get the join URL for this transfer.
+     */
+    public function getJoinUrl(): ?string
+    {
+        if (!$this->join_token) {
+            return null;
+        }
+
+        return url('/transfers/join/' . $this->join_token);
+    }
+
+    /**
+     * Scope to find transfer by join token.
+     */
+    public function scopeByJoinToken(Builder $query, string $token): Builder
+    {
+        return $query->where('join_token', $token)
+            ->where('join_token_expires_at', '>', now());
+    }
+
+    /**
+     * Backward compatibility alias for scopeByJoinToken.
      */
     public function scopeByPairingCode(Builder $query, string $code): Builder
     {
-        return $query->where('pairing_code', strtoupper($code))
-            ->where('pairing_code_expires_at', '>', now());
+        return $query->byJoinToken($code);
     }
 
     /**
@@ -277,7 +309,7 @@ class Transfer extends Model
     {
         return $query->where('is_trusted_transfer', false)
             ->where('status', 'pending')
-            ->whereNotNull('pairing_code')
-            ->where('pairing_code_expires_at', '>', now());
+            ->whereNotNull('join_token')
+            ->where('join_token_expires_at', '>', now());
     }
 }

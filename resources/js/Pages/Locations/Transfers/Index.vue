@@ -12,8 +12,8 @@ interface TransferItem {
 interface Transfer {
     id: number;
     transfer_items: TransferItem[];
-    source_location: { id: number; name: string };
-    destination_location: { id: number; name: string };
+    source_location: { id: number; name: string } | null;
+    destination_location: { id: number; name: string } | null;
     status: string;
     transfer_type: string;
     requested_by: { name: string };
@@ -130,11 +130,11 @@ function formatDate(dateString: string): string {
                                     <tr v-for="transfer in transfers.data" :key="transfer.id">
                                         <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{{ getItemName(transfer) }}</td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                            {{ transfer.source_location.name }} → {{ transfer.destination_location.name }}
+                                            {{ transfer.source_location?.name ?? 'Awaiting pairing' }} → {{ transfer.destination_location?.name ?? 'Awaiting pairing' }}
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ getTotalQuantity(transfer) }}</td>
-                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-right" :class="transfer.source_location.id === location.id ? 'text-green-600' : 'text-red-600'">
-                                            <span v-if="transfer.source_location.id === location.id">+</span>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-right" :class="transfer.source_location?.id === location.id ? 'text-green-600' : 'text-red-600'">
+                                            <span v-if="transfer.source_location?.id === location.id">+</span>
                                             <span v-else>-</span>
                                             {{ formatCurrency(getTransferValue(transfer)) }}
                                         </td>

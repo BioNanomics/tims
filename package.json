@@ -27,6 +27,7 @@
     },
     "dependencies": {
         "html5-qrcode": "^2.3.8",
+        "qrcode.vue": "^3.6.0",
         "vuedraggable": "^4.1.0"
     }
 }

@@ -17,6 +17,8 @@ interface Item {
     name: string;
     sku: string | null;
     quantity_on_hand: number;
+    available_quantity?: number;
+    checked_out_quantity?: number;
 }
 
 const props = defineProps<{
@@ -29,6 +31,28 @@ const props = defineProps<{
 // Track available items based on direction
 const availableItems = ref<Item[]>(props.items);
 const loadingItems = ref(false);
+
+// Track selected item for quantity validation
+const selectedItem = computed(() => {
+    if (!form.item_id) return null;
+    return availableItems.value.find(item => item.id === Number(form.item_id));
+});
+
+// Compute max available quantity for selected item
+const maxAvailableQuantity = computed(() => {
+    if (!selectedItem.value) return null;
+    return selectedItem.value.available_quantity ?? selectedItem.value.quantity_on_hand;
+});
+
+// Client-side quantity validation
+const quantityError = computed(() => {
+    if (!selectedItem.value || !form.quantity) return null;
+    const max = maxAvailableQuantity.value;
+    if (max !== null && form.quantity > max) {
+        return `Cannot transfer ${form.quantity} units. Only ${max} units available in stock.`;
+    }
+    return null;
+});
 
 // If we have a preselected item, default to outgoing direction
 const initialDirection = props.preselectedItemId ? 'outgoing' : 'incoming';
@@ -95,7 +119,20 @@ watch(() => form.use_pairing_code, (usePairingCode) => {
 });
 
 const submit = () => {
-    form.post(route('locations.transfers.store', props.location.id));
+    const formData = form.data();
+    console.log('Submitting form with data:', formData);
+    console.log('Quantity value:', formData.quantity, 'Type:', typeof formData.quantity);
+    console.log('Item ID:', formData.item_id, 'Type:', typeof formData.item_id);
+
+    form.post(route('locations.transfers.store', props.location.id), {
+        onError: (errors) => {
+            console.error('Form submission errors:', errors);
+            console.log('All errors:', form.errors);
+        },
+        onSuccess: () => {
+            console.log('Form submitted successfully');
+        },
+    });
 };
 </script>
 
@@ -116,6 +153,21 @@ const submit = () => {
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
                 <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
+                        <!-- Global Error Display -->
+                        <div v-if="Object.keys(form.errors).length > 0" class="mb-6 rounded-md bg-red-50 border border-red-200 p-4">
+                            <div class="flex">
+                                <svg class="h-5 w-5 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                                <div class="ml-3">
+                                    <h3 class="text-sm font-medium text-red-800">There were errors with your submission:</h3>
+                                    <ul class="mt-2 text-sm text-red-700 list-disc list-inside">
+                                        <li v-for="(error, field) in form.errors" :key="field">{{ error }}</li>
+                                    </ul>
+                                </div>
+                            </div>
+                        </div>
+
                         <form @submit.prevent="submit" class="space-y-6">
                             <!-- Direction Toggle -->
                             <div>
@@ -264,7 +316,7 @@ const submit = () => {
                                         {{ availableItems.length === 0 ? 'No items available' : 'Select an item' }}
                                     </option>
                                     <option v-for="item in availableItems" :key="item.id" :value="item.id">
-                                        {{ item.name }}{{ item.sku ? ` (${item.sku})` : '' }} - Qty: {{ item.quantity_on_hand }}
+                                        {{ item.name }}{{ item.sku ? ` (${item.sku})` : '' }} - Available: {{ item.available_quantity ?? item.quantity_on_hand }}
                                     </option>
                                 </select>
                                 <InputError :message="form.errors.item_id" class="mt-2" />
@@ -292,10 +344,15 @@ const submit = () => {
                                     v-model="form.quantity"
                                     type="number"
                                     min="1"
+                                    :max="maxAvailableQuantity ?? undefined"
                                     class="mt-1 block w-full"
+                                    :class="{ 'border-red-300': quantityError }"
                                     required
                                 />
-                                <InputError :message="form.errors.quantity" class="mt-2" />
+                                <p v-if="selectedItem && maxAvailableQuantity !== null" class="mt-1 text-sm text-gray-500">
+                                    Available: {{ maxAvailableQuantity }} units
+                                </p>
+                                <InputError :message="quantityError || form.errors.quantity" class="mt-2" />
                             </div>
 
                             <div>

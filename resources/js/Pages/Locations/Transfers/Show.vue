@@ -7,6 +7,7 @@ import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
+import QrcodeVue from 'qrcode.vue';
 
 interface Location {
     id: number;
@@ -36,8 +37,9 @@ interface Transfer {
     created_at: string;
     // Dual approval fields
     is_trusted_transfer: boolean;
-    pairing_code: string | null;
-    pairing_code_expires_at: string | null;
+    join_token: string | null;
+    join_token_expires_at: string | null;
+    join_url: string | null;
     sender_approved_at: string | null;
     sender_approved_by: User | null;
     receiver_approved_at: string | null;
@@ -71,6 +73,30 @@ const props = defineProps<{
 const formatCurrency = (amount: number | null) => {
     if (amount === null) return 'N/A';
     return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
+};
+
+// Determine if the current location is the initiator of the transfer
+// For sender-initiated transfers: source location initiated (destination was null at creation)
+// For receiver-initiated transfers: destination location initiated (source was null at creation)
+const isInitiator = () => {
+    // If source exists and destination doesn't, source is the initiator
+    if (props.transfer.source_location_id && !props.transfer.destination_location_id) {
+        return props.isSource;
+    }
+    // If destination exists and source doesn't, destination is the initiator
+    if (props.transfer.destination_location_id && !props.transfer.source_location_id) {
+        return props.isDestination;
+    }
+    // If both exist, we need to check who created it
+    // The initiator is the one who requested it
+    // For sender-initiated: source location requested it
+    // For receiver-initiated: destination location requested it
+    // We can infer this from the requested_by user's location
+    // But simpler: if both locations are set, the transfer has been joined
+    // In that case, we check if the current user is at the source (sender-initiated) or destination (receiver-initiated)
+    // Actually, once both are set, we should hide the join link anyway (status won't be pending with null location)
+    // So this case shouldn't happen, but let's default to showing to source
+    return props.isSource;
 };
 
 const approveForm = useForm({
@@ -120,16 +146,16 @@ const returnLoan = () => {
     }
 };
 
-const copyPairingCode = () => {
-    if (props.transfer.pairing_code) {
-        navigator.clipboard.writeText(props.transfer.pairing_code);
-        alert('Pairing code copied to clipboard!');
+const copyJoinLink = () => {
+    if (props.transfer.join_url) {
+        navigator.clipboard.writeText(props.transfer.join_url);
+        alert('Join link copied to clipboard!');
     }
 };
 
-const isPairingCodeExpired = () => {
-    if (!props.transfer.pairing_code_expires_at) return true;
-    return new Date(props.transfer.pairing_code_expires_at) < new Date();
+const isJoinTokenExpired = () => {
+    if (!props.transfer.join_token_expires_at) return true;
+    return new Date(props.transfer.join_token_expires_at) < new Date();
 };
 
 const getStatusColor = (status: string) => {
@@ -217,24 +243,46 @@ const getStatusColor = (status: string) => {
                     </div>
                 </div>
 
-                <!-- Pairing Code Section (for ad-hoc transfers) -->
-                <div v-if="!transfer.is_trusted_transfer && transfer.pairing_code && transfer.status === 'pending'" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <!-- Join Link & QR Code Section (for ad-hoc transfers, only visible to initiator) -->
+                <div v-if="!transfer.is_trusted_transfer && transfer.join_token && transfer.status === 'pending' && isInitiator()" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
-                        <h3 class="text-lg font-medium text-gray-900 mb-4">Pairing Code</h3>
-                        <div class="flex items-center justify-between">
-                            <div>
-                                <p class="text-sm text-gray-600 mb-2">Share this code with the other location to complete the transfer:</p>
-                                <div class="flex items-center gap-4">
-                                    <span class="text-3xl font-mono font-bold tracking-widest text-indigo-600">{{ transfer.pairing_code }}</span>
-                                    <button @click="copyPairingCode" class="text-sm text-indigo-600 hover:text-indigo-500">
+                        <h3 class="text-lg font-medium text-gray-900 mb-4">Share Transfer</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <!-- QR Code -->
+                            <div class="flex flex-col items-center">
+                                <p class="text-sm text-gray-600 mb-4 text-center">Scan this QR code to join the transfer:</p>
+                                <div class="bg-white p-4 rounded-lg border-2 border-gray-200">
+                                    <QrcodeVue
+                                        v-if="transfer.join_url"
+                                        :value="transfer.join_url"
+                                        :size="200"
+                                        level="M"
+                                    />
+                                </div>
+                            </div>
+
+                            <!-- Link -->
+                            <div class="flex flex-col justify-center">
+                                <p class="text-sm text-gray-600 mb-2">Or share this link:</p>
+                                <div class="flex items-center gap-2 mb-4">
+                                    <input
+                                        type="text"
+                                        :value="transfer.join_url"
+                                        readonly
+                                        class="flex-1 px-3 py-2 border border-gray-300 rounded-md text-sm bg-gray-50"
+                                    />
+                                    <button
+                                        @click="copyJoinLink"
+                                        class="px-4 py-2 bg-indigo-600 text-white text-sm rounded-md hover:bg-indigo-700"
+                                    >
                                         Copy
                                     </button>
                                 </div>
-                                <p v-if="!isPairingCodeExpired()" class="text-xs text-gray-500 mt-2">
-                                    Expires: {{ new Date(transfer.pairing_code_expires_at!).toLocaleString() }}
+                                <p v-if="!isJoinTokenExpired()" class="text-xs text-gray-500">
+                                    Link expires: {{ new Date(transfer.join_token_expires_at!).toLocaleString() }}
                                 </p>
-                                <p v-else class="text-xs text-red-500 mt-2">
-                                    Pairing code has expired
+                                <p v-else class="text-xs text-red-500">
+                                    Link has expired
                                 </p>
                             </div>
                         </div>
@@ -281,6 +329,25 @@ const getStatusColor = (status: string) => {
                                 <p v-else class="text-sm text-gray-500 mt-1">Awaiting approval</p>
                             </div>
                         </div>
+                        <!-- Waiting for other party to join message -->
+                        <div v-if="!transfer.is_trusted_transfer && transfer.status === 'pending' && !canSenderApprove && !canReceiverApprove && isInitiator()" class="mt-4 rounded-md bg-blue-50 border border-blue-200 p-4">
+                            <div class="flex">
+                                <svg class="h-5 w-5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                                <div class="ml-3">
+                                    <p class="text-sm text-blue-700">
+                                        <span v-if="isSource && !transfer.destination_location_id">
+                                            Waiting for the receiver to join via the pairing link. You'll be able to approve once they join.
+                                        </span>
+                                        <span v-else-if="isDestination && !transfer.source_location_id">
+                                            Waiting for the sender to join via the pairing link. You'll be able to approve once they join.
+                                        </span>
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
                         <!-- Approval buttons -->
                         <div v-if="canSenderApprove || canReceiverApprove" class="mt-4 flex gap-3">
                             <PrimaryButton v-if="canSenderApprove" @click="senderApprove">

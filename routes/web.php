@@ -30,6 +30,10 @@ Route::get('/', function () {
     ]);
 });
 
+// Public transfer join route (no auth required to view the join page)
+Route::get('/transfers/join/{token}', [TransferController::class, 'showJoinByToken'])
+    ->name('transfers.join-by-token');
+
 Route::get('/dashboard', [DashboardController::class, 'index'])
     ->middleware(['auth', 'verified'])
     ->name('dashboard');
