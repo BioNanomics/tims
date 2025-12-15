@@ -83,10 +83,10 @@ const reject = (requestId: number) => {
                                     </div>
                                 </div>
                                 <div class="flex gap-2">
-                                    <PrimaryButton @click="approve(request.id)">
+                                    <PrimaryButton @click="approve(request.id)" type="button">
                                         Approve
                                     </PrimaryButton>
-                                    <DangerButton @click="reject(request.id)">
+                                    <DangerButton @click="reject(request.id)" type="button">
                                         Reject
                                     </DangerButton>
                                 </div>

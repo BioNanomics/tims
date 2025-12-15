@@ -37,14 +37,16 @@ interface TransferInfo {
 const props = defineProps<{
     location: Location;
     items: Item[];
+    token?: string | null; // Token passed from controller (for auto-redirect from join link)
 }>();
 
-// Get token from URL parameter if present
+// Get token from URL parameter or props (from session flash)
 const urlParams = new URLSearchParams(window.location.search);
 const tokenFromUrl = urlParams.get('token');
+const tokenFromProps = props.token;
 
 const form = useForm({
-    token: tokenFromUrl || '',
+    token: tokenFromUrl || tokenFromProps || '',
     pairing_code: '',
     item_id: '',
     quantity: 1,
@@ -99,10 +101,11 @@ const submit = () => {
     form.post(route('locations.transfers.join.submit', props.location.id));
 };
 
-// Auto-lookup if token is in URL
+// Auto-lookup if token is in URL or props
 onMounted(() => {
-    if (tokenFromUrl) {
-        lookupCode(tokenFromUrl);
+    const token = tokenFromUrl || tokenFromProps;
+    if (token) {
+        lookupCode(token);
     }
 });
 </script>

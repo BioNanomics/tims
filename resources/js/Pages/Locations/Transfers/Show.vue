@@ -19,6 +19,25 @@ interface User {
     name: string;
 }
 
+interface TransferItem {
+    id: number;
+    quantity: number;
+    source_item: {
+        id: number;
+        name: string;
+        sku: string | null;
+        price: number | null;
+    } | null;
+    destination_item: {
+        id: number;
+        name: string;
+        sku: string | null;
+    } | null;
+    source_item_name: string | null;
+    destination_item_name: string | null;
+    merged: boolean;
+}
+
 interface Transfer {
     id: number;
     source_location_id: number | null;
@@ -44,6 +63,8 @@ interface Transfer {
     sender_approved_by: User | null;
     receiver_approved_at: string | null;
     receiver_approved_by: User | null;
+    // Transfer items
+    transfer_items: TransferItem[];
 }
 
 interface Item {
@@ -51,12 +72,18 @@ interface Item {
     name: string;
     sku: string;
     quantity_on_hand: number;
+    price?: number | null;
+}
+
+interface SuggestedMatch extends Item {
+    confidence: number;
 }
 
 const props = defineProps<{
     location: Location;
     transfer: Transfer;
     destinationItems: Item[];
+    suggestedMatch: SuggestedMatch | null;
     trustAccountBalance: number | null;
     otherLocationName: string;
     transferValue: number;
@@ -73,6 +100,20 @@ const props = defineProps<{
 const formatCurrency = (amount: number | null) => {
     if (amount === null) return 'N/A';
     return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
+};
+
+const capitalizeTransferType = (type: string) => {
+    return type.charAt(0).toUpperCase() + type.slice(1);
+};
+
+const formatDate = (dateString: string | null) => {
+    if (!dateString) return 'Not specified';
+    const date = new Date(dateString);
+    return new Intl.DateTimeFormat('en-US', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric'
+    }).format(date);
 };
 
 // Determine if the current location is the initiator of the transfer
@@ -103,9 +144,47 @@ const approveForm = useForm({
     quantity_approved: props.transfer.quantity_requested,
 });
 
+// Determine default completion option based on suggested match
+const getDefaultCompletionOption = () => {
+    if (props.suggestedMatch && props.suggestedMatch.confidence >= 70) {
+        return 'merge_suggested';
+    }
+    return 'create_new';
+};
+
+// Get source item for pre-filling
+const getSourceItem = () => {
+    return props.transfer.transfer_items?.[0]?.source_item;
+};
+
+// Pre-fill new item fields if "create_new" is the default option
+const getInitialNewItemFields = () => {
+    const defaultOption = getDefaultCompletionOption();
+    const sourceItem = getSourceItem();
+
+    if (defaultOption === 'create_new' && sourceItem) {
+        return {
+            new_item_name: sourceItem.name,
+            new_item_sku: sourceItem.sku || '',
+            new_item_price: sourceItem.price,
+            new_item_notes: '', // Notes are not in the source_item interface
+        };
+    }
+
+    return {
+        new_item_name: '',
+        new_item_sku: '',
+        new_item_price: null as number | null,
+        new_item_notes: '',
+    };
+};
+
 const completeForm = useForm({
-    create_new_item: true,
-    merge_with_item_id: null as number | null,
+    completion_option: getDefaultCompletionOption(),
+    merge_with_item_id: props.suggestedMatch?.id ?? null as number | null,
+    create_new_item: getDefaultCompletionOption() === 'create_new',
+    // Fields for creating new item - pre-filled if create_new is default
+    ...getInitialNewItemFields(),
 });
 
 const approve = () => {
@@ -136,8 +215,40 @@ const cancel = () => {
     }
 };
 
+// Handle completion option change
+const handleCompletionOptionChange = (option: string) => {
+    completeForm.completion_option = option;
+
+    if (option === 'merge_suggested' && props.suggestedMatch) {
+        completeForm.merge_with_item_id = props.suggestedMatch.id;
+        completeForm.create_new_item = false;
+    } else if (option === 'merge_manual') {
+        completeForm.merge_with_item_id = null;
+        completeForm.create_new_item = false;
+    } else if (option === 'create_new') {
+        completeForm.merge_with_item_id = null;
+        completeForm.create_new_item = true;
+        // Pre-fill new item fields from source item
+        const sourceItem = props.transfer.transfer_items?.[0]?.source_item;
+        if (sourceItem) {
+            completeForm.new_item_name = sourceItem.name;
+            completeForm.new_item_sku = sourceItem.sku || '';
+            completeForm.new_item_price = sourceItem.price;
+        }
+    }
+};
+
 const complete = () => {
-    completeForm.post(route('locations.transfers.complete', [props.location.id, props.transfer.id]));
+    console.log('Complete function called');
+    console.log('Form data:', completeForm.data());
+    completeForm.post(route('locations.transfers.complete', [props.location.id, props.transfer.id]), {
+        onSuccess: () => {
+            console.log('Transfer completed successfully');
+        },
+        onError: (errors) => {
+            console.error('Transfer completion failed:', errors);
+        },
+    });
 };
 
 const returnLoan = () => {
@@ -204,23 +315,19 @@ const getStatusColor = (status: string) => {
                             </div>
                             <div>
                                 <dt class="text-sm font-medium text-gray-500">Type</dt>
-                                <dd class="mt-1 text-sm text-gray-900">{{ transfer.transfer_type }}</dd>
+                                <dd class="mt-1 text-sm text-gray-900">{{ capitalizeTransferType(transfer.transfer_type) }}</dd>
                             </div>
                             <div>
-                                <dt class="text-sm font-medium text-gray-500">Requested By</dt>
+                                <dt class="text-sm font-medium text-gray-500">Initiated By</dt>
                                 <dd class="mt-1 text-sm text-gray-900">{{ transfer.requested_by.name }}</dd>
-                            </div>
-                            <div>
-                                <dt class="text-sm font-medium text-gray-500">Quantity Requested</dt>
-                                <dd class="mt-1 text-sm text-gray-900">{{ transfer.quantity_requested }}</dd>
-                            </div>
-                            <div v-if="transfer.quantity_approved">
-                                <dt class="text-sm font-medium text-gray-500">Quantity Approved</dt>
-                                <dd class="mt-1 text-sm text-gray-900">{{ transfer.quantity_approved }}</dd>
                             </div>
                             <div v-if="transfer.notes">
                                 <dt class="text-sm font-medium text-gray-500">Notes</dt>
                                 <dd class="mt-1 text-sm text-gray-900">{{ transfer.notes }}</dd>
+                            </div>
+                            <div v-if="transfer.transfer_type === 'loan'">
+                                <dt class="text-sm font-medium text-gray-500">Expected Return Date</dt>
+                                <dd class="mt-1 text-sm text-gray-900">{{ formatDate(transfer.expected_return_at) }}</dd>
                             </div>
                             <div>
                                 <dt class="text-sm font-medium text-gray-500">Transfer Mode</dt>
@@ -240,6 +347,81 @@ const getStatusColor = (status: string) => {
                                 </dd>
                             </div>
                         </dl>
+                    </div>
+                </div>
+
+                <!-- Item Information -->
+                <div v-if="transfer.transfer_items && transfer.transfer_items.length > 0" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div class="p-6">
+                        <h3 class="text-lg font-medium text-gray-900 mb-4">Items Being Transferred</h3>
+                        <div class="overflow-x-auto">
+                            <table class="min-w-full divide-y divide-gray-200">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                            Source Item
+                                        </th>
+                                        <th v-if="transfer.status === 'completed'" scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                            Destination Item
+                                        </th>
+                                        <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                            Quantity
+                                        </th>
+                                        <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                            Unit Price
+                                        </th>
+                                        <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                            Total
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody class="bg-white divide-y divide-gray-200">
+                                    <tr v-for="item in transfer.transfer_items" :key="item.id">
+                                        <td class="px-6 py-4 text-sm font-medium text-gray-900">
+                                            <div>
+                                                {{ item.source_item_name || item.source_item?.name || 'N/A' }}
+                                            </div>
+                                            <div v-if="transfer.status === 'completed' && item.source_item_name" class="text-xs text-gray-500 mt-1">
+                                                (at time of transfer)
+                                            </div>
+                                        </td>
+                                        <td v-if="transfer.status === 'completed'" class="px-6 py-4 text-sm text-gray-900">
+                                            <div v-if="item.merged && item.destination_item_name">
+                                                <div class="flex items-center gap-2">
+                                                    <span>{{ item.destination_item_name }}</span>
+                                                    <span class="inline-flex items-center rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">
+                                                        Merged
+                                                    </span>
+                                                </div>
+                                                <div class="text-xs text-gray-500 mt-1">
+                                                    (at time of transfer)
+                                                </div>
+                                            </div>
+                                            <div v-else-if="!item.merged">
+                                                <div class="flex items-center gap-2">
+                                                    <span>{{ item.destination_item?.name || 'N/A' }}</span>
+                                                    <span class="inline-flex items-center rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800">
+                                                        New
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <div v-else>
+                                                N/A
+                                            </div>
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                                            {{ item.quantity }}
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                                            {{ formatCurrency(item.source_item?.price || null) }}
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                                            {{ formatCurrency(item.source_item?.price ? item.source_item.price * item.quantity : null) }}
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
 
@@ -350,21 +532,21 @@ const getStatusColor = (status: string) => {
 
                         <!-- Approval buttons -->
                         <div v-if="canSenderApprove || canReceiverApprove" class="mt-4 flex gap-3">
-                            <PrimaryButton v-if="canSenderApprove" @click="senderApprove">
+                            <PrimaryButton v-if="canSenderApprove" @click="senderApprove" type="button">
                                 Approve Transfer
                             </PrimaryButton>
-                            <PrimaryButton v-if="canReceiverApprove" @click="receiverApprove">
+                            <PrimaryButton v-if="canReceiverApprove" @click="receiverApprove" type="button">
                                 Approve Transfer
                             </PrimaryButton>
-                            <DangerButton @click="reject">
+                            <DangerButton @click="reject" type="button">
                                 Reject Transfer
                             </DangerButton>
                         </div>
                     </div>
                 </div>
 
-                <!-- Trust Account Balance -->
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <!-- Trust Account Balance (only for trusted transfers) -->
+                <div v-if="transfer.is_trusted_transfer" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Trust Account Balance</h3>
                         <div class="flex items-center justify-between">
@@ -432,35 +614,216 @@ const getStatusColor = (status: string) => {
                 </div>
 
                 <!-- Approved Actions (Destination can complete/receive items) -->
-                <div v-if="canComplete" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <!-- Only show if canComplete AND (user is at destination OR is global admin at destination) -->
+                <div v-if="canComplete && (isDestination || (isGlobalAdmin && !isSource))" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
-                        <h3 class="text-lg font-medium text-gray-900 mb-4">Receive Items</h3>
-                        <p class="text-sm text-gray-600 mb-4">Receive {{ transfer.quantity_approved }} items from {{ transfer.source_location?.name || 'source location' }}.</p>
-                        <form @submit.prevent="complete" class="space-y-4">
-                            <div class="flex items-center gap-2">
-                                <input type="checkbox" id="create_new_item" v-model="completeForm.create_new_item" class="rounded border-gray-300">
-                                <label for="create_new_item" class="text-sm text-gray-700">Create as new item in this location</label>
+                        <h3 class="text-lg font-medium text-gray-900 mb-4">
+                            Receive Items
+                            <span v-if="isGlobalAdmin && !isDestination" class="text-sm font-normal text-indigo-600">(Admin Override)</span>
+                        </h3>
+                        <p class="text-sm text-gray-600 mb-6">
+                            Receive {{ transfer.quantity_approved }} units of
+                            <span class="font-semibold">{{ transfer.transfer_items?.[0]?.source_item?.name }}</span>
+                            from {{ transfer.source_location?.name || 'source location' }}.
+                        </p>
+
+                        <form @submit.prevent="complete" class="space-y-6">
+                            <!-- Source Item Details -->
+                            <div class="bg-gray-50 p-4 rounded-md border border-gray-200">
+                                <h4 class="text-sm font-medium text-gray-700 mb-2">Source Item Details</h4>
+                                <div class="grid grid-cols-2 gap-3 text-sm">
+                                    <div>
+                                        <span class="text-gray-500">Name:</span>
+                                        <span class="ml-2 font-medium">{{ transfer.transfer_items?.[0]?.source_item?.name }}</span>
+                                    </div>
+                                    <div>
+                                        <span class="text-gray-500">SKU:</span>
+                                        <span class="ml-2 font-medium">{{ transfer.transfer_items?.[0]?.source_item?.sku || 'N/A' }}</span>
+                                    </div>
+                                    <div>
+                                        <span class="text-gray-500">Price:</span>
+                                        <span class="ml-2 font-medium">{{ formatCurrency(transfer.transfer_items?.[0]?.source_item?.price) }}</span>
+                                    </div>
+                                    <div>
+                                        <span class="text-gray-500">Quantity:</span>
+                                        <span class="ml-2 font-medium">{{ transfer.quantity_approved }}</span>
+                                    </div>
+                                </div>
                             </div>
-                            <!-- Merge with existing item dropdown -->
-                            <div v-if="!completeForm.create_new_item && destinationItems.length > 0" class="mt-4">
-                                <InputLabel for="merge_with_item_id" value="Merge with existing item *" />
-                                <select
-                                    id="merge_with_item_id"
-                                    v-model="completeForm.merge_with_item_id"
-                                    class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
-                                    required
+
+                            <!-- Completion Options -->
+                            <div class="space-y-4">
+                                <h4 class="text-sm font-medium text-gray-900">How would you like to receive these items?</h4>
+
+                                <!-- Option 1: Merge with Suggested Match (if available) -->
+                                <div v-if="suggestedMatch"
+                                     class="border rounded-lg p-4 cursor-pointer transition-all"
+                                     :class="completeForm.completion_option === 'merge_suggested'
+                                         ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500'
+                                         : 'border-gray-300 hover:border-indigo-300'"
+                                     @click="handleCompletionOptionChange('merge_suggested')">
+                                    <div class="flex items-start gap-3">
+                                        <input
+                                            type="radio"
+                                            id="merge_suggested"
+                                            :value="'merge_suggested'"
+                                            v-model="completeForm.completion_option"
+                                            @change="handleCompletionOptionChange('merge_suggested')"
+                                            class="mt-1 text-indigo-600 focus:ring-indigo-500"
+                                        />
+                                        <div class="flex-1">
+                                            <label for="merge_suggested" class="block font-medium text-gray-900 cursor-pointer">
+                                                Merge with Suggested Match
+                                                <span class="ml-2 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                                    {{ suggestedMatch.confidence }}% match
+                                                </span>
+                                            </label>
+                                            <div class="mt-2 text-sm text-gray-600 space-y-1">
+                                                <div><span class="font-medium">Item:</span> {{ suggestedMatch.name }}</div>
+                                                <div><span class="font-medium">SKU:</span> {{ suggestedMatch.sku || 'N/A' }}</div>
+                                                <div><span class="font-medium">Current Quantity:</span> {{ suggestedMatch.quantity_on_hand }}</div>
+                                                <div><span class="font-medium">Price:</span> {{ formatCurrency(suggestedMatch.price) }}</div>
+                                                <div class="text-xs text-gray-500 mt-2">
+                                                    The transferred quantity will be added to this existing item.
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Option 2: Merge with Manual Selection -->
+                                <div v-if="destinationItems.length > 0"
+                                     class="border rounded-lg p-4 transition-all"
+                                     :class="completeForm.completion_option === 'merge_manual'
+                                         ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500'
+                                         : 'border-gray-300 hover:border-indigo-300'">
+                                    <div class="flex items-start gap-3">
+                                        <input
+                                            type="radio"
+                                            id="merge_manual"
+                                            :value="'merge_manual'"
+                                            v-model="completeForm.completion_option"
+                                            @change="handleCompletionOptionChange('merge_manual')"
+                                            class="mt-1 text-indigo-600 focus:ring-indigo-500"
+                                        />
+                                        <div class="flex-1">
+                                            <label for="merge_manual" class="block font-medium text-gray-900 cursor-pointer" @click="handleCompletionOptionChange('merge_manual')">
+                                                Merge with Different Existing Item
+                                            </label>
+                                            <p class="mt-1 text-sm text-gray-600">
+                                                Choose a different item from your inventory to merge with.
+                                            </p>
+
+                                            <!-- Manual item selection dropdown -->
+                                            <div v-if="completeForm.completion_option === 'merge_manual'" class="mt-3" @click.stop>
+                                                <select
+                                                    v-model="completeForm.merge_with_item_id"
+                                                    class="block w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm"
+                                                    required
+                                                >
+                                                    <option :value="null">Select an item to merge with...</option>
+                                                    <option v-for="item in destinationItems" :key="item.id" :value="item.id">
+                                                        {{ item.name }} {{ item.sku ? `(${item.sku})` : '' }} - Qty: {{ item.quantity_on_hand }}
+                                                    </option>
+                                                </select>
+                                                <InputError :message="completeForm.errors.merge_with_item_id" class="mt-2" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Option 3: Create New Item -->
+                                <div class="border rounded-lg p-4 transition-all"
+                                     :class="completeForm.completion_option === 'create_new'
+                                         ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500'
+                                         : 'border-gray-300 hover:border-indigo-300'">
+                                    <div class="flex items-start gap-3">
+                                        <input
+                                            type="radio"
+                                            id="create_new"
+                                            :value="'create_new'"
+                                            v-model="completeForm.completion_option"
+                                            @change="handleCompletionOptionChange('create_new')"
+                                            class="mt-1 text-indigo-600 focus:ring-indigo-500"
+                                        />
+                                        <div class="flex-1">
+                                            <label for="create_new" class="block font-medium text-gray-900 cursor-pointer" @click="handleCompletionOptionChange('create_new')">
+                                                Create as New Item
+                                            </label>
+                                            <p class="mt-1 text-sm text-gray-600">
+                                                Create a new item in your inventory with these details.
+                                            </p>
+
+                                            <!-- New item creation fields -->
+                                            <div v-if="completeForm.completion_option === 'create_new'" class="mt-4 space-y-3" @click.stop>
+                                                <div>
+                                                    <InputLabel for="new_item_name" value="Item Name *" />
+                                                    <TextInput
+                                                        id="new_item_name"
+                                                        v-model="completeForm.new_item_name"
+                                                        type="text"
+                                                        class="mt-1 block w-full"
+                                                        required
+                                                    />
+                                                    <InputError :message="completeForm.errors.new_item_name" class="mt-2" />
+                                                </div>
+
+                                                <div class="grid grid-cols-2 gap-3">
+                                                    <div>
+                                                        <InputLabel for="new_item_sku" value="SKU" />
+                                                        <TextInput
+                                                            id="new_item_sku"
+                                                            v-model="completeForm.new_item_sku"
+                                                            type="text"
+                                                            class="mt-1 block w-full"
+                                                        />
+                                                        <InputError :message="completeForm.errors.new_item_sku" class="mt-2" />
+                                                    </div>
+
+                                                    <div>
+                                                        <InputLabel for="new_item_price" value="Price" />
+                                                        <TextInput
+                                                            id="new_item_price"
+                                                            v-model="completeForm.new_item_price"
+                                                            type="number"
+                                                            step="0.01"
+                                                            class="mt-1 block w-full"
+                                                        />
+                                                        <InputError :message="completeForm.errors.new_item_price" class="mt-2" />
+                                                    </div>
+                                                </div>
+
+                                                <div>
+                                                    <InputLabel for="new_item_notes" value="Notes" />
+                                                    <textarea
+                                                        id="new_item_notes"
+                                                        v-model="completeForm.new_item_notes"
+                                                        rows="2"
+                                                        class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                                    ></textarea>
+                                                    <InputError :message="completeForm.errors.new_item_notes" class="mt-2" />
+                                                </div>
+
+                                                <p class="text-xs text-gray-500">
+                                                    Fields are pre-filled from the source item. You can modify them as needed.
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Submit Button -->
+                            <div class="flex justify-end pt-4 border-t">
+                                <PrimaryButton
+                                    :disabled="completeForm.processing ||
+                                        (completeForm.completion_option === 'merge_manual' && !completeForm.merge_with_item_id) ||
+                                        (completeForm.completion_option === 'create_new' && !completeForm.new_item_name)"
+                                    class="px-6"
                                 >
-                                    <option :value="null">Select an item to merge with</option>
-                                    <option v-for="item in destinationItems" :key="item.id" :value="item.id">
-                                        {{ item.name }} ({{ item.sku }}) - Qty: {{ item.quantity_on_hand }}
-                                    </option>
-                                </select>
-                                <InputError :message="completeForm.errors.merge_with_item_id" class="mt-2" />
+                                    Complete Transfer
+                                </PrimaryButton>
                             </div>
-                            <div v-if="!completeForm.create_new_item && destinationItems.length === 0" class="mt-4 text-sm text-yellow-600">
-                                No existing items in this location. Please create as new item.
-                            </div>
-                            <PrimaryButton :disabled="completeForm.processing || (!completeForm.create_new_item && !completeForm.merge_with_item_id)">Complete Transfer</PrimaryButton>
                         </form>
                     </div>
                 </div>
@@ -479,7 +842,7 @@ const getStatusColor = (status: string) => {
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Loan Return</h3>
                         <p class="text-sm text-gray-600 mb-4">Mark this loan as returned when items are received back.</p>
-                        <PrimaryButton @click="returnLoan">Mark as Returned</PrimaryButton>
+                        <PrimaryButton @click="returnLoan" type="button">Mark as Returned</PrimaryButton>
                     </div>
                 </div>
 

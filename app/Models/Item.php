@@ -180,4 +180,93 @@ class Item extends Model
     {
         return $this->quantity_on_hand - $this->checked_out_quantity;
     }
+
+    /**
+     * Find potential matching items in a location based on similarity to this item.
+     * Returns items with a confidence score (0-100).
+     *
+     * @param int $locationId The location to search in
+     * @return \Illuminate\Support\Collection Collection of items with 'confidence' attribute added
+     */
+    public function findPotentialMatches(int $locationId): \Illuminate\Support\Collection
+    {
+        $candidates = static::where('location_id', $locationId)->get();
+
+        return $candidates->map(function ($candidate) {
+            $confidence = $this->calculateMatchConfidence($candidate);
+            $candidate->confidence = $confidence;
+            return $candidate;
+        })
+        ->filter(fn($item) => $item->confidence > 0)
+        ->sortByDesc('confidence')
+        ->values();
+    }
+
+    /**
+     * Calculate match confidence between this item and a candidate item.
+     * Returns a score from 0-100.
+     *
+     * @param Item $candidate The item to compare against
+     * @return int Confidence score (0-100)
+     */
+    private function calculateMatchConfidence(Item $candidate): int
+    {
+        $score = 0;
+
+        // Exact name match: +50 points
+        if (strcasecmp($this->name, $candidate->name) === 0) {
+            $score += 50;
+        } else {
+            // Partial name match using similar_text
+            $similarity = 0;
+            similar_text(strtolower($this->name), strtolower($candidate->name), $similarity);
+            if ($similarity > 70) {
+                $score += (int)($similarity * 0.3); // Up to 30 points for 100% similarity
+            }
+        }
+
+        // SKU match: +30 points (if both have SKU)
+        if ($this->sku && $candidate->sku) {
+            if (strcasecmp($this->sku, $candidate->sku) === 0) {
+                $score += 30;
+            }
+        }
+
+        // Price match: +10 points (if both have price and they match)
+        if ($this->price && $candidate->price) {
+            $priceDiff = abs($this->price - $candidate->price);
+            if ($priceDiff < 0.01) {
+                $score += 10;
+            } elseif ($priceDiff < ($this->price * 0.1)) {
+                // Within 10% of price: +5 points
+                $score += 5;
+            }
+        }
+
+        // Consumable type match: +5 points
+        if ($this->consumable === $candidate->consumable) {
+            $score += 5;
+        }
+
+        // Storage location match: +5 points (if both have storage location)
+        if ($this->storage_location && $candidate->storage_location) {
+            if (strcasecmp($this->storage_location, $candidate->storage_location) === 0) {
+                $score += 5;
+            }
+        }
+
+        return min($score, 100); // Cap at 100
+    }
+
+    /**
+     * Static method to find potential matches for a given item in a location.
+     *
+     * @param Item $sourceItem The source item to find matches for
+     * @param int $locationId The location to search in
+     * @return \Illuminate\Support\Collection Collection of items with 'confidence' attribute
+     */
+    public static function findMatchesFor(Item $sourceItem, int $locationId): \Illuminate\Support\Collection
+    {
+        return $sourceItem->findPotentialMatches($locationId);
+    }
 }

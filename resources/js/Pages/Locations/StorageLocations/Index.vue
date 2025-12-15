@@ -184,7 +184,7 @@ const onChildDragEnd = async (parentId: number) => {
                         <Link :href="route('locations.show', location.id)" class="hover:underline">{{ location.name }}</Link>
                     </p>
                 </div>
-                <PrimaryButton @click="startAdd(null)">
+                <PrimaryButton @click="startAdd(null)" type="button">
                     Add Root Location
                 </PrimaryButton>
             </div>
@@ -207,7 +207,7 @@ const onChildDragEnd = async (parentId: number) => {
                             <option value="hierarchy">Hierarchical Selection Only</option>
                             <option value="both">Both (Freeform + Hierarchy)</option>
                         </select>
-                        <PrimaryButton @click="updateMode" :disabled="modeForm.processing">
+                        <PrimaryButton @click="updateMode" :disabled="modeForm.processing" type="button">
                             Save Mode
                         </PrimaryButton>
                     </div>

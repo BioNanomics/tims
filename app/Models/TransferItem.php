@@ -16,6 +16,8 @@ class TransferItem extends Model
         'destination_item_id',
         'quantity',
         'merged',
+        'source_item_name',
+        'destination_item_name',
     ];
 
     protected $casts = [

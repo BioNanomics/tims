@@ -1395,4 +1395,187 @@ class TransferTest extends TestCase
         $transfer->refresh();
         $this->assertNull($transfer->receiver_approved_at);
     }
+
+    public function test_unauthenticated_user_can_view_join_link_and_stores_intended_url(): void
+    {
+        $locationA = Location::factory()->create();
+        $userA = User::factory()->create();
+        $locationA->addUser($userA, 'admin');
+
+        $item = $locationA->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Create sender-initiated ad-hoc transfer
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => null,
+            'transfer_type' => 'permanent',
+            'status' => 'pending',
+            'quantity_requested' => 5,
+            'requested_by_user_id' => $userA->id,
+            'is_trusted_transfer' => false,
+            'join_token' => $joinToken = Transfer::generateJoinToken(),
+            'join_token_expires_at' => now()->addDays(7),
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 5,
+        ]);
+
+        // Unauthenticated user accesses join link
+        $response = $this->get(route('transfers.join-by-token', $joinToken));
+
+        $response->assertStatus(200);
+        $response->assertInertia(fn ($page) => $page
+            ->component('Transfers/JoinByToken')
+            ->has('transfer')
+            ->where('isAuthenticated', false)
+        );
+
+        // Verify intended URL was stored in session
+        $this->assertEquals(
+            route('transfers.join-by-token', $joinToken),
+            session('url.intended')
+        );
+    }
+
+    public function test_authenticated_user_with_single_location_auto_redirects_to_join_form(): void
+    {
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+
+        $locationA->addUser($userA, 'admin');
+        $locationB->addUser($userB, 'admin'); // userB has only one location
+
+        $item = $locationA->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Create sender-initiated ad-hoc transfer
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => null,
+            'transfer_type' => 'permanent',
+            'status' => 'pending',
+            'quantity_requested' => 5,
+            'requested_by_user_id' => $userA->id,
+            'is_trusted_transfer' => false,
+            'join_token' => $joinToken = Transfer::generateJoinToken(),
+            'join_token_expires_at' => now()->addDays(7),
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 5,
+        ]);
+
+        // Authenticated user with single location accesses join link
+        $response = $this->actingAs($userB)->get(route('transfers.join-by-token', $joinToken));
+
+        // Should redirect to the join form for their location with token in session
+        $response->assertRedirect(route('locations.transfers.join', $locationB->id));
+        $this->assertEquals($joinToken, session('token'));
+    }
+
+    public function test_authenticated_user_with_multiple_locations_sees_location_selection(): void
+    {
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $locationC = Location::factory()->create();
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+
+        $locationA->addUser($userA, 'admin');
+        $locationB->addUser($userB, 'admin');
+        $locationC->addUser($userB, 'admin'); // userB has multiple locations
+
+        $item = $locationA->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Create sender-initiated ad-hoc transfer
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => null,
+            'transfer_type' => 'permanent',
+            'status' => 'pending',
+            'quantity_requested' => 5,
+            'requested_by_user_id' => $userA->id,
+            'is_trusted_transfer' => false,
+            'join_token' => $joinToken = Transfer::generateJoinToken(),
+            'join_token_expires_at' => now()->addDays(7),
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 5,
+        ]);
+
+        // Authenticated user with multiple locations accesses join link
+        $response = $this->actingAs($userB)->get(route('transfers.join-by-token', $joinToken));
+
+        // Should show location selection page
+        $response->assertStatus(200);
+        $response->assertInertia(fn ($page) => $page
+            ->component('Transfers/JoinByToken')
+            ->has('transfer')
+            ->where('isAuthenticated', true)
+            ->has('userLocations', 2) // Should have 2 locations
+        );
+    }
+
+    public function test_expired_token_shows_error_for_unauthenticated_user(): void
+    {
+        $locationA = Location::factory()->create();
+        $userA = User::factory()->create();
+        $locationA->addUser($userA, 'admin');
+
+        $item = $locationA->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Create transfer with expired token
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => null,
+            'transfer_type' => 'permanent',
+            'status' => 'pending',
+            'quantity_requested' => 5,
+            'requested_by_user_id' => $userA->id,
+            'is_trusted_transfer' => false,
+            'join_token' => $expiredToken = Transfer::generateJoinToken(),
+            'join_token_expires_at' => now()->subMinutes(5), // Expired
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 5,
+        ]);
+
+        // Unauthenticated user accesses expired join link
+        $response = $this->get(route('transfers.join-by-token', $expiredToken));
+
+        $response->assertStatus(200);
+        $response->assertInertia(fn ($page) => $page
+            ->component('Transfers/JoinByToken')
+            ->where('error', 'Invalid or expired transfer link.')
+            ->where('transfer', null)
+        );
+    }
 }
