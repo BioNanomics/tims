@@ -47,7 +47,6 @@ const tokenFromProps = props.token;
 
 const form = useForm({
     token: tokenFromUrl || tokenFromProps || '',
-    pairing_code: '',
     item_id: '',
     quantity: 1,
 });
@@ -57,7 +56,7 @@ const lookupError = ref<string | null>(null);
 const lookingUp = ref(false);
 
 const lookupCode = async (token?: string) => {
-    const codeToLookup = token || form.token || form.pairing_code;
+    const codeToLookup = token || form.token;
     if (!codeToLookup || (codeToLookup.length < 6)) return;
 
     lookingUp.value = true;
@@ -68,8 +67,7 @@ const lookupCode = async (token?: string) => {
         const response = await window.axios.post(
             route('locations.transfers.lookup-code', props.location.id),
             {
-                token: codeToLookup.length > 6 ? codeToLookup : undefined,
-                pairing_code: codeToLookup.length === 6 ? codeToLookup.toUpperCase() : undefined
+                token: codeToLookup
             }
         );
 
@@ -85,19 +83,7 @@ const lookupCode = async (token?: string) => {
     }
 };
 
-const resetLookup = () => {
-    transferInfo.value = null;
-    lookupError.value = null;
-    form.token = '';
-    form.pairing_code = '';
-    form.item_id = '';
-    form.quantity = 1;
-};
-
 const submit = () => {
-    if (form.pairing_code) {
-        form.pairing_code = form.pairing_code.toUpperCase();
-    }
     form.post(route('locations.transfers.join.submit', props.location.id));
 };
 
@@ -120,7 +106,7 @@ onMounted(() => {
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
                     </svg>
                 </Link>
-                <h2 class="text-xl font-semibold leading-tight text-gray-800">Join Transfer with Pairing Code</h2>
+                <h2 class="text-xl font-semibold leading-tight text-gray-800">Join Transfer</h2>
             </div>
         </template>
         <div class="py-12">
@@ -138,47 +124,20 @@ onMounted(() => {
                             <p class="text-sm text-gray-500">Looking up transfer...</p>
                         </div>
 
-                        <!-- Step 1: Enter Pairing Code (only show if no token in URL) -->
-                        <div v-else-if="!transferInfo && !tokenFromUrl">
-                            <div class="mb-6 text-center">
-                                <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-indigo-100">
-                                    <svg class="h-8 w-8 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1721 9z" />
-                                    </svg>
-                                </div>
-                                <h3 class="text-lg font-medium text-gray-900">Enter Pairing Code</h3>
-                                <p class="mt-2 text-sm text-gray-500">
-                                    Enter the 6-character pairing code provided by the other location to join their transfer request.
-                                </p>
+                        <!-- No token provided -->
+                        <div v-else-if="!transferInfo && !tokenFromUrl && !tokenFromProps" class="text-center py-8">
+                            <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-amber-100">
+                                <svg class="h-8 w-8 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
                             </div>
-
-                            <div class="space-y-6">
-                                <div>
-                                    <InputLabel for="pairing_code" value="Pairing Code *" class="sr-only" />
-                                    <TextInput
-                                        id="pairing_code"
-                                        v-model="form.pairing_code"
-                                        type="text"
-                                        class="mt-1 block w-full text-center text-2xl font-mono tracking-widest uppercase"
-                                        placeholder="ABC123"
-                                        maxlength="6"
-                                        required
-                                        autofocus
-                                        @input="form.pairing_code = form.pairing_code.toUpperCase()"
-                                    />
-                                    <p v-if="lookupError" class="mt-2 text-center text-sm text-red-600">{{ lookupError }}</p>
-                                </div>
-
-                                <div class="flex items-center justify-center">
-                                    <PrimaryButton
-                                        type="button"
-                                        :disabled="lookingUp || form.pairing_code.length !== 6"
-                                        @click="lookupCode"
-                                    >
-                                        {{ lookingUp ? 'Looking up...' : 'Lookup Transfer' }}
-                                    </PrimaryButton>
-                                </div>
-                            </div>
+                            <h3 class="text-lg font-medium text-gray-900 mb-2">No Transfer Link Provided</h3>
+                            <p class="text-sm text-gray-600 mb-4">
+                                This page is accessed via a transfer join link. Please use the link provided to you.
+                            </p>
+                            <Link :href="route('locations.transfers.index', props.location.id)" class="text-indigo-600 hover:text-indigo-500">
+                                ← Back to Transfers
+                            </Link>
                         </div>
 
                         <!-- Error state -->
@@ -189,28 +148,19 @@ onMounted(() => {
                                 </svg>
                             </div>
                             <p class="text-sm text-red-600 mb-4">{{ lookupError }}</p>
-                            <SecondaryButton @click="resetLookup">
-                                Try Again
-                            </SecondaryButton>
+                            <Link :href="route('locations.transfers.index', props.location.id)" class="text-indigo-600 hover:text-indigo-500">
+                                ← Back to Transfers
+                            </Link>
                         </div>
 
-                        <!-- Step 2: Transfer Details & Item Selection (if needed) -->
+                        <!-- Transfer Details & Item Selection -->
                         <div v-else-if="transferInfo">
                             <div class="mb-6">
-                                <div class="flex items-center justify-between">
-                                    <h3 class="text-lg font-medium text-gray-900">Transfer Found</h3>
-                                    <button type="button" @click="resetLookup" class="text-sm text-gray-500 hover:text-gray-700">
-                                        ← Enter different code
-                                    </button>
-                                </div>
+                                <h3 class="text-lg font-medium text-gray-900">Transfer Found</h3>
 
                                 <!-- Transfer Summary -->
                                 <div class="mt-4 rounded-lg bg-gray-50 p-4">
                                     <dl class="space-y-2 text-sm">
-                                        <div class="flex justify-between">
-                                            <dt class="text-gray-500">Pairing Code:</dt>
-                                            <dd class="font-mono font-medium">{{ form.pairing_code }}</dd>
-                                        </div>
                                         <div class="flex justify-between">
                                             <dt class="text-gray-500">Transfer Type:</dt>
                                             <dd class="capitalize">{{ transferInfo.transfer_type }}</dd>
@@ -308,12 +258,14 @@ onMounted(() => {
                                     </div>
                                 </div>
 
-                                <InputError :message="form.errors.pairing_code" class="mt-2" />
+                                <InputError :message="form.errors.token" class="mt-2" />
 
                                 <div class="flex items-center justify-center gap-4">
-                                    <SecondaryButton type="button" @click="resetLookup">
-                                        Cancel
-                                    </SecondaryButton>
+                                    <Link :href="route('locations.transfers.index', props.location.id)">
+                                        <SecondaryButton type="button">
+                                            Cancel
+                                        </SecondaryButton>
+                                    </Link>
                                     <PrimaryButton
                                         :disabled="form.processing || (transferInfo.needs_source && !form.item_id)"
                                     >
@@ -321,15 +273,6 @@ onMounted(() => {
                                     </PrimaryButton>
                                 </div>
                             </form>
-                        </div>
-
-                        <div class="mt-6 border-t pt-6">
-                            <p class="text-center text-sm text-gray-500">
-                                Don't have a pairing code?
-                                <Link :href="route('locations.transfers.create', location.id)" class="text-indigo-600 hover:text-indigo-500">
-                                    Create a new transfer
-                                </Link>
-                            </p>
                         </div>
                     </div>
                 </div>

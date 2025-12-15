@@ -34,6 +34,15 @@ class Transfer extends Model
         'join_token',
         'join_token_expires_at',
         'completed_at',
+        // Receipt configuration fields
+        'completion_option',
+        'merge_with_item_id',
+        'new_item_name',
+        'new_item_sku',
+        'new_item_price',
+        'new_item_notes',
+        'receipt_configured_at',
+        'receipt_configured_by_user_id',
     ];
 
     protected $casts = [
@@ -46,6 +55,8 @@ class Transfer extends Model
         'receiver_approved_at' => 'datetime',
         'join_token_expires_at' => 'datetime',
         'completed_at' => 'datetime',
+        'receipt_configured_at' => 'datetime',
+        'new_item_price' => 'decimal:2',
     ];
 
     /**
@@ -300,6 +311,25 @@ class Transfer extends Model
     public function scopeByPairingCode(Builder $query, string $code): Builder
     {
         return $query->byJoinToken($code);
+    }
+
+    /**
+     * Check if receipt has been pre-configured.
+     */
+    public function hasReceiptConfiguration(): bool
+    {
+        return !is_null($this->completion_option);
+    }
+
+    /**
+     * Check if this transfer can be auto-completed with pre-configured receipt settings.
+     */
+    public function canAutoComplete(): bool
+    {
+        return $this->hasReceiptConfiguration()
+            && $this->status === 'approved'
+            && $this->sender_approved_at
+            && $this->receiver_approved_at;
     }
 
     /**

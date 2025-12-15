@@ -19,6 +19,8 @@ interface Item {
     quantity_on_hand: number;
     available_quantity?: number;
     checked_out_quantity?: number;
+    price?: number | null;
+    notes?: string | null;
 }
 
 const props = defineProps<{
@@ -31,6 +33,11 @@ const props = defineProps<{
 // Track available items based on direction
 const availableItems = ref<Item[]>(props.items);
 const loadingItems = ref(false);
+
+// Track suggested matches and destination items for incoming transfers
+const suggestedMatch = ref<any>(null);
+const destinationItems = ref<Item[]>([]);
+const loadingMatches = ref(false);
 
 // Track selected item for quantity validation
 const selectedItem = computed(() => {
@@ -67,6 +74,13 @@ const form = useForm({
     transfer_type: 'permanent',
     expected_return_at: '',
     notes: '',
+    // Receipt configuration (for incoming transfers)
+    completion_option: 'create_new' as 'merge_suggested' | 'merge_manual' | 'create_new',
+    merge_with_item_id: null as number | null,
+    new_item_name: '',
+    new_item_sku: '',
+    new_item_price: '',
+    new_item_notes: '',
 });
 
 // Check if there are any trusted locations
@@ -117,6 +131,83 @@ watch(() => form.use_pairing_code, (usePairingCode) => {
         form.other_location_id = '';
     }
 });
+
+// Fetch suggested matches when item is selected for incoming transfers
+watch(() => form.item_id, async (itemId) => {
+    // Only fetch matches for incoming transfers from trusted locations
+    if (form.direction === 'incoming' && itemId && !form.use_pairing_code) {
+        loadingMatches.value = true;
+        console.log('[Receipt Config] Fetching suggested matches for item:', itemId);
+        try {
+            const response = await window.axios.post(
+                route('locations.transfers.suggested-matches', props.location.id),
+                {
+                    source_item_id: itemId,
+                }
+            );
+
+            const data = response.data;
+            console.log('[Receipt Config] API Response:', data);
+            suggestedMatch.value = data.suggestedMatch;
+            destinationItems.value = data.destinationItems;
+
+            console.log('[Receipt Config] Suggested match:', data.suggestedMatch);
+            console.log('[Receipt Config] Destination items count:', data.destinationItems?.length || 0);
+
+            // Set default completion option based on suggested match
+            if (data.suggestedMatch && data.suggestedMatch.confidence >= 70) {
+                form.completion_option = 'merge_suggested';
+                form.merge_with_item_id = data.suggestedMatch.id;
+                console.log('[Receipt Config] Auto-selected: merge_suggested');
+            } else {
+                form.completion_option = 'create_new';
+                form.merge_with_item_id = null;
+                console.log('[Receipt Config] Auto-selected: create_new');
+                // Pre-fill new item fields from source item
+                if (data.sourceItem) {
+                    form.new_item_name = data.sourceItem.name;
+                    form.new_item_sku = data.sourceItem.sku || '';
+                    form.new_item_price = data.sourceItem.price?.toString() || '';
+                    form.new_item_notes = data.sourceItem.notes || '';
+                }
+            }
+        } catch (error: any) {
+            console.error('[Receipt Config] Failed to fetch suggested matches:', error);
+            if (error.response) {
+                console.error('[Receipt Config] Error status:', error.response.status);
+                console.error('[Receipt Config] Error data:', error.response.data);
+            }
+        } finally {
+            loadingMatches.value = false;
+        }
+    } else {
+        // Reset matches if not incoming transfer
+        console.log('[Receipt Config] Resetting matches (not incoming transfer or no item selected)');
+        suggestedMatch.value = null;
+        destinationItems.value = [];
+    }
+});
+
+// Handle completion option change
+const handleCompletionOptionChange = (option: 'merge_suggested' | 'merge_manual' | 'create_new') => {
+    form.completion_option = option;
+
+    if (option === 'merge_suggested' && suggestedMatch.value) {
+        form.merge_with_item_id = suggestedMatch.value.id;
+    } else if (option === 'merge_manual') {
+        form.merge_with_item_id = null;
+    } else if (option === 'create_new') {
+        form.merge_with_item_id = null;
+        // Pre-fill new item fields from source item
+        const sourceItem = availableItems.value.find(item => item.id === Number(form.item_id));
+        if (sourceItem) {
+            form.new_item_name = sourceItem.name;
+            form.new_item_sku = sourceItem.sku || '';
+            form.new_item_price = sourceItem.price?.toString() || '';
+            form.new_item_notes = sourceItem.notes || '';
+        }
+    }
+};
 
 const submit = () => {
     const formData = form.data();
@@ -389,6 +480,182 @@ const submit = () => {
                                     rows="3"
                                 ></textarea>
                                 <InputError :message="form.errors.notes" class="mt-2" />
+                            </div>
+
+                            <!-- Receipt Configuration (for incoming transfers only) -->
+                            <div v-if="form.direction === 'incoming' && form.item_id && !form.use_pairing_code" class="border-t pt-6">
+                                <div class="mb-4">
+                                    <h3 class="text-lg font-medium text-gray-900">How would you like to receive these items?</h3>
+                                    <p class="mt-1 text-sm text-gray-600">
+                                        Pre-configure how you want to handle the incoming items. The transfer will complete automatically after the sender approves.
+                                    </p>
+                                </div>
+
+                                <div v-if="loadingMatches" class="text-center py-8">
+                                    <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600"></div>
+                                    <p class="mt-2 text-sm text-gray-600">Finding matching items...</p>
+                                </div>
+
+                                <div v-else class="space-y-4">
+                                    <!-- Option 1: Merge with Suggested Match (if available) -->
+                                    <div v-if="suggestedMatch"
+                                         class="border rounded-lg p-4 cursor-pointer transition-all"
+                                         :class="form.completion_option === 'merge_suggested'
+                                             ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500'
+                                             : 'border-gray-300 hover:border-indigo-300'"
+                                         @click="handleCompletionOptionChange('merge_suggested')">
+                                        <div class="flex items-start gap-3">
+                                            <input
+                                                type="radio"
+                                                id="merge_suggested"
+                                                :value="'merge_suggested'"
+                                                v-model="form.completion_option"
+                                                @change="handleCompletionOptionChange('merge_suggested')"
+                                                class="mt-1 text-indigo-600 focus:ring-indigo-500"
+                                            />
+                                            <div class="flex-1">
+                                                <label for="merge_suggested" class="block font-medium text-gray-900 cursor-pointer">
+                                                    Merge with Suggested Match
+                                                    <span class="ml-2 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                                        {{ suggestedMatch.confidence }}% match
+                                                    </span>
+                                                </label>
+                                                <p class="mt-1 text-sm text-gray-600">
+                                                    Add quantity to existing item: <strong>{{ suggestedMatch.name }}</strong>
+                                                    <span v-if="suggestedMatch.sku" class="text-gray-500">(SKU: {{ suggestedMatch.sku }})</span>
+                                                </p>
+                                                <p class="mt-1 text-xs text-gray-500">
+                                                    Current quantity: {{ suggestedMatch.quantity_on_hand }} units
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Option 2: Merge with Manual Selection -->
+                                    <div class="border rounded-lg p-4 transition-all"
+                                         :class="form.completion_option === 'merge_manual'
+                                             ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500'
+                                             : 'border-gray-300 hover:border-indigo-300'">
+                                        <div class="flex items-start gap-3">
+                                            <input
+                                                type="radio"
+                                                id="merge_manual"
+                                                :value="'merge_manual'"
+                                                v-model="form.completion_option"
+                                                @change="handleCompletionOptionChange('merge_manual')"
+                                                class="mt-1 text-indigo-600 focus:ring-indigo-500"
+                                                :disabled="destinationItems.length === 0"
+                                            />
+                                            <div class="flex-1">
+                                                <label for="merge_manual" class="block font-medium cursor-pointer"
+                                                       :class="destinationItems.length === 0 ? 'text-gray-400' : 'text-gray-900'"
+                                                       @click="destinationItems.length > 0 && handleCompletionOptionChange('merge_manual')">
+                                                    Merge with Different Existing Item
+                                                </label>
+                                                <p class="mt-1 text-sm text-gray-600">
+                                                    Choose a different item to merge with
+                                                </p>
+
+                                                <!-- No items message -->
+                                                <div v-if="destinationItems.length === 0" class="mt-2 text-sm text-amber-600">
+                                                    No existing items at this location. You can only create a new item.
+                                                </div>
+
+                                                <!-- Manual item selection dropdown -->
+                                                <div v-else-if="form.completion_option === 'merge_manual'" class="mt-3" @click.stop>
+                                                    <select
+                                                        v-model="form.merge_with_item_id"
+                                                        class="block w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm"
+                                                        required
+                                                    >
+                                                        <option :value="null">Select an item...</option>
+                                                        <option v-for="item in destinationItems" :key="item.id" :value="item.id">
+                                                            {{ item.name }}
+                                                            <template v-if="item.sku"> (SKU: {{ item.sku }})</template>
+                                                            - {{ item.quantity_on_hand }} units
+                                                        </option>
+                                                    </select>
+                                                    <InputError :message="form.errors.merge_with_item_id" class="mt-2" />
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Option 3: Create New Item -->
+                                    <div class="border rounded-lg p-4 transition-all"
+                                         :class="form.completion_option === 'create_new'
+                                             ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500'
+                                             : 'border-gray-300 hover:border-indigo-300'">
+                                        <div class="flex items-start gap-3">
+                                            <input
+                                                type="radio"
+                                                id="create_new"
+                                                :value="'create_new'"
+                                                v-model="form.completion_option"
+                                                @change="handleCompletionOptionChange('create_new')"
+                                                class="mt-1 text-indigo-600 focus:ring-indigo-500"
+                                            />
+                                            <div class="flex-1">
+                                                <label for="create_new" class="block font-medium text-gray-900 cursor-pointer" @click="handleCompletionOptionChange('create_new')">
+                                                    Create as New Item
+                                                </label>
+                                                <p class="mt-1 text-sm text-gray-600">
+                                                    Add this as a new item in your inventory
+                                                </p>
+
+                                                <!-- New item creation fields -->
+                                                <div v-if="form.completion_option === 'create_new'" class="mt-4 space-y-3" @click.stop>
+                                                    <div>
+                                                        <InputLabel for="new_item_name" value="Item Name *" />
+                                                        <TextInput
+                                                            id="new_item_name"
+                                                            v-model="form.new_item_name"
+                                                            type="text"
+                                                            class="mt-1 block w-full"
+                                                            required
+                                                        />
+                                                        <InputError :message="form.errors.new_item_name" class="mt-2" />
+                                                    </div>
+
+                                                    <div>
+                                                        <InputLabel for="new_item_sku" value="SKU" />
+                                                        <TextInput
+                                                            id="new_item_sku"
+                                                            v-model="form.new_item_sku"
+                                                            type="text"
+                                                            class="mt-1 block w-full"
+                                                        />
+                                                        <InputError :message="form.errors.new_item_sku" class="mt-2" />
+                                                    </div>
+
+                                                    <div>
+                                                        <InputLabel for="new_item_price" value="Price" />
+                                                        <TextInput
+                                                            id="new_item_price"
+                                                            v-model="form.new_item_price"
+                                                            type="number"
+                                                            step="0.01"
+                                                            min="0"
+                                                            class="mt-1 block w-full"
+                                                        />
+                                                        <InputError :message="form.errors.new_item_price" class="mt-2" />
+                                                    </div>
+
+                                                    <div>
+                                                        <InputLabel for="new_item_notes" value="Notes" />
+                                                        <textarea
+                                                            id="new_item_notes"
+                                                            v-model="form.new_item_notes"
+                                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                                            rows="2"
+                                                        ></textarea>
+                                                        <InputError :message="form.errors.new_item_notes" class="mt-2" />
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
 
                             <div class="flex items-center justify-end gap-4">

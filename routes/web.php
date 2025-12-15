@@ -215,6 +215,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('locations.transfers.lookup-code');
     Route::get('/locations/{location}/transfers/items-from/{sourceLocation}', [TransferController::class, 'getItemsFromLocation'])
         ->name('locations.transfers.items-from');
+    Route::post('/locations/{location}/transfers/suggested-matches', [TransferController::class, 'getSuggestedMatches'])
+        ->name('locations.transfers.suggested-matches');
     Route::post('/locations/{location}/transfers', [TransferController::class, 'store'])
         ->name('locations.transfers.store');
     Route::get('/locations/{location}/transfers/{transfer}', [TransferController::class, 'show'])

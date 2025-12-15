@@ -164,7 +164,7 @@ class TransferController extends Controller
             ]);
         } else {
             // Trusted transfer - destination/source required
-            $validated = $request->validate([
+            $rules = [
                 'direction' => 'required|in:outgoing,incoming',
                 'other_location_id' => 'required|exists:locations,id|different:' . $location->id,
                 'item_id' => 'required|exists:items,id',
@@ -172,7 +172,16 @@ class TransferController extends Controller
                 'transfer_type' => 'required|in:permanent,loan',
                 'expected_return_at' => 'required_if:transfer_type,loan|nullable|date|after:now',
                 'notes' => 'nullable|string',
-            ]);
+                // Receipt configuration (for incoming transfers only)
+                'completion_option' => 'nullable|in:merge_suggested,merge_manual,create_new',
+                'merge_with_item_id' => 'nullable|exists:items,id',
+                'new_item_name' => 'nullable|string|max:255',
+                'new_item_sku' => 'nullable|string|max:255',
+                'new_item_price' => 'nullable|numeric|min:0',
+                'new_item_notes' => 'nullable|string',
+            ];
+
+            $validated = $request->validate($rules);
         }
 
         DB::beginTransaction();
@@ -293,10 +302,26 @@ class TransferController extends Controller
                 // Initiator is always considered approved (implicit approval by creation)
                 $isOutgoing = $validated['direction'] === 'outgoing';
                 $initiatorIsSender = $isOutgoing;
+                $initiatorIsReceiver = !$isOutgoing;
+
+                // Prepare receipt configuration data (only for incoming transfers)
+                $receiptConfig = [];
+                if ($initiatorIsReceiver && isset($validated['completion_option'])) {
+                    $receiptConfig = [
+                        'completion_option' => $validated['completion_option'],
+                        'merge_with_item_id' => $validated['merge_with_item_id'] ?? null,
+                        'new_item_name' => $validated['new_item_name'] ?? null,
+                        'new_item_sku' => $validated['new_item_sku'] ?? null,
+                        'new_item_price' => $validated['new_item_price'] ?? null,
+                        'new_item_notes' => $validated['new_item_notes'] ?? null,
+                        'receipt_configured_at' => now(),
+                        'receipt_configured_by_user_id' => $request->user()->id,
+                    ];
+                }
 
                 if ($requireApproval) {
                     // Require approval from the other party
-                    $transfer = Transfer::create([
+                    $transfer = Transfer::create(array_merge([
                         'source_location_id' => $sourceLocationId,
                         'destination_location_id' => $destinationLocationId,
                         'transfer_type' => $validated['transfer_type'],
@@ -311,14 +336,14 @@ class TransferController extends Controller
                         'sender_approved_by_user_id' => $initiatorIsSender ? $request->user()->id : null,
                         'receiver_approved_at' => $initiatorIsSender ? null : now(),
                         'receiver_approved_by_user_id' => $initiatorIsSender ? null : $request->user()->id,
-                    ]);
+                    ], $receiptConfig));
 
                     $successMessage = $initiatorIsSender
                         ? 'Transfer created! Waiting for the receiver to approve.'
                         : 'Transfer request created! Waiting for the sender to approve.';
                 } else {
                     // Neither location requires approval - auto-approve immediately
-                    $transfer = Transfer::create([
+                    $transfer = Transfer::create(array_merge([
                         'source_location_id' => $sourceLocationId,
                         'destination_location_id' => $destinationLocationId,
                         'transfer_type' => $validated['transfer_type'],
@@ -334,7 +359,7 @@ class TransferController extends Controller
                         'sender_approved_by_user_id' => $request->user()->id,
                         'receiver_approved_at' => now(),
                         'receiver_approved_by_user_id' => $request->user()->id,
-                    ]);
+                    ], $receiptConfig));
 
                     $successMessage = 'Transfer auto-approved! The destination can now receive the items.';
                 }
@@ -357,6 +382,14 @@ class TransferController extends Controller
                         : "Trusted transfer auto-approved to {$destinationLocation->name}",
                     ['transfer_id' => $transfer->id]
                 );
+
+                // If transfer is auto-approved AND receipt is pre-configured, complete it immediately
+                if (!$requireApproval && $transfer->hasReceiptConfiguration()) {
+                    $transfer->refresh();
+                    $this->autoCompleteWithConfiguration($transfer, $request->user());
+                    $transfer->refresh();
+                    $successMessage = 'Transfer created and completed successfully!';
+                }
             }
 
             DB::commit();
@@ -397,43 +430,55 @@ class TransferController extends Controller
         ]);
 
         // Get destination location items for merge option (only if this is the destination)
+        // Load merge options in these scenarios:
+        // 1. Transfer is approved (both parties approved) - receiver can complete
+        // 2. Transfer is pending but receiver has approved - receiver can configure settings for later
+        // 3. Transfer is pending and source item exists - receiver needs to see options before approving
         $destinationItems = [];
         $suggestedMatch = null;
-        if ($transfer->destination_location_id === $location->id && $transfer->status === 'approved') {
-            $sourceItem = $transfer->transferItems->first()?->sourceItem;
+        $isDestination = $transfer->destination_location_id === $location->id;
+        $receiverHasApproved = $transfer->receiver_approved_at !== null;
+        $sourceItem = $transfer->transferItems->first()?->sourceItem;
 
-            if ($sourceItem) {
-                // Find potential matches with confidence scoring
-                $matchedItems = Item::findMatchesFor($sourceItem, $location->id);
+        // Load merge options if:
+        // - User is at destination location, AND
+        // - Source item exists (sender has joined for receiver-initiated, or transfer was created for sender-initiated), AND
+        // - Transfer is not rejected/cancelled/completed
+        $canConfigureMergeSettings = $isDestination &&
+            $sourceItem &&
+            in_array($transfer->status, ['pending', 'approved']);
 
-                // Get the best match (highest confidence)
-                if ($matchedItems->isNotEmpty()) {
-                    $bestMatch = $matchedItems->first();
-                    // Only suggest if confidence is >= 50
-                    if ($bestMatch->confidence >= 50) {
-                        $suggestedMatch = [
-                            'id' => $bestMatch->id,
-                            'name' => $bestMatch->name,
-                            'sku' => $bestMatch->sku,
-                            'quantity_on_hand' => $bestMatch->quantity_on_hand,
-                            'confidence' => $bestMatch->confidence,
-                            'price' => $bestMatch->price,
-                        ];
-                    }
+        if ($canConfigureMergeSettings) {
+            // Find potential matches with confidence scoring
+            $matchedItems = Item::findMatchesFor($sourceItem, $location->id);
+
+            // Get the best match (highest confidence)
+            if ($matchedItems->isNotEmpty()) {
+                $bestMatch = $matchedItems->first();
+                // Only suggest if confidence is >= 50
+                if ($bestMatch->confidence >= 50) {
+                    $suggestedMatch = [
+                        'id' => $bestMatch->id,
+                        'name' => $bestMatch->name,
+                        'sku' => $bestMatch->sku,
+                        'quantity_on_hand' => $bestMatch->quantity_on_hand,
+                        'confidence' => $bestMatch->confidence,
+                        'price' => $bestMatch->price,
+                    ];
                 }
-
-                // Get all destination items for manual selection
-                $destinationItems = Item::where('location_id', $location->id)
-                    ->select(['id', 'name', 'sku', 'quantity_on_hand', 'price'])
-                    ->orderBy('name')
-                    ->get()
-                    ->toArray();
             }
+
+            // Get all destination items for manual selection
+            $destinationItems = Item::where('location_id', $location->id)
+                ->select(['id', 'name', 'sku', 'quantity_on_hand', 'price'])
+                ->orderBy('name')
+                ->get()
+                ->toArray();
         }
 
         // Determine permissions
         $isSource = $transfer->source_location_id === $location->id;
-        $isDestination = $transfer->destination_location_id === $location->id;
+        // $isDestination already defined above for merge settings logic
         $isGlobalAdmin = auth()->user()->isAdmin();
         $canManageInventory = Gate::allows('manageInventory', $location);
 
@@ -487,8 +532,15 @@ class TransferController extends Controller
             ($isSource && $transfer->status === 'approved')
         );
 
-        // Destination can complete approved transfers
-        $canComplete = $transfer->status === 'approved' && $canManageInventory && ($isDestination || $isGlobalAdmin);
+        // Destination can configure merge settings (and complete) in these scenarios:
+        // 1. Transfer is approved (both parties approved) - can complete the transfer
+        // 2. Transfer is pending but receiver has approved - can configure merge settings for later completion
+        // 3. Transfer is pending and source item exists - receiver can see merge options before approving
+        //    (This is important for receiver-initiated transfers where sender joins first)
+        $canComplete = $canManageInventory && ($isDestination || $isGlobalAdmin) && (
+            $transfer->status === 'approved' ||
+            ($transfer->status === 'pending' && ($receiverHasApproved || $sourceItem))
+        );
 
         // Add join_url to transfer if it has a join_token
         $transferData = $transfer->toArray();
@@ -583,32 +635,36 @@ class TransferController extends Controller
         }
     }
 
+
+
     /**
-     * Auto-complete an ad-hoc transfer after dual approval.
-     * Ad-hoc transfers are automatically completed when both parties approve.
-     * Exception: Loan transfers remain in "approved" status until returned.
+     * Auto-complete a transfer using pre-configured receipt settings.
+     * This is called when both parties have approved and receipt configuration exists.
      */
-    private function autoCompleteAdHocTransfer(Transfer $transfer, \App\Models\User $user)
+    private function autoCompleteWithConfiguration(Transfer $transfer, \App\Models\User $user)
     {
+        if (!$transfer->hasReceiptConfiguration()) {
+            throw new \Exception('Transfer does not have receipt configuration.');
+        }
+
         $transferItem = $transfer->transferItems->first();
         $sourceItem = $transferItem->sourceItem;
         $quantityApproved = $transfer->quantity_approved;
         $destinationLocation = $transfer->destinationLocation;
 
-        // For loan transfers, don't auto-complete - they remain "approved" until returned
-        if ($transfer->transfer_type === 'loan') {
-            // Reduce quantity from source item (mark as loaned out)
-            $sourceItem->adjustQuantity(-$quantityApproved, 'Loaned to ' . $destinationLocation->name);
+        // Reduce quantity from source item
+        $sourceItem->adjustQuantity(-$quantityApproved, 'Transferred to ' . $destinationLocation->name);
 
-            // Create new item at destination with loaned status
+        if ($transfer->completion_option === 'create_new') {
+            // Create new item at destination
             $newItem = $destinationLocation->items()->create([
-                'name' => $sourceItem->name,
-                'sku' => $sourceItem->sku,
-                'price' => $sourceItem->price,
+                'name' => $transfer->new_item_name ?? $sourceItem->name,
+                'sku' => $transfer->new_item_sku ?? $sourceItem->sku,
+                'price' => $transfer->new_item_price ?? $sourceItem->price,
                 'quantity_on_hand' => $quantityApproved,
                 'restock_threshold' => $sourceItem->restock_threshold,
                 'consumable' => $sourceItem->consumable,
-                'notes' => $sourceItem->notes,
+                'notes' => $transfer->new_item_notes ?? $sourceItem->notes,
                 'storage_location' => $sourceItem->storage_location,
                 'custom_field_values' => $sourceItem->custom_field_values,
             ]);
@@ -616,97 +672,65 @@ class TransferController extends Controller
             // Copy categories
             $newItem->categories()->attach($sourceItem->categories->pluck('id'));
 
-            // Copy vendor associations with their pivot data
+            // Copy vendor associations
             foreach ($sourceItem->vendors as $vendor) {
                 $newItem->vendors()->attach($vendor->id, [
                     'item_number' => $vendor->pivot->item_number,
                     'product_link' => $vendor->pivot->product_link,
+                    'preference' => $vendor->pivot->preference,
                 ]);
             }
 
-            // Update transfer item
+            // Copy storage locations
+            $newItem->storageLocations()->attach($sourceItem->storageLocations->pluck('id'));
+
+            // Update transfer item with item names for traceability
             $transferItem->update([
                 'destination_item_id' => $newItem->id,
                 'merged' => false,
+                'source_item_name' => $sourceItem->name,
+                'destination_item_name' => null, // New item, no previous name
             ]);
 
-            // Keep transfer in "approved" status - will be completed when returned
-            $transfer->update([
-                'status' => 'approved',
-            ]);
-
-            // Log history for new item
+            // Log history
             ItemHistory::log(
                 $newItem,
-                'loan_received',
+                'created',
                 $user,
                 $quantityApproved,
-                "Received as loan from {$transfer->sourceLocation->name}",
+                "Created from transfer from {$transfer->sourceLocation->name}",
                 ['transfer_id' => $transfer->id, 'source_item_id' => $sourceItem->id]
             );
+        } else {
+            // Merge with existing item
+            $existingItem = Item::findOrFail($transfer->merge_with_item_id);
 
-            // Log history for source item
-            ItemHistory::log(
-                $sourceItem,
-                'loan_sent',
-                $user,
-                -$quantityApproved,
-                "Loaned to {$destinationLocation->name}",
-                ['transfer_id' => $transfer->id, 'destination_item_id' => $newItem->id]
-            );
+            // Verify item belongs to destination location
+            if ($existingItem->location_id !== $destinationLocation->id) {
+                throw new \Exception('Target item does not belong to the destination location.');
+            }
 
-            return;
-        }
+            // Increase quantity of existing item
+            $existingItem->adjustQuantity($quantityApproved, "Merged from transfer from {$transfer->sourceLocation->name}");
 
-        // For permanent transfers, proceed with auto-completion
-        // Reduce quantity from source item
-        $sourceItem->adjustQuantity(-$quantityApproved, 'Transferred to ' . $destinationLocation->name);
-
-        // Create new item at destination (ad-hoc transfers always create new items)
-        $newItem = $destinationLocation->items()->create([
-            'name' => $sourceItem->name,
-            'sku' => $sourceItem->sku,
-            'price' => $sourceItem->price,
-            'quantity_on_hand' => $quantityApproved,
-            'restock_threshold' => $sourceItem->restock_threshold,
-            'consumable' => $sourceItem->consumable,
-            'notes' => $sourceItem->notes,
-            'storage_location' => $sourceItem->storage_location,
-            'custom_field_values' => $sourceItem->custom_field_values,
-        ]);
-
-        // Copy categories
-        $newItem->categories()->attach($sourceItem->categories->pluck('id'));
-
-        // Copy vendor associations with their pivot data
-        foreach ($sourceItem->vendors as $vendor) {
-            $newItem->vendors()->attach($vendor->id, [
-                'item_number' => $vendor->pivot->item_number,
-                'product_link' => $vendor->pivot->product_link,
+            // Update transfer item with item names for traceability
+            $transferItem->update([
+                'destination_item_id' => $existingItem->id,
+                'merged' => true,
+                'source_item_name' => $sourceItem->name,
+                'destination_item_name' => $existingItem->name,
             ]);
+
+            // Log history
+            ItemHistory::log(
+                $existingItem,
+                'quantity_adjusted',
+                $user,
+                $quantityApproved,
+                "Merged from transfer from {$transfer->sourceLocation->name}",
+                ['transfer_id' => $transfer->id, 'source_item_id' => $sourceItem->id]
+            );
         }
-
-        // Update transfer item
-        $transferItem->update([
-            'destination_item_id' => $newItem->id,
-            'merged' => false,
-        ]);
-
-        // Update transfer status to completed
-        $transfer->update([
-            'status' => 'completed',
-            'completed_at' => now(),
-        ]);
-
-        // Log history for new item
-        ItemHistory::log(
-            $newItem,
-            'created',
-            $user,
-            $quantityApproved,
-            "Created from ad-hoc transfer from {$transfer->sourceLocation->name}",
-            ['transfer_id' => $transfer->id, 'source_item_id' => $sourceItem->id]
-        );
 
         // Log history for source item
         ItemHistory::log(
@@ -718,7 +742,13 @@ class TransferController extends Controller
             ['transfer_id' => $transfer->id]
         );
 
-        // Calculate the transfer value (item price × quantity)
+        // Update transfer status to completed
+        $transfer->update([
+            'status' => 'completed',
+            'completed_at' => now(),
+        ]);
+
+        // Handle trust account balances
         $transferValue = ($sourceItem->price ?? 0) * $quantityApproved;
 
         if ($transferValue > 0) {
@@ -810,9 +840,14 @@ class TransferController extends Controller
                 }
 
                 // Both trusted and ad-hoc transfers move to "approved" status
-                // Receiver must manually complete the transfer to receive items
                 $transfer->update(['status' => 'approved']);
                 $transfer->refresh();
+
+                // If receipt is pre-configured, auto-complete the transfer
+                if ($transfer->hasReceiptConfiguration()) {
+                    $this->autoCompleteWithConfiguration($transfer, $request->user());
+                    $transfer->refresh();
+                }
             }
 
             // Log history
@@ -829,7 +864,9 @@ class TransferController extends Controller
             DB::commit();
 
             // Determine success message based on transfer status and type
-            if ($transfer->status === 'approved') {
+            if ($transfer->status === 'completed') {
+                $message = 'Transfer fully approved and completed! Items have been transferred.';
+            } elseif ($transfer->status === 'approved') {
                 $message = 'Transfer fully approved! The receiver can now complete the transfer to receive the items.';
             } else {
                 $message = 'Sender approval recorded. Waiting for receiver approval.';
@@ -868,12 +905,39 @@ class TransferController extends Controller
             return back()->withErrors(['error' => 'Cannot approve transfer until the sender has joined via the pairing link.']);
         }
 
+        // Validate receipt configuration if provided
+        $rules = [
+            'completion_option' => 'nullable|in:merge_suggested,merge_manual,create_new',
+            'merge_with_item_id' => 'nullable|exists:items,id',
+            'new_item_name' => 'nullable|string|max:255',
+            'new_item_sku' => 'nullable|string|max:255',
+            'new_item_price' => 'nullable|numeric|min:0',
+            'new_item_notes' => 'nullable|string',
+        ];
+
+        $validated = $request->validate($rules);
+
         DB::beginTransaction();
         try {
-            $transfer->update([
+            // Prepare receipt configuration data if provided
+            $receiptConfig = [];
+            if (isset($validated['completion_option'])) {
+                $receiptConfig = [
+                    'completion_option' => $validated['completion_option'],
+                    'merge_with_item_id' => $validated['merge_with_item_id'] ?? null,
+                    'new_item_name' => $validated['new_item_name'] ?? null,
+                    'new_item_sku' => $validated['new_item_sku'] ?? null,
+                    'new_item_price' => $validated['new_item_price'] ?? null,
+                    'new_item_notes' => $validated['new_item_notes'] ?? null,
+                    'receipt_configured_at' => now(),
+                    'receipt_configured_by_user_id' => $request->user()->id,
+                ];
+            }
+
+            $transfer->update(array_merge([
                 'receiver_approved_at' => now(),
                 'receiver_approved_by_user_id' => $request->user()->id,
-            ]);
+            ], $receiptConfig));
 
             // Check if both parties have now approved
             if ($transfer->sender_approved_at) {
@@ -888,9 +952,14 @@ class TransferController extends Controller
                 }
 
                 // Both trusted and ad-hoc transfers move to "approved" status
-                // Receiver must manually complete the transfer to receive items
                 $transfer->update(['status' => 'approved']);
                 $transfer->refresh();
+
+                // If receipt is pre-configured, auto-complete the transfer
+                if ($transfer->hasReceiptConfiguration()) {
+                    $this->autoCompleteWithConfiguration($transfer, $request->user());
+                    $transfer->refresh();
+                }
             }
 
             // Log history
@@ -908,10 +977,8 @@ class TransferController extends Controller
 
             // Determine success message based on transfer status and type
             if ($transfer->status === 'completed') {
-                $message = 'Transfer fully approved and completed! Items have been transferred.';
-            } elseif ($transfer->status === 'approved' && $transfer->transfer_type === 'loan' && !$transfer->is_trusted_transfer) {
-                $message = 'Loan transfer fully approved! Items have been transferred. Remember to return the items by the expected return date.';
-            } elseif ($transfer->status === 'approved' && $transfer->is_trusted_transfer) {
+                $message = 'Transfer fully approved and completed! Items have been received.';
+            } elseif ($transfer->status === 'approved') {
                 $message = 'Transfer fully approved! You can now complete the transfer to receive the items.';
             } else {
                 $message = 'Receiver approval recorded. Waiting for sender approval.';
@@ -1033,7 +1100,64 @@ class TransferController extends Controller
     }
 
     /**
+     * Get suggested item matches for a source item at the destination location.
+     * Used when pre-configuring receipt options during transfer creation.
+     */
+    public function getSuggestedMatches(Request $request, Location $location)
+    {
+        Gate::authorize('manageInventory', $location);
+
+        $validated = $request->validate([
+            'source_item_id' => 'required|exists:items,id',
+        ]);
+
+        $sourceItem = Item::findOrFail($validated['source_item_id']);
+
+        // Find potential matches with confidence scoring
+        $matchedItems = Item::findMatchesFor($sourceItem, $location->id);
+
+        $suggestedMatch = null;
+        $destinationItems = [];
+
+        // Get the best match (highest confidence)
+        if ($matchedItems->isNotEmpty()) {
+            $bestMatch = $matchedItems->first();
+            // Only suggest if confidence is >= 50
+            if ($bestMatch->confidence >= 50) {
+                $suggestedMatch = [
+                    'id' => $bestMatch->id,
+                    'name' => $bestMatch->name,
+                    'sku' => $bestMatch->sku,
+                    'quantity_on_hand' => $bestMatch->quantity_on_hand,
+                    'confidence' => $bestMatch->confidence,
+                    'price' => $bestMatch->price,
+                ];
+            }
+        }
+
+        // Get all destination items for manual selection
+        $destinationItems = Item::where('location_id', $location->id)
+            ->select(['id', 'name', 'sku', 'quantity_on_hand', 'price'])
+            ->orderBy('name')
+            ->get()
+            ->toArray();
+
+        return response()->json([
+            'suggestedMatch' => $suggestedMatch,
+            'destinationItems' => $destinationItems,
+            'sourceItem' => [
+                'id' => $sourceItem->id,
+                'name' => $sourceItem->name,
+                'sku' => $sourceItem->sku,
+                'price' => $sourceItem->price,
+                'notes' => $sourceItem->notes,
+            ],
+        ]);
+    }
+
+    /**
      * Complete a transfer (receive items at destination).
+     * Also allows receiver to configure merge settings while transfer is still pending (after receiver approval).
      */
     public function complete(Request $request, Location $location, Transfer $transfer)
     {
@@ -1047,9 +1171,19 @@ class TransferController extends Controller
             return back()->withErrors(['error' => 'Only the destination location can complete transfers.']);
         }
 
-        // Verify transfer is approved
-        if ($transfer->status !== 'approved') {
-            return back()->withErrors(['error' => 'Transfer must be approved before completion.']);
+        // Three scenarios:
+        // 1. Transfer is approved (both parties approved) - complete the transfer
+        // 2. Transfer is pending but receiver has approved - save merge settings for later completion
+        // 3. Transfer is pending and source item exists - receiver can configure settings before approving
+        //    (This is important for receiver-initiated transfers where sender joins first)
+        $receiverHasApproved = $transfer->receiver_approved_at !== null;
+        $sourceItem = $transfer->transferItems->first()?->sourceItem;
+        $isPendingWithReceiverApproval = $transfer->status === 'pending' && $receiverHasApproved;
+        $isPendingWithSourceItem = $transfer->status === 'pending' && $sourceItem;
+        $isApprovedAndReadyToComplete = $transfer->status === 'approved';
+
+        if (!$isApprovedAndReadyToComplete && !$isPendingWithReceiverApproval && !$isPendingWithSourceItem) {
+            return back()->withErrors(['error' => 'Transfer must have a source item before you can configure receipt settings.']);
         }
 
         // Log the incoming request data for debugging
@@ -1084,6 +1218,39 @@ class TransferController extends Controller
 
         $validated = $request->validate($rules);
 
+        // If transfer is still pending (not yet approved by both parties), just save the merge settings
+        if ($isPendingWithReceiverApproval || $isPendingWithSourceItem) {
+            DB::beginTransaction();
+            try {
+                $transfer->update([
+                    'completion_option' => $validated['completion_option'],
+                    'merge_with_item_id' => $validated['merge_with_item_id'] ?? null,
+                    'new_item_name' => $validated['new_item_name'] ?? null,
+                    'new_item_sku' => $validated['new_item_sku'] ?? null,
+                    'new_item_price' => $validated['new_item_price'] ?? null,
+                    'new_item_notes' => $validated['new_item_notes'] ?? null,
+                    'receipt_configured_at' => now(),
+                    'receipt_configured_by_user_id' => $request->user()->id,
+                ]);
+
+                DB::commit();
+
+                // Different success messages based on approval status
+                if ($receiverHasApproved) {
+                    $message = 'Receipt settings saved. Transfer will be completed automatically when the sender approves.';
+                } else {
+                    $message = 'Receipt settings saved. You can now approve the transfer when ready.';
+                }
+
+                return redirect()->route('locations.transfers.show', [$location, $transfer])
+                    ->with('success', $message);
+            } catch (\Exception $e) {
+                DB::rollBack();
+                return back()->withErrors(['error' => 'Failed to save receipt settings: ' . $e->getMessage()]);
+            }
+        }
+
+        // Transfer is approved - proceed with actual completion
         // Always use destination location for item creation, not the viewing location
         $destinationLocation = $transfer->destinationLocation;
 
@@ -1345,6 +1512,52 @@ class TransferController extends Controller
             return response()->json(['error' => 'Invalid or expired join link.'], 404);
         }
 
+        // Get all locations the user can access (for multi-location selection)
+        // For global admins, they can access ALL locations
+        // For regular users, only get locations they're members of
+        $user = $request->user();
+        if ($user->isAdmin()) {
+            $allUserLocations = \App\Models\Location::orderBy('name')
+                ->select(['id', 'name'])
+                ->get();
+        } else {
+            $allUserLocations = $user->locations()
+                ->select(['locations.id', 'locations.name'])
+                ->get();
+        }
+
+        $userLocations = $allUserLocations
+            ->map(function ($loc) use ($transfer) {
+                // Determine the role each location would play
+                $needsSource = $transfer->source_location_id === null;
+                $needsDestination = $transfer->destination_location_id === null;
+                $isExistingSource = $transfer->source_location_id === $loc->id;
+                $isExistingDestination = $transfer->destination_location_id === $loc->id;
+
+                // Determine if this location can join
+                $canJoin = $needsSource || $needsDestination || $isExistingSource || $isExistingDestination;
+
+                // Determine the role this location would have
+                $role = null;
+                if ($isExistingSource) {
+                    $role = 'existing_source';
+                } elseif ($isExistingDestination) {
+                    $role = 'existing_destination';
+                } elseif ($needsSource) {
+                    $role = 'new_source';
+                } elseif ($needsDestination) {
+                    $role = 'new_destination';
+                }
+
+                return [
+                    'id' => $loc->id,
+                    'name' => $loc->name,
+                    'can_join' => $canJoin,
+                    'role' => $role,
+                ];
+            })
+            ->filter(fn ($loc) => $loc['can_join']); // Only return locations that can join
+
         // Determine the role this location would play
         $needsSource = $transfer->source_location_id === null;
         $needsDestination = $transfer->destination_location_id === null;
@@ -1373,6 +1586,7 @@ class TransferController extends Controller
                 ]),
                 'quantity_requested' => $transfer->quantity_requested,
             ],
+            'user_locations' => $userLocations->values(), // All locations user can join with
         ]);
     }
 
@@ -1425,15 +1639,59 @@ class TransferController extends Controller
             ]);
         }
 
-        // User is authenticated - get their locations
-        $userLocations = auth()->user()->locations()->get(['locations.id', 'locations.name']);
+        // User is authenticated - get their locations with role information
+        // For global admins, they can access ALL locations
+        // For regular users, only get locations they're members of
+        $user = auth()->user();
+        if ($user->isAdmin()) {
+            $allUserLocations = \App\Models\Location::orderBy('name')
+                ->select(['id', 'name'])
+                ->get();
+        } else {
+            $allUserLocations = $user->locations()
+                ->select(['locations.id', 'locations.name'])
+                ->get();
+        }
 
-        // Enhancement 2: Auto-select location for single-location users
-        if ($userLocations->count() === 1) {
+        $userLocations = $allUserLocations
+            ->map(function ($loc) use ($transfer) {
+                // Determine the role each location would play
+                $needsSource = $transfer->source_location_id === null;
+                $needsDestination = $transfer->destination_location_id === null;
+                $isExistingSource = $transfer->source_location_id === $loc->id;
+                $isExistingDestination = $transfer->destination_location_id === $loc->id;
+
+                // Determine if this location can join
+                $canJoin = $needsSource || $needsDestination || $isExistingSource || $isExistingDestination;
+
+                // Determine the role this location would have
+                $role = null;
+                if ($isExistingSource) {
+                    $role = 'existing_source';
+                } elseif ($isExistingDestination) {
+                    $role = 'existing_destination';
+                } elseif ($needsSource) {
+                    $role = 'new_source';
+                } elseif ($needsDestination) {
+                    $role = 'new_destination';
+                }
+
+                return [
+                    'id' => $loc->id,
+                    'name' => $loc->name,
+                    'can_join' => $canJoin,
+                    'role' => $role,
+                ];
+            })
+            ->filter(fn ($loc) => $loc['can_join']); // Only return locations that can join
+
+        // Auto-redirect ONLY if user belongs to exactly ONE location total (not just one that can join)
+        // This ensures multi-location users always see the selection page, even if only one location can join
+        if ($allUserLocations->count() === 1 && $userLocations->count() === 1) {
             $location = $userLocations->first();
 
             // Redirect directly to the join form for this location with the token
-            return redirect()->route('locations.transfers.join', $location->id)
+            return redirect()->route('locations.transfers.join', $location['id'])
                 ->with('token', $token);
         }
 
@@ -1461,7 +1719,7 @@ class TransferController extends Controller
                 'join_token' => $transfer->join_token,
                 'expires_at' => $transfer->join_token_expires_at,
             ],
-            'userLocations' => $userLocations,
+            'userLocations' => $userLocations->values(),
             'isAuthenticated' => true,
         ]);
     }
@@ -1479,6 +1737,13 @@ class TransferController extends Controller
             'pairing_code' => 'nullable|string|size:6',
             'item_id' => 'nullable|exists:items,id',
             'quantity' => 'nullable|integer|min:1',
+            // Receipt configuration (for joining as receiver)
+            'completion_option' => 'nullable|in:merge_suggested,merge_manual,create_new',
+            'merge_with_item_id' => 'nullable|exists:items,id',
+            'new_item_name' => 'nullable|string|max:255',
+            'new_item_sku' => 'nullable|string|max:255',
+            'new_item_price' => 'nullable|numeric|min:0',
+            'new_item_notes' => 'nullable|string',
         ]);
 
         // Use token if provided, otherwise fall back to pairing_code
@@ -1549,11 +1814,26 @@ class TransferController extends Controller
                 );
             } elseif ($needsDestination) {
                 // Sender-initiated transfer: this location becomes the destination (receiver)
-                $transfer->update([
+                // Prepare receipt configuration data if provided
+                $receiptConfig = [];
+                if (isset($validated['completion_option'])) {
+                    $receiptConfig = [
+                        'completion_option' => $validated['completion_option'],
+                        'merge_with_item_id' => $validated['merge_with_item_id'] ?? null,
+                        'new_item_name' => $validated['new_item_name'] ?? null,
+                        'new_item_sku' => $validated['new_item_sku'] ?? null,
+                        'new_item_price' => $validated['new_item_price'] ?? null,
+                        'new_item_notes' => $validated['new_item_notes'] ?? null,
+                        'receipt_configured_at' => now(),
+                        'receipt_configured_by_user_id' => $request->user()->id,
+                    ];
+                }
+
+                $transfer->update(array_merge([
                     'destination_location_id' => $location->id,
                     'receiver_approved_at' => now(),
                     'receiver_approved_by_user_id' => $request->user()->id,
-                ]);
+                ], $receiptConfig));
 
                 // Log history for existing items
                 $sourceItem = $transfer->transferItems->first()?->sourceItem;
@@ -1575,10 +1855,25 @@ class TransferController extends Controller
                 ]);
             } elseif ($isExistingDestination && !$transfer->receiver_approved_at) {
                 // Destination is already this location, just approve
-                $transfer->update([
+                // Prepare receipt configuration data if provided
+                $receiptConfig = [];
+                if (isset($validated['completion_option'])) {
+                    $receiptConfig = [
+                        'completion_option' => $validated['completion_option'],
+                        'merge_with_item_id' => $validated['merge_with_item_id'] ?? null,
+                        'new_item_name' => $validated['new_item_name'] ?? null,
+                        'new_item_sku' => $validated['new_item_sku'] ?? null,
+                        'new_item_price' => $validated['new_item_price'] ?? null,
+                        'new_item_notes' => $validated['new_item_notes'] ?? null,
+                        'receipt_configured_at' => now(),
+                        'receipt_configured_by_user_id' => $request->user()->id,
+                    ];
+                }
+
+                $transfer->update(array_merge([
                     'receiver_approved_at' => now(),
                     'receiver_approved_by_user_id' => $request->user()->id,
-                ]);
+                ], $receiptConfig));
             }
 
             // Check if both parties have now approved
@@ -1587,6 +1882,7 @@ class TransferController extends Controller
                 $transfer->update([
                     'quantity_approved' => $transfer->quantity_requested,
                     'approved_by_user_id' => $request->user()->id,
+                    'status' => 'approved',
                 ]);
 
                 // Update transfer items
@@ -1594,21 +1890,22 @@ class TransferController extends Controller
                     $transferItem->update(['quantity' => $transfer->quantity_requested]);
                 }
 
-                // Refresh to get updated values before auto-completing
                 $transfer->refresh();
 
-                // Auto-complete ad-hoc transfers after dual approval
-                $this->autoCompleteAdHocTransfer($transfer, $request->user());
-                $transfer->refresh(); // Refresh to get updated status
+                // If receipt is pre-configured, auto-complete the transfer
+                if ($transfer->hasReceiptConfiguration()) {
+                    $this->autoCompleteWithConfiguration($transfer, $request->user());
+                    $transfer->refresh();
+                }
             }
 
             DB::commit();
 
             // Determine success message based on transfer status and type
             if ($transfer->status === 'completed') {
-                $message = 'Transfer joined and completed! Items have been transferred.';
-            } elseif ($transfer->status === 'approved' && $transfer->transfer_type === 'loan') {
-                $message = 'Loan transfer joined and approved! Items have been transferred. Remember to return the items by the expected return date.';
+                $message = 'Transfer joined, approved, and completed! Items have been received.';
+            } elseif ($transfer->status === 'approved') {
+                $message = 'Transfer joined and fully approved! You can now complete the transfer to receive the items.';
             } else {
                 $message = 'Successfully joined transfer. Waiting for the other party to approve.';
             }

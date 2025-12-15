@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
+import { ref } from 'vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
@@ -27,6 +28,7 @@ interface TransferItem {
         name: string;
         sku: string | null;
         price: number | null;
+        notes?: string | null;
     } | null;
     destination_item: {
         id: number;
@@ -63,6 +65,14 @@ interface Transfer {
     sender_approved_by: User | null;
     receiver_approved_at: string | null;
     receiver_approved_by: User | null;
+    // Receipt configuration fields
+    completion_option: string | null;
+    merge_with_item_id: number | null;
+    new_item_name: string | null;
+    new_item_sku: string | null;
+    new_item_price: string | null;
+    new_item_notes: string | null;
+    receipt_configured_at: string | null;
     // Transfer items
     transfer_items: TransferItem[];
 }
@@ -144,8 +154,13 @@ const approveForm = useForm({
     quantity_approved: props.transfer.quantity_requested,
 });
 
-// Determine default completion option based on suggested match
+// Determine default completion option based on existing config or suggested match
 const getDefaultCompletionOption = () => {
+    // If receipt is already configured, use that
+    if (props.transfer.completion_option) {
+        return props.transfer.completion_option;
+    }
+    // Otherwise, use suggested match if confidence is high
     if (props.suggestedMatch && props.suggestedMatch.confidence >= 70) {
         return 'merge_suggested';
     }
@@ -157,35 +172,57 @@ const getSourceItem = () => {
     return props.transfer.transfer_items?.[0]?.source_item;
 };
 
-// Pre-fill new item fields if "create_new" is the default option
+// Pre-fill new item fields from existing config or source item
 const getInitialNewItemFields = () => {
     const defaultOption = getDefaultCompletionOption();
     const sourceItem = getSourceItem();
 
+    // If receipt is already configured with new item details, use those
+    if (props.transfer.completion_option === 'create_new' && props.transfer.new_item_name) {
+        return {
+            new_item_name: props.transfer.new_item_name,
+            new_item_sku: props.transfer.new_item_sku || '',
+            new_item_price: props.transfer.new_item_price || '',
+            new_item_notes: props.transfer.new_item_notes || '',
+        };
+    }
+
+    // Otherwise, pre-fill from source item if "create_new" is the default option
     if (defaultOption === 'create_new' && sourceItem) {
         return {
             new_item_name: sourceItem.name,
             new_item_sku: sourceItem.sku || '',
-            new_item_price: sourceItem.price,
-            new_item_notes: '', // Notes are not in the source_item interface
+            new_item_price: sourceItem.price?.toString() || '',
+            new_item_notes: sourceItem.notes || '',
         };
     }
 
     return {
         new_item_name: '',
         new_item_sku: '',
-        new_item_price: null as number | null,
+        new_item_price: '',
         new_item_notes: '',
     };
 };
 
 const completeForm = useForm({
     completion_option: getDefaultCompletionOption(),
-    merge_with_item_id: props.suggestedMatch?.id ?? null as number | null,
+    merge_with_item_id: props.transfer.merge_with_item_id ?? (props.suggestedMatch?.id ?? null as number | null),
     create_new_item: getDefaultCompletionOption() === 'create_new',
+    // Fields for creating new item - pre-filled from existing config or source item
+    ...getInitialNewItemFields(),
+});
+
+// Form for receiver approval with receipt configuration
+const receiverApprovalForm = useForm({
+    completion_option: getDefaultCompletionOption(),
+    merge_with_item_id: props.suggestedMatch?.id ?? null as number | null,
     // Fields for creating new item - pre-filled if create_new is default
     ...getInitialNewItemFields(),
 });
+
+// Track whether to show receipt configuration in receiver approval
+const showReceiptConfigInApproval = ref<boolean>(false);
 
 const approve = () => {
     approveForm.post(route('locations.transfers.approve', [props.location.id, props.transfer.id]));
@@ -198,8 +235,38 @@ const senderApprove = () => {
 };
 
 const receiverApprove = () => {
-    if (confirm('Approve this transfer as the receiver?')) {
-        useForm({}).post(route('locations.transfers.receiver-approve', [props.location.id, props.transfer.id]));
+    // For ad-hoc transfers, show receipt configuration option
+    if (!props.transfer.is_trusted_transfer) {
+        showReceiptConfigInApproval.value = true;
+    } else {
+        // For trusted transfers, just approve without receipt config
+        if (confirm('Approve this transfer as the receiver?')) {
+            useForm({}).post(route('locations.transfers.receiver-approve', [props.location.id, props.transfer.id]));
+        }
+    }
+};
+
+const submitReceiverApprovalWithConfig = () => {
+    receiverApprovalForm.post(route('locations.transfers.receiver-approve', [props.location.id, props.transfer.id]));
+};
+
+const handleReceiverApprovalOptionChange = (option: string) => {
+    receiverApprovalForm.completion_option = option;
+
+    if (option === 'merge_suggested' && props.suggestedMatch) {
+        receiverApprovalForm.merge_with_item_id = props.suggestedMatch.id;
+    } else if (option === 'merge_manual') {
+        receiverApprovalForm.merge_with_item_id = null;
+    } else if (option === 'create_new') {
+        receiverApprovalForm.merge_with_item_id = null;
+        // Pre-fill new item fields from source item
+        const sourceItem = props.transfer.transfer_items?.[0]?.source_item;
+        if (sourceItem) {
+            receiverApprovalForm.new_item_name = sourceItem.name;
+            receiverApprovalForm.new_item_sku = sourceItem.sku || '';
+            receiverApprovalForm.new_item_price = sourceItem.price?.toString() || '';
+            receiverApprovalForm.new_item_notes = sourceItem.notes || '';
+        }
     }
 };
 
@@ -233,7 +300,8 @@ const handleCompletionOptionChange = (option: string) => {
         if (sourceItem) {
             completeForm.new_item_name = sourceItem.name;
             completeForm.new_item_sku = sourceItem.sku || '';
-            completeForm.new_item_price = sourceItem.price;
+            completeForm.new_item_price = sourceItem.price?.toString() || '';
+            completeForm.new_item_notes = sourceItem.notes || '';
         }
     }
 };
@@ -531,16 +599,199 @@ const getStatusColor = (status: string) => {
                         </div>
 
                         <!-- Approval buttons -->
-                        <div v-if="canSenderApprove || canReceiverApprove" class="mt-4 flex gap-3">
-                            <PrimaryButton v-if="canSenderApprove" @click="senderApprove" type="button">
-                                Approve Transfer
-                            </PrimaryButton>
-                            <PrimaryButton v-if="canReceiverApprove" @click="receiverApprove" type="button">
-                                Approve Transfer
-                            </PrimaryButton>
-                            <DangerButton @click="reject" type="button">
-                                Reject Transfer
-                            </DangerButton>
+                        <div v-if="canSenderApprove || canReceiverApprove" class="mt-4">
+                            <!-- Simple approval for sender or trusted receiver -->
+                            <div v-if="!showReceiptConfigInApproval" class="flex gap-3">
+                                <PrimaryButton v-if="canSenderApprove" @click="senderApprove" type="button">
+                                    Approve Transfer
+                                </PrimaryButton>
+                                <PrimaryButton v-if="canReceiverApprove" @click="receiverApprove" type="button">
+                                    Approve Transfer
+                                </PrimaryButton>
+                                <DangerButton @click="reject" type="button">
+                                    Reject Transfer
+                                </DangerButton>
+                            </div>
+
+                            <!-- Receipt configuration for ad-hoc receiver approval -->
+                            <div v-else class="border rounded-lg p-6 bg-gray-50">
+                                <div class="mb-4">
+                                    <h3 class="text-lg font-medium text-gray-900">Approve Transfer & Configure Receipt</h3>
+                                    <p class="mt-1 text-sm text-gray-600">
+                                        Choose how you want to receive these items. The transfer will complete automatically once both parties have approved.
+                                    </p>
+                                </div>
+
+                                <div class="space-y-4">
+                                    <!-- Option 1: Merge with Suggested Match (if available) -->
+                                    <div v-if="suggestedMatch"
+                                         class="border rounded-lg p-4 cursor-pointer transition-all bg-white"
+                                         :class="receiverApprovalForm.completion_option === 'merge_suggested'
+                                             ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500'
+                                             : 'border-gray-300 hover:border-indigo-300'"
+                                         @click="handleReceiverApprovalOptionChange('merge_suggested')">
+                                        <div class="flex items-start gap-3">
+                                            <input
+                                                type="radio"
+                                                id="receiver_merge_suggested"
+                                                :value="'merge_suggested'"
+                                                v-model="receiverApprovalForm.completion_option"
+                                                @change="handleReceiverApprovalOptionChange('merge_suggested')"
+                                                class="mt-1 text-indigo-600 focus:ring-indigo-500"
+                                            />
+                                            <div class="flex-1">
+                                                <label for="receiver_merge_suggested" class="block font-medium text-gray-900 cursor-pointer">
+                                                    Merge with Suggested Match
+                                                    <span class="ml-2 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                                        {{ suggestedMatch.confidence }}% match
+                                                    </span>
+                                                </label>
+                                                <p class="mt-1 text-sm text-gray-600">
+                                                    Add quantity to existing item: <strong>{{ suggestedMatch.name }}</strong>
+                                                    <span v-if="suggestedMatch.sku" class="text-gray-500">(SKU: {{ suggestedMatch.sku }})</span>
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Option 2: Merge with Manual Selection -->
+                                    <div v-if="destinationItems.length > 0"
+                                         class="border rounded-lg p-4 transition-all bg-white"
+                                         :class="receiverApprovalForm.completion_option === 'merge_manual'
+                                             ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500'
+                                             : 'border-gray-300 hover:border-indigo-300'">
+                                        <div class="flex items-start gap-3">
+                                            <input
+                                                type="radio"
+                                                id="receiver_merge_manual"
+                                                :value="'merge_manual'"
+                                                v-model="receiverApprovalForm.completion_option"
+                                                @change="handleReceiverApprovalOptionChange('merge_manual')"
+                                                class="mt-1 text-indigo-600 focus:ring-indigo-500"
+                                            />
+                                            <div class="flex-1">
+                                                <label for="receiver_merge_manual" class="block font-medium text-gray-900 cursor-pointer" @click="handleReceiverApprovalOptionChange('merge_manual')">
+                                                    Merge with Different Existing Item
+                                                </label>
+                                                <p class="mt-1 text-sm text-gray-600">
+                                                    Choose a different item to merge with
+                                                </p>
+
+                                                <!-- Manual item selection dropdown -->
+                                                <div v-if="receiverApprovalForm.completion_option === 'merge_manual'" class="mt-3" @click.stop>
+                                                    <select
+                                                        v-model="receiverApprovalForm.merge_with_item_id"
+                                                        class="block w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm"
+                                                        required
+                                                    >
+                                                        <option :value="null">Select an item...</option>
+                                                        <option v-for="item in destinationItems" :key="item.id" :value="item.id">
+                                                            {{ item.name }}
+                                                            <template v-if="item.sku"> (SKU: {{ item.sku }})</template>
+                                                            - {{ item.quantity_on_hand }} units
+                                                        </option>
+                                                    </select>
+                                                    <InputError :message="receiverApprovalForm.errors.merge_with_item_id" class="mt-2" />
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Option 3: Create New Item -->
+                                    <div class="border rounded-lg p-4 transition-all bg-white"
+                                         :class="receiverApprovalForm.completion_option === 'create_new'
+                                             ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500'
+                                             : 'border-gray-300 hover:border-indigo-300'">
+                                        <div class="flex items-start gap-3">
+                                            <input
+                                                type="radio"
+                                                id="receiver_create_new"
+                                                :value="'create_new'"
+                                                v-model="receiverApprovalForm.completion_option"
+                                                @change="handleReceiverApprovalOptionChange('create_new')"
+                                                class="mt-1 text-indigo-600 focus:ring-indigo-500"
+                                            />
+                                            <div class="flex-1">
+                                                <label for="receiver_create_new" class="block font-medium text-gray-900 cursor-pointer" @click="handleReceiverApprovalOptionChange('create_new')">
+                                                    Create as New Item
+                                                </label>
+                                                <p class="mt-1 text-sm text-gray-600">
+                                                    Add this as a new item in your inventory
+                                                </p>
+
+                                                <!-- New item creation fields -->
+                                                <div v-if="receiverApprovalForm.completion_option === 'create_new'" class="mt-4 space-y-3" @click.stop>
+                                                    <div>
+                                                        <InputLabel for="receiver_new_item_name" value="Item Name *" />
+                                                        <TextInput
+                                                            id="receiver_new_item_name"
+                                                            v-model="receiverApprovalForm.new_item_name"
+                                                            type="text"
+                                                            class="mt-1 block w-full"
+                                                            required
+                                                        />
+                                                        <InputError :message="receiverApprovalForm.errors.new_item_name" class="mt-2" />
+                                                    </div>
+
+                                                    <div>
+                                                        <InputLabel for="receiver_new_item_sku" value="SKU" />
+                                                        <TextInput
+                                                            id="receiver_new_item_sku"
+                                                            v-model="receiverApprovalForm.new_item_sku"
+                                                            type="text"
+                                                            class="mt-1 block w-full"
+                                                        />
+                                                        <InputError :message="receiverApprovalForm.errors.new_item_sku" class="mt-2" />
+                                                    </div>
+
+                                                    <div>
+                                                        <InputLabel for="receiver_new_item_price" value="Price" />
+                                                        <TextInput
+                                                            id="receiver_new_item_price"
+                                                            v-model="receiverApprovalForm.new_item_price"
+                                                            type="number"
+                                                            step="0.01"
+                                                            min="0"
+                                                            class="mt-1 block w-full"
+                                                        />
+                                                        <InputError :message="receiverApprovalForm.errors.new_item_price" class="mt-2" />
+                                                    </div>
+
+                                                    <div>
+                                                        <InputLabel for="receiver_new_item_notes" value="Notes" />
+                                                        <textarea
+                                                            id="receiver_new_item_notes"
+                                                            v-model="receiverApprovalForm.new_item_notes"
+                                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                                            rows="2"
+                                                        ></textarea>
+                                                        <InputError :message="receiverApprovalForm.errors.new_item_notes" class="mt-2" />
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="flex justify-end gap-3 mt-6 pt-4 border-t">
+                                    <button
+                                        type="button"
+                                        @click="showReceiptConfigInApproval = false"
+                                        class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"
+                                    >
+                                        Cancel
+                                    </button>
+                                    <PrimaryButton
+                                        @click="submitReceiverApprovalWithConfig"
+                                        :disabled="receiverApprovalForm.processing ||
+                                            (receiverApprovalForm.completion_option === 'merge_manual' && !receiverApprovalForm.merge_with_item_id) ||
+                                            (receiverApprovalForm.completion_option === 'create_new' && !receiverApprovalForm.new_item_name)"
+                                        type="button"
+                                    >
+                                        Approve & Configure Receipt
+                                    </PrimaryButton>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -614,17 +865,47 @@ const getStatusColor = (status: string) => {
                 </div>
 
                 <!-- Approved Actions (Destination can complete/receive items) -->
+                <!-- Also shown for pending transfers where receiver has approved (to configure merge settings) -->
                 <!-- Only show if canComplete AND (user is at destination OR is global admin at destination) -->
                 <div v-if="canComplete && (isDestination || (isGlobalAdmin && !isSource))" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">
-                            Receive Items
+                            {{ transfer.status === 'approved' ? 'Receive Items' : 'Configure Receipt Settings' }}
                             <span v-if="isGlobalAdmin && !isDestination" class="text-sm font-normal text-indigo-600">(Admin Override)</span>
                         </h3>
+
+                        <!-- Show indicator if receipt settings are already configured -->
+                        <div v-if="transfer.receipt_configured_at && transfer.status === 'pending'" class="mb-4 rounded-md bg-blue-50 border border-blue-200 p-3">
+                            <div class="flex items-start">
+                                <svg class="h-5 w-5 text-blue-400 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                                <div class="ml-3">
+                                    <p class="text-sm text-blue-800">
+                                        Receipt settings already configured. You can update them below if needed.
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
                         <p class="text-sm text-gray-600 mb-6">
-                            Receive {{ transfer.quantity_approved }} units of
-                            <span class="font-semibold">{{ transfer.transfer_items?.[0]?.source_item?.name }}</span>
-                            from {{ transfer.source_location?.name || 'source location' }}.
+                            <template v-if="transfer.status === 'approved'">
+                                Receive {{ transfer.quantity_approved }} units of
+                                <span class="font-semibold">{{ transfer.transfer_items?.[0]?.source_item?.name }}</span>
+                                from {{ transfer.source_location?.name || 'source location' }}.
+                            </template>
+                            <template v-else-if="transfer.receiver_approved_at">
+                                Configure how you want to receive {{ transfer.quantity_requested }} units of
+                                <span class="font-semibold">{{ transfer.transfer_items?.[0]?.source_item?.name }}</span>
+                                from {{ transfer.source_location?.name || 'source location' }}.
+                                The transfer will be completed automatically when the sender approves.
+                            </template>
+                            <template v-else>
+                                Configure how you want to receive {{ transfer.quantity_requested }} units of
+                                <span class="font-semibold">{{ transfer.transfer_items?.[0]?.source_item?.name }}</span>
+                                from {{ transfer.source_location?.name || 'source location' }}.
+                                You can approve the transfer after configuring these settings.
+                            </template>
                         </p>
 
                         <form @submit.prevent="complete" class="space-y-6">
@@ -642,7 +923,7 @@ const getStatusColor = (status: string) => {
                                     </div>
                                     <div>
                                         <span class="text-gray-500">Price:</span>
-                                        <span class="ml-2 font-medium">{{ formatCurrency(transfer.transfer_items?.[0]?.source_item?.price) }}</span>
+                                        <span class="ml-2 font-medium">{{ formatCurrency(transfer.transfer_items?.[0]?.source_item?.price ?? null) }}</span>
                                     </div>
                                     <div>
                                         <span class="text-gray-500">Quantity:</span>
@@ -682,7 +963,7 @@ const getStatusColor = (status: string) => {
                                                 <div><span class="font-medium">Item:</span> {{ suggestedMatch.name }}</div>
                                                 <div><span class="font-medium">SKU:</span> {{ suggestedMatch.sku || 'N/A' }}</div>
                                                 <div><span class="font-medium">Current Quantity:</span> {{ suggestedMatch.quantity_on_hand }}</div>
-                                                <div><span class="font-medium">Price:</span> {{ formatCurrency(suggestedMatch.price) }}</div>
+                                                <div><span class="font-medium">Price:</span> {{ formatCurrency(suggestedMatch.price ?? null) }}</div>
                                                 <div class="text-xs text-gray-500 mt-2">
                                                     The transferred quantity will be added to this existing item.
                                                 </div>
@@ -821,7 +1102,7 @@ const getStatusColor = (status: string) => {
                                         (completeForm.completion_option === 'create_new' && !completeForm.new_item_name)"
                                     class="px-6"
                                 >
-                                    Complete Transfer
+                                    {{ transfer.status === 'approved' ? 'Complete Transfer' : 'Save Receipt Settings' }}
                                 </PrimaryButton>
                             </div>
                         </form>
