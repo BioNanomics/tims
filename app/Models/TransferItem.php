@@ -15,14 +15,32 @@ class TransferItem extends Model
         'source_item_id',
         'destination_item_id',
         'quantity',
+        'quantity_approved',
         'merged',
         'source_item_name',
         'destination_item_name',
+        // Per-item transfer type (permanent or loan)
+        'transfer_type',
+        'expected_return_at',
+        'actual_return_at',
+        // Per-item receipt configuration
+        'completion_option',
+        'merge_with_item_id',
+        'new_item_name',
+        'new_item_sku',
+        'new_item_price',
+        'new_item_notes',
+        'receipt_configured_at',
     ];
 
     protected $casts = [
         'quantity' => 'integer',
+        'quantity_approved' => 'integer',
         'merged' => 'boolean',
+        'new_item_price' => 'decimal:2',
+        'receipt_configured_at' => 'datetime',
+        'expected_return_at' => 'datetime',
+        'actual_return_at' => 'datetime',
     ];
 
     /**
@@ -42,11 +60,19 @@ class TransferItem extends Model
     }
 
     /**
-     * Get the destination item (if merged).
+     * Get the destination item (if merged or created).
      */
     public function destinationItem(): BelongsTo
     {
         return $this->belongsTo(Item::class, 'destination_item_id');
+    }
+
+    /**
+     * Get the item to merge with (if configured).
+     */
+    public function mergeWithItem(): BelongsTo
+    {
+        return $this->belongsTo(Item::class, 'merge_with_item_id');
     }
 
     /**
@@ -55,5 +81,64 @@ class TransferItem extends Model
     public function isMerged(): bool
     {
         return $this->merged;
+    }
+
+    /**
+     * Check if receipt has been configured for this item.
+     */
+    public function hasReceiptConfiguration(): bool
+    {
+        return !is_null($this->completion_option);
+    }
+
+    /**
+     * Get the effective quantity (approved if set, otherwise requested).
+     */
+    public function getEffectiveQuantityAttribute(): int
+    {
+        return $this->quantity_approved ?? $this->quantity;
+    }
+
+    /**
+     * Check if this item is ready for completion (has receipt config and quantities).
+     */
+    public function isReadyForCompletion(): bool
+    {
+        return $this->hasReceiptConfiguration() && $this->source_item_id !== null;
+    }
+
+    /**
+     * Check if this is a loan transfer item.
+     */
+    public function isLoan(): bool
+    {
+        return $this->transfer_type === 'loan';
+    }
+
+    /**
+     * Check if this is a permanent transfer item.
+     */
+    public function isPermanent(): bool
+    {
+        return $this->transfer_type === 'permanent';
+    }
+
+    /**
+     * Check if this loan item is overdue.
+     */
+    public function isOverdue(): bool
+    {
+        if (!$this->isLoan() || !$this->expected_return_at) {
+            return false;
+        }
+        return $this->actual_return_at === null && now()->isAfter($this->expected_return_at);
+    }
+
+    /**
+     * Check if this loan item has been returned.
+     */
+    public function isReturned(): bool
+    {
+        return $this->isLoan() && $this->actual_return_at !== null;
     }
 }

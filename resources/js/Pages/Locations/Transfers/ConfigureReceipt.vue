@@ -6,20 +6,78 @@ import SecondaryButton from '@/Components/SecondaryButton.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
 import TextInput from '@/Components/TextInput.vue';
-import { computed } from 'vue';
+import { computed, reactive } from 'vue';
 
 interface Location { id: number; name: string }
 interface Item { id: number; name: string; sku: string | null; quantity_on_hand: number; price?: number | null }
 interface SuggestedMatch extends Item { confidence?: number }
+interface TransferItemData {
+  id: number
+  source_item_id: number | null
+  source_item: Item | null
+  quantity: number
+  quantity_approved: number | null
+  transfer_type: 'permanent' | 'loan'
+  expected_return_at: string | null
+  completion_option: string | null
+  merge_with_item_id: number | null
+  merge_with_item: Item | null
+  new_item_name: string | null
+  new_item_sku: string | null
+  new_item_price: number | null
+  new_item_notes: string | null
+  receipt_configured_at: string | null
+  suggested_match: SuggestedMatch | null
+}
 
 const props = defineProps<{
   location: Location
   transfer: any
   destinationItems: Item[]
+  transferItems?: TransferItemData[]
+  // Legacy single-item props for backward compatibility
   suggestedMatch: SuggestedMatch | null
   sourceItem: Item | null
 }>()
 
+// Determine if we have multiple items
+const hasMultipleItems = computed(() => (props.transferItems?.length ?? 0) > 1)
+const itemCount = computed(() => props.transferItems?.length ?? 1)
+
+// Build per-item form state
+interface ItemFormState {
+  transfer_item_id: number
+  completion_option: 'merge_suggested' | 'merge_manual' | 'create_new'
+  merge_with_item_id: number | null
+  new_item_name: string
+  new_item_sku: string
+  new_item_price: number | null
+  new_item_notes: string
+}
+
+const getDefaultOption = (item: TransferItemData): 'merge_suggested' | 'merge_manual' | 'create_new' => {
+  if (item.completion_option) {
+    return item.completion_option as 'merge_suggested' | 'merge_manual' | 'create_new'
+  }
+  if (item.suggested_match && item.suggested_match.confidence && item.suggested_match.confidence >= 70) {
+    return 'merge_suggested'
+  }
+  return 'create_new'
+}
+
+const itemForms = reactive<ItemFormState[]>(
+  (props.transferItems ?? []).map(item => ({
+    transfer_item_id: item.id,
+    completion_option: getDefaultOption(item),
+    merge_with_item_id: item.merge_with_item_id ?? item.suggested_match?.id ?? null,
+    new_item_name: item.new_item_name ?? item.source_item?.name ?? '',
+    new_item_sku: item.new_item_sku ?? item.source_item?.sku ?? '',
+    new_item_price: item.new_item_price ?? item.source_item?.price ?? null,
+    new_item_notes: item.new_item_notes ?? '',
+  }))
+)
+
+// Legacy single-item form for backward compatibility
 const defaultOption = computed(() => {
   if (props.suggestedMatch && props.suggestedMatch.confidence && props.suggestedMatch.confidence >= 70) {
     return 'merge_suggested';
@@ -28,31 +86,46 @@ const defaultOption = computed(() => {
 });
 
 const form = useForm({
+  items: [] as ItemFormState[],
+  // Legacy fields for single-item backward compatibility
   completion_option: (props.transfer.completion_option ?? defaultOption.value) as 'merge_suggested' | 'merge_manual' | 'create_new',
   merge_with_item_id: (props.transfer.merge_with_item_id ?? props.suggestedMatch?.id ?? null) as number | null,
-  create_new_item: false, // derived below
+  create_new_item: false,
   new_item_name: props.transfer.new_item_name ?? props.sourceItem?.name ?? '',
   new_item_sku: props.transfer.new_item_sku ?? props.sourceItem?.sku ?? '',
   new_item_price: props.transfer.new_item_price ?? props.sourceItem?.price ?? null,
   new_item_notes: props.transfer.new_item_notes ?? '',
 })
 
-// Keep create_new_item in sync with completion_option
-const syncCreateNew = () => {
-  form.create_new_item = form.completion_option === 'create_new'
-}
-syncCreateNew()
+const handleItemOptionChange = (index: number, option: 'merge_suggested' | 'merge_manual' | 'create_new') => {
+  const itemForm = itemForms[index]
+  const transferItem = props.transferItems?.[index]
+  itemForm.completion_option = option
 
+  if (option === 'merge_suggested' && transferItem?.suggested_match) {
+    itemForm.merge_with_item_id = transferItem.suggested_match.id
+  } else if (option === 'merge_manual') {
+    itemForm.merge_with_item_id = null
+  } else if (option === 'create_new') {
+    itemForm.merge_with_item_id = null
+    if (transferItem?.source_item) {
+      itemForm.new_item_name = transferItem.source_item.name
+      itemForm.new_item_sku = transferItem.source_item.sku || ''
+      itemForm.new_item_price = transferItem.source_item.price ?? null
+      itemForm.new_item_notes = ''
+    }
+  }
+}
+
+// Legacy single-item handler
 const handleCompletionOptionChange = (option: 'merge_suggested' | 'merge_manual' | 'create_new') => {
   form.completion_option = option;
-
   if (option === 'merge_suggested' && props.suggestedMatch) {
     form.merge_with_item_id = props.suggestedMatch.id;
   } else if (option === 'merge_manual') {
     form.merge_with_item_id = null;
   } else if (option === 'create_new') {
     form.merge_with_item_id = null;
-    // Pre-fill new item fields from source item
     if (props.sourceItem) {
       form.new_item_name = props.sourceItem.name;
       form.new_item_sku = props.sourceItem.sku || '';
@@ -60,16 +133,20 @@ const handleCompletionOptionChange = (option: 'merge_suggested' | 'merge_manual'
       form.new_item_notes = '';
     }
   }
-  syncCreateNew();
-};
+  form.create_new_item = option === 'create_new'
+}
 
 const submit = () => {
-  // Map selection to expected payload for backend complete() which also supports saving while pending
-  syncCreateNew()
+  // Use multi-item format if we have transferItems
+  if (props.transferItems && props.transferItems.length > 0) {
+    form.items = itemForms.map(item => ({ ...item }))
+  } else {
+    form.create_new_item = form.completion_option === 'create_new'
+  }
   form.post(route('locations.transfers.complete', [props.location.id, props.transfer.id]))
 }
 
-const hasSourceItem = computed(() => !!props.sourceItem)
+const hasSourceItem = computed(() => !!props.sourceItem || (props.transferItems?.some(ti => ti.source_item) ?? false))
 
 // For receiver-initiated ad-hoc transfers where sender has approved:
 // Saving receipt settings will auto-approve and complete the transfer in one step
@@ -86,6 +163,19 @@ const getConfidenceColor = (confidence: number) => {
   if (confidence >= 50) return 'bg-yellow-100 text-yellow-800';
   return 'bg-gray-100 text-gray-700';
 };
+
+// Check if all items are configured
+const allItemsConfigured = computed(() => {
+  return itemForms.every(item => {
+    if (item.completion_option === 'create_new') {
+      return !!item.new_item_name
+    }
+    if (item.completion_option === 'merge_suggested' || item.completion_option === 'merge_manual') {
+      return !!item.merge_with_item_id
+    }
+    return false
+  })
+})
 </script>
 
 <template>
@@ -139,209 +229,141 @@ const getConfidenceColor = (confidence: number) => {
         <!-- Main Content Card -->
         <div class="overflow-hidden bg-white shadow-lg sm:rounded-lg border border-gray-200">
           <div class="bg-gradient-to-r from-indigo-500 to-indigo-600 px-6 py-8 text-white">
-            <h3 class="text-2xl font-bold">How would you like to receive these items?</h3>
+            <h3 class="text-2xl font-bold">
+              How would you like to receive {{ itemCount > 1 ? `these ${itemCount} items` : 'this item' }}?
+            </h3>
             <p class="mt-2 text-indigo-100">
-              Choose whether to merge with an existing item or create a new one at <strong>{{ location.name }}</strong>.
+              Choose whether to merge with existing items or create new ones at <strong>{{ location.name }}</strong>.
               You can change this later before the transfer completes.
             </p>
           </div>
 
           <div class="p-8 space-y-6">
-            <!-- Source Item Info (if available) -->
-            <div v-if="hasSourceItem && sourceItem" class="rounded-lg bg-gray-50 border border-gray-200 p-5">
-              <div class="flex items-start gap-3">
-                <svg class="h-6 w-6 text-gray-400 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
-                </svg>
-                <div class="flex-1">
-                  <h4 class="text-sm font-medium text-gray-900">Incoming Item</h4>
-                  <p class="mt-1 text-base font-semibold text-gray-900">{{ sourceItem.name }}</p>
-                  <div class="mt-1 flex gap-4 text-sm text-gray-600">
-                    <span v-if="sourceItem.sku">SKU: {{ sourceItem.sku }}</span>
-                    <span v-if="sourceItem.price">Price: ${{ sourceItem.price }}</span>
+            <form @submit.prevent="submit" class="space-y-8">
+              <!-- Multi-Item Configuration -->
+              <div v-for="(itemForm, index) in itemForms" :key="itemForm.transfer_item_id" class="space-y-4">
+                <!-- Item Header -->
+                <div class="flex items-center gap-3 pb-2" :class="{ 'border-t pt-6': index > 0 }">
+                  <div class="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-100 text-indigo-700 font-semibold text-sm">
+                    {{ index + 1 }}
                   </div>
+                  <div class="flex-1">
+                    <h4 class="text-lg font-semibold text-gray-900">
+                      {{ transferItems?.[index]?.source_item?.name ?? 'Unknown Item' }}
+                    </h4>
+                    <p class="text-sm text-gray-500">
+                      Quantity: {{ transferItems?.[index]?.quantity ?? 0 }}
+                      <span v-if="transferItems?.[index]?.source_item?.sku"> · SKU: {{ transferItems[index].source_item.sku }}</span>
+                      <span v-if="transferItems?.[index]?.source_item?.price"> · ${{ transferItems[index].source_item.price }}</span>
+                    </p>
+                  </div>
+                  <!-- Transfer Type Badge -->
+                  <span :class="transferItems?.[index]?.transfer_type === 'loan' ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800'"
+                        class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium">
+                    {{ transferItems?.[index]?.transfer_type === 'loan' ? 'Loan' : 'Permanent' }}
+                  </span>
+                  <span v-if="transferItems?.[index]?.transfer_type === 'loan' && transferItems?.[index]?.expected_return_at"
+                        class="text-xs text-gray-500">
+                    Return: {{ new Date(transferItems[index].expected_return_at!).toLocaleDateString() }}
+                  </span>
+                  <span v-if="transferItems?.[index]?.receipt_configured_at" class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                    Configured
+                  </span>
                 </div>
-              </div>
-            </div>
 
-            <!-- No Source Item Yet -->
-            <div v-else class="rounded-lg border-2 border-dashed border-amber-300 bg-amber-50 p-5">
-              <div class="flex items-start gap-3">
-                <svg class="h-6 w-6 text-amber-500 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-                <div>
-                  <h4 class="text-sm font-medium text-amber-900">Waiting for Sender</h4>
-                  <p class="mt-1 text-sm text-amber-800">
-                    The sender hasn't selected an item yet. You can still configure your preferred receipt option now, and we'll save it for when they do.
-                  </p>
-                </div>
-              </div>
-            </div>
+                <!-- Receipt Options for this item -->
+                <div class="space-y-3 pl-11">
+                  <!-- Option 1: Merge with Suggested Match (if available) -->
+                  <div v-if="transferItems?.[index]?.suggested_match"
+                       class="border-2 rounded-lg p-4 cursor-pointer transition-all hover:shadow-sm"
+                       :class="itemForm.completion_option === 'merge_suggested'
+                           ? 'border-indigo-500 bg-indigo-50'
+                           : 'border-gray-200 hover:border-indigo-300 bg-white'"
+                       @click="handleItemOptionChange(index, 'merge_suggested')">
+                    <div class="flex items-start gap-3">
+                      <input type="radio" :id="`merge_suggested_${index}`" value="merge_suggested"
+                             v-model="itemForm.completion_option"
+                             @change="handleItemOptionChange(index, 'merge_suggested')"
+                             class="mt-1 h-4 w-4 text-indigo-600 focus:ring-indigo-500" />
+                      <div class="flex-1">
+                        <div class="flex items-center gap-2">
+                          <label :for="`merge_suggested_${index}`" class="font-medium text-gray-900 cursor-pointer">
+                            Merge with Suggested Match
+                          </label>
+                          <span :class="['inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold', getConfidenceColor(transferItems[index].suggested_match?.confidence ?? 0)]">
+                            {{ transferItems[index].suggested_match?.confidence ?? 0 }}% match
+                          </span>
+                        </div>
+                        <p class="mt-1 text-sm text-gray-600">
+                          {{ transferItems[index].suggested_match?.name }}
+                          <span v-if="transferItems[index].suggested_match?.sku" class="text-gray-500">({{ transferItems[index].suggested_match.sku }})</span>
+                        </p>
+                      </div>
+                    </div>
+                  </div>
 
-            <form @submit.prevent="submit" class="space-y-6">
-              <!-- Receipt Options -->
-              <div class="space-y-4">
-                <h4 class="text-lg font-semibold text-gray-900">Select Receipt Option</h4>
-
-                <!-- Option 1: Merge with Suggested Match (if available) -->
-                <div v-if="suggestedMatch"
-                     class="border-2 rounded-xl p-6 cursor-pointer transition-all hover:shadow-md"
-                     :class="form.completion_option === 'merge_suggested'
-                         ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500 shadow-md'
-                         : 'border-gray-300 hover:border-indigo-300 bg-white'"
-                     @click="handleCompletionOptionChange('merge_suggested')">
-                  <div class="flex items-start gap-4">
-                    <input
-                      type="radio"
-                      id="merge_suggested"
-                      value="merge_suggested"
-                      v-model="form.completion_option"
-                      @change="handleCompletionOptionChange('merge_suggested')"
-                      class="mt-1.5 h-5 w-5 text-indigo-600 focus:ring-indigo-500"
-                    />
-                    <div class="flex-1">
-                      <div class="flex items-center gap-2">
-                        <label for="merge_suggested" class="text-lg font-semibold text-gray-900 cursor-pointer">
-                          Merge with Suggested Match
+                  <!-- Option 2: Manual Merge -->
+                  <div class="border-2 rounded-lg p-4 cursor-pointer transition-all hover:shadow-sm"
+                       :class="itemForm.completion_option === 'merge_manual'
+                           ? 'border-indigo-500 bg-indigo-50'
+                           : 'border-gray-200 hover:border-indigo-300 bg-white'"
+                       @click="handleItemOptionChange(index, 'merge_manual')">
+                    <div class="flex items-start gap-3">
+                      <input type="radio" :id="`merge_manual_${index}`" value="merge_manual"
+                             v-model="itemForm.completion_option"
+                             @change="handleItemOptionChange(index, 'merge_manual')"
+                             class="mt-1 h-4 w-4 text-indigo-600 focus:ring-indigo-500" />
+                      <div class="flex-1">
+                        <label :for="`merge_manual_${index}`" class="font-medium text-gray-900 cursor-pointer">
+                          Merge with Existing Item
                         </label>
-                        <span :class="['inline-flex items-center px-3 py-1 rounded-full text-xs font-bold', getConfidenceColor(suggestedMatch.confidence ?? 0)]">
-                          {{ suggestedMatch.confidence ?? 0 }}% match
-                        </span>
-                      </div>
-                      <p class="mt-2 text-sm text-gray-700">
-                        Add quantity to existing item: <strong class="text-gray-900">{{ suggestedMatch.name }}</strong>
-                        <span v-if="suggestedMatch.sku" class="text-gray-600">(SKU: {{ suggestedMatch.sku }})</span>
-                      </p>
-                      <div class="mt-3 flex items-center gap-4 text-sm text-gray-600">
-                        <span class="flex items-center gap-1">
-                          <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
-                          </svg>
-                          Current quantity: {{ suggestedMatch.quantity_on_hand }} units
-                        </span>
-                        <span v-if="suggestedMatch.price" class="flex items-center gap-1">
-                          <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                          </svg>
-                          Price: ${{ suggestedMatch.price }}
-                        </span>
+                        <div v-if="itemForm.completion_option === 'merge_manual'" class="mt-3" @click.stop>
+                          <select v-model="itemForm.merge_with_item_id"
+                                  class="block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm">
+                            <option :value="null">— Select an item —</option>
+                            <option v-for="item in destinationItems" :key="item.id" :value="item.id">
+                              {{ item.name }}<span v-if="item.sku"> ({{ item.sku }})</span> — {{ item.quantity_on_hand }} units
+                            </option>
+                          </select>
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
 
-                <!-- Option 2: Manual Merge -->
-                <div
-                     class="border-2 rounded-xl p-6 cursor-pointer transition-all hover:shadow-md"
-                     :class="form.completion_option === 'merge_manual'
-                         ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500 shadow-md'
-                         : 'border-gray-300 hover:border-indigo-300 bg-white'"
-                     @click="handleCompletionOptionChange('merge_manual')">
-                  <div class="flex items-start gap-4">
-                    <input
-                      type="radio"
-                      id="merge_manual"
-                      value="merge_manual"
-                      v-model="form.completion_option"
-                      @change="handleCompletionOptionChange('merge_manual')"
-                      class="mt-1.5 h-5 w-5 text-indigo-600 focus:ring-indigo-500"
-                    />
-                    <div class="flex-1">
-                      <label for="merge_manual" class="text-lg font-semibold text-gray-900 cursor-pointer">
-                        Merge with Existing Item (Manual Selection)
-                      </label>
-                      <p class="mt-2 text-sm text-gray-700">
-                        Choose a specific item from your inventory to merge with
-                      </p>
-
-                      <!-- Manual item selector (shown when this option is selected) -->
-                      <div v-if="form.completion_option === 'merge_manual'" class="mt-4">
-                        <InputLabel for="merge_with_item_id" value="Select destination item" class="text-sm font-medium text-gray-900" />
-                        <select
-                          id="merge_with_item_id"
-                          v-model="form.merge_with_item_id"
-                          class="mt-2 block w-full rounded-lg border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-base"
-                          @click.stop>
-                          <option :value="null">— Select an item —</option>
-                          <option v-for="item in destinationItems" :key="item.id" :value="item.id">
-                            {{ item.name }}<span v-if="item.sku"> (SKU: {{ item.sku }})</span> — {{ item.quantity_on_hand }} units
-                          </option>
-                        </select>
-                        <InputError :message="form.errors.merge_with_item_id" class="mt-2" />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Option 3: Create New Item -->
-                <div
-                     class="border-2 rounded-xl p-6 cursor-pointer transition-all hover:shadow-md"
-                     :class="form.completion_option === 'create_new'
-                         ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500 shadow-md'
-                         : 'border-gray-300 hover:border-indigo-300 bg-white'"
-                     @click="handleCompletionOptionChange('create_new')">
-                  <div class="flex items-start gap-4">
-                    <input
-                      type="radio"
-                      id="create_new"
-                      value="create_new"
-                      v-model="form.completion_option"
-                      @change="handleCompletionOptionChange('create_new')"
-                      class="mt-1.5 h-5 w-5 text-indigo-600 focus:ring-indigo-500"
-                    />
-                    <div class="flex-1">
-                      <label for="create_new" class="text-lg font-semibold text-gray-900 cursor-pointer">
-                        Create New Item
-                      </label>
-                      <p class="mt-2 text-sm text-gray-700">
-                        Add this as a brand new item in your inventory
-                      </p>
-
-                      <!-- New item fields (shown when this option is selected) -->
-                      <div v-if="form.completion_option === 'create_new'" class="mt-4 space-y-4" @click.stop>
-                        <div>
-                          <InputLabel for="new_item_name" value="Item Name *" class="text-sm font-medium text-gray-900" />
-                          <TextInput
-                            id="new_item_name"
-                            v-model="form.new_item_name"
-                            class="mt-2 block w-full"
-                            placeholder="Enter item name"
-                          />
-                          <InputError :message="form.errors.new_item_name" class="mt-2" />
-                        </div>
-
-                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <!-- Option 3: Create New Item -->
+                  <div class="border-2 rounded-lg p-4 cursor-pointer transition-all hover:shadow-sm"
+                       :class="itemForm.completion_option === 'create_new'
+                           ? 'border-indigo-500 bg-indigo-50'
+                           : 'border-gray-200 hover:border-indigo-300 bg-white'"
+                       @click="handleItemOptionChange(index, 'create_new')">
+                    <div class="flex items-start gap-3">
+                      <input type="radio" :id="`create_new_${index}`" value="create_new"
+                             v-model="itemForm.completion_option"
+                             @change="handleItemOptionChange(index, 'create_new')"
+                             class="mt-1 h-4 w-4 text-indigo-600 focus:ring-indigo-500" />
+                      <div class="flex-1">
+                        <label :for="`create_new_${index}`" class="font-medium text-gray-900 cursor-pointer">
+                          Create New Item
+                        </label>
+                        <div v-if="itemForm.completion_option === 'create_new'" class="mt-3 space-y-3" @click.stop>
                           <div>
-                            <InputLabel for="new_item_sku" value="SKU" class="text-sm font-medium text-gray-900" />
-                            <TextInput
-                              id="new_item_sku"
-                              v-model="form.new_item_sku"
-                              class="mt-2 block w-full"
-                              placeholder="Optional"
-                            />
+                            <InputLabel :for="`new_item_name_${index}`" value="Item Name *" class="text-sm font-medium text-gray-700" />
+                            <TextInput :id="`new_item_name_${index}`" v-model="itemForm.new_item_name"
+                                       class="mt-1 block w-full" placeholder="Enter item name" />
                           </div>
-                          <div>
-                            <InputLabel for="new_item_price" value="Price" class="text-sm font-medium text-gray-900" />
-                            <TextInput
-                              id="new_item_price"
-                              type="number"
-                              step="0.01"
-                              v-model="form.new_item_price as any"
-                              class="mt-2 block w-full"
-                              placeholder="0.00"
-                            />
+                          <div class="grid grid-cols-2 gap-3">
+                            <div>
+                              <InputLabel :for="`new_item_sku_${index}`" value="SKU" class="text-sm font-medium text-gray-700" />
+                              <TextInput :id="`new_item_sku_${index}`" v-model="itemForm.new_item_sku"
+                                         class="mt-1 block w-full" placeholder="Optional" />
+                            </div>
+                            <div>
+                              <InputLabel :for="`new_item_price_${index}`" value="Price" class="text-sm font-medium text-gray-700" />
+                              <TextInput :id="`new_item_price_${index}`" type="number" step="0.01"
+                                         v-model="itemForm.new_item_price as any"
+                                         class="mt-1 block w-full" placeholder="0.00" />
+                            </div>
                           </div>
-                        </div>
-
-                        <div>
-                          <InputLabel for="new_item_notes" value="Notes" class="text-sm font-medium text-gray-900" />
-                          <TextInput
-                            id="new_item_notes"
-                            v-model="form.new_item_notes"
-                            class="mt-2 block w-full"
-                            placeholder="Optional notes"
-                          />
                         </div>
                       </div>
                     </div>
@@ -359,7 +381,7 @@ const getConfidenceColor = (confidence: number) => {
                     Back to Transfer
                   </SecondaryButton>
                 </Link>
-                <PrimaryButton :disabled="form.processing" :class="[willAutoCompleteOnSave ? 'bg-green-600 hover:bg-green-700' : '', 'px-8 py-3 text-base']">
+                <PrimaryButton :disabled="form.processing || !allItemsConfigured" :class="[willAutoCompleteOnSave ? 'bg-green-600 hover:bg-green-700' : '', 'px-8 py-3 text-base']">
                   <svg v-if="!form.processing" class="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
                   </svg>
@@ -367,7 +389,7 @@ const getConfidenceColor = (confidence: number) => {
                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                     <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                   </svg>
-                  {{ willAutoCompleteOnSave ? 'Save & Complete Transfer' : 'Save Receipt Settings' }}
+                  {{ willAutoCompleteOnSave ? `Save & Complete Transfer (${itemCount} item${itemCount > 1 ? 's' : ''})` : 'Save Receipt Settings' }}
                 </PrimaryButton>
               </div>
             </form>

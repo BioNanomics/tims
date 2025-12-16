@@ -65,8 +65,8 @@ class TransferController extends Controller
     {
         Gate::authorize('manageInventory', $location);
 
-        // Get items from this location (for outgoing transfers)
-        $items = $location->items()->orderBy('name')->get();
+        // Get items from this location (for outgoing transfers) with vendor relationships
+        $items = $location->items()->with('vendors')->orderBy('name')->get();
 
         // Get trusted locations (where we can send/request transfers with auto-approval)
         $outgoingTrusted = $location->outgoingTrustRequests()
@@ -125,8 +125,9 @@ class TransferController extends Controller
             return response()->json(['error' => 'No trust relationship with this location.'], 403);
         }
 
-        // Get all items with appended attributes (available_quantity, checked_out_quantity)
+        // Get all items with appended attributes (available_quantity, checked_out_quantity) and vendor relationships
         $items = $sourceLocation->items()
+            ->with('vendors')
             ->orderBy('name')
             ->get()
             ->map(fn ($item) => [
@@ -136,6 +137,11 @@ class TransferController extends Controller
                 'quantity_on_hand' => $item->quantity_on_hand,
                 'available_quantity' => $item->available_quantity,
                 'checked_out_quantity' => $item->checked_out_quantity,
+                'vendors' => $item->vendors->map(fn ($vendor) => [
+                    'id' => $vendor->id,
+                    'name' => $vendor->name,
+                    'item_number' => $vendor->pivot->item_number,
+                ]),
             ]);
 
         return response()->json($items);
@@ -143,45 +149,119 @@ class TransferController extends Controller
 
     /**
      * Store a newly created transfer.
+     *
+     * Supports both single-item (legacy) and multi-item formats:
+     * - Legacy: item_id + quantity (single item)
+     * - Multi-item: items[] array with each item having item_id, quantity, and optional receipt config
      */
     public function store(Request $request, Location $location)
     {
         Gate::authorize('manageInventory', $location);
 
         $isAdHoc = $request->boolean('use_pairing_code');
+        $isMultiItem = $request->has('items') && is_array($request->input('items'));
+        $usedLegacyFormat = !$isMultiItem && ($request->has('item_id') || $request->has('quantity'));
 
         // Different validation rules for trusted vs ad-hoc transfers
         if ($isAdHoc) {
             // Ad-hoc transfer - no destination/source location required
-            $validated = $request->validate([
-                'direction' => 'required|in:outgoing,incoming',
-                'use_pairing_code' => 'required|boolean',
-                'item_id' => 'required_if:direction,outgoing|nullable|exists:items,id',
-                'quantity' => 'required_if:direction,outgoing|nullable|integer|min:1',
-                'transfer_type' => 'required|in:permanent,loan',
-                'expected_return_at' => 'required_if:transfer_type,loan|nullable|date|after:now',
-                'notes' => 'nullable|string',
-            ]);
+            if ($isMultiItem) {
+                $validated = $request->validate([
+                    'direction' => 'required|in:outgoing,incoming',
+                    'use_pairing_code' => 'required|boolean',
+                    'items' => 'required_if:direction,outgoing|array|min:1',
+                    'items.*.item_id' => 'required|exists:items,id',
+                    'items.*.quantity' => 'required|integer|min:1',
+                    // Per-item transfer type
+                    'items.*.transfer_type' => 'required|in:permanent,loan',
+                    'items.*.expected_return_at' => 'nullable|date|after:now',
+                    // Legacy transfer_type at transfer level for backward compatibility
+                    'transfer_type' => 'nullable|in:permanent,loan',
+                    'expected_return_at' => 'nullable|date|after:now',
+                    'notes' => 'nullable|string',
+                ]);
+            } else {
+                $validated = $request->validate([
+                    'direction' => 'required|in:outgoing,incoming',
+                    'use_pairing_code' => 'required|boolean',
+                    'item_id' => 'required_if:direction,outgoing|nullable|exists:items,id',
+                    'quantity' => 'required_if:direction,outgoing|nullable|integer|min:1',
+                    'transfer_type' => 'required|in:permanent,loan',
+                    'expected_return_at' => 'required_if:transfer_type,loan|nullable|date|after:now',
+                    'notes' => 'nullable|string',
+                ]);
+                // Convert legacy format to items array
+                if (isset($validated['item_id']) && isset($validated['quantity'])) {
+                    $validated['items'] = [[
+                        'item_id' => $validated['item_id'],
+                        'quantity' => $validated['quantity'],
+                        'transfer_type' => $validated['transfer_type'] ?? 'permanent',
+                        'expected_return_at' => $validated['expected_return_at'] ?? null,
+                    ]];
+                }
+            }
         } else {
             // Trusted transfer - destination/source required
-            $rules = [
-                'direction' => 'required|in:outgoing,incoming',
-                'other_location_id' => 'required|exists:locations,id|different:' . $location->id,
-                'item_id' => 'required|exists:items,id',
-                'quantity' => 'required|integer|min:1',
-                'transfer_type' => 'required|in:permanent,loan',
-                'expected_return_at' => 'required_if:transfer_type,loan|nullable|date|after:now',
-                'notes' => 'nullable|string',
-                // Receipt configuration (for incoming transfers only)
-                'completion_option' => 'nullable|in:merge_suggested,merge_manual,create_new',
-                'merge_with_item_id' => 'nullable|exists:items,id',
-                'new_item_name' => 'nullable|string|max:255',
-                'new_item_sku' => 'nullable|string|max:255',
-                'new_item_price' => 'nullable|numeric|min:0',
-                'new_item_notes' => 'nullable|string',
-            ];
+            if ($isMultiItem) {
+                $rules = [
+                    'direction' => 'required|in:outgoing,incoming',
+                    'other_location_id' => 'required|exists:locations,id|different:' . $location->id,
+                    'items' => 'required|array|min:1',
+                    'items.*.item_id' => 'required|exists:items,id',
+                    'items.*.quantity' => 'required|integer|min:1',
+                    // Per-item transfer type
+                    'items.*.transfer_type' => 'required|in:permanent,loan',
+                    'items.*.expected_return_at' => 'nullable|date|after:now',
+                    // Per-item receipt configuration
+                    'items.*.completion_option' => 'nullable|in:merge_suggested,merge_manual,create_new',
+                    'items.*.merge_with_item_id' => 'nullable|exists:items,id',
+                    'items.*.new_item_name' => 'nullable|string|max:255',
+                    'items.*.new_item_sku' => 'nullable|string|max:255',
+                    'items.*.new_item_price' => 'nullable|numeric|min:0',
+                    'items.*.new_item_notes' => 'nullable|string',
+                    // Legacy transfer_type at transfer level for backward compatibility
+                    'transfer_type' => 'nullable|in:permanent,loan',
+                    'expected_return_at' => 'nullable|date|after:now',
+                    'notes' => 'nullable|string',
+                ];
+            } else {
+                $rules = [
+                    'direction' => 'required|in:outgoing,incoming',
+                    'other_location_id' => 'required|exists:locations,id|different:' . $location->id,
+                    'item_id' => 'required|exists:items,id',
+                    'quantity' => 'required|integer|min:1',
+                    // Transfer type (legacy single-item or fallback)
+                    'transfer_type' => 'required|in:permanent,loan',
+                    'expected_return_at' => 'required_if:transfer_type,loan|nullable|date|after:now',
+                    'notes' => 'nullable|string',
+                    // Receipt configuration (for incoming transfers only) - legacy single item
+                    'completion_option' => 'nullable|in:merge_suggested,merge_manual,create_new',
+                    'merge_with_item_id' => 'nullable|exists:items,id',
+                    'new_item_name' => 'nullable|string|max:255',
+                    'new_item_sku' => 'nullable|string|max:255',
+                    'new_item_price' => 'nullable|numeric|min:0',
+                    'new_item_notes' => 'nullable|string',
+                ];
+            }
 
             $validated = $request->validate($rules);
+
+            // Convert legacy format to items array
+            if (!$isMultiItem && isset($validated['item_id']) && isset($validated['quantity'])) {
+                $validated['items'] = [[
+                    'item_id' => $validated['item_id'],
+                    'quantity' => $validated['quantity'],
+                    // Per-item transfer type (use transfer-level for legacy format)
+                    'transfer_type' => $validated['transfer_type'] ?? 'permanent',
+                    'expected_return_at' => $validated['expected_return_at'] ?? null,
+                    'completion_option' => $validated['completion_option'] ?? null,
+                    'merge_with_item_id' => $validated['merge_with_item_id'] ?? null,
+                    'new_item_name' => $validated['new_item_name'] ?? null,
+                    'new_item_sku' => $validated['new_item_sku'] ?? null,
+                    'new_item_price' => $validated['new_item_price'] ?? null,
+                    'new_item_notes' => $validated['new_item_notes'] ?? null,
+                ]];
+            }
         }
 
         DB::beginTransaction();
@@ -192,13 +272,36 @@ class TransferController extends Controller
 
                 if ($validated['direction'] === 'outgoing') {
                     // Sender-initiated: we are source, destination unknown
-                    $item = Item::findOrFail($validated['item_id']);
+                    // Validate all items first
+                    $items = $validated['items'] ?? [];
+                    $totalQuantity = 0;
+                    $validatedItems = [];
 
-                    if ($item->location_id !== $location->id) {
-                        return back()->withErrors(['item_id' => 'Item does not belong to this location.']);
-                    }
-                    if ($item->available_quantity < $validated['quantity']) {
-                        return back()->withErrors(['quantity' => "Cannot transfer {$validated['quantity']} units. Only {$item->available_quantity} units available in stock."]);
+                    foreach ($items as $index => $itemData) {
+                        $item = Item::findOrFail($itemData['item_id']);
+
+                        // Use legacy error keys if legacy format was used
+                        $itemIdKey = $usedLegacyFormat ? 'item_id' : "items.{$index}.item_id";
+                        $quantityKey = $usedLegacyFormat ? 'quantity' : "items.{$index}.quantity";
+
+                        if ($item->location_id !== $location->id) {
+                            return back()->withErrors([$itemIdKey => "Item '{$item->name}' does not belong to this location."]);
+                        }
+                        if ($item->available_quantity < $itemData['quantity']) {
+                            return back()->withErrors([$quantityKey => "Cannot transfer {$itemData['quantity']} units of '{$item->name}'. Only {$item->available_quantity} units available."]);
+                        }
+
+                        // Get per-item transfer type, falling back to transfer-level or default
+                        $itemTransferType = $itemData['transfer_type'] ?? $validated['transfer_type'] ?? 'permanent';
+                        $itemExpectedReturn = $itemData['expected_return_at'] ?? ($itemTransferType === 'loan' ? ($validated['expected_return_at'] ?? null) : null);
+
+                        $validatedItems[] = [
+                            'item' => $item,
+                            'quantity' => $itemData['quantity'],
+                            'transfer_type' => $itemTransferType,
+                            'expected_return_at' => $itemExpectedReturn,
+                        ];
+                        $totalQuantity += $itemData['quantity'];
                     }
 
                     $transfer = Transfer::create([
@@ -206,7 +309,7 @@ class TransferController extends Controller
                         'destination_location_id' => null, // Will be set when receiver joins
                         'transfer_type' => $validated['transfer_type'],
                         'status' => 'pending',
-                        'quantity_requested' => $validated['quantity'],
+                        'quantity_requested' => $totalQuantity, // Total across all items (for backward compat)
                         'requested_by_user_id' => $request->user()->id,
                         'expected_return_at' => $validated['expected_return_at'] ?? null,
                         'notes' => $validated['notes'] ?? null,
@@ -218,24 +321,31 @@ class TransferController extends Controller
                         'sender_approved_by_user_id' => null,
                     ]);
 
-                    // Create transfer item
-                    TransferItem::create([
-                        'transfer_id' => $transfer->id,
-                        'source_item_id' => $item->id,
-                        'quantity' => $validated['quantity'],
-                    ]);
+                    // Create transfer items for each item
+                    foreach ($validatedItems as $validatedItem) {
+                        TransferItem::create([
+                            'transfer_id' => $transfer->id,
+                            'source_item_id' => $validatedItem['item']->id,
+                            'quantity' => $validatedItem['quantity'],
+                            'transfer_type' => $validatedItem['transfer_type'],
+                            'expected_return_at' => $validatedItem['expected_return_at'],
+                        ]);
 
-                    // Log history
-                    ItemHistory::log(
-                        $item,
-                        'transfer_requested',
-                        $request->user(),
-                        null,
-                        "Ad-hoc transfer initiated",
-                        ['transfer_id' => $transfer->id]
-                    );
+                        // Log history for each item
+                        ItemHistory::log(
+                            $validatedItem['item'],
+                            'transfer_requested',
+                            $request->user(),
+                            null,
+                            "Ad-hoc transfer initiated",
+                            ['transfer_id' => $transfer->id]
+                        );
+                    }
 
-                    $successMessage = "Transfer created! Share the link with the recipient to complete the transfer.";
+                    $itemCount = count($validatedItems);
+                    $successMessage = $itemCount > 1
+                        ? "Transfer created with {$itemCount} items! Share the link with the recipient to complete the transfer."
+                        : "Transfer created! Share the link with the recipient to complete the transfer.";
                 } else {
                     // Receiver-initiated: we are destination, source unknown
                     // Can't select items since source is unknown
@@ -272,14 +382,42 @@ class TransferController extends Controller
                     $destinationLocation = $location;
                 }
 
-                // Verify item belongs to source location
-                $item = Item::findOrFail($validated['item_id']);
-                if ($item->location_id !== $sourceLocationId) {
-                    return back()->withErrors(['item_id' => 'Item does not belong to the source location.']);
-                }
+                // Validate all items first
+                $items = $validated['items'] ?? [];
+                $totalQuantity = 0;
+                $validatedItems = [];
 
-                if ($item->available_quantity < $validated['quantity']) {
-                    return back()->withErrors(['quantity' => "Cannot transfer {$validated['quantity']} units. Only {$item->available_quantity} units available in stock."]);
+                foreach ($items as $index => $itemData) {
+                    $item = Item::findOrFail($itemData['item_id']);
+
+                    // Use legacy error keys if legacy format was used
+                    $itemIdKey = $usedLegacyFormat ? 'item_id' : "items.{$index}.item_id";
+                    $quantityKey = $usedLegacyFormat ? 'quantity' : "items.{$index}.quantity";
+
+                    if ($item->location_id !== $sourceLocationId) {
+                        return back()->withErrors([$itemIdKey => "Item '{$item->name}' does not belong to the source location."]);
+                    }
+                    if ($item->available_quantity < $itemData['quantity']) {
+                        return back()->withErrors([$quantityKey => "Cannot transfer {$itemData['quantity']} units of '{$item->name}'. Only {$item->available_quantity} units available."]);
+                    }
+
+                    // Get per-item transfer type, falling back to transfer-level or default
+                    $itemTransferType = $itemData['transfer_type'] ?? $validated['transfer_type'] ?? 'permanent';
+                    $itemExpectedReturn = $itemData['expected_return_at'] ?? ($itemTransferType === 'loan' ? ($validated['expected_return_at'] ?? null) : null);
+
+                    $validatedItems[] = [
+                        'item' => $item,
+                        'quantity' => $itemData['quantity'],
+                        'transfer_type' => $itemTransferType,
+                        'expected_return_at' => $itemExpectedReturn,
+                        'completion_option' => $itemData['completion_option'] ?? null,
+                        'merge_with_item_id' => $itemData['merge_with_item_id'] ?? null,
+                        'new_item_name' => $itemData['new_item_name'] ?? null,
+                        'new_item_sku' => $itemData['new_item_sku'] ?? null,
+                        'new_item_price' => $itemData['new_item_price'] ?? null,
+                        'new_item_notes' => $itemData['new_item_notes'] ?? null,
+                    ];
+                    $totalQuantity += $itemData['quantity'];
                 }
 
                 // Verify trust relationship exists
@@ -296,7 +434,6 @@ class TransferController extends Controller
                 }
 
                 // Determine if approval is required from the other party
-                // If EITHER location requires approval, the non-initiator must approve
                 $requireApproval = $sourceLocation->require_transfer_approval || $destinationLocation->require_transfer_approval;
 
                 // Initiator is always considered approved (implicit approval by creation)
@@ -304,16 +441,13 @@ class TransferController extends Controller
                 $initiatorIsSender = $isOutgoing;
                 $initiatorIsReceiver = !$isOutgoing;
 
-                // Prepare receipt configuration data (only for incoming transfers)
+                // Check if any items have receipt configuration (for incoming transfers)
+                $hasReceiptConfig = $initiatorIsReceiver && collect($validatedItems)->contains(fn ($i) => $i['completion_option'] !== null);
+
+                // Prepare transfer-level receipt config for backward compatibility
                 $receiptConfig = [];
-                if ($initiatorIsReceiver && isset($validated['completion_option'])) {
+                if ($hasReceiptConfig) {
                     $receiptConfig = [
-                        'completion_option' => $validated['completion_option'],
-                        'merge_with_item_id' => $validated['merge_with_item_id'] ?? null,
-                        'new_item_name' => $validated['new_item_name'] ?? null,
-                        'new_item_sku' => $validated['new_item_sku'] ?? null,
-                        'new_item_price' => $validated['new_item_price'] ?? null,
-                        'new_item_notes' => $validated['new_item_notes'] ?? null,
                         'receipt_configured_at' => now(),
                         'receipt_configured_by_user_id' => $request->user()->id,
                     ];
@@ -326,7 +460,7 @@ class TransferController extends Controller
                         'destination_location_id' => $destinationLocationId,
                         'transfer_type' => $validated['transfer_type'],
                         'status' => 'pending',
-                        'quantity_requested' => $validated['quantity'],
+                        'quantity_requested' => $totalQuantity,
                         'requested_by_user_id' => $request->user()->id,
                         'expected_return_at' => $validated['expected_return_at'] ?? null,
                         'notes' => $validated['notes'] ?? null,
@@ -348,8 +482,8 @@ class TransferController extends Controller
                         'destination_location_id' => $destinationLocationId,
                         'transfer_type' => $validated['transfer_type'],
                         'status' => 'approved',
-                        'quantity_requested' => $validated['quantity'],
-                        'quantity_approved' => $validated['quantity'],
+                        'quantity_requested' => $totalQuantity,
+                        'quantity_approved' => $totalQuantity,
                         'requested_by_user_id' => $request->user()->id,
                         'approved_by_user_id' => $request->user()->id,
                         'expected_return_at' => $validated['expected_return_at'] ?? null,
@@ -364,24 +498,46 @@ class TransferController extends Controller
                     $successMessage = 'Transfer auto-approved! The destination can now receive the items.';
                 }
 
-                // Create transfer item
-                TransferItem::create([
-                    'transfer_id' => $transfer->id,
-                    'source_item_id' => $item->id,
-                    'quantity' => $validated['quantity'],
-                ]);
+                // Create transfer items for each item
+                foreach ($validatedItems as $validatedItem) {
+                    $transferItemData = [
+                        'transfer_id' => $transfer->id,
+                        'source_item_id' => $validatedItem['item']->id,
+                        'quantity' => $validatedItem['quantity'],
+                        'transfer_type' => $validatedItem['transfer_type'],
+                        'expected_return_at' => $validatedItem['expected_return_at'],
+                    ];
 
-                // Log history
-                ItemHistory::log(
-                    $item,
-                    'transfer_requested',
-                    $request->user(),
-                    null,
-                    $requireApproval
-                        ? "Trusted transfer created, awaiting approval from " . ($initiatorIsSender ? $destinationLocation->name : $sourceLocation->name)
-                        : "Trusted transfer auto-approved to {$destinationLocation->name}",
-                    ['transfer_id' => $transfer->id]
-                );
+                    // Add per-item receipt configuration if provided
+                    if ($validatedItem['completion_option']) {
+                        $transferItemData['completion_option'] = $validatedItem['completion_option'];
+                        $transferItemData['merge_with_item_id'] = $validatedItem['merge_with_item_id'];
+                        $transferItemData['new_item_name'] = $validatedItem['new_item_name'];
+                        $transferItemData['new_item_sku'] = $validatedItem['new_item_sku'];
+                        $transferItemData['new_item_price'] = $validatedItem['new_item_price'];
+                        $transferItemData['new_item_notes'] = $validatedItem['new_item_notes'];
+                        $transferItemData['receipt_configured_at'] = now();
+                    }
+
+                    // If auto-approved, set quantity_approved
+                    if (!$requireApproval) {
+                        $transferItemData['quantity_approved'] = $validatedItem['quantity'];
+                    }
+
+                    TransferItem::create($transferItemData);
+
+                    // Log history for each item
+                    ItemHistory::log(
+                        $validatedItem['item'],
+                        'transfer_requested',
+                        $request->user(),
+                        null,
+                        $requireApproval
+                            ? "Trusted transfer created, awaiting approval from " . ($initiatorIsSender ? $destinationLocation->name : $sourceLocation->name)
+                            : "Trusted transfer auto-approved to {$destinationLocation->name}",
+                        ['transfer_id' => $transfer->id]
+                    );
+                }
 
                 // If transfer is auto-approved AND receipt is pre-configured, complete it immediately
                 if (!$requireApproval && $transfer->hasReceiptConfiguration()) {
@@ -389,6 +545,11 @@ class TransferController extends Controller
                     $this->autoCompleteWithConfiguration($transfer, $request->user());
                     $transfer->refresh();
                     $successMessage = 'Transfer created and completed successfully!';
+                }
+
+                $itemCount = count($validatedItems);
+                if ($itemCount > 1) {
+                    $successMessage = str_replace('Transfer', "Transfer with {$itemCount} items", $successMessage);
                 }
             }
 
@@ -411,6 +572,7 @@ class TransferController extends Controller
 
     /**
      * Dedicated receipt configuration step for destination users.
+     * Supports multiple items per transfer.
      */
     public function configureReceipt(Location $location, Transfer $transfer): Response
     {
@@ -431,6 +593,7 @@ class TransferController extends Controller
             'senderApprovedBy',
             'receiverApprovedBy',
             'transferItems.sourceItem',
+            'transferItems.mergeWithItem',
         ]);
 
         $isDestination = $transfer->destination_location_id === $location->id;
@@ -447,12 +610,7 @@ class TransferController extends Controller
                 ->with('info', 'This transfer is not configurable in its current state.');
         }
 
-        $sourceItem = $transfer->transferItems->first()?->sourceItem;
-
-        // For ad-hoc transfers, enforce workflow constraints:
-        // - Sender must have joined (source_location_id must be set)
-        // - Source item must exist
-        // - For receiver-initiated transfers, sender must have approved
+        // For ad-hoc transfers, enforce workflow constraints
         if (!$transfer->is_trusted_transfer) {
             // Check if sender has joined
             if (!$transfer->source_location_id) {
@@ -460,10 +618,11 @@ class TransferController extends Controller
                     ->with('info', 'Waiting for the sender to join via the pairing link. You can configure receipt settings after they join.');
             }
 
-            // Check if source item exists
-            if (!$sourceItem) {
+            // Check if any source items exist
+            $hasSourceItems = $transfer->transferItems->contains(fn ($ti) => $ti->source_item_id !== null);
+            if (!$hasSourceItems) {
                 return redirect()->route('locations.transfers.show', [$location, $transfer])
-                    ->with('info', 'Waiting for the sender to select an item. You can configure receipt settings after they select an item.');
+                    ->with('info', 'Waiting for the sender to select items. You can configure receipt settings after they select items.');
             }
 
             // Determine if this is sender-initiated or receiver-initiated
@@ -481,32 +640,64 @@ class TransferController extends Controller
             }
         }
 
-        // Build suggestions and destination items if we have a source item context
-        $destinationItems = [];
-        $suggestedMatch = null;
+        // Get all destination items for manual selection
+        $destinationItems = Item::where('location_id', $location->id)
+            ->select(['id', 'name', 'sku', 'quantity_on_hand', 'price'])
+            ->orderBy('name')
+            ->get()
+            ->toArray();
 
-        if ($sourceItem) {
-            // Suggested match (>=50 confidence)
-            $matchedItems = Item::findMatchesFor($sourceItem, $location->id);
-            if ($matchedItems->isNotEmpty()) {
-                $best = $matchedItems->first();
-                if ($best->confidence >= 50) {
-                    $suggestedMatch = [
-                        'id' => $best->id,
-                        'name' => $best->name,
-                        'sku' => $best->sku,
-                        'quantity_on_hand' => $best->quantity_on_hand,
-                        'confidence' => $best->confidence,
-                        'price' => $best->price,
-                    ];
+        // Build per-item data with suggested matches
+        $itemsWithSuggestions = [];
+        foreach ($transfer->transferItems as $transferItem) {
+            $sourceItem = $transferItem->sourceItem;
+            $suggestedMatch = null;
+
+            if ($sourceItem) {
+                // Find suggested match for this specific item
+                $matchedItems = Item::findMatchesFor($sourceItem, $location->id);
+                if ($matchedItems->isNotEmpty()) {
+                    $best = $matchedItems->first();
+                    if ($best->confidence >= 50) {
+                        $suggestedMatch = [
+                            'id' => $best->id,
+                            'name' => $best->name,
+                            'sku' => $best->sku,
+                            'quantity_on_hand' => $best->quantity_on_hand,
+                            'confidence' => $best->confidence,
+                            'price' => $best->price,
+                        ];
+                    }
                 }
             }
 
-            $destinationItems = Item::where('location_id', $location->id)
-                ->select(['id', 'name', 'sku', 'quantity_on_hand', 'price'])
-                ->orderBy('name')
-                ->get()
-                ->toArray();
+            $itemsWithSuggestions[] = [
+                'id' => $transferItem->id,
+                'source_item_id' => $transferItem->source_item_id,
+                'source_item' => $sourceItem ? [
+                    'id' => $sourceItem->id,
+                    'name' => $sourceItem->name,
+                    'sku' => $sourceItem->sku,
+                    'price' => $sourceItem->price,
+                ] : null,
+                'quantity' => $transferItem->quantity,
+                'quantity_approved' => $transferItem->quantity_approved,
+                // Existing configuration (if any)
+                'completion_option' => $transferItem->completion_option,
+                'merge_with_item_id' => $transferItem->merge_with_item_id,
+                'merge_with_item' => $transferItem->mergeWithItem ? [
+                    'id' => $transferItem->mergeWithItem->id,
+                    'name' => $transferItem->mergeWithItem->name,
+                    'sku' => $transferItem->mergeWithItem->sku,
+                ] : null,
+                'new_item_name' => $transferItem->new_item_name,
+                'new_item_sku' => $transferItem->new_item_sku,
+                'new_item_price' => $transferItem->new_item_price,
+                'new_item_notes' => $transferItem->new_item_notes,
+                'receipt_configured_at' => $transferItem->receipt_configured_at,
+                // Suggested match for this item
+                'suggested_match' => $suggestedMatch,
+            ];
         }
 
         // Add join_url to transfer if it has a join_token
@@ -515,17 +706,18 @@ class TransferController extends Controller
             $transferData['join_url'] = $transfer->getJoinUrl();
         }
 
+        // For backward compatibility, also pass the first item's data as sourceItem/suggestedMatch
+        $firstItem = $itemsWithSuggestions[0] ?? null;
+
         return Inertia::render('Locations/Transfers/ConfigureReceipt', [
             'location' => $location,
             'transfer' => $transferData,
             'destinationItems' => $destinationItems,
-            'suggestedMatch' => $suggestedMatch,
-            'sourceItem' => $sourceItem ? [
-                'id' => $sourceItem->id,
-                'name' => $sourceItem->name,
-                'sku' => $sourceItem->sku,
-                'price' => $sourceItem->price,
-            ] : null,
+            // Per-item data for multi-item support
+            'transferItems' => $itemsWithSuggestions,
+            // Legacy single-item props for backward compatibility
+            'suggestedMatch' => $firstItem['suggested_match'] ?? null,
+            'sourceItem' => $firstItem['source_item'] ?? null,
         ]);
     }
 
@@ -563,6 +755,7 @@ class TransferController extends Controller
         // 3. Transfer is pending and source item exists - receiver needs to see options before approving
         $destinationItems = [];
         $suggestedMatch = null;
+        $transferItemsData = [];
         $isDestination = $transfer->destination_location_id === $location->id;
         $receiverHasApproved = $transfer->receiver_approved_at !== null;
         $sourceItem = $transfer->transferItems->first()?->sourceItem;
@@ -576,32 +769,66 @@ class TransferController extends Controller
             in_array($transfer->status, ['pending', 'approved']);
 
         if ($canConfigureMergeSettings) {
-            // Find potential matches with confidence scoring
-            $matchedItems = Item::findMatchesFor($sourceItem, $location->id);
-
-            // Get the best match (highest confidence)
-            if ($matchedItems->isNotEmpty()) {
-                $bestMatch = $matchedItems->first();
-                // Only suggest if confidence is >= 50
-                if ($bestMatch->confidence >= 50) {
-                    $suggestedMatch = [
-                        'id' => $bestMatch->id,
-                        'name' => $bestMatch->name,
-                        'sku' => $bestMatch->sku,
-                        'quantity_on_hand' => $bestMatch->quantity_on_hand,
-                        'confidence' => $bestMatch->confidence,
-                        'price' => $bestMatch->price,
-                    ];
-                }
-
-            }
-
             // Get all destination items for manual selection
             $destinationItems = Item::where('location_id', $location->id)
                 ->select(['id', 'name', 'sku', 'quantity_on_hand', 'price'])
                 ->orderBy('name')
                 ->get()
                 ->toArray();
+
+            // Build per-item data with suggested matches
+            foreach ($transfer->transferItems as $transferItem) {
+                $itemSourceItem = $transferItem->sourceItem;
+                $itemSuggestedMatch = null;
+
+                if ($itemSourceItem) {
+                    // Find potential matches with confidence scoring
+                    $matchedItems = Item::findMatchesFor($itemSourceItem, $location->id);
+
+                    // Get the best match (highest confidence)
+                    if ($matchedItems->isNotEmpty()) {
+                        $bestMatch = $matchedItems->first();
+                        // Only suggest if confidence is >= 50
+                        if ($bestMatch->confidence >= 50) {
+                            $itemSuggestedMatch = [
+                                'id' => $bestMatch->id,
+                                'name' => $bestMatch->name,
+                                'sku' => $bestMatch->sku,
+                                'quantity_on_hand' => $bestMatch->quantity_on_hand,
+                                'confidence' => $bestMatch->confidence,
+                                'price' => $bestMatch->price,
+                            ];
+                        }
+                    }
+                }
+
+                $transferItemsData[] = [
+                    'id' => $transferItem->id,
+                    'source_item' => $itemSourceItem ? [
+                        'id' => $itemSourceItem->id,
+                        'name' => $itemSourceItem->name,
+                        'sku' => $itemSourceItem->sku,
+                        'price' => $itemSourceItem->price,
+                        'quantity_on_hand' => $itemSourceItem->quantity_on_hand,
+                        'notes' => $itemSourceItem->notes,
+                    ] : null,
+                    'quantity' => $transferItem->quantity,
+                    'quantity_approved' => $transferItem->quantity_approved,
+                    'completion_option' => $transferItem->completion_option,
+                    'merge_with_item_id' => $transferItem->merge_with_item_id,
+                    'new_item_name' => $transferItem->new_item_name,
+                    'new_item_sku' => $transferItem->new_item_sku,
+                    'new_item_price' => $transferItem->new_item_price,
+                    'new_item_notes' => $transferItem->new_item_notes,
+                    'receipt_configured_at' => $transferItem->receipt_configured_at,
+                    'suggested_match' => $itemSuggestedMatch,
+                ];
+            }
+
+            // For backward compatibility, set suggestedMatch from first item
+            if (!empty($transferItemsData) && $transferItemsData[0]['suggested_match']) {
+                $suggestedMatch = $transferItemsData[0]['suggested_match'];
+            }
         }
 
         // Determine permissions
@@ -704,6 +931,7 @@ class TransferController extends Controller
             'transfer' => $transferData,
             'destinationItems' => $destinationItems,
             'suggestedMatch' => $suggestedMatch,
+            'transferItemsData' => $transferItemsData,
             'trustAccountBalance' => $trustAccountBalance,
             'otherLocationName' => $otherLocationName,
             'transferValue' => $transferValue,
@@ -799,101 +1027,122 @@ class TransferController extends Controller
             throw new \Exception('Transfer does not have receipt configuration.');
         }
 
-        $transferItem = $transfer->transferItems->first();
-        $sourceItem = $transferItem->sourceItem;
-        $quantityApproved = $transfer->quantity_approved;
         $destinationLocation = $transfer->destinationLocation;
+        $totalTransferValue = 0;
+        $itemsProcessed = 0;
 
-        // Reduce quantity from source item
-        $sourceItem->adjustQuantity(-$quantityApproved, 'Transferred to ' . $destinationLocation->name);
+        // Process each transfer item with its own receipt configuration
+        foreach ($transfer->transferItems as $transferItem) {
+            $sourceItem = $transferItem->sourceItem;
+            if (!$sourceItem) {
+                continue;
+            }
 
-        if ($transfer->completion_option === 'create_new') {
-            // Create new item at destination
-            $newItem = $destinationLocation->items()->create([
-                'name' => $transfer->new_item_name ?? $sourceItem->name,
-                'sku' => $transfer->new_item_sku ?? $sourceItem->sku,
-                'price' => $transfer->new_item_price ?? $sourceItem->price,
-                'quantity_on_hand' => $quantityApproved,
-                'restock_threshold' => $sourceItem->restock_threshold,
-                'consumable' => $sourceItem->consumable,
-                'notes' => $transfer->new_item_notes ?? $sourceItem->notes,
-                'storage_location' => $sourceItem->storage_location,
-                'custom_field_values' => $sourceItem->custom_field_values,
-            ]);
+            // Get per-item config (fallback to transfer-level for backward compatibility)
+            $completionOption = $transferItem->completion_option ?? $transfer->completion_option;
+            $mergeWithItemId = $transferItem->merge_with_item_id ?? $transfer->merge_with_item_id;
+            $newItemName = $transferItem->new_item_name ?? $transfer->new_item_name;
+            $newItemSku = $transferItem->new_item_sku ?? $transfer->new_item_sku;
+            $newItemPrice = $transferItem->new_item_price ?? $transfer->new_item_price;
+            $newItemNotes = $transferItem->new_item_notes ?? $transfer->new_item_notes;
 
-            // Copy categories
-            $newItem->categories()->attach($sourceItem->categories->pluck('id'));
+            $quantityApproved = $transferItem->quantity_approved ?? $transferItem->quantity;
 
-            // Copy vendor associations
-            foreach ($sourceItem->vendors as $vendor) {
-                $newItem->vendors()->attach($vendor->id, [
-                    'item_number' => $vendor->pivot->item_number,
-                    'product_link' => $vendor->pivot->product_link,
-                    'preference' => $vendor->pivot->preference,
+            // Reduce quantity from source item
+            $sourceItem->adjustQuantity(-$quantityApproved, 'Transferred to ' . $destinationLocation->name);
+
+            if ($completionOption === 'create_new') {
+                // Create new item at destination
+                $newItem = $destinationLocation->items()->create([
+                    'name' => $newItemName ?? $sourceItem->name,
+                    'sku' => $newItemSku ?? $sourceItem->sku,
+                    'price' => $newItemPrice ?? $sourceItem->price,
+                    'quantity_on_hand' => $quantityApproved,
+                    'restock_threshold' => $sourceItem->restock_threshold,
+                    'consumable' => $sourceItem->consumable,
+                    'notes' => $newItemNotes ?? $sourceItem->notes,
+                    'storage_location' => $sourceItem->storage_location,
+                    'custom_field_values' => $sourceItem->custom_field_values,
                 ]);
+
+                // Copy categories
+                $newItem->categories()->attach($sourceItem->categories->pluck('id'));
+
+                // Copy vendor associations
+                foreach ($sourceItem->vendors as $vendor) {
+                    $newItem->vendors()->attach($vendor->id, [
+                        'item_number' => $vendor->pivot->item_number,
+                        'product_link' => $vendor->pivot->product_link,
+                        'preference' => $vendor->pivot->preference,
+                    ]);
+                }
+
+                // Copy storage locations
+                $newItem->storageLocations()->attach($sourceItem->storageLocations->pluck('id'));
+
+                // Update transfer item with item names for traceability
+                $transferItem->update([
+                    'destination_item_id' => $newItem->id,
+                    'merged' => false,
+                    'source_item_name' => $sourceItem->name,
+                    'destination_item_name' => null,
+                ]);
+
+                // Log history
+                ItemHistory::log(
+                    $newItem,
+                    'created',
+                    $user,
+                    $quantityApproved,
+                    "Created from transfer from {$transfer->sourceLocation->name}",
+                    ['transfer_id' => $transfer->id, 'source_item_id' => $sourceItem->id]
+                );
+            } elseif ($mergeWithItemId) {
+                // Merge with existing item
+                $existingItem = Item::findOrFail($mergeWithItemId);
+
+                // Verify item belongs to destination location
+                if ($existingItem->location_id !== $destinationLocation->id) {
+                    throw new \Exception("Target item '{$existingItem->name}' does not belong to the destination location.");
+                }
+
+                // Increase quantity of existing item
+                $existingItem->adjustQuantity($quantityApproved, "Merged from transfer from {$transfer->sourceLocation->name}");
+
+                // Update transfer item with item names for traceability
+                $transferItem->update([
+                    'destination_item_id' => $existingItem->id,
+                    'merged' => true,
+                    'source_item_name' => $sourceItem->name,
+                    'destination_item_name' => $existingItem->name,
+                ]);
+
+                // Log history
+                ItemHistory::log(
+                    $existingItem,
+                    'quantity_adjusted',
+                    $user,
+                    $quantityApproved,
+                    "Merged from transfer from {$transfer->sourceLocation->name}",
+                    ['transfer_id' => $transfer->id, 'source_item_id' => $sourceItem->id]
+                );
             }
 
-            // Copy storage locations
-            $newItem->storageLocations()->attach($sourceItem->storageLocations->pluck('id'));
-
-            // Update transfer item with item names for traceability
-            $transferItem->update([
-                'destination_item_id' => $newItem->id,
-                'merged' => false,
-                'source_item_name' => $sourceItem->name,
-                'destination_item_name' => null, // New item, no previous name
-            ]);
-
-            // Log history
+            // Log history for source item
             ItemHistory::log(
-                $newItem,
-                'created',
+                $sourceItem,
+                'transferred',
                 $user,
-                $quantityApproved,
-
-                "Created from transfer from {$transfer->sourceLocation->name}",
-                ['transfer_id' => $transfer->id, 'source_item_id' => $sourceItem->id]
+                -$quantityApproved,
+                "Transferred to {$destinationLocation->name}",
+                ['transfer_id' => $transfer->id]
             );
-        } else {
-            // Merge with existing item
-            $existingItem = Item::findOrFail($transfer->merge_with_item_id);
 
-            // Verify item belongs to destination location
-            if ($existingItem->location_id !== $destinationLocation->id) {
-                throw new \Exception('Target item does not belong to the destination location.');
-            }
-
-            // Increase quantity of existing item
-            $existingItem->adjustQuantity($quantityApproved, "Merged from transfer from {$transfer->sourceLocation->name}");
-
-            // Update transfer item with item names for traceability
-            $transferItem->update([
-                'destination_item_id' => $existingItem->id,
-                'merged' => true,
-                'source_item_name' => $sourceItem->name,
-                'destination_item_name' => $existingItem->name,
-            ]);
-
-            // Log history
-            ItemHistory::log(
-                $existingItem,
-                'quantity_adjusted',
-                $user,
-                $quantityApproved,
-                "Merged from transfer from {$transfer->sourceLocation->name}",
-                ['transfer_id' => $transfer->id, 'source_item_id' => $sourceItem->id]
-            );
+            // Calculate the transfer value for this item
+            $itemValue = ($sourceItem->price ?? 0) * $quantityApproved;
+            $totalTransferValue += $itemValue;
+            $itemsProcessed++;
         }
-
-        // Log history for source item
-        ItemHistory::log(
-            $sourceItem,
-            'transferred',
-            $user,
-            -$quantityApproved,
-            "Transferred to {$destinationLocation->name}",
-            ['transfer_id' => $transfer->id]
-        );
 
         // Update transfer status to completed
         $transfer->update([
@@ -901,17 +1150,15 @@ class TransferController extends Controller
             'completed_at' => now(),
         ]);
 
-        // Handle trust account balances
-        $transferValue = ($sourceItem->price ?? 0) * $quantityApproved;
-
-        if ($transferValue > 0) {
+        // Handle trust account balances for total transfer value
+        if ($totalTransferValue > 0) {
             // Update actual location balances
             if (!$transfer->sourceLocation->is_supplier) {
-                $transfer->sourceLocation->increment('balance', $transferValue);
+                $transfer->sourceLocation->increment('balance', $totalTransferValue);
             }
 
             if (!$destinationLocation->is_supplier) {
-                $destinationLocation->decrement('balance', $transferValue);
+                $destinationLocation->decrement('balance', $totalTransferValue);
             }
 
             // Update trust account balances
@@ -920,10 +1167,11 @@ class TransferController extends Controller
                 ->first();
 
             if ($sourceTrustAccount) {
+                $itemText = $itemsProcessed > 1 ? "{$itemsProcessed} items" : "1 item";
                 $sourceTrustAccount->credit(
-                    $transferValue,
+                    $totalTransferValue,
                     $user,
-                    "Transfer #{$transfer->id}: {$quantityApproved}x {$sourceItem->name} to {$destinationLocation->name}"
+                    "Transfer #{$transfer->id}: {$itemText} to {$destinationLocation->name}"
                 );
             }
 
@@ -932,10 +1180,11 @@ class TransferController extends Controller
                 ->first();
 
             if ($destTrustAccount) {
+                $itemText = $itemsProcessed > 1 ? "{$itemsProcessed} items" : "1 item";
                 $destTrustAccount->debit(
-                    $transferValue,
+                    $totalTransferValue,
                     $user,
-                    "Transfer #{$transfer->id}: {$quantityApproved}x {$sourceItem->name} from {$transfer->sourceLocation->name}"
+                    "Transfer #{$transfer->id}: {$itemText} from {$transfer->sourceLocation->name}"
                 );
             }
         }
@@ -966,11 +1215,12 @@ class TransferController extends Controller
             return back()->withErrors(['error' => 'Cannot approve transfer until the receiver has joined via the pairing link.']);
         }
 
-        // Validate that the requested quantity is still available
-        $transferItem = $transfer->transferItems->first();
-        $sourceItem = $transferItem->sourceItem;
-        if ($sourceItem->available_quantity < $transfer->quantity_requested) {
-            return back()->withErrors(['error' => "Cannot approve transfer. Requested {$transfer->quantity_requested} units, but only {$sourceItem->available_quantity} units available in stock."]);
+        // Validate that the requested quantity is still available for all items
+        foreach ($transfer->transferItems as $transferItem) {
+            $sourceItem = $transferItem->sourceItem;
+            if ($sourceItem && $sourceItem->available_quantity < $transferItem->quantity) {
+                return back()->withErrors(['error' => "Cannot approve transfer. Item '{$sourceItem->name}' has only {$sourceItem->available_quantity} units available, but {$transferItem->quantity} requested."]);
+            }
         }
 
         DB::beginTransaction();
@@ -982,14 +1232,16 @@ class TransferController extends Controller
 
             // Check if both parties have now approved
             if ($transfer->receiver_approved_at) {
+                // Calculate total quantity from all items
+                $totalQuantity = $transfer->transferItems->sum('quantity');
                 $transfer->update([
-                    'quantity_approved' => $transfer->quantity_requested,
+                    'quantity_approved' => $totalQuantity,
                     'approved_by_user_id' => $request->user()->id,
                 ]);
 
-                // Update transfer items
+                // Update transfer items with approved quantity
                 foreach ($transfer->transferItems as $transferItem) {
-                    $transferItem->update(['quantity' => $transfer->quantity_requested]);
+                    $transferItem->update(['quantity_approved' => $transferItem->quantity]);
                 }
 
                 // Both trusted and ad-hoc transfers move to "approved" status
@@ -1094,14 +1346,16 @@ class TransferController extends Controller
 
             // Check if both parties have now approved
             if ($transfer->sender_approved_at) {
+                // Calculate total quantity from all items
+                $totalQuantity = $transfer->transferItems->sum('quantity');
                 $transfer->update([
-                    'quantity_approved' => $transfer->quantity_requested,
+                    'quantity_approved' => $totalQuantity,
                     'approved_by_user_id' => $request->user()->id,
                 ]);
 
-                // Update transfer items
+                // Update transfer items with approved quantity
                 foreach ($transfer->transferItems as $transferItem) {
-                    $transferItem->update(['quantity' => $transfer->quantity_requested]);
+                    $transferItem->update(['quantity_approved' => $transferItem->quantity]);
                 }
 
                 // Both trusted and ad-hoc transfers move to "approved" status
@@ -1115,16 +1369,20 @@ class TransferController extends Controller
                 }
             }
 
-            // Log history
-            $sourceItem = $transfer->transferItems->first()->sourceItem;
-            ItemHistory::log(
-                $sourceItem,
-                'transfer_receiver_approved',
-                $request->user(),
-                null,
-                "Receiver approved transfer at {$location->name}",
-                ['transfer_id' => $transfer->id]
-            );
+            // Log history for all items
+            foreach ($transfer->transferItems as $transferItem) {
+                $sourceItem = $transferItem->sourceItem;
+                if ($sourceItem) {
+                    ItemHistory::log(
+                        $sourceItem,
+                        'transfer_receiver_approved',
+                        $request->user(),
+                        null,
+                        "Receiver approved transfer at {$location->name}",
+                        ['transfer_id' => $transfer->id, 'transfer_item_id' => $transferItem->id]
+                    );
+                }
+            }
 
             DB::commit();
 
@@ -1371,44 +1629,113 @@ class TransferController extends Controller
             'request_data' => $request->all(),
         ]);
 
-        // Validate based on completion option
-        $rules = [
-            'completion_option' => 'required|in:merge_suggested,merge_manual,create_new',
-            'merge_with_item_id' => [
-                'nullable',
-                'exists:items,id',
-                function ($attribute, $value, $fail) use ($request) {
-                    $option = $request->input('completion_option');
-                    if (in_array($option, ['merge_suggested', 'merge_manual']) && !$value) {
-                        $fail('You must select an item to merge with.');
-                    }
-                },
-            ],
-            'create_new_item' => 'required|boolean',
-        ];
+        // Check if this is a multi-item request (items array) or legacy single-item request
+        $isMultiItem = $request->has('items') && is_array($request->input('items'));
 
-        // Only validate new item fields if creating a new item
-        if ($request->input('create_new_item') === true || $request->input('create_new_item') === '1') {
-            $rules['new_item_name'] = 'required|string|max:255';
-            $rules['new_item_sku'] = 'nullable|string|max:255';
-            $rules['new_item_price'] = 'nullable|numeric|min:0';
-            $rules['new_item_notes'] = 'nullable|string';
-        }
+        if ($isMultiItem) {
+            // Multi-item validation
+            $rules = [
+                'items' => 'required|array|min:1',
+                'items.*.transfer_item_id' => 'required|exists:transfer_items,id',
+                'items.*.completion_option' => 'required|in:merge_suggested,merge_manual,create_new',
+                'items.*.merge_with_item_id' => 'nullable|exists:items,id',
+                'items.*.new_item_name' => 'nullable|string|max:255',
+                'items.*.new_item_sku' => 'nullable|string|max:255',
+                'items.*.new_item_price' => 'nullable|numeric|min:0',
+                'items.*.new_item_notes' => 'nullable|string',
+            ];
 
-        $validated = $request->validate($rules);
+            $validated = $request->validate($rules);
 
-        // If transfer is still pending (not yet approved by both parties), save the merge settings
-        // For receiver-initiated ad-hoc transfers where sender has approved, also auto-approve as receiver
-        if ($isPendingWithReceiverApproval || $isPendingWithSourceItem) {
-            DB::beginTransaction();
-            try {
-                $updateData = [
+            // Validate each item's configuration
+            foreach ($validated['items'] as $index => $itemConfig) {
+                $option = $itemConfig['completion_option'];
+                if (in_array($option, ['merge_suggested', 'merge_manual']) && empty($itemConfig['merge_with_item_id'])) {
+                    return back()->withErrors(["items.{$index}.merge_with_item_id" => 'You must select an item to merge with.']);
+                }
+                if ($option === 'create_new' && empty($itemConfig['new_item_name'])) {
+                    return back()->withErrors(["items.{$index}.new_item_name" => 'You must provide a name for the new item.']);
+                }
+            }
+        } else {
+            // Legacy single-item validation
+            // For backward compatibility: infer completion_option from create_new_item if not provided
+            $hasCompletionOption = $request->has('completion_option');
+            $createNewItem = $request->input('create_new_item') === true || $request->input('create_new_item') === '1' || $request->input('create_new_item') === 1;
+            $hasMergeItem = $request->filled('merge_with_item_id');
+
+            // Infer completion_option for backward compatibility
+            if (!$hasCompletionOption) {
+                if ($createNewItem) {
+                    $request->merge(['completion_option' => 'create_new']);
+                } elseif ($hasMergeItem) {
+                    $request->merge(['completion_option' => 'merge_manual']);
+                }
+            }
+
+            $rules = [
+                'completion_option' => 'required|in:merge_suggested,merge_manual,create_new',
+                'merge_with_item_id' => [
+                    'nullable',
+                    'exists:items,id',
+                    function ($attribute, $value, $fail) use ($request) {
+                        $option = $request->input('completion_option');
+                        if (in_array($option, ['merge_suggested', 'merge_manual']) && !$value) {
+                            $fail('You must select an item to merge with.');
+                        }
+                    },
+                ],
+                'create_new_item' => 'nullable|boolean',
+            ];
+
+            // Only validate new item fields if creating a new item
+            if ($createNewItem) {
+                $rules['new_item_name'] = 'nullable|string|max:255';
+                $rules['new_item_sku'] = 'nullable|string|max:255';
+                $rules['new_item_price'] = 'nullable|numeric|min:0';
+                $rules['new_item_notes'] = 'nullable|string';
+            }
+
+            $validated = $request->validate($rules);
+
+            // Convert legacy format to items array for unified processing
+            $firstTransferItem = $transfer->transferItems->first();
+            if ($firstTransferItem) {
+                $validated['items'] = [[
+                    'transfer_item_id' => $firstTransferItem->id,
                     'completion_option' => $validated['completion_option'],
                     'merge_with_item_id' => $validated['merge_with_item_id'] ?? null,
                     'new_item_name' => $validated['new_item_name'] ?? null,
                     'new_item_sku' => $validated['new_item_sku'] ?? null,
                     'new_item_price' => $validated['new_item_price'] ?? null,
                     'new_item_notes' => $validated['new_item_notes'] ?? null,
+                ]];
+            }
+        }
+
+        // If transfer is still pending (not yet approved by both parties), save the merge settings
+        // For receiver-initiated ad-hoc transfers where sender has approved, also auto-approve as receiver
+        if ($isPendingWithReceiverApproval || $isPendingWithSourceItem) {
+            DB::beginTransaction();
+            try {
+                // Save per-item receipt configuration
+                foreach ($validated['items'] as $itemConfig) {
+                    $transferItem = TransferItem::find($itemConfig['transfer_item_id']);
+                    if ($transferItem && $transferItem->transfer_id === $transfer->id) {
+                        $transferItem->update([
+                            'completion_option' => $itemConfig['completion_option'],
+                            'merge_with_item_id' => $itemConfig['merge_with_item_id'] ?? null,
+                            'new_item_name' => $itemConfig['new_item_name'] ?? null,
+                            'new_item_sku' => $itemConfig['new_item_sku'] ?? null,
+                            'new_item_price' => $itemConfig['new_item_price'] ?? null,
+                            'new_item_notes' => $itemConfig['new_item_notes'] ?? null,
+                            'receipt_configured_at' => now(),
+                        ]);
+                    }
+                }
+
+                // Update transfer-level receipt configuration timestamp
+                $transferUpdateData = [
                     'receipt_configured_at' => now(),
                     'receipt_configured_by_user_id' => $request->user()->id,
                 ];
@@ -1421,11 +1748,11 @@ class TransferController extends Controller
                     !$transfer->receiver_approved_at;
 
                 if ($shouldAutoApproveAsReceiver) {
-                    $updateData['receiver_approved_at'] = now();
-                    $updateData['receiver_approved_by_user_id'] = $request->user()->id;
+                    $transferUpdateData['receiver_approved_at'] = now();
+                    $transferUpdateData['receiver_approved_by_user_id'] = $request->user()->id;
                 }
 
-                $transfer->update($updateData);
+                $transfer->update($transferUpdateData);
 
                 // Check if transfer is now fully approved (both parties approved)
                 $transfer->refresh();
@@ -1433,16 +1760,17 @@ class TransferController extends Controller
 
                 if ($nowFullyApproved) {
                     // Update status to approved and set quantity_approved so the completion logic can run
+                    $totalQuantity = $transfer->transferItems->sum('quantity');
                     $transfer->update([
                         'status' => 'approved',
-                        'quantity_approved' => $transfer->quantity_requested,
+                        'quantity_approved' => $totalQuantity,
                         'approved_by_user_id' => $request->user()->id,
                     ]);
 
                     // Update transfer items with approved quantity
                     foreach ($transfer->transferItems as $transferItem) {
                         $transferItem->update([
-                            'quantity' => $transfer->quantity_requested,
+                            'quantity_approved' => $transferItem->quantity,
                         ]);
                     }
 
@@ -1454,10 +1782,12 @@ class TransferController extends Controller
                     DB::commit();
 
                     // Different success messages based on approval status
+                    $itemCount = count($validated['items']);
+                    $itemText = $itemCount > 1 ? "for {$itemCount} items" : '';
                     if ($receiverHasApproved) {
-                        $message = 'Receipt settings saved. Transfer will be completed automatically when the sender approves.';
+                        $message = "Receipt settings saved{$itemText}. Transfer will be completed automatically when the sender approves.";
                     } else {
-                        $message = 'Receipt settings saved. You can now approve the transfer when ready.';
+                        $message = "Receipt settings saved{$itemText}. You can now approve the transfer when ready.";
                     }
 
                     return redirect()->route('locations.transfers.show', [$location, $transfer])
@@ -1475,128 +1805,153 @@ class TransferController extends Controller
 
         DB::beginTransaction();
         try {
-            $transferItem = $transfer->transferItems->first();
-            $sourceItem = $transferItem->sourceItem;
-            $quantityApproved = $transfer->quantity_approved;
+            $totalTransferValue = 0;
+            $itemsProcessed = 0;
 
-            // Reduce quantity from source item
-            $sourceItem->adjustQuantity(-$quantityApproved, 'Transferred to ' . $destinationLocation->name);
+            // Build a map of transfer_item_id to config from validated items
+            $itemConfigMap = collect($validated['items'])->keyBy('transfer_item_id');
 
-            if ($validated['create_new_item']) {
-                // Create new item at destination using provided or source item data
-                $newItem = $destinationLocation->items()->create([
-                    'name' => $validated['new_item_name'] ?? $sourceItem->name,
-                    'sku' => $validated['new_item_sku'] ?? $sourceItem->sku,
-                    'price' => $validated['new_item_price'] ?? $sourceItem->price,
-                    'quantity_on_hand' => $quantityApproved,
-                    'restock_threshold' => $sourceItem->restock_threshold,
-                    'consumable' => $sourceItem->consumable,
-                    'notes' => $validated['new_item_notes'] ?? $sourceItem->notes,
-                    'storage_location' => $sourceItem->storage_location,
-                    'custom_field_values' => $sourceItem->custom_field_values,
-                ]);
+            // Process each transfer item
+            foreach ($transfer->transferItems as $transferItem) {
+                $sourceItem = $transferItem->sourceItem;
+                if (!$sourceItem) {
+                    continue; // Skip items without source (shouldn't happen for approved transfers)
+                }
 
-                // Copy categories
-                $newItem->categories()->attach($sourceItem->categories->pluck('id'));
+                // Get config for this item - from request or from stored per-item config
+                $itemConfig = $itemConfigMap->get($transferItem->id);
+                $completionOption = $itemConfig['completion_option'] ?? $transferItem->completion_option;
+                $mergeWithItemId = $itemConfig['merge_with_item_id'] ?? $transferItem->merge_with_item_id;
+                $newItemName = $itemConfig['new_item_name'] ?? $transferItem->new_item_name;
+                $newItemSku = $itemConfig['new_item_sku'] ?? $transferItem->new_item_sku;
+                $newItemPrice = $itemConfig['new_item_price'] ?? $transferItem->new_item_price;
+                $newItemNotes = $itemConfig['new_item_notes'] ?? $transferItem->new_item_notes;
 
-                // Copy vendor associations with their pivot data
-                foreach ($sourceItem->vendors as $vendor) {
-                    $newItem->vendors()->attach($vendor->id, [
-                        'item_number' => $vendor->pivot->item_number,
-                        'product_link' => $vendor->pivot->product_link,
+                $quantityApproved = $transferItem->quantity_approved ?? $transferItem->quantity;
+
+                // Reduce quantity from source item
+                $sourceItem->adjustQuantity(-$quantityApproved, 'Transferred to ' . $destinationLocation->name);
+
+                $isCreateNew = $completionOption === 'create_new';
+
+                if ($isCreateNew) {
+                    // Create new item at destination using provided or source item data
+                    $newItem = $destinationLocation->items()->create([
+                        'name' => $newItemName ?? $sourceItem->name,
+                        'sku' => $newItemSku ?? $sourceItem->sku,
+                        'price' => $newItemPrice ?? $sourceItem->price,
+                        'quantity_on_hand' => $quantityApproved,
+                        'restock_threshold' => $sourceItem->restock_threshold,
+                        'consumable' => $sourceItem->consumable,
+                        'notes' => $newItemNotes ?? $sourceItem->notes,
+                        'storage_location' => $sourceItem->storage_location,
+                        'custom_field_values' => $sourceItem->custom_field_values,
                     ]);
+
+                    // Copy categories
+                    $newItem->categories()->attach($sourceItem->categories->pluck('id'));
+
+                    // Copy vendor associations with their pivot data
+                    foreach ($sourceItem->vendors as $vendor) {
+                        $newItem->vendors()->attach($vendor->id, [
+                            'item_number' => $vendor->pivot->item_number,
+                            'product_link' => $vendor->pivot->product_link,
+                        ]);
+                    }
+
+                    // Update transfer item with item names for traceability
+                    $transferItem->update([
+                        'destination_item_id' => $newItem->id,
+                        'merged' => false,
+                        'source_item_name' => $sourceItem->name,
+                        'destination_item_name' => null, // New item, name is in the item record
+                    ]);
+
+                    // Log history for new item
+                    ItemHistory::log(
+                        $newItem,
+                        'created',
+                        $request->user(),
+                        $quantityApproved,
+                        "Created from transfer from {$transfer->sourceLocation->name}",
+                        ['transfer_id' => $transfer->id, 'source_item_id' => $sourceItem->id]
+                    );
+                } elseif ($mergeWithItemId) {
+                    // Merge with existing item
+                    $existingItem = Item::findOrFail($mergeWithItemId);
+
+                    // Verify item belongs to destination location
+                    if ($existingItem->location_id !== $destinationLocation->id) {
+                        throw new \Exception("Target item '{$existingItem->name}' does not belong to the destination location.");
+                    }
+
+                    // Merge quantities
+                    $existingItem->adjustQuantity($quantityApproved, 'Merged from transfer');
+
+                    // Update transfer item with item names for traceability
+                    $transferItem->update([
+                        'destination_item_id' => $existingItem->id,
+                        'merged' => true,
+                        'source_item_name' => $sourceItem->name,
+                        'destination_item_name' => $existingItem->name,
+                    ]);
+
+                    // Log history for merged item
+                    ItemHistory::log(
+                        $existingItem,
+                        'merged',
+                        $request->user(),
+                        $quantityApproved,
+                        "Merged from transfer from {$transfer->sourceLocation->name}",
+                        ['transfer_id' => $transfer->id, 'source_item_id' => $sourceItem->id]
+                    );
                 }
 
-                // Update transfer item with item names for traceability
-                $transferItem->update([
-                    'destination_item_id' => $newItem->id,
-                    'merged' => false,
-                    'source_item_name' => $sourceItem->name,
-                    'destination_item_name' => null, // New item, name is in the item record
-                ]);
-
-                // Log history for new item
+                // Log history for source item
                 ItemHistory::log(
-                    $newItem,
-                    'created',
+                    $sourceItem,
+                    'transferred',
                     $request->user(),
-                    $quantityApproved,
-                    "Created from transfer from {$transfer->sourceLocation->name}",
-                    ['transfer_id' => $transfer->id, 'source_item_id' => $sourceItem->id]
+                    -$quantityApproved,
+                    "Transferred to {$destinationLocation->name}",
+                    ['transfer_id' => $transfer->id]
                 );
-            } elseif ($validated['merge_with_item_id']) {
-                // Merge with existing item
-                $existingItem = Item::findOrFail($validated['merge_with_item_id']);
 
-                // Verify item belongs to destination location
-                if ($existingItem->location_id !== $destinationLocation->id) {
-                    throw new \Exception('Target item does not belong to the destination location.');
-                }
-
-                // Merge quantities
-                $existingItem->adjustQuantity($quantityApproved, 'Merged from transfer');
-
-                // Update transfer item with item names for traceability
-                $transferItem->update([
-                    'destination_item_id' => $existingItem->id,
-                    'merged' => true,
-                    'source_item_name' => $sourceItem->name,
-                    'destination_item_name' => $existingItem->name,
-                ]);
-
-                // Log history for merged item
-                ItemHistory::log(
-                    $existingItem,
-                    'merged',
-                    $request->user(),
-                    $quantityApproved,
-                    "Merged from transfer from {$transfer->sourceLocation->name}",
-                    ['transfer_id' => $transfer->id, 'source_item_id' => $sourceItem->id]
-                );
+                // Calculate the transfer value for this item (item price × quantity)
+                $itemValue = ($sourceItem->price ?? 0) * $quantityApproved;
+                $totalTransferValue += $itemValue;
+                $itemsProcessed++;
             }
 
             // Update transfer status
             $transfer->update(['status' => 'completed']);
 
-            // Log history for source item
-            ItemHistory::log(
-                $sourceItem,
-                'transferred',
-                $request->user(),
-                -$quantityApproved,
-                "Transferred to {$destinationLocation->name}",
-                ['transfer_id' => $transfer->id]
-            );
-
-            // Calculate the transfer value (item price × quantity)
-            $transferValue = ($sourceItem->price ?? 0) * $quantityApproved;
-
-            if ($transferValue > 0) {
+            // Handle balance updates for total transfer value
+            if ($totalTransferValue > 0) {
                 // Update actual location balances
                 // Supplier locations don't accumulate balance - they absorb payments
-                // (e.g., parent org that provisions money to teams)
                 if (!$transfer->sourceLocation->is_supplier) {
                     // Source receives payment (balance increases)
-                    $transfer->sourceLocation->increment('balance', $transferValue);
+                    $transfer->sourceLocation->increment('balance', $totalTransferValue);
                 }
 
                 // Destination always pays for items (balance decreases)
                 // unless destination is a supplier (returning items to org)
                 if (!$destinationLocation->is_supplier) {
-                    $destinationLocation->decrement('balance', $transferValue);
+                    $destinationLocation->decrement('balance', $totalTransferValue);
                 }
 
                 // Update trust account balances (tracks running tab between locations)
-                // Source's trust account with destination: they are owed money (credit)
                 $sourceTrustAccount = TrustAccount::where('location_id', $transfer->source_location_id)
                     ->where('trusted_location_id', $transfer->destination_location_id)
                     ->first();
 
                 if ($sourceTrustAccount) {
+                    $itemText = $itemsProcessed > 1 ? "{$itemsProcessed} items" : "1 item";
                     $sourceTrustAccount->credit(
-                        $transferValue,
+                        $totalTransferValue,
                         $request->user(),
-                        "Transfer #{$transfer->id}: {$quantityApproved}x {$sourceItem->name} to {$destinationLocation->name}"
+                        "Transfer #{$transfer->id}: {$itemText} to {$destinationLocation->name}"
                     );
                 }
 
@@ -1606,18 +1961,20 @@ class TransferController extends Controller
                     ->first();
 
                 if ($destTrustAccount) {
+                    $itemText = $itemsProcessed > 1 ? "{$itemsProcessed} items" : "1 item";
                     $destTrustAccount->debit(
-                        $transferValue,
+                        $totalTransferValue,
                         $request->user(),
-                        "Transfer #{$transfer->id}: {$quantityApproved}x {$sourceItem->name} from {$transfer->sourceLocation->name}"
+                        "Transfer #{$transfer->id}: {$itemText} from {$transfer->sourceLocation->name}"
                     );
                 }
             }
 
             DB::commit();
 
+            $itemText = $itemsProcessed > 1 ? "{$itemsProcessed} items" : "1 item";
             return redirect()->route('locations.transfers.show', [$location, $transfer])
-                ->with('success', 'Transfer completed successfully.');
+                ->with('success', "Transfer completed successfully. {$itemText} transferred.");
         } catch (\Exception $e) {
             DB::rollBack();
             return back()->withErrors(['error' => 'Failed to complete transfer: ' . $e->getMessage()]);
@@ -2015,11 +2372,13 @@ class TransferController extends Controller
                     'sender_approved_by_user_id' => $request->user()->id,
                 ]);
 
-                // Create transfer item
+                // Create transfer item with transfer type from transfer level (for backward compatibility)
                 TransferItem::create([
                     'transfer_id' => $transfer->id,
                     'source_item_id' => $item->id,
                     'quantity' => $validated['quantity'],
+                    'transfer_type' => $transfer->transfer_type ?? 'permanent',
+                    'expected_return_at' => $transfer->expected_return_at,
                 ]);
 
                 // Log history

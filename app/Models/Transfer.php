@@ -315,10 +315,43 @@ class Transfer extends Model
 
     /**
      * Check if receipt has been pre-configured.
+     * For multi-item transfers, checks if ALL items have receipt configuration.
+     * Falls back to transfer-level config for backward compatibility.
      */
     public function hasReceiptConfiguration(): bool
     {
-        return !is_null($this->completion_option);
+        // First check transfer-level (legacy)
+        if (!is_null($this->completion_option)) {
+            return true;
+        }
+
+        // Check per-item configuration
+        $items = $this->transferItems;
+        if ($items->isEmpty()) {
+            return false;
+        }
+
+        return $items->every(fn ($item) => $item->hasReceiptConfiguration());
+    }
+
+    /**
+     * Check if any items have receipt configuration.
+     */
+    public function hasAnyReceiptConfiguration(): bool
+    {
+        if (!is_null($this->completion_option)) {
+            return true;
+        }
+
+        return $this->transferItems->contains(fn ($item) => $item->hasReceiptConfiguration());
+    }
+
+    /**
+     * Get items that still need receipt configuration.
+     */
+    public function getItemsNeedingReceiptConfiguration()
+    {
+        return $this->transferItems->filter(fn ($item) => !$item->hasReceiptConfiguration());
     }
 
     /**
@@ -333,6 +366,56 @@ class Transfer extends Model
     }
 
     /**
+     * Get total quantity requested across all items.
+     */
+    public function getTotalQuantityRequestedAttribute(): int
+    {
+        // For backward compatibility, check transfer-level first
+        if ($this->quantity_requested > 0) {
+            return $this->quantity_requested;
+        }
+
+        return $this->transferItems->sum('quantity');
+    }
+
+    /**
+     * Get total quantity approved across all items.
+     */
+    public function getTotalQuantityApprovedAttribute(): ?int
+    {
+        // For backward compatibility, check transfer-level first
+        if ($this->quantity_approved !== null) {
+            return $this->quantity_approved;
+        }
+
+        $items = $this->transferItems;
+        if ($items->isEmpty()) {
+            return null;
+        }
+
+        // If any item doesn't have approved quantity, return null
+        if ($items->contains(fn ($item) => $item->quantity_approved === null)) {
+            return null;
+        }
+
+        return $items->sum('quantity_approved');
+    }
+
+    /**
+     * Calculate total transfer value based on all items.
+     */
+    public function calculateTotalValue(): float
+    {
+        $total = 0;
+        foreach ($this->transferItems as $item) {
+            $quantity = $item->quantity_approved ?? $item->quantity;
+            $price = $item->sourceItem?->price ?? 0;
+            $total += $quantity * $price;
+        }
+        return $total;
+    }
+
+    /**
      * Scope to get transfers awaiting pairing.
      */
     public function scopeAwaitingPairing(Builder $query): Builder
@@ -341,5 +424,99 @@ class Transfer extends Model
             ->where('status', 'pending')
             ->whereNotNull('join_token')
             ->where('join_token_expires_at', '>', now());
+    }
+
+    /**
+     * Check if this transfer has multiple items.
+     */
+    public function hasMultipleItems(): bool
+    {
+        return $this->transferItems->count() > 1;
+    }
+
+    /**
+     * Get the item count.
+     */
+    public function getItemCountAttribute(): int
+    {
+        return $this->transferItems->count();
+    }
+
+    /**
+     * Check if this transfer has mixed types (both permanent and loan items).
+     */
+    public function hasMixedTypes(): bool
+    {
+        $types = $this->transferItems->pluck('transfer_type')->unique();
+        return $types->count() > 1;
+    }
+
+    /**
+     * Get the effective transfer type for display.
+     * Returns 'mixed' if items have different types, otherwise the common type.
+     * Falls back to the transfer-level transfer_type for backward compatibility.
+     */
+    public function getEffectiveTransferTypeAttribute(): string
+    {
+        if ($this->transferItems->isEmpty()) {
+            // Fall back to transfer-level type for backward compatibility
+            return $this->transfer_type ?? 'permanent';
+        }
+
+        $types = $this->transferItems->pluck('transfer_type')->unique()->filter();
+        if ($types->isEmpty()) {
+            // Fall back to transfer-level type for backward compatibility
+            return $this->transfer_type ?? 'permanent';
+        }
+
+        return $types->count() > 1 ? 'mixed' : $types->first();
+    }
+
+    /**
+     * Check if any item in this transfer is a loan.
+     */
+    public function hasLoanItems(): bool
+    {
+        return $this->transferItems->where('transfer_type', 'loan')->isNotEmpty();
+    }
+
+    /**
+     * Check if any item in this transfer is permanent.
+     */
+    public function hasPermanentItems(): bool
+    {
+        return $this->transferItems->where('transfer_type', 'permanent')->isNotEmpty();
+    }
+
+    /**
+     * Get loan items that are pending return.
+     */
+    public function getPendingLoanItemsAttribute()
+    {
+        return $this->transferItems
+            ->where('transfer_type', 'loan')
+            ->whereNull('actual_return_at');
+    }
+
+    /**
+     * Get loan items that are overdue.
+     */
+    public function getOverdueLoanItemsAttribute()
+    {
+        return $this->transferItems
+            ->where('transfer_type', 'loan')
+            ->whereNull('actual_return_at')
+            ->filter(fn($item) => $item->expected_return_at && now()->isAfter($item->expected_return_at));
+    }
+
+    /**
+     * Get the earliest expected return date among all loan items.
+     */
+    public function getEarliestExpectedReturnAttribute()
+    {
+        return $this->transferItems
+            ->where('transfer_type', 'loan')
+            ->whereNotNull('expected_return_at')
+            ->min('expected_return_at');
     }
 }

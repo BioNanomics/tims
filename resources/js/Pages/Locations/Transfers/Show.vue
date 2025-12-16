@@ -507,6 +507,9 @@ const getStatusColor = (status: string) => {
                                             Quantity
                                         </th>
                                         <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                            Type
+                                        </th>
+                                        <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                                             Unit Price
                                         </th>
                                         <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
@@ -550,6 +553,15 @@ const getStatusColor = (status: string) => {
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                                             {{ item.quantity }}
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm">
+                                            <span :class="item.transfer_type === 'loan' ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800'"
+                                                  class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium">
+                                                {{ item.transfer_type === 'loan' ? 'Loan' : 'Permanent' }}
+                                            </span>
+                                            <div v-if="item.transfer_type === 'loan' && item.expected_return_at" class="text-xs text-gray-500 mt-1">
+                                                Return: {{ new Date(item.expected_return_at).toLocaleDateString() }}
+                                            </div>
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                                             {{ formatCurrency(item.source_item?.price || null) }}

@@ -660,6 +660,8 @@ class TransferTest extends TestCase
             'transfer_id' => $transfer->id,
             'source_item_id' => $item->id,
             'quantity' => 5,
+            'completion_option' => 'create_new', // Receipt configuration required for auto-complete
+            'receipt_configured_at' => now(),
         ]);
 
         // Sender approves
@@ -668,7 +670,7 @@ class TransferTest extends TestCase
         $response->assertRedirect();
         $this->assertDatabaseHas('transfers', [
             'id' => $transfer->id,
-            'status' => 'completed', // Auto-completed after dual approval
+            'status' => 'completed', // Auto-completed after dual approval with receipt config
         ]);
         $transfer->refresh();
         $this->assertNotNull($transfer->sender_approved_at);
@@ -711,6 +713,8 @@ class TransferTest extends TestCase
             'transfer_id' => $transfer->id,
             'source_item_id' => $item->id,
             'quantity' => 5,
+            'completion_option' => 'create_new', // Receipt configuration required for auto-complete
+            'receipt_configured_at' => now(),
         ]);
 
         // Receiver approves
@@ -719,7 +723,7 @@ class TransferTest extends TestCase
         $response->assertRedirect();
         $this->assertDatabaseHas('transfers', [
             'id' => $transfer->id,
-            'status' => 'completed', // Auto-completed after dual approval
+            'status' => 'completed', // Auto-completed after dual approval with receipt config
         ]);
         $transfer->refresh();
         $this->assertNotNull($transfer->receiver_approved_at);
@@ -761,6 +765,8 @@ class TransferTest extends TestCase
             'transfer_id' => $transfer->id,
             'source_item_id' => $item->id,
             'quantity' => 5,
+            'completion_option' => 'create_new', // Receipt config required for auto-complete
+            'receipt_configured_at' => now(),
         ]);
 
         // Receiver joins with join token
@@ -771,7 +777,7 @@ class TransferTest extends TestCase
         $response->assertRedirect();
         $this->assertDatabaseHas('transfers', [
             'id' => $transfer->id,
-            'status' => 'completed', // Auto-completed after dual approval
+            'status' => 'completed', // Auto-completed after dual approval with receipt config
         ]);
         $transfer->refresh();
         $this->assertNotNull($transfer->receiver_approved_at);
@@ -908,14 +914,14 @@ class TransferTest extends TestCase
 
         $response->assertRedirect();
 
-        // Transfer should now have source set and be completed (both parties approved)
+        // Transfer should now have source set and be approved (waiting for receipt configuration to complete)
         $transfer->refresh();
         $this->assertEquals($locationA->id, $transfer->source_location_id);
         $this->assertEquals($locationB->id, $transfer->destination_location_id);
         $this->assertEquals(5, $transfer->quantity_requested);
-        $this->assertEquals('completed', $transfer->status);
+        $this->assertEquals('approved', $transfer->status); // Approved, not completed - needs receipt config
         $this->assertNotNull($transfer->sender_approved_at);
-        $this->assertNotNull($transfer->completed_at);
+        $this->assertNull($transfer->completed_at); // Not completed yet
 
         // Transfer item should be created
         $this->assertDatabaseHas('transfer_items', [
@@ -960,6 +966,8 @@ class TransferTest extends TestCase
             'transfer_id' => $transfer->id,
             'source_item_id' => $item->id,
             'quantity' => 5,
+            'completion_option' => 'create_new', // Receipt config required for auto-complete
+            'receipt_configured_at' => now(),
         ]);
 
         // Receiver joins (no item selection needed)
@@ -981,7 +989,7 @@ class TransferTest extends TestCase
         $response = $this->actingAs($userA)->post(route('locations.transfers.sender-approve', [$locationA, $transfer]));
         $response->assertRedirect();
 
-        // Transfer should now be auto-completed (ad-hoc transfers auto-complete after dual approval)
+        // Transfer should now be auto-completed (with receipt config, auto-complete after dual approval)
         $transfer->refresh();
         $this->assertEquals('completed', $transfer->status);
         $this->assertNotNull($transfer->sender_approved_at);
