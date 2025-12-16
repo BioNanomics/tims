@@ -221,6 +221,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('locations.transfers.store');
     Route::get('/locations/{location}/transfers/{transfer}', [TransferController::class, 'show'])
         ->name('locations.transfers.show');
+    // Dedicated receipt configuration step (destination users)
+    Route::get('/locations/{location}/transfers/{transfer}/configure-receipt', [TransferController::class, 'configureReceipt'])
+        ->name('locations.transfers.configure-receipt');
+
     Route::post('/locations/{location}/transfers/{transfer}/approve', [TransferController::class, 'approve'])
         ->name('locations.transfers.approve');
     Route::post('/locations/{location}/transfers/{transfer}/sender-approve', [TransferController::class, 'senderApprove'])

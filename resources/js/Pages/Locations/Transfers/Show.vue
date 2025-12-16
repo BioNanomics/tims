@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
@@ -125,6 +125,31 @@ const formatDate = (dateString: string | null) => {
         day: 'numeric'
     }).format(date);
 };
+
+// needsReceiptConfig determines if the "Action Required: Configure Receipt Settings" section should be shown
+// This should only be true when:
+// 1. It's an ad-hoc transfer (not trusted)
+// 2. User is at destination
+// 3. Transfer is pending
+// 4. Receipt hasn't been configured yet
+// 5. canComplete is true (backend validates workflow constraints: sender joined, item selected, and for receiver-initiated: sender approved)
+const needsReceiptConfig = computed(() =>
+    !props.transfer.is_trusted_transfer &&
+    props.isDestination &&
+    props.transfer.status === 'pending' &&
+    !props.transfer.receipt_configured_at &&
+    props.canComplete
+);
+
+// For receiver-initiated ad-hoc transfers where sender has approved:
+// Saving receipt settings will auto-approve and complete the transfer in one step
+const willAutoCompleteOnConfig = computed(() =>
+    !props.transfer.is_trusted_transfer &&
+    props.isDestination &&
+    props.transfer.status === 'pending' &&
+    props.transfer.sender_approved_at &&
+    !props.transfer.receiver_approved_at
+);
 
 // Determine if the current location is the initiator of the transfer
 // For sender-initiated transfers: source location initiated (destination was null at creation)
@@ -368,6 +393,52 @@ const getStatusColor = (status: string) => {
         </template>
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8 space-y-6">
+                <!-- Receipt configuration CTA for ad-hoc destination -->
+                <div v-if="needsReceiptConfig" class="overflow-hidden bg-gradient-to-r from-indigo-500 to-indigo-600 shadow-xl sm:rounded-xl border-2 border-indigo-400">
+                    <div class="p-8">
+                        <div class="flex items-start justify-between gap-6">
+                            <div class="flex-1">
+                                <div class="flex items-center gap-3 mb-3">
+                                    <div class="flex h-12 w-12 items-center justify-center rounded-full bg-white/20">
+                                        <svg class="h-7 w-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+                                        </svg>
+                                    </div>
+                                    <h3 class="text-2xl font-bold text-white">
+                                        {{ willAutoCompleteOnConfig ? 'Final Step: Configure & Complete Transfer' : 'Action Required: Configure Receipt Settings' }}
+                                    </h3>
+                                </div>
+                                <p class="text-lg text-indigo-100 leading-relaxed">
+                                    <template v-if="willAutoCompleteOnConfig">
+                                        The sender has approved this transfer. Configure how to receive these items and the transfer will complete automatically. Choose whether to merge with an existing item or create a new one.
+                                    </template>
+                                    <template v-else>
+                                        Before you can approve this transfer, you need to decide how to receive these items. Choose whether to merge with an existing item in your inventory or create a new one.
+                                    </template>
+                                </p>
+                                <div class="mt-4 flex items-center gap-2 text-indigo-100">
+                                    <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                    </svg>
+                                    <span class="text-sm">
+                                        {{ willAutoCompleteOnConfig ? 'Saving will approve and complete the transfer' : 'This only takes a minute and can be changed later' }}
+                                    </span>
+                                </div>
+                            </div>
+                            <div class="flex flex-col gap-3">
+                                <Link :href="route('locations.transfers.configure-receipt', [location.id, transfer.id])">
+                                    <button class="inline-flex items-center px-8 py-4 bg-white border border-transparent rounded-lg font-bold text-indigo-600 hover:bg-indigo-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white transition-all shadow-lg hover:shadow-xl transform hover:scale-105">
+                                        <svg class="h-6 w-6 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+                                        </svg>
+                                        {{ willAutoCompleteOnConfig ? 'Configure & Complete' : 'Configure Now' }}
+                                    </button>
+                                </Link>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Transfer Details -->
                 <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
@@ -580,7 +651,7 @@ const getStatusColor = (status: string) => {
                             </div>
                         </div>
                         <!-- Waiting for other party to join message -->
-                        <div v-if="!transfer.is_trusted_transfer && transfer.status === 'pending' && !canSenderApprove && !canReceiverApprove && isInitiator()" class="mt-4 rounded-md bg-blue-50 border border-blue-200 p-4">
+                        <div v-if="!transfer.is_trusted_transfer && transfer.status === 'pending' && ((isSource && !transfer.destination_location_id) || (isDestination && !transfer.source_location_id))" class="mt-4 rounded-md bg-blue-50 border border-blue-200 p-4">
                             <div class="flex">
                                 <svg class="h-5 w-5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -597,20 +668,53 @@ const getStatusColor = (status: string) => {
                                 </div>
                             </div>
                         </div>
+                        <div v-else-if="transfer.status === 'pending' && !canSenderApprove && !canReceiverApprove" class="mt-4 rounded-md bg-blue-50 border border-blue-200 p-4">
+                            <div class="flex">
+                                <svg class="h-5 w-5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                                <div class="ml-3">
+                                    <p class="text-sm text-blue-700">
+                                        <span v-if="!transfer.sender_approved_at && isDestination">
+                                            Waiting for the sender to approve. Once they approve, you'll be able to configure how to receive the items and then approve.
+                                        </span>
+                                        <span v-else-if="!transfer.sender_approved_at">
+                                            Waiting for the sender to approve.
+                                        </span>
+                                        <span v-else-if="!transfer.receiver_approved_at">
+                                            Waiting for the receiver to approve.
+                                        </span>
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
 
                         <!-- Approval buttons -->
                         <div v-if="canSenderApprove || canReceiverApprove" class="mt-4">
                             <!-- Simple approval for sender or trusted receiver -->
-                            <div v-if="!showReceiptConfigInApproval" class="flex gap-3">
-                                <PrimaryButton v-if="canSenderApprove" @click="senderApprove" type="button">
-                                    Approve Transfer
-                                </PrimaryButton>
-                                <PrimaryButton v-if="canReceiverApprove" @click="receiverApprove" type="button">
-                                    Approve Transfer
-                                </PrimaryButton>
-                                <DangerButton @click="reject" type="button">
-                                    Reject Transfer
-                                </DangerButton>
+                            <div v-if="!showReceiptConfigInApproval">
+                                <p class="text-sm text-gray-600 mb-2" v-if="canSenderApprove">
+                                    As the sender, review and approve the requested quantity.
+                                </p>
+                                <p class="text-sm text-gray-600 mb-2" v-else-if="canReceiverApprove && !transfer.is_trusted_transfer">
+                                    As the receiver, you can approve now. You'll be prompted to configure how to receive the items.
+                                </p>
+                                <div class="flex gap-3">
+                                    <PrimaryButton v-if="canSenderApprove" @click="senderApprove" type="button">
+                                        Approve Transfer
+                                    </PrimaryButton>
+                                    <template v-if="canReceiverApprove">
+                                        <Link v-if="needsReceiptConfig" :href="route('locations.transfers.configure-receipt', [location.id, transfer.id])">
+                                            <PrimaryButton type="button">Configure receipt</PrimaryButton>
+                                        </Link>
+                                        <PrimaryButton v-else @click="receiverApprove" type="button">
+                                            Approve Transfer
+                                        </PrimaryButton>
+                                    </template>
+                                    <DangerButton @click="reject" type="button">
+                                        Reject Transfer
+                                    </DangerButton>
+                                </div>
                             </div>
 
                             <!-- Receipt configuration for ad-hoc receiver approval -->

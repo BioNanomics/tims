@@ -379,10 +379,10 @@ const submit = () => {
                                         <h3 class="text-sm font-medium text-amber-800">Pairing Code Transfer</h3>
                                         <div class="mt-2 text-sm text-amber-700">
                                             <p v-if="form.direction === 'outgoing'">
-                                                A pairing code will be generated when you create this transfer. Share the code with the receiving location - they'll enter it to accept the transfer.
+                                                A pairing code (link) will be generated when you create this transfer. Share it with the receiving location so they can join and approve. Receivers can configure how to receive the items (merge with existing or create new) before or during their approval. The transfer completes automatically once both sides approve.
                                             </p>
                                             <p v-else>
-                                                A pairing code will be generated when you create this request. Share the code with the sending location - they'll enter it to select items and complete the transfer.
+                                                A pairing code (link) will be generated when you create this request. Share it with the sending location so they can join to select the item and approve. Once the sender approves, you'll be able to configure how to receive the items and then approve. The transfer completes automatically once both sides approve.
                                             </p>
                                         </div>
                                     </div>
@@ -421,7 +421,7 @@ const submit = () => {
                                     </svg>
                                     <div class="ml-3">
                                         <p class="text-sm text-blue-700">
-                                            Items will be selected by the sender when they join with the pairing code.
+                                            Sender will select the item and quantity after joining with the pairing code. After the sender approves, you'll be able to configure how to receive the items and then approve.
                                         </p>
                                     </div>
                                 </div>

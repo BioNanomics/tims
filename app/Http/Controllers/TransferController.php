@@ -394,12 +394,139 @@ class TransferController extends Controller
 
             DB::commit();
 
+            // For receiver-initiated ad-hoc transfers, the receiver should NOT be taken to configure-receipt
+            // because there's no item yet - the sender must join first, select an item, and approve.
+            // Only sender-initiated ad-hoc transfers (where the receiver joins an existing transfer with an item)
+            // should go to configure-receipt.
+            //
+            // So we always redirect to the show page after creating a transfer.
+            // The show page will display the pairing link for ad-hoc transfers.
             return redirect()->route('locations.transfers.show', [$location, $transfer])
                 ->with('success', $successMessage);
         } catch (\Exception $e) {
             DB::rollBack();
             return back()->withErrors(['error' => 'Failed to create transfer: ' . $e->getMessage()]);
         }
+    }
+
+    /**
+     * Dedicated receipt configuration step for destination users.
+     */
+    public function configureReceipt(Location $location, Transfer $transfer): Response
+    {
+        Gate::authorize('view', $location);
+
+        // Must involve this location
+        $involvesLocation = $transfer->source_location_id === $location->id
+            || $transfer->destination_location_id === $location->id;
+        if (!$involvesLocation) {
+            abort(403, 'This transfer does not involve your location.');
+        }
+
+        $transfer->load([
+            'sourceLocation',
+            'destinationLocation',
+            'requestedBy.locations',
+            'approvedBy',
+            'senderApprovedBy',
+            'receiverApprovedBy',
+            'transferItems.sourceItem',
+        ]);
+
+        $isDestination = $transfer->destination_location_id === $location->id;
+        $isGlobalAdmin = auth()->user()->isAdmin();
+
+        // Only destination (or admin) can configure receipt
+        if (!$isDestination && !$isGlobalAdmin) {
+            abort(403, 'Only the destination location can configure receipt settings.');
+        }
+
+        // Do not allow on terminal states
+        if (in_array($transfer->status, ['completed', 'cancelled', 'rejected'])) {
+            return redirect()->route('locations.transfers.show', [$location, $transfer])
+                ->with('info', 'This transfer is not configurable in its current state.');
+        }
+
+        $sourceItem = $transfer->transferItems->first()?->sourceItem;
+
+        // For ad-hoc transfers, enforce workflow constraints:
+        // - Sender must have joined (source_location_id must be set)
+        // - Source item must exist
+        // - For receiver-initiated transfers, sender must have approved
+        if (!$transfer->is_trusted_transfer) {
+            // Check if sender has joined
+            if (!$transfer->source_location_id) {
+                return redirect()->route('locations.transfers.show', [$location, $transfer])
+                    ->with('info', 'Waiting for the sender to join via the pairing link. You can configure receipt settings after they join.');
+            }
+
+            // Check if source item exists
+            if (!$sourceItem) {
+                return redirect()->route('locations.transfers.show', [$location, $transfer])
+                    ->with('info', 'Waiting for the sender to select an item. You can configure receipt settings after they select an item.');
+            }
+
+            // Determine if this is sender-initiated or receiver-initiated
+            $isSenderInitiated = false;
+            if ($transfer->requestedBy && $transfer->requestedBy->locations) {
+                if ($transfer->source_location_id) {
+                    $isSenderInitiated = $transfer->requestedBy->locations->contains('id', $transfer->source_location_id);
+                }
+            }
+
+            // For receiver-initiated transfers, sender must have approved before receiver can configure
+            if (!$isSenderInitiated && !$transfer->sender_approved_at) {
+                return redirect()->route('locations.transfers.show', [$location, $transfer])
+                    ->with('info', 'Waiting for the sender to approve. You can configure receipt settings after they approve.');
+            }
+        }
+
+        // Build suggestions and destination items if we have a source item context
+        $destinationItems = [];
+        $suggestedMatch = null;
+
+        if ($sourceItem) {
+            // Suggested match (>=50 confidence)
+            $matchedItems = Item::findMatchesFor($sourceItem, $location->id);
+            if ($matchedItems->isNotEmpty()) {
+                $best = $matchedItems->first();
+                if ($best->confidence >= 50) {
+                    $suggestedMatch = [
+                        'id' => $best->id,
+                        'name' => $best->name,
+                        'sku' => $best->sku,
+                        'quantity_on_hand' => $best->quantity_on_hand,
+                        'confidence' => $best->confidence,
+                        'price' => $best->price,
+                    ];
+                }
+            }
+
+            $destinationItems = Item::where('location_id', $location->id)
+                ->select(['id', 'name', 'sku', 'quantity_on_hand', 'price'])
+                ->orderBy('name')
+                ->get()
+                ->toArray();
+        }
+
+        // Add join_url to transfer if it has a join_token
+        $transferData = $transfer->toArray();
+        if ($transfer->join_token) {
+            $transferData['join_url'] = $transfer->getJoinUrl();
+        }
+
+        return Inertia::render('Locations/Transfers/ConfigureReceipt', [
+            'location' => $location,
+            'transfer' => $transferData,
+            'destinationItems' => $destinationItems,
+            'suggestedMatch' => $suggestedMatch,
+            'sourceItem' => $sourceItem ? [
+                'id' => $sourceItem->id,
+                'name' => $sourceItem->name,
+                'sku' => $sourceItem->sku,
+                'price' => $sourceItem->price,
+            ] : null,
+        ]);
     }
 
     /**
@@ -421,7 +548,7 @@ class TransferController extends Controller
         $transfer->load([
             'sourceLocation',
             'destinationLocation',
-            'requestedBy',
+            'requestedBy.locations',
             'approvedBy',
             'senderApprovedBy',
             'receiverApprovedBy',
@@ -466,6 +593,7 @@ class TransferController extends Controller
                         'price' => $bestMatch->price,
                     ];
                 }
+
             }
 
             // Get all destination items for manual selection
@@ -535,11 +663,34 @@ class TransferController extends Controller
         // Destination can configure merge settings (and complete) in these scenarios:
         // 1. Transfer is approved (both parties approved) - can complete the transfer
         // 2. Transfer is pending but receiver has approved - can configure merge settings for later completion
-        // 3. Transfer is pending and source item exists - receiver can see merge options before approving
-        //    (This is important for receiver-initiated transfers where sender joins first)
+        // 3. For SENDER-INITIATED transfers: receiver can configure before approving (parallel workflow)
+        //    - Sender-initiated: source_location_id is set initially, destination_location_id is null (awaiting receiver)
+        //    - In this case, receiver can configure as soon as source item exists
+        // 4. For RECEIVER-INITIATED transfers: receiver can only configure AFTER sender approves (sequential workflow)
+        //    - Receiver-initiated: destination_location_id is set initially, source_location_id is null (awaiting sender)
+        //    - In this case, receiver must wait for sender_approved_at before configuring
+
+        // Determine if this is sender-initiated or receiver-initiated based on which location was set first
+        // We can infer this from the requestedBy user's location relationship
+        $isSenderInitiated = false;
+        if ($transfer->requestedBy && $transfer->requestedBy->locations) {
+            // If requestedBy user is from source location, it's sender-initiated
+            // If requestedBy user is from destination location, it's receiver-initiated
+            if ($transfer->source_location_id) {
+                $isSenderInitiated = $transfer->requestedBy->locations->contains('id', $transfer->source_location_id);
+            } elseif ($transfer->destination_location_id) {
+                // If source is null but destination is set, it's receiver-initiated
+                $isSenderInitiated = false;
+            }
+        }
+
         $canComplete = $canManageInventory && ($isDestination || $isGlobalAdmin) && (
             $transfer->status === 'approved' ||
-            ($transfer->status === 'pending' && ($receiverHasApproved || $sourceItem))
+            ($transfer->status === 'pending' && $receiverHasApproved) ||
+            // For sender-initiated: allow configuration as soon as source item exists (parallel workflow)
+            ($transfer->status === 'pending' && $isSenderInitiated && $sourceItem) ||
+            // For receiver-initiated: only allow configuration after sender approves (sequential workflow)
+            ($transfer->status === 'pending' && !$isSenderInitiated && $transfer->sender_approved_at && $sourceItem)
         );
 
         // Add join_url to transfer if it has a join_token
@@ -630,6 +781,7 @@ class TransferController extends Controller
             return redirect()->route('locations.transfers.show', [$location, $transfer])
                 ->with('success', 'Transfer approved successfully.');
         } catch (\Exception $e) {
+
             DB::rollBack();
             return back()->withErrors(['error' => 'Failed to approve transfer: ' . $e->getMessage()]);
         }
@@ -698,6 +850,7 @@ class TransferController extends Controller
                 'created',
                 $user,
                 $quantityApproved,
+
                 "Created from transfer from {$transfer->sourceLocation->name}",
                 ['transfer_id' => $transfer->id, 'source_item_id' => $sourceItem->id]
             );
@@ -1171,18 +1324,44 @@ class TransferController extends Controller
             return back()->withErrors(['error' => 'Only the destination location can complete transfers.']);
         }
 
-        // Three scenarios:
+        // Scenarios for configuring receipt settings:
         // 1. Transfer is approved (both parties approved) - complete the transfer
         // 2. Transfer is pending but receiver has approved - save merge settings for later completion
-        // 3. Transfer is pending and source item exists - receiver can configure settings before approving
-        //    (This is important for receiver-initiated transfers where sender joins first)
+        // 3. For SENDER-INITIATED transfers: receiver can configure before approving (parallel workflow)
+        //    - Sender-initiated: source_location_id is set initially, destination_location_id is null (awaiting receiver)
+        //    - In this case, receiver can configure as soon as source item exists
+        // 4. For RECEIVER-INITIATED transfers: receiver can only configure AFTER sender approves (sequential workflow)
+        //    - Receiver-initiated: destination_location_id is set initially, source_location_id is null (awaiting sender)
+        //    - In this case, receiver must wait for sender_approved_at before configuring
+
         $receiverHasApproved = $transfer->receiver_approved_at !== null;
         $sourceItem = $transfer->transferItems->first()?->sourceItem;
         $isPendingWithReceiverApproval = $transfer->status === 'pending' && $receiverHasApproved;
-        $isPendingWithSourceItem = $transfer->status === 'pending' && $sourceItem;
         $isApprovedAndReadyToComplete = $transfer->status === 'approved';
 
+        // Determine if this is sender-initiated or receiver-initiated
+        $transfer->load('requestedBy.locations');
+        $isSenderInitiated = false;
+        if ($transfer->requestedBy && $transfer->requestedBy->locations) {
+            if ($transfer->source_location_id) {
+                $isSenderInitiated = $transfer->requestedBy->locations->contains('id', $transfer->source_location_id);
+            } elseif ($transfer->destination_location_id) {
+                // If source is null but destination is set, it's receiver-initiated
+                $isSenderInitiated = false;
+            }
+        }
+
+        // For sender-initiated: allow configuration as soon as source item exists (parallel workflow)
+        // For receiver-initiated: only allow configuration after sender approves (sequential workflow)
+        $isPendingWithSourceItem = $transfer->status === 'pending' && $sourceItem && (
+            ($isSenderInitiated) ||
+            (!$isSenderInitiated && $transfer->sender_approved_at)
+        );
+
         if (!$isApprovedAndReadyToComplete && !$isPendingWithReceiverApproval && !$isPendingWithSourceItem) {
+            if (!$isSenderInitiated && !$transfer->sender_approved_at && $sourceItem) {
+                return back()->withErrors(['error' => 'You must wait for the sender to approve before configuring receipt settings.']);
+            }
             return back()->withErrors(['error' => 'Transfer must have a source item before you can configure receipt settings.']);
         }
 
@@ -1218,11 +1397,12 @@ class TransferController extends Controller
 
         $validated = $request->validate($rules);
 
-        // If transfer is still pending (not yet approved by both parties), just save the merge settings
+        // If transfer is still pending (not yet approved by both parties), save the merge settings
+        // For receiver-initiated ad-hoc transfers where sender has approved, also auto-approve as receiver
         if ($isPendingWithReceiverApproval || $isPendingWithSourceItem) {
             DB::beginTransaction();
             try {
-                $transfer->update([
+                $updateData = [
                     'completion_option' => $validated['completion_option'],
                     'merge_with_item_id' => $validated['merge_with_item_id'] ?? null,
                     'new_item_name' => $validated['new_item_name'] ?? null,
@@ -1231,19 +1411,58 @@ class TransferController extends Controller
                     'new_item_notes' => $validated['new_item_notes'] ?? null,
                     'receipt_configured_at' => now(),
                     'receipt_configured_by_user_id' => $request->user()->id,
-                ]);
+                ];
 
-                DB::commit();
+                // For receiver-initiated ad-hoc transfers: if sender has approved and receiver hasn't,
+                // auto-approve as receiver when saving receipt settings (combine config + approve into one step)
+                $shouldAutoApproveAsReceiver = !$transfer->is_trusted_transfer &&
+                    !$isSenderInitiated &&
+                    $transfer->sender_approved_at &&
+                    !$transfer->receiver_approved_at;
 
-                // Different success messages based on approval status
-                if ($receiverHasApproved) {
-                    $message = 'Receipt settings saved. Transfer will be completed automatically when the sender approves.';
-                } else {
-                    $message = 'Receipt settings saved. You can now approve the transfer when ready.';
+                if ($shouldAutoApproveAsReceiver) {
+                    $updateData['receiver_approved_at'] = now();
+                    $updateData['receiver_approved_by_user_id'] = $request->user()->id;
                 }
 
-                return redirect()->route('locations.transfers.show', [$location, $transfer])
-                    ->with('success', $message);
+                $transfer->update($updateData);
+
+                // Check if transfer is now fully approved (both parties approved)
+                $transfer->refresh();
+                $nowFullyApproved = $transfer->sender_approved_at && $transfer->receiver_approved_at;
+
+                if ($nowFullyApproved) {
+                    // Update status to approved and set quantity_approved so the completion logic can run
+                    $transfer->update([
+                        'status' => 'approved',
+                        'quantity_approved' => $transfer->quantity_requested,
+                        'approved_by_user_id' => $request->user()->id,
+                    ]);
+
+                    // Update transfer items with approved quantity
+                    foreach ($transfer->transferItems as $transferItem) {
+                        $transferItem->update([
+                            'quantity' => $transfer->quantity_requested,
+                        ]);
+                    }
+
+                    DB::commit();
+
+                    // Proceed to complete the transfer immediately
+                    // (fall through to the completion logic below by not returning here)
+                } else {
+                    DB::commit();
+
+                    // Different success messages based on approval status
+                    if ($receiverHasApproved) {
+                        $message = 'Receipt settings saved. Transfer will be completed automatically when the sender approves.';
+                    } else {
+                        $message = 'Receipt settings saved. You can now approve the transfer when ready.';
+                    }
+
+                    return redirect()->route('locations.transfers.show', [$location, $transfer])
+                        ->with('success', $message);
+                }
             } catch (\Exception $e) {
                 DB::rollBack();
                 return back()->withErrors(['error' => 'Failed to save receipt settings: ' . $e->getMessage()]);
@@ -1910,7 +2129,16 @@ class TransferController extends Controller
                 $message = 'Successfully joined transfer. Waiting for the other party to approve.';
             }
 
-            return redirect()->route('locations.transfers.show', [$location, $transfer])
+            // If the joiner is the receiver on an ad-hoc transfer and receipt isn't configured yet,
+            // take them to the dedicated configuration step first.
+            $redirectRoute = 'locations.transfers.show';
+            if ($transfer->destination_location_id === $location->id
+                && !$transfer->is_trusted_transfer
+                && !$transfer->receipt_configured_at) {
+                $redirectRoute = 'locations.transfers.configure-receipt';
+            }
+
+            return redirect()->route($redirectRoute, [$location, $transfer])
                 ->with('success', $message);
         } catch (\Exception $e) {
             DB::rollBack();
