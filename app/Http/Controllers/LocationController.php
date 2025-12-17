@@ -92,10 +92,6 @@ class LocationController extends Controller
     {
         Gate::authorize('view', $location);
 
-        $location->load(['users' => function ($query) {
-            $query->orderByRaw("FIELD(location_user.role, 'owner', 'co_owner', 'admin', 'inventory_manager', 'member')");
-        }]);
-
         $user = auth()->user();
         $userRole = $location->getUserRole($user);
         $isGlobalAdmin = $user->isAdmin();
@@ -111,13 +107,6 @@ class LocationController extends Controller
                 'charge_for_transfers' => $location->charge_for_transfers,
                 'is_supplier' => $location->is_supplier,
                 'created_at' => $location->created_at,
-                'users' => $location->users->map(fn ($user) => [
-                    'id' => $user->id,
-                    'name' => $user->name,
-                    'email' => $user->email,
-                    'avatar_url' => $user->avatar_url,
-                    'role' => $user->pivot->role,
-                ]),
             ],
             'userRole' => $userRole ?? ($isGlobalAdmin ? 'system_admin' : null),
             'isGlobalAdmin' => $isGlobalAdmin,

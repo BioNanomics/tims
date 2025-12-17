@@ -42,8 +42,56 @@ class Location extends Model
     public function users(): BelongsToMany
     {
         return $this->belongsToMany(User::class)
-            ->withPivot('role')
+            ->withPivot('role', 'suspended_at', 'suspended_by')
             ->withTimestamps();
+    }
+
+    /**
+     * Get active (non-suspended) users.
+     */
+    public function activeUsers(): BelongsToMany
+    {
+        return $this->users()->wherePivotNull('suspended_at');
+    }
+
+    /**
+     * Get suspended users.
+     */
+    public function suspendedUsers(): BelongsToMany
+    {
+        return $this->users()->wherePivotNotNull('suspended_at');
+    }
+
+    /**
+     * Get join tokens for this location.
+     */
+    public function joinTokens(): HasMany
+    {
+        return $this->hasMany(LocationJoinToken::class);
+    }
+
+    /**
+     * Get pending joins (invitations and join link requests) for this location.
+     */
+    public function pendingJoins(): HasMany
+    {
+        return $this->hasMany(LocationPendingJoin::class);
+    }
+
+    /**
+     * Alias for backward compatibility.
+     */
+    public function memberInvitations(): HasMany
+    {
+        return $this->pendingJoins();
+    }
+
+    /**
+     * Get member audit logs for this location.
+     */
+    public function memberAuditLogs(): HasMany
+    {
+        return $this->hasMany(LocationMemberAuditLog::class);
     }
 
     /**
@@ -258,5 +306,64 @@ class Location extends Model
         }
 
         return ($roleHierarchy[$userRole] ?? 0) >= ($roleHierarchy[$minimumRole] ?? 0);
+    }
+
+    /**
+     * Check if a user is suspended at this location.
+     */
+    public function isUserSuspended(User $user): bool
+    {
+        $pivot = $this->users()->where('user_id', $user->id)->first();
+        return $pivot?->pivot?->suspended_at !== null;
+    }
+
+    /**
+     * Suspend a user's access to this location.
+     */
+    public function suspendUser(User $user, User $suspendedBy): void
+    {
+        $this->users()->updateExistingPivot($user->id, [
+            'suspended_at' => now(),
+            'suspended_by' => $suspendedBy->id,
+        ]);
+    }
+
+    /**
+     * Unsuspend a user's access to this location.
+     */
+    public function unsuspendUser(User $user): void
+    {
+        $this->users()->updateExistingPivot($user->id, [
+            'suspended_at' => null,
+            'suspended_by' => null,
+        ]);
+    }
+
+    /**
+     * Get the available roles (for dropdowns).
+     */
+    public static function getAvailableRoles(): array
+    {
+        return [
+            'owner' => 'Owner',
+            'co_owner' => 'Co-Owner',
+            'admin' => 'Admin',
+            'inventory_manager' => 'Inventory Manager',
+            'member' => 'Member',
+        ];
+    }
+
+    /**
+     * Get the role hierarchy for permission checking.
+     */
+    public static function getRoleHierarchy(): array
+    {
+        return [
+            'owner' => 5,
+            'co_owner' => 4,
+            'admin' => 3,
+            'inventory_manager' => 2,
+            'member' => 1,
+        ];
     }
 }

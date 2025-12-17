@@ -7,6 +7,8 @@ use App\Http\Controllers\GlobalItemSearchController;
 use App\Http\Controllers\ItemCheckoutController;
 use App\Http\Controllers\ItemController;
 use App\Http\Controllers\LocationController;
+use App\Http\Controllers\LocationJoinController;
+use App\Http\Controllers\LocationMemberInvitationController;
 use App\Http\Controllers\LocationUserController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\NotificationPreferenceController;
@@ -71,6 +73,38 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('locations.users.destroy');
     Route::post('/locations/{location}/transfer-ownership', [LocationUserController::class, 'transferOwnership'])
         ->name('locations.transfer-ownership');
+    Route::post('/locations/{location}/users/{user}/suspend', [LocationUserController::class, 'suspend'])
+        ->name('locations.users.suspend');
+    Route::post('/locations/{location}/users/{user}/unsuspend', [LocationUserController::class, 'unsuspend'])
+        ->name('locations.users.unsuspend');
+    Route::post('/locations/{location}/pending-joins/{pendingJoin}/approve', [LocationUserController::class, 'approveJoinRequest'])
+        ->name('locations.pending-joins.approve');
+    Route::post('/locations/{location}/pending-joins/{pendingJoin}/reject', [LocationUserController::class, 'rejectJoinRequest'])
+        ->name('locations.pending-joins.reject');
+
+    // Location join links routes
+    Route::post('/locations/{location}/join-links', [LocationJoinController::class, 'store'])
+        ->name('locations.join-links.store');
+    Route::delete('/locations/{location}/join-links/{token}', [LocationJoinController::class, 'destroy'])
+        ->name('locations.join-links.destroy');
+
+    // Location member invitations routes
+    Route::post('/locations/{location}/invitations', [LocationMemberInvitationController::class, 'store'])
+        ->name('locations.invitations.store');
+    Route::delete('/locations/{location}/invitations/{invitation}', [LocationMemberInvitationController::class, 'destroy'])
+        ->name('locations.invitations.destroy');
+
+    // Join location via token (public-ish, but requires auth)
+    Route::get('/locations/join/{token}', [LocationJoinController::class, 'show'])
+        ->name('locations.join.show');
+    Route::post('/locations/join/{token}', [LocationJoinController::class, 'join'])
+        ->name('locations.join');
+
+    // Accept invitation via token
+    Route::get('/locations/invitations/{token}', [LocationMemberInvitationController::class, 'show'])
+        ->name('locations.invitations.show');
+    Route::post('/locations/invitations/{token}/accept', [LocationMemberInvitationController::class, 'accept'])
+        ->name('locations.invitations.accept');
 
     // Access request routes
     Route::get('/locations/{location}/access-requests', [AccessRequestController::class, 'index'])

@@ -36,7 +36,7 @@ const currentSection = computed(() => {
     if (routeName.includes('.vendors.')) return 'vendors';
     if (routeName.includes('.checkouts.')) return 'checkouts';
     if (routeName.includes('.transfers.')) return 'transfers';
-    if (routeName.includes('.users.')) return 'users';
+    if (routeName.includes('.users.')) return 'members';
     // Settings sections
     if (routeName.includes('.categories.')) return 'categories';
     if (routeName.includes('.trust-relationships.') || routeName.includes('.trust-accounts.')) return 'trust';
@@ -46,7 +46,7 @@ const currentSection = computed(() => {
 
 // Check if we're in a settings section
 const isInSettingsSection = computed(() => {
-    return ['categories', 'trust', 'storage'].includes(currentSection.value || '');
+    return ['members', 'categories', 'trust', 'storage'].includes(currentSection.value || '');
 });
 
 const open = ref(false);
@@ -99,6 +99,7 @@ const subMenuItems = [
 ];
 
 const settingsMenuItems = [
+    { key: 'members', label: 'Members', route: 'locations.users.index' },
     { key: 'categories', label: 'Categories', route: 'locations.categories.index' },
     { key: 'trust', label: 'Trust Relationships', route: 'locations.trust-relationships.index' },
     { key: 'storage', label: 'Storage Locations', route: 'locations.storage-locations.index' },

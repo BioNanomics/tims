@@ -8,6 +8,30 @@ use App\Models\User;
 class LocationPolicy
 {
     /**
+     * Perform pre-authorization checks.
+     * Global admins bypass all checks except transferOwnership.
+     * Suspended users are denied access (except for viewing).
+     */
+    public function before(User $user, string $ability, mixed $location): ?bool
+    {
+        // Global admins can do anything EXCEPT transfer ownership
+        // Only the location owner can transfer ownership
+        if ($user->isAdmin() && $ability !== 'transferOwnership') {
+            return true;
+        }
+
+        // For location-specific abilities, check if user is suspended
+        // Allow 'view' so suspended users can see they're suspended
+        if ($location instanceof Location && $ability !== 'view' && $ability !== 'viewAny') {
+            if ($location->isUserSuspended($user)) {
+                return false;
+            }
+        }
+
+        return null; // Fall through to specific policy method
+    }
+
+    /**
      * Determine whether the user can view any models.
      * Any authenticated user can view their own locations.
      */
@@ -87,12 +111,11 @@ class LocationPolicy
 
     /**
      * Determine whether the user can transfer ownership.
-     * Global admins can transfer ownership at any location.
-     * Location-level: only owner can transfer ownership.
+     * Only the location owner can transfer ownership.
      */
     public function transferOwnership(User $user, Location $location): bool
     {
-        return $user->isAdmin() || $location->getUserRole($user) === 'owner';
+        return $location->getUserRole($user) === 'owner';
     }
 
     /**
@@ -129,5 +152,55 @@ class LocationPolicy
 
         // Location-level admins can adjust stock at their location
         return $location->userHasRole($user, 'admin');
+    }
+
+    /**
+     * Determine whether the user can manage members (suspend, change roles, etc.).
+     * Global admins can manage members at any location.
+     * Location-level: owner, co-owner, or admin can manage members.
+     */
+    public function manageMembers(User $user, Location $location): bool
+    {
+        return $user->isAdmin() || $location->userHasRole($user, 'admin');
+    }
+
+    /**
+     * Determine whether the user can suspend/unsuspend members.
+     * Global admins can suspend members at any location.
+     * Location-level: owner, co-owner, or admin can suspend members.
+     */
+    public function suspendMembers(User $user, Location $location): bool
+    {
+        return $user->isAdmin() || $location->userHasRole($user, 'admin');
+    }
+
+    /**
+     * Determine whether the user can invite new members.
+     * Global admins can invite members to any location.
+     * Location-level: owner, co-owner, or admin can invite members.
+     */
+    public function inviteMembers(User $user, Location $location): bool
+    {
+        return $user->isAdmin() || $location->userHasRole($user, 'admin');
+    }
+
+    /**
+     * Determine whether the user can create/manage join links.
+     * Global admins can manage join links at any location.
+     * Location-level: owner, co-owner, or admin can manage join links.
+     */
+    public function manageJoinLinks(User $user, Location $location): bool
+    {
+        return $user->isAdmin() || $location->userHasRole($user, 'admin');
+    }
+
+    /**
+     * Determine whether the user can view the member audit log.
+     * Global admins can view audit logs at any location.
+     * Location-level: owner, co-owner, or admin can view audit logs.
+     */
+    public function viewMemberAuditLog(User $user, Location $location): bool
+    {
+        return $user->isAdmin() || $location->userHasRole($user, 'admin');
     }
 }

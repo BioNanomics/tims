@@ -8,14 +8,6 @@ import TextInput from '@/Components/TextInput.vue';
 import InputError from '@/Components/InputError.vue';
 import { ref } from 'vue';
 
-interface User {
-    id: number;
-    name: string;
-    email: string;
-    avatar_url: string;
-    role: string;
-}
-
 interface Location {
     id: number;
     name: string;
@@ -26,7 +18,6 @@ interface Location {
     charge_for_transfers: boolean;
     is_supplier: boolean;
     created_at: string;
-    users: User[];
 }
 
 interface Can {
@@ -266,7 +257,13 @@ const adjustBalance = () => {
                                 Location Settings
                             </span>
                         </h3>
-                        <div class="grid grid-cols-2 gap-4 sm:grid-cols-3">
+                        <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                            <Link v-if="can.manageUsers" :href="route('locations.users.index', location.id)" class="flex flex-col items-center p-4 rounded-lg border border-gray-200 hover:border-indigo-500 hover:bg-indigo-50 transition-colors">
+                                <svg class="h-8 w-8 text-indigo-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
+                                </svg>
+                                <span class="text-sm font-medium text-gray-900">Members</span>
+                            </Link>
                             <Link :href="route('locations.categories.index', location.id)" class="flex flex-col items-center p-4 rounded-lg border border-gray-200 hover:border-indigo-500 hover:bg-indigo-50 transition-colors">
                                 <svg class="h-8 w-8 text-indigo-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
@@ -286,37 +283,6 @@ const adjustBalance = () => {
                                 <span class="text-sm font-medium text-gray-900">Storage Locations</span>
                             </Link>
                         </div>
-                    </div>
-                </div>
-
-                <!-- Members Section -->
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
-                    <div class="p-6">
-                        <div class="flex items-center justify-between mb-4">
-                            <h3 class="text-lg font-medium text-gray-900">Members ({{ location.users.length }})</h3>
-                            <div class="flex gap-2">
-                                <Link v-if="can.manageAccessRequests" :href="route('locations.access-requests.index', location.id)">
-                                    <PrimaryButton type="button">Access Requests</PrimaryButton>
-                                </Link>
-                                <Link v-if="can.manageUsers" :href="route('locations.users.create', location.id)">
-                                    <PrimaryButton type="button">Add Member</PrimaryButton>
-                                </Link>
-                            </div>
-                        </div>
-                        <ul class="divide-y divide-gray-200">
-                            <li v-for="user in location.users" :key="user.id" class="py-4 flex items-center justify-between">
-                                <div class="flex items-center">
-                                    <img :src="user.avatar_url" :alt="user.name" class="h-10 w-10 rounded-full" />
-                                    <div class="ml-3">
-                                        <p class="text-sm font-medium text-gray-900">{{ user.name }}</p>
-                                        <p class="text-sm text-gray-500">{{ user.email }}</p>
-                                    </div>
-                                </div>
-                                <span :class="['inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium', roleColors[user.role]]">
-                                    {{ roleLabels[user.role] }}
-                                </span>
-                            </li>
-                        </ul>
                     </div>
                 </div>
             </div>

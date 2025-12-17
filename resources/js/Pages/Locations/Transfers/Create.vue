@@ -14,10 +14,18 @@ interface Location {
     name: string;
 }
 
+interface VendorPivot {
+    item_id: number;
+    vendor_id: number;
+    item_number: string | null;
+    product_link: string | null;
+    preference: string | null;
+}
+
 interface Vendor {
     id: number;
     name: string;
-    item_number: string | null;
+    pivot: VendorPivot;
 }
 
 interface Item {
@@ -54,9 +62,9 @@ const loadingItems = ref(false);
 // Convert items to SearchableOption format with all vendor item numbers
 const searchableItems = computed<SearchableOption[]>(() => {
     return availableItems.value.map(item => {
-        // Collect all vendor item numbers for this item
+        // Collect all vendor item numbers from the pivot table for this item
         const vendorItemNumbers = item.vendors
-            ?.map(v => v.item_number)
+            ?.map(v => v.pivot?.item_number)
             .filter((num): num is string => num !== null && num !== undefined) || [];
 
         return {
