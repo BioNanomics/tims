@@ -24,6 +24,9 @@ use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
+// Include migration check route (temporary for development)
+require __DIR__.'/check-migrations.php';
+
 Route::get('/', function () {
     return Inertia::render('Welcome', [
         'canLogin' => Route::has('login'),
@@ -131,11 +134,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('/locations/{location}/trust-relationships/{trustRelationship}', [TrustRelationshipController::class, 'destroy'])
         ->name('locations.trust-relationships.destroy');
 
-    // Trust account routes
-    Route::get('/locations/{location}/trust-accounts', [TrustAccountController::class, 'index'])
-        ->name('locations.trust-accounts.index');
-    Route::get('/locations/{location}/trust-accounts/{trustedLocation}', [TrustAccountController::class, 'show'])
-        ->name('locations.trust-accounts.show');
+    // Trust account action routes (balance management integrated into trust-relationships page)
     Route::post('/locations/{location}/trust-accounts/{trustedLocation}/credit', [TrustAccountController::class, 'credit'])
         ->name('locations.trust-accounts.credit');
     Route::post('/locations/{location}/trust-accounts/{trustedLocation}/debit', [TrustAccountController::class, 'debit'])

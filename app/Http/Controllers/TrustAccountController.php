@@ -4,59 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Models\Location;
 use App\Models\TrustAccount;
+use App\Models\TrustRelationship;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
-use Inertia\Inertia;
-use Inertia\Response;
 
 class TrustAccountController extends Controller
 {
     /**
-     * Display trust accounts for a location.
-     */
-    public function index(Location $location): Response
-    {
-        Gate::authorize('view', $location);
-
-        $trustAccounts = $location->trustAccounts()
-            ->with(['trustedLocation', 'transactions' => function ($query) {
-                $query->latest()->limit(5);
-            }])
-            ->get();
-
-        return Inertia::render('Locations/Trust/Accounts', [
-            'location' => $location,
-            'trustAccounts' => $trustAccounts,
-        ]);
-    }
-
-    /**
-     * Display a specific trust account with full transaction history.
-     */
-    public function show(Location $location, Location $trustedLocation): Response
-    {
-        Gate::authorize('view', $location);
-
-        $trustAccount = TrustAccount::where('location_id', $location->id)
-            ->where('trusted_location_id', $trustedLocation->id)
-            ->with(['trustedLocation', 'transactions.performedBy'])
-            ->firstOrFail();
-
-        $transactions = $trustAccount->transactions()
-            ->with('performedBy')
-            ->latest()
-            ->paginate(20);
-
-        return Inertia::render('Locations/Trust/AccountDetail', [
-            'location' => $location,
-            'trustAccount' => $trustAccount,
-            'transactions' => $transactions,
-        ]);
-    }
-
-    /**
-     * Credit a trust account.
+     * Credit a trust relationship balance.
      */
     public function credit(Request $request, Location $location, Location $trustedLocation): RedirectResponse
     {
@@ -64,24 +20,38 @@ class TrustAccountController extends Controller
 
         $validated = $request->validate([
             'amount' => 'required|numeric|min:0.01',
-            'description' => 'nullable|string|max:500',
+            'description' => 'required|string|max:500|min:3',
         ]);
 
-        $trustAccount = TrustAccount::where('location_id', $location->id)
-            ->where('trusted_location_id', $trustedLocation->id)
+        // Find the trust relationship
+        $trustRelationship = TrustRelationship::where(function ($query) use ($location, $trustedLocation) {
+            $query->where('requester_location_id', $location->id)
+                ->where('requested_location_id', $trustedLocation->id);
+        })
+            ->orWhere(function ($query) use ($location, $trustedLocation) {
+                $query->where('requester_location_id', $trustedLocation->id)
+                    ->where('requested_location_id', $location->id);
+            })
+            ->where('status', 'approved')
+            ->whereNull('revoked_at')
             ->firstOrFail();
 
-        $trustAccount->credit(
-            $validated['amount'],
-            $request->user(),
-            $validated['description'] ?? null
-        );
+        try {
+            $trustRelationship->credit(
+                $validated['amount'],
+                $request->user(),
+                $location,
+                $validated['description']
+            );
 
-        return back()->with('success', 'Trust account credited successfully.');
+            return back()->with('success', 'Trust balance credited successfully.');
+        } catch (\Exception $e) {
+            return back()->withErrors(['error' => $e->getMessage()]);
+        }
     }
 
     /**
-     * Debit a trust account.
+     * Debit a trust relationship balance.
      */
     public function debit(Request $request, Location $location, Location $trustedLocation): RedirectResponse
     {
@@ -89,40 +59,83 @@ class TrustAccountController extends Controller
 
         $validated = $request->validate([
             'amount' => 'required|numeric|min:0.01',
-            'description' => 'nullable|string|max:500',
+            'description' => 'required|string|max:500|min:3',
         ]);
 
-        $trustAccount = TrustAccount::where('location_id', $location->id)
-            ->where('trusted_location_id', $trustedLocation->id)
+        // Find the trust relationship
+        $trustRelationship = TrustRelationship::where(function ($query) use ($location, $trustedLocation) {
+            $query->where('requester_location_id', $location->id)
+                ->where('requested_location_id', $trustedLocation->id);
+        })
+            ->orWhere(function ($query) use ($location, $trustedLocation) {
+                $query->where('requester_location_id', $trustedLocation->id)
+                    ->where('requested_location_id', $location->id);
+            })
+            ->where('status', 'approved')
+            ->whereNull('revoked_at')
             ->firstOrFail();
 
-        $trustAccount->debit(
-            $validated['amount'],
-            $request->user(),
-            $validated['description'] ?? null
-        );
+        try {
+            $trustRelationship->debit(
+                $validated['amount'],
+                $request->user(),
+                $location,
+                $validated['description']
+            );
 
-        return back()->with('success', 'Trust account debited successfully.');
+            return back()->with('success', 'Trust balance debited successfully.');
+        } catch (\Exception $e) {
+            return back()->withErrors(['error' => $e->getMessage()]);
+        }
     }
 
     /**
-     * Update trust account settings.
+     * Update trust relationship settings.
      */
     public function update(Request $request, Location $location, Location $trustedLocation): RedirectResponse
     {
         Gate::authorize('manageAccessRequests', $location);
 
         $validated = $request->validate([
-            'emergency_override' => 'required|boolean',
-            'notes' => 'nullable|string|max:1000',
+            'emergency_override' => 'sometimes|boolean',
+            'notes' => 'sometimes|nullable|string|max:1000',
+            'charge_setting' => 'sometimes|in:always,ask,never',
         ]);
 
-        $trustAccount = TrustAccount::where('location_id', $location->id)
-            ->where('trusted_location_id', $trustedLocation->id)
+        // Find the trust relationship
+        $trustRelationship = TrustRelationship::where(function ($query) use ($location, $trustedLocation) {
+            $query->where('requester_location_id', $location->id)
+                ->where('requested_location_id', $trustedLocation->id);
+        })
+            ->orWhere(function ($query) use ($location, $trustedLocation) {
+                $query->where('requester_location_id', $trustedLocation->id)
+                    ->where('requested_location_id', $location->id);
+            })
+            ->where('status', 'approved')
             ->firstOrFail();
 
-        $trustAccount->update($validated);
+        // Prepare update data
+        $updateData = [];
 
-        return back()->with('success', 'Trust account settings updated successfully.');
+        if (isset($validated['emergency_override'])) {
+            $updateData['emergency_override'] = $validated['emergency_override'];
+        }
+
+        if (isset($validated['notes'])) {
+            $updateData['notes'] = $validated['notes'];
+        }
+
+        // Update charge setting based on which location this is
+        if (isset($validated['charge_setting'])) {
+            if ($trustRelationship->requester_location_id === $location->id) {
+                $updateData['requester_charge_setting'] = $validated['charge_setting'];
+            } else {
+                $updateData['requested_charge_setting'] = $validated['charge_setting'];
+            }
+        }
+
+        $trustRelationship->update($updateData);
+
+        return back()->with('success', 'Trust relationship settings updated successfully.');
     }
 }

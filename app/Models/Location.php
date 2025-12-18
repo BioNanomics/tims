@@ -23,6 +23,7 @@ class Location extends Model
         'settings',
         'storage_location_mode',
         'require_transfer_approval',
+        'allow_negative_trust_balance',
     ];
 
     protected function casts(): array
@@ -33,6 +34,7 @@ class Location extends Model
             'is_supplier' => 'boolean',
             'settings' => 'array',
             'require_transfer_approval' => 'boolean',
+            'allow_negative_trust_balance' => 'boolean',
         ];
     }
 

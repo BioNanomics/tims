@@ -7,7 +7,6 @@ use App\Models\ItemHistory;
 use App\Models\Location;
 use App\Models\Transfer;
 use App\Models\TransferItem;
-use App\Models\TrustAccount;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -1941,32 +1940,57 @@ class TransferController extends Controller
                     $destinationLocation->decrement('balance', $totalTransferValue);
                 }
 
-                // Update trust account balances (tracks running tab between locations)
-                $sourceTrustAccount = TrustAccount::where('location_id', $transfer->source_location_id)
-                    ->where('trusted_location_id', $transfer->destination_location_id)
+                // Update trust relationship balance (new system)
+                $trustRelationship = \App\Models\TrustRelationship::where(function ($query) use ($transfer) {
+                    $query->where('requester_location_id', $transfer->source_location_id)
+                        ->where('requested_location_id', $transfer->destination_location_id);
+                })
+                    ->orWhere(function ($query) use ($transfer) {
+                        $query->where('requester_location_id', $transfer->destination_location_id)
+                            ->where('requested_location_id', $transfer->source_location_id);
+                    })
+                    ->where('status', 'approved')
+                    ->whereNull('revoked_at')
                     ->first();
 
-                if ($sourceTrustAccount) {
-                    $itemText = $itemsProcessed > 1 ? "{$itemsProcessed} items" : "1 item";
-                    $sourceTrustAccount->credit(
-                        $totalTransferValue,
-                        $request->user(),
-                        "Transfer #{$transfer->id}: {$itemText} to {$destinationLocation->name}"
-                    );
-                }
+                if ($trustRelationship) {
+                    // Check charge setting for the sender (source location)
+                    $chargeSetting = $trustRelationship->getChargeSettingForSender($transfer->source_location_id);
 
-                // Destination's trust account with source: they owe money (debit)
-                $destTrustAccount = TrustAccount::where('location_id', $transfer->destination_location_id)
-                    ->where('trusted_location_id', $transfer->source_location_id)
-                    ->first();
+                    // Determine if we should apply charge
+                    $shouldCharge = false;
+                    if ($chargeSetting === 'always') {
+                        $shouldCharge = true;
+                    } elseif ($chargeSetting === 'ask') {
+                        // TODO: This will be handled in the UI - for now, check if charge_applied was set
+                        $shouldCharge = $transfer->charge_applied ?? false;
+                    }
+                    // If 'never', shouldCharge remains false
 
-                if ($destTrustAccount) {
-                    $itemText = $itemsProcessed > 1 ? "{$itemsProcessed} items" : "1 item";
-                    $destTrustAccount->debit(
-                        $totalTransferValue,
-                        $request->user(),
-                        "Transfer #{$transfer->id}: {$itemText} from {$transfer->sourceLocation->name}"
-                    );
+                    if ($shouldCharge && $totalTransferValue > 0) {
+                        $itemText = $itemsProcessed > 1 ? "{$itemsProcessed} items" : "1 item";
+
+                        try {
+                            // Source location credits the relationship (destination owes them)
+                            $transaction = $trustRelationship->credit(
+                                $totalTransferValue,
+                                $request->user(),
+                                $transfer->sourceLocation,
+                                "Transfer #{$transfer->id}: {$itemText} to {$destinationLocation->name}",
+                                $transfer
+                            );
+
+                            // Link the transfer to the transaction
+                            $transfer->update([
+                                'trust_relationship_transaction_id' => $transaction->id,
+                                'charge_applied' => true,
+                                'charge_amount' => $totalTransferValue,
+                            ]);
+                        } catch (\Exception $e) {
+                            // Log error but don't fail the transfer
+                            \Log::error("Failed to apply trust charge for transfer #{$transfer->id}: " . $e->getMessage());
+                        }
+                    }
                 }
             }
 

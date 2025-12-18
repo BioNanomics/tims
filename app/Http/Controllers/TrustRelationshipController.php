@@ -22,12 +22,44 @@ class TrustRelationshipController extends Controller
         $outgoing = $location->outgoingTrustRequests()
             ->with(['requestedLocation'])
             ->latest()
-            ->get();
+            ->get()
+            ->map(function ($relationship) use ($location) {
+                // Add balance and transaction data for approved relationships
+                if ($relationship->status === 'approved') {
+                    $relationship->balance_for_location = $relationship->getBalanceForLocation($location->id);
+                    $relationship->charge_setting = $relationship->getChargeSettingForSender($location->id);
+                    $relationship->other_location = $relationship->requestedLocation;
+
+                    // Load recent transactions (last 10)
+                    $relationship->recent_transactions = $relationship->transactions()
+                        ->with(['performedBy', 'performedByLocation'])
+                        ->latest()
+                        ->limit(10)
+                        ->get();
+                }
+                return $relationship;
+            });
 
         $incoming = $location->incomingTrustRequests()
             ->with(['requesterLocation'])
             ->latest()
-            ->get();
+            ->get()
+            ->map(function ($relationship) use ($location) {
+                // Add balance and transaction data for approved relationships
+                if ($relationship->status === 'approved') {
+                    $relationship->balance_for_location = $relationship->getBalanceForLocation($location->id);
+                    $relationship->charge_setting = $relationship->getChargeSettingForSender($location->id);
+                    $relationship->other_location = $relationship->requesterLocation;
+
+                    // Load recent transactions (last 10)
+                    $relationship->recent_transactions = $relationship->transactions()
+                        ->with(['performedBy', 'performedByLocation'])
+                        ->latest()
+                        ->limit(10)
+                        ->get();
+                }
+                return $relationship;
+            });
 
         // Get locations that don't already have a trust relationship with this location
         $existingLocationIds = $outgoing->pluck('requested_location_id')

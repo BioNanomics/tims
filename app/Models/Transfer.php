@@ -24,6 +24,9 @@ class Transfer extends Model
         'expected_return_at',
         'actual_return_at',
         'trust_account_transaction_id',
+        'trust_relationship_transaction_id',
+        'charge_applied',
+        'charge_amount',
         'notes',
         // Dual approval fields
         'is_trusted_transfer',
@@ -57,6 +60,8 @@ class Transfer extends Model
         'completed_at' => 'datetime',
         'receipt_configured_at' => 'datetime',
         'new_item_price' => 'decimal:2',
+        'charge_applied' => 'boolean',
+        'charge_amount' => 'decimal:2',
     ];
 
     /**
@@ -113,6 +118,14 @@ class Transfer extends Model
     public function trustAccountTransaction(): BelongsTo
     {
         return $this->belongsTo(TrustAccountTransaction::class);
+    }
+
+    /**
+     * Get the trust relationship transaction.
+     */
+    public function trustRelationshipTransaction(): BelongsTo
+    {
+        return $this->belongsTo(TrustRelationshipTransaction::class);
     }
 
     /**

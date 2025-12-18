@@ -24,6 +24,45 @@ class TrustRelationshipFactory extends Factory
             'responded_at' => null,
             'revoked_at' => null,
             'revoked_by_location_id' => null,
+            'balance' => 0,
+            'requester_charge_setting' => 'ask',
+            'requested_charge_setting' => 'ask',
+            'notes' => null,
+            'emergency_override' => false,
         ];
+    }
+
+    /**
+     * Indicate that the trust relationship is approved.
+     */
+    public function approved(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'status' => 'approved',
+            'responded_at' => now(),
+        ]);
+    }
+
+    /**
+     * Indicate that the trust relationship is rejected.
+     */
+    public function rejected(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'status' => 'rejected',
+            'responded_at' => now(),
+        ]);
+    }
+
+    /**
+     * Indicate that the trust relationship is revoked.
+     */
+    public function revoked(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'status' => 'approved',
+            'revoked_at' => now(),
+            'revoked_by_location_id' => $attributes['requester_location_id'],
+        ]);
     }
 }
