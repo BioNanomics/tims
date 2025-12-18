@@ -13,18 +13,12 @@ use Inertia\Response;
 class VendorController extends Controller
 {
     /**
-     * Display a listing of global vendors.
+     * Redirect to dashboard (global vendors page removed).
      */
-    public function index(): Response
+    public function index()
     {
-        $vendors = Vendor::global()
-            ->with('createdBy')
-            ->orderBy('name')
-            ->get();
-
-        return Inertia::render('Vendors/Index', [
-            'vendors' => $vendors,
-        ]);
+        return redirect()->route('dashboard')
+            ->with('info', 'Vendor management is now location-specific. Please select a location to view vendors.');
     }
 
     /**
@@ -36,6 +30,9 @@ class VendorController extends Controller
 
         $vendors = Vendor::forLocation($location->id)
             ->with('createdBy', 'location')
+            ->withCount(['items' => function ($query) use ($location) {
+                $query->where('items.location_id', $location->id);
+            }])
             ->orderBy('is_global', 'desc')
             ->orderBy('name')
             ->get();
@@ -59,15 +56,8 @@ class VendorController extends Controller
      */
     public function store(Request $request)
     {
-        $validated = $request->validate([
-            'name' => 'required|string|max:255',
-            'contact_name' => 'nullable|string|max:255',
-            'email' => 'nullable|email|max:255',
-            'phone' => 'nullable|string|max:50',
-            'website' => 'nullable|url|max:255',
-            'is_global' => 'boolean',
-            'location_id' => 'nullable|exists:locations,id',
-        ]);
+        // Use validation rules from Vendor model
+        $validated = $request->validate(Vendor::validationRules());
 
         // If creating a global vendor, user must be admin of at least one location
         if ($validated['is_global'] ?? false) {
@@ -96,7 +86,7 @@ class VendorController extends Controller
         ]);
 
         if ($vendor->is_global) {
-            return redirect()->route('vendors.index')
+            return redirect()->route('dashboard')
                 ->with('success', 'Global vendor created successfully.');
         } else {
             return redirect()->route('locations.vendors.index', $vendor->location_id)
@@ -107,7 +97,7 @@ class VendorController extends Controller
     /**
      * Display the specified vendor.
      */
-    public function show(Vendor $vendor): Response
+    public function show(Request $request, Vendor $vendor): Response
     {
         $vendor->load('createdBy', 'location');
 
@@ -117,16 +107,29 @@ class VendorController extends Controller
             ->orderBy('name')
             ->get();
 
+        // If viewing from a location context, load location-specific data
+        $locationId = $request->query('location_id') ? (int) $request->query('location_id') : null;
+        $locationNote = null;
+        $locationContacts = [];
+
+        if ($locationId) {
+            $locationNote = $vendor->noteForLocation($locationId);
+            $locationContacts = $vendor->contactsForLocation($locationId);
+        }
+
         return Inertia::render('Vendors/Show', [
             'vendor' => $vendor,
             'items' => $items,
+            'locationNote' => $locationNote,
+            'locationContacts' => $locationContacts,
+            'locationId' => $locationId,
         ]);
     }
 
     /**
      * Show the form for editing the specified vendor.
      */
-    public function edit(Vendor $vendor): Response
+    public function edit(Request $request, Vendor $vendor): Response
     {
         // Authorization: global vendors can be edited by any admin, local vendors only by location admins
         if ($vendor->is_global) {
@@ -142,6 +145,7 @@ class VendorController extends Controller
 
         return Inertia::render('Vendors/Edit', [
             'vendor' => $vendor,
+            'locationId' => $request->query('location_id') ? (int) $request->query('location_id') : null,
         ]);
     }
 
@@ -163,23 +167,21 @@ class VendorController extends Controller
             Gate::authorize('manageInventory', $vendor->location);
         }
 
-        $validated = $request->validate([
-            'name' => 'required|string|max:255',
-            'contact_name' => 'nullable|string|max:255',
-            'email' => 'nullable|email|max:255',
-            'phone' => 'nullable|string|max:50',
-            'website' => 'nullable|url|max:255',
-        ]);
+        // Use validation rules from Vendor model (excluding is_global and location_id for updates)
+        $rules = Vendor::validationRules();
+        unset($rules['is_global'], $rules['location_id']);
+
+        $validated = $request->validate($rules);
 
         $vendor->update($validated);
 
-        if ($vendor->is_global) {
-            return redirect()->route('vendors.index')
-                ->with('success', 'Vendor updated successfully.');
-        } else {
-            return redirect()->route('locations.vendors.index', $vendor->location_id)
-                ->with('success', 'Vendor updated successfully.');
+        // Redirect to vendor show page, preserving location_id if present
+        $redirectParams = ['vendor' => $vendor->id];
+        if ($request->query('location_id')) {
+            $redirectParams['location_id'] = $request->query('location_id');
         }
+
+        return redirect()->route('vendors.show', $redirectParams)->with('success', 'Vendor updated successfully.');
     }
 
     /**
@@ -208,7 +210,7 @@ class VendorController extends Controller
         $vendor->delete();
 
         if ($isGlobal) {
-            return redirect()->route('vendors.index')
+            return redirect()->route('dashboard')
                 ->with('success', 'Vendor deleted successfully.');
         } else {
             return redirect()->route('locations.vendors.index', $locationId)

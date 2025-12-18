@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, useForm, router } from '@inertiajs/vue3';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
+import SecondaryButton from '@/Components/SecondaryButton.vue';
+import DangerButton from '@/Components/DangerButton.vue';
+import TextInput from '@/Components/TextInput.vue';
+import InputLabel from '@/Components/InputLabel.vue';
+import { ref } from 'vue';
 
 interface Location {
     id: number;
@@ -23,18 +28,133 @@ interface Item {
 interface Vendor {
     id: number;
     name: string;
-    contact_name: string | null;
-    email: string | null;
-    phone: string | null;
+    customer_service_email: string | null;
+    customer_service_phone: string | null;
+    sales_email: string | null;
+    sales_phone: string | null;
     website: string | null;
     is_global: boolean;
     location: Location | null;
 }
 
-defineProps<{
+interface VendorContact {
+    id: number;
+    location_id: number;
+    vendor_id: number;
+    contact_name: string;
+    contact_role: string | null;
+    contact_email: string | null;
+    contact_phone: string | null;
+    notes: string | null;
+}
+
+interface LocationVendorNote {
+    id: number;
+    location_id: number;
+    vendor_id: number;
+    notes: string | null;
+}
+
+const props = defineProps<{
     vendor: Vendor;
     items: Item[];
+    locationNote?: LocationVendorNote | null;
+    locationContacts?: VendorContact[];
+    locationId?: number | null;
 }>();
+
+// State for editing notes
+const editingNotes = ref(false);
+const notesForm = useForm({
+    notes: props.locationNote?.notes || '',
+});
+
+const saveNotes = () => {
+    notesForm.post(route('locations.vendors.notes.store', [props.locationId, props.vendor.id]), {
+        preserveScroll: true,
+        onSuccess: () => {
+            editingNotes.value = false;
+        },
+    });
+};
+
+const deleteNotes = () => {
+    if (confirm('Are you sure you want to delete these notes?')) {
+        router.delete(route('locations.vendors.notes.destroy', [props.locationId, props.vendor.id]), {
+            preserveScroll: true,
+        });
+    }
+};
+
+// Helper function to strip formatting from phone numbers for tel: links
+const formatPhoneForTel = (phone: string | null): string => {
+    if (!phone) return '';
+    // Remove all non-digit characters except leading +
+    return phone.replace(/[^0-9+]/g, '');
+};
+
+// State for managing contacts
+const editingContact = ref<VendorContact | null>(null);
+const addingContact = ref(false);
+const contactForm = useForm({
+    contact_name: '',
+    contact_role: '',
+    contact_email: '',
+    contact_phone: '',
+    notes: '',
+});
+
+const startAddContact = () => {
+    contactForm.reset();
+    addingContact.value = true;
+    editingContact.value = null;
+};
+
+const startEditContact = (contact: VendorContact) => {
+    contactForm.contact_name = contact.contact_name;
+    contactForm.contact_role = contact.contact_role || '';
+    contactForm.contact_email = contact.contact_email || '';
+    contactForm.contact_phone = contact.contact_phone || '';
+    contactForm.notes = contact.notes || '';
+    editingContact.value = contact;
+    addingContact.value = false;
+};
+
+const saveContact = () => {
+    if (editingContact.value) {
+        // Update existing contact
+        contactForm.put(route('locations.vendors.contacts.update', [props.locationId, props.vendor.id, editingContact.value.id]), {
+            preserveScroll: true,
+            onSuccess: () => {
+                editingContact.value = null;
+                contactForm.reset();
+            },
+        });
+    } else {
+        // Create new contact
+        contactForm.post(route('locations.vendors.contacts.store', [props.locationId, props.vendor.id]), {
+            preserveScroll: true,
+            onSuccess: () => {
+                addingContact.value = false;
+                contactForm.reset();
+            },
+        });
+    }
+};
+
+const deleteContact = (contact: VendorContact) => {
+    if (confirm(`Are you sure you want to delete ${contact.contact_name}?`)) {
+        router.delete(route('locations.vendors.contacts.destroy', [props.locationId, props.vendor.id, contact.id]), {
+            preserveScroll: true,
+        });
+    }
+};
+
+const cancelContactEdit = () => {
+    editingContact.value = null;
+    addingContact.value = false;
+    contactForm.reset();
+};
 </script>
 
 <template>
@@ -44,7 +164,10 @@ defineProps<{
         <template #header>
             <div class="flex items-center justify-between">
                 <div class="flex items-center gap-4">
-                    <Link :href="route('vendors.index')" class="text-gray-500 hover:text-gray-700">
+                    <Link
+                        :href="locationId ? route('locations.vendors.index', locationId) : route('vendors.index')"
+                        class="text-gray-500 hover:text-gray-700"
+                    >
                         <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
                         </svg>
@@ -55,7 +178,7 @@ defineProps<{
                         <span v-else class="ml-2 text-sm font-normal text-gray-500">({{ vendor.location?.name }})</span>
                     </h2>
                 </div>
-                <Link :href="route('vendors.edit', vendor.id)">
+                <Link :href="route('vendors.edit', { vendor: vendor.id, location_id: locationId })">
                     <PrimaryButton>Edit</PrimaryButton>
                 </Link>
             </div>
@@ -66,21 +189,31 @@ defineProps<{
                 <!-- Vendor Details -->
                 <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
-                        <h3 class="text-lg font-medium text-gray-900 mb-4">Vendor Details</h3>
+                        <h3 class="text-lg font-medium text-gray-900 mb-4">Global Vendor Information</h3>
                         <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <div v-if="vendor.contact_name">
-                                <dt class="text-sm font-medium text-gray-500">Contact Name</dt>
-                                <dd class="mt-1 text-sm text-gray-900">{{ vendor.contact_name }}</dd>
-                            </div>
-                            <div v-if="vendor.email">
-                                <dt class="text-sm font-medium text-gray-500">Email</dt>
+                            <div v-if="vendor.customer_service_email">
+                                <dt class="text-sm font-medium text-gray-500">Customer Service Email</dt>
                                 <dd class="mt-1 text-sm">
-                                    <a :href="`mailto:${vendor.email}`" class="text-indigo-600 hover:text-indigo-900">{{ vendor.email }}</a>
+                                    <a :href="`mailto:${vendor.customer_service_email}`" class="text-indigo-600 hover:text-indigo-900">{{ vendor.customer_service_email }}</a>
                                 </dd>
                             </div>
-                            <div v-if="vendor.phone">
-                                <dt class="text-sm font-medium text-gray-500">Phone</dt>
-                                <dd class="mt-1 text-sm text-gray-900">{{ vendor.phone }}</dd>
+                            <div v-if="vendor.customer_service_phone">
+                                <dt class="text-sm font-medium text-gray-500">Customer Service Phone</dt>
+                                <dd class="mt-1 text-sm">
+                                    <a :href="`tel:${formatPhoneForTel(vendor.customer_service_phone)}`" class="text-indigo-600 hover:text-indigo-900">{{ vendor.customer_service_phone }}</a>
+                                </dd>
+                            </div>
+                            <div v-if="vendor.sales_email">
+                                <dt class="text-sm font-medium text-gray-500">Sales Email</dt>
+                                <dd class="mt-1 text-sm">
+                                    <a :href="`mailto:${vendor.sales_email}`" class="text-indigo-600 hover:text-indigo-900">{{ vendor.sales_email }}</a>
+                                </dd>
+                            </div>
+                            <div v-if="vendor.sales_phone">
+                                <dt class="text-sm font-medium text-gray-500">Sales Phone</dt>
+                                <dd class="mt-1 text-sm">
+                                    <a :href="`tel:${formatPhoneForTel(vendor.sales_phone)}`" class="text-indigo-600 hover:text-indigo-900">{{ vendor.sales_phone }}</a>
+                                </dd>
                             </div>
                             <div v-if="vendor.website">
                                 <dt class="text-sm font-medium text-gray-500">Website</dt>
@@ -89,6 +222,181 @@ defineProps<{
                                 </dd>
                             </div>
                         </dl>
+                    </div>
+                </div>
+
+                <!-- Location-Specific Notes (only shown when viewing from location context) -->
+                <div v-if="locationId" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div class="p-6">
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="text-lg font-medium text-gray-900">Location Notes (Private)</h3>
+                            <div class="flex gap-2">
+                                <SecondaryButton v-if="!editingNotes && locationNote?.notes" @click="deleteNotes" class="text-red-600">
+                                    Delete
+                                </SecondaryButton>
+                                <PrimaryButton v-if="!editingNotes" @click="editingNotes = true; notesForm.notes = locationNote?.notes || ''">
+                                    {{ locationNote?.notes ? 'Edit' : 'Add Notes' }}
+                                </PrimaryButton>
+                            </div>
+                        </div>
+
+                        <!-- View mode -->
+                        <div v-if="!editingNotes">
+                            <div v-if="locationNote?.notes" class="text-sm text-gray-700 whitespace-pre-wrap">
+                                {{ locationNote.notes }}
+                            </div>
+                            <div v-else class="text-sm text-gray-500 italic">
+                                No location-specific notes for this vendor.
+                            </div>
+                        </div>
+
+                        <!-- Edit mode -->
+                        <div v-else>
+                            <textarea
+                                v-model="notesForm.notes"
+                                rows="4"
+                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                placeholder="Enter notes about this vendor for your location..."
+                            ></textarea>
+                            <div class="mt-4 flex gap-2">
+                                <PrimaryButton @click="saveNotes" :disabled="notesForm.processing">
+                                    Save
+                                </PrimaryButton>
+                                <SecondaryButton @click="editingNotes = false">
+                                    Cancel
+                                </SecondaryButton>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Location-Specific Contacts (only shown when viewing from location context) -->
+                <div v-if="locationId" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div class="p-6">
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="text-lg font-medium text-gray-900">
+                                Location Contacts (Private)
+                                <span class="ml-2 text-sm font-normal text-gray-500">({{ locationContacts?.length || 0 }} contacts)</span>
+                            </h3>
+                            <PrimaryButton v-if="!addingContact && !editingContact" @click="startAddContact">
+                                Add Contact
+                            </PrimaryButton>
+                        </div>
+
+                        <!-- Add/Edit Contact Form -->
+                        <div v-if="addingContact || editingContact" class="mb-6 p-4 bg-gray-50 rounded-lg">
+                            <h4 class="text-md font-medium text-gray-900 mb-4">
+                                {{ editingContact ? 'Edit Contact' : 'Add New Contact' }}
+                            </h4>
+                            <div class="space-y-4">
+                                <div>
+                                    <InputLabel for="contact_name" value="Contact Name *" />
+                                    <TextInput
+                                        id="contact_name"
+                                        v-model="contactForm.contact_name"
+                                        type="text"
+                                        class="mt-1 block w-full"
+                                        required
+                                    />
+                                    <div v-if="contactForm.errors.contact_name" class="text-sm text-red-600 mt-1">
+                                        {{ contactForm.errors.contact_name }}
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <InputLabel for="contact_role" value="Role (e.g., Sales Rep, Account Manager)" />
+                                    <TextInput
+                                        id="contact_role"
+                                        v-model="contactForm.contact_role"
+                                        type="text"
+                                        class="mt-1 block w-full"
+                                        placeholder="Sales Representative"
+                                    />
+                                </div>
+
+                                <div>
+                                    <InputLabel for="contact_email" value="Email *" />
+                                    <TextInput
+                                        id="contact_email"
+                                        v-model="contactForm.contact_email"
+                                        type="email"
+                                        class="mt-1 block w-full"
+                                    />
+                                    <div v-if="contactForm.errors.contact_email" class="text-sm text-red-600 mt-1">
+                                        {{ contactForm.errors.contact_email }}
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <InputLabel for="contact_phone" value="Phone *" />
+                                    <TextInput
+                                        id="contact_phone"
+                                        v-model="contactForm.contact_phone"
+                                        type="text"
+                                        class="mt-1 block w-full"
+                                    />
+                                    <div v-if="contactForm.errors.contact_phone" class="text-sm text-red-600 mt-1">
+                                        {{ contactForm.errors.contact_phone }}
+                                    </div>
+                                    <p class="text-sm text-gray-500 mt-1">* Email or Phone is required</p>
+                                </div>
+
+                                <div>
+                                    <InputLabel for="contact_notes" value="Notes" />
+                                    <textarea
+                                        id="contact_notes"
+                                        v-model="contactForm.notes"
+                                        rows="3"
+                                        class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                        placeholder="Additional notes about this contact..."
+                                    ></textarea>
+                                </div>
+
+                                <div class="flex gap-2">
+                                    <PrimaryButton @click="saveContact" :disabled="contactForm.processing">
+                                        {{ editingContact ? 'Update Contact' : 'Add Contact' }}
+                                    </PrimaryButton>
+                                    <SecondaryButton @click="cancelContactEdit">
+                                        Cancel
+                                    </SecondaryButton>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Contacts List -->
+                        <div v-if="!locationContacts || locationContacts.length === 0" class="text-sm text-gray-500 italic">
+                            No location-specific contacts for this vendor.
+                        </div>
+
+                        <div v-else class="space-y-4">
+                            <div v-for="contact in locationContacts" :key="contact.id" class="border-l-4 border-indigo-500 pl-4 py-2 bg-gray-50 rounded">
+                                <div class="flex items-start justify-between">
+                                    <div class="flex-1">
+                                        <div class="font-medium text-gray-900">
+                                            {{ contact.contact_name }}
+                                            <span v-if="contact.contact_role" class="ml-2 text-sm font-normal text-gray-500">({{ contact.contact_role }})</span>
+                                        </div>
+                                        <div v-if="contact.contact_email" class="text-sm text-gray-600 mt-1">
+                                            <a :href="`mailto:${contact.contact_email}`" class="text-indigo-600 hover:text-indigo-900">{{ contact.contact_email }}</a>
+                                        </div>
+                                        <div v-if="contact.contact_phone" class="text-sm text-gray-600 mt-1">
+                                            <a :href="`tel:${formatPhoneForTel(contact.contact_phone)}`" class="text-indigo-600 hover:text-indigo-900">{{ contact.contact_phone }}</a>
+                                        </div>
+                                        <div v-if="contact.notes" class="text-sm text-gray-500 mt-2 italic">
+                                            {{ contact.notes }}
+                                        </div>
+                                    </div>
+                                    <div class="flex gap-2 ml-4">
+                                        <SecondaryButton @click="startEditContact(contact)" class="text-sm">
+                                            Edit
+                                        </SecondaryButton>
+                                        <DangerButton @click="deleteContact(contact)" class="text-sm">
+                                            Delete
+                                        </DangerButton>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
 

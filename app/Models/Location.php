@@ -191,19 +191,27 @@ class Location extends Model
     }
 
     /**
-     * Get all vendor relationships for this location.
-     */
-    public function vendorRelationships(): HasMany
-    {
-        return $this->hasMany(VendorRelationship::class);
-    }
-
-    /**
      * Get all local vendors for this location.
      */
     public function vendors(): HasMany
     {
         return $this->hasMany(Vendor::class);
+    }
+
+    /**
+     * Get vendor notes for this location.
+     */
+    public function vendorNotes(): HasMany
+    {
+        return $this->hasMany(LocationVendorNote::class);
+    }
+
+    /**
+     * Get vendor contacts for this location.
+     */
+    public function vendorContacts(): HasMany
+    {
+        return $this->hasMany(VendorContact::class);
     }
 
     /**

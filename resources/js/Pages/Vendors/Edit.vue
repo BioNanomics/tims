@@ -14,22 +14,25 @@ import SecondaryButton from '@/Components/SecondaryButton.vue';
 interface Vendor {
     id: number;
     name: string;
-    contact_name: string | null;
-    email: string | null;
-    phone: string | null;
+    customer_service_email: string | null;
+    customer_service_phone: string | null;
+    sales_email: string | null;
+    sales_phone: string | null;
     website: string | null;
     is_global: boolean;
 }
 
 const props = defineProps<{
     vendor: Vendor;
+    locationId?: number | null;
 }>();
 
 const form = useForm({
     name: props.vendor.name,
-    contact_name: props.vendor.contact_name || '',
-    email: props.vendor.email || '',
-    phone: props.vendor.phone || '',
+    customer_service_email: props.vendor.customer_service_email || '',
+    customer_service_phone: props.vendor.customer_service_phone || '',
+    sales_email: props.vendor.sales_email || '',
+    sales_phone: props.vendor.sales_phone || '',
     website: props.vendor.website || '',
     is_global: props.vendor.is_global,
 });
@@ -37,7 +40,14 @@ const form = useForm({
 const confirmingDeletion = ref(false);
 
 const submit = () => {
-    form.patch(route('vendors.update', props.vendor.id));
+    // Build URL with location_id query parameter if present
+    let url = route('vendors.update', props.vendor.id);
+    if (props.locationId) {
+        url += `?location_id=${props.locationId}`;
+    }
+    form.patch(url, {
+        preserveScroll: true,
+    });
 };
 
 const deleteVendor = () => {
@@ -72,36 +82,47 @@ const deleteVendor = () => {
                             </div>
 
                             <div>
-                                <InputLabel for="contact_name" value="Contact Name" />
+                                <InputLabel for="customer_service_email" value="Customer Service Email" />
                                 <TextInput
-                                    id="contact_name"
-                                    v-model="form.contact_name"
-                                    type="text"
-                                    class="mt-1 block w-full"
-                                />
-                                <InputError :message="form.errors.contact_name" class="mt-2" />
-                            </div>
-
-                            <div>
-                                <InputLabel for="email" value="Email" />
-                                <TextInput
-                                    id="email"
-                                    v-model="form.email"
+                                    id="customer_service_email"
+                                    v-model="form.customer_service_email"
                                     type="email"
                                     class="mt-1 block w-full"
                                 />
-                                <InputError :message="form.errors.email" class="mt-2" />
+                                <InputError :message="form.errors.customer_service_email" class="mt-2" />
                             </div>
 
                             <div>
-                                <InputLabel for="phone" value="Phone" />
+                                <InputLabel for="customer_service_phone" value="Customer Service Phone" />
                                 <TextInput
-                                    id="phone"
-                                    v-model="form.phone"
-                                    type="tel"
+                                    id="customer_service_phone"
+                                    v-model="form.customer_service_phone"
+                                    type="text"
                                     class="mt-1 block w-full"
                                 />
-                                <InputError :message="form.errors.phone" class="mt-2" />
+                                <InputError :message="form.errors.customer_service_phone" class="mt-2" />
+                            </div>
+
+                            <div>
+                                <InputLabel for="sales_email" value="Sales Email" />
+                                <TextInput
+                                    id="sales_email"
+                                    v-model="form.sales_email"
+                                    type="email"
+                                    class="mt-1 block w-full"
+                                />
+                                <InputError :message="form.errors.sales_email" class="mt-2" />
+                            </div>
+
+                            <div>
+                                <InputLabel for="sales_phone" value="Sales Phone" />
+                                <TextInput
+                                    id="sales_phone"
+                                    v-model="form.sales_phone"
+                                    type="text"
+                                    class="mt-1 block w-full"
+                                />
+                                <InputError :message="form.errors.sales_phone" class="mt-2" />
                             </div>
 
                             <div>

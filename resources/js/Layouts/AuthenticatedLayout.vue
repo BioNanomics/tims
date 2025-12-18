@@ -44,12 +44,6 @@ const showingNavigationDropdown = ref(false);
                                 </NavLink>
                                 <LocationNavigationDropdown />
                                 <NavLink
-                                    :href="route('vendors.index')"
-                                    :active="route().current('vendors.*')"
-                                >
-                                    Vendors
-                                </NavLink>
-                                <NavLink
                                     :href="route('notifications.index')"
                                     :active="route().current('notifications.*')"
                                 >
@@ -168,12 +162,6 @@ const showingNavigationDropdown = ref(false);
                             :active="route().current('dashboard')"
                         >
                             Dashboard
-                        </ResponsiveNavLink>
-                        <ResponsiveNavLink
-                            :href="route('vendors.index')"
-                            :active="route().current('vendors.*')"
-                        >
-                            Vendors
                         </ResponsiveNavLink>
                         <ResponsiveNavLink
                             :href="route('notifications.index')"

@@ -18,7 +18,8 @@ use App\Http\Controllers\TrustAccountController;
 use App\Http\Controllers\TrustRelationshipController;
 use App\Http\Controllers\StorageLocationController;
 use App\Http\Controllers\VendorController;
-use App\Http\Controllers\VendorRelationshipController;
+use App\Http\Controllers\LocationVendorNoteController;
+use App\Http\Controllers\VendorContactController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -180,17 +181,19 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/locations/{location}/vendors', [VendorController::class, 'forLocation'])
         ->name('locations.vendors.index');
 
-    // Vendor relationship routes
-    Route::get('/locations/{location}/vendor-relationships', [VendorRelationshipController::class, 'index'])
-        ->name('locations.vendor-relationships.index');
-    Route::post('/locations/{location}/vendor-relationships', [VendorRelationshipController::class, 'store'])
-        ->name('locations.vendor-relationships.store');
-    Route::get('/locations/{location}/vendor-relationships/{vendorRelationship}', [VendorRelationshipController::class, 'show'])
-        ->name('locations.vendor-relationships.show');
-    Route::patch('/locations/{location}/vendor-relationships/{vendorRelationship}', [VendorRelationshipController::class, 'update'])
-        ->name('locations.vendor-relationships.update');
-    Route::delete('/locations/{location}/vendor-relationships/{vendorRelationship}', [VendorRelationshipController::class, 'destroy'])
-        ->name('locations.vendor-relationships.destroy');
+    // Location-specific vendor notes
+    Route::post('/locations/{location}/vendors/{vendor}/notes', [LocationVendorNoteController::class, 'store'])
+        ->name('locations.vendors.notes.store');
+    Route::delete('/locations/{location}/vendors/{vendor}/notes', [LocationVendorNoteController::class, 'destroy'])
+        ->name('locations.vendors.notes.destroy');
+
+    // Location-specific vendor contacts
+    Route::post('/locations/{location}/vendors/{vendor}/contacts', [VendorContactController::class, 'store'])
+        ->name('locations.vendors.contacts.store');
+    Route::put('/locations/{location}/vendors/{vendor}/contacts/{contact}', [VendorContactController::class, 'update'])
+        ->name('locations.vendors.contacts.update');
+    Route::delete('/locations/{location}/vendors/{vendor}/contacts/{contact}', [VendorContactController::class, 'destroy'])
+        ->name('locations.vendors.contacts.destroy');
 
     // Storage location routes
     Route::get('/locations/{location}/storage-locations', [StorageLocationController::class, 'index'])

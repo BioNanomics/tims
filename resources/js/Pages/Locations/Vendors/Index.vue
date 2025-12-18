@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 
 interface Location {
@@ -11,17 +11,19 @@ interface Location {
 interface Vendor {
     id: number;
     name: string;
-    contact_name: string | null;
-    email: string | null;
-    phone: string | null;
     website: string | null;
     is_global: boolean;
+    items_count: number;
 }
 
 defineProps<{
     location: Location;
     vendors: Vendor[];
 }>();
+
+const navigateToVendor = (vendorId: number, locationId: number) => {
+    router.visit(`/vendors/${vendorId}?location_id=${locationId}`);
+};
 </script>
 
 <template>
@@ -46,16 +48,25 @@ defineProps<{
                                 <tr>
                                     <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Name</th>
                                     <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Type</th>
-                                    <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Contact</th>
-                                    <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Email</th>
-                                    <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Actions</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Items</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-gray-200 bg-white">
-                                <tr v-for="vendor in vendors" :key="vendor.id">
+                                <tr
+                                    v-for="vendor in vendors"
+                                    :key="vendor.id"
+                                    @click="navigateToVendor(vendor.id, location.id)"
+                                    class="cursor-pointer transition-colors hover:bg-gray-50"
+                                >
                                     <td class="whitespace-nowrap px-6 py-4">
                                         <div class="font-medium text-gray-900">{{ vendor.name }}</div>
-                                        <a v-if="vendor.website" :href="vendor.website" target="_blank" class="text-sm text-blue-600 hover:underline">
+                                        <a
+                                            v-if="vendor.website"
+                                            :href="vendor.website"
+                                            target="_blank"
+                                            class="text-sm text-blue-600 hover:underline"
+                                            @click.stop
+                                        >
                                             {{ vendor.website }}
                                         </a>
                                     </td>
@@ -68,19 +79,11 @@ defineProps<{
                                         </span>
                                     </td>
                                     <td class="whitespace-nowrap px-6 py-4 text-sm text-gray-500">
-                                        {{ vendor.contact_name || '-' }}
-                                    </td>
-                                    <td class="whitespace-nowrap px-6 py-4 text-sm text-gray-500">
-                                        {{ vendor.email || '-' }}
-                                    </td>
-                                    <td class="whitespace-nowrap px-6 py-4 text-sm">
-                                        <Link :href="route('vendors.edit', vendor.id)" class="text-indigo-600 hover:text-indigo-900">
-                                            Edit
-                                        </Link>
+                                        {{ vendor.items_count }} {{ vendor.items_count === 1 ? 'item' : 'items' }}
                                     </td>
                                 </tr>
                                 <tr v-if="vendors.length === 0">
-                                    <td colspan="5" class="px-6 py-4 text-center text-gray-500">
+                                    <td colspan="3" class="px-6 py-4 text-center text-gray-500">
                                         No vendors found.
                                     </td>
                                 </tr>

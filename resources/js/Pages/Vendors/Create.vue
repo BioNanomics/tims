@@ -9,9 +9,8 @@ import Checkbox from '@/Components/Checkbox.vue';
 
 const form = useForm({
     name: '',
-    contact_name: '',
-    email: '',
-    phone: '',
+    customer_service_email: '',
+    customer_service_phone: '',
     website: '',
     is_global: true,
 });
@@ -46,36 +45,25 @@ const submit = () => {
                             </div>
 
                             <div>
-                                <InputLabel for="contact_name" value="Contact Name" />
+                                <InputLabel for="customer_service_email" value="Customer Service Email" />
                                 <TextInput
-                                    id="contact_name"
-                                    v-model="form.contact_name"
-                                    type="text"
-                                    class="mt-1 block w-full"
-                                />
-                                <InputError :message="form.errors.contact_name" class="mt-2" />
-                            </div>
-
-                            <div>
-                                <InputLabel for="email" value="Email" />
-                                <TextInput
-                                    id="email"
-                                    v-model="form.email"
+                                    id="customer_service_email"
+                                    v-model="form.customer_service_email"
                                     type="email"
                                     class="mt-1 block w-full"
                                 />
-                                <InputError :message="form.errors.email" class="mt-2" />
+                                <InputError :message="form.errors.customer_service_email" class="mt-2" />
                             </div>
 
                             <div>
-                                <InputLabel for="phone" value="Phone" />
+                                <InputLabel for="customer_service_phone" value="Customer Service Phone" />
                                 <TextInput
-                                    id="phone"
-                                    v-model="form.phone"
+                                    id="customer_service_phone"
+                                    v-model="form.customer_service_phone"
                                     type="tel"
                                     class="mt-1 block w-full"
                                 />
-                                <InputError :message="form.errors.phone" class="mt-2" />
+                                <InputError :message="form.errors.customer_service_phone" class="mt-2" />
                             </div>
 
                             <div>

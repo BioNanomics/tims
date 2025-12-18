@@ -11,11 +11,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany; // Used for vendorRelationsh
 class Vendor extends Model
 {
     protected $fillable = [
-        'name',
-        'contact_name',
-        'email',
-        'phone',
-        'website',
+        'name',                      // required
+        'customer_service_email',    // optional
+        'customer_service_phone',    // optional
+        'sales_email',               // optional
+        'sales_phone',               // optional
+        'website',                   // optional
         'location_id',
         'is_global',
         'created_by_user_id',
@@ -42,11 +43,35 @@ class Vendor extends Model
     }
 
     /**
-     * Get all vendor relationships.
+     * Get location-specific notes for this vendor.
      */
-    public function vendorRelationships(): HasMany
+    public function locationNotes(): HasMany
     {
-        return $this->hasMany(VendorRelationship::class);
+        return $this->hasMany(LocationVendorNote::class);
+    }
+
+    /**
+     * Get location-specific contacts for this vendor.
+     */
+    public function contacts(): HasMany
+    {
+        return $this->hasMany(VendorContact::class);
+    }
+
+    /**
+     * Get the location-specific note for a given location.
+     */
+    public function noteForLocation(int $locationId): ?LocationVendorNote
+    {
+        return $this->locationNotes()->where('location_id', $locationId)->first();
+    }
+
+    /**
+     * Get contacts for a specific location.
+     */
+    public function contactsForLocation(int $locationId)
+    {
+        return $this->contacts()->where('location_id', $locationId)->get();
     }
 
     /**
@@ -92,5 +117,83 @@ class Vendor extends Model
     public function isLocal(): bool
     {
         return !$this->is_global && $this->location_id !== null;
+    }
+
+    /**
+     * Validation rules for vendors.
+     * Only name is required, everything else is optional.
+     */
+    public static function validationRules(): array
+    {
+        return [
+            'name' => 'required|string|max:255',
+            'website' => 'nullable|url|max:255',
+            'customer_service_email' => [
+                'nullable',
+                'email:rfc',
+                'max:255',
+                // Ensure email has a valid TLD (at least 2 characters after the last dot)
+                'regex:/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/',
+            ],
+            'customer_service_phone' => [
+                'nullable',
+                'string',
+                'max:255',
+                // Require at least 10 digits (standard phone number length)
+                // Optional country code with + prefix, accepts formats like:
+                // (555) 123-4567, 555-123-4567, +1-555-123-4567, 5551234567, 555.123.4567
+                function ($attribute, $value, $fail) {
+                    if ($value === null || $value === '') {
+                        return; // nullable is handled separately
+                    }
+                    // Remove all non-digit characters except the leading +
+                    $digitsOnly = preg_replace('/[^0-9]/', '', $value);
+                    if (strlen($digitsOnly) < 10) {
+                        $fail('The ' . str_replace('_', ' ', $attribute) . ' must contain at least 10 digits.');
+                    }
+                    if (strlen($digitsOnly) > 15) {
+                        $fail('The ' . str_replace('_', ' ', $attribute) . ' must not exceed 15 digits.');
+                    }
+                    // Validate format: only allow digits, spaces, dashes, dots, parentheses, and optional leading +
+                    if (!preg_match('/^[\+]?[0-9()\-\s\.]+$/', $value)) {
+                        $fail('The ' . str_replace('_', ' ', $attribute) . ' format is invalid.');
+                    }
+                },
+            ],
+            'sales_email' => [
+                'nullable',
+                'email:rfc',
+                'max:255',
+                // Ensure email has a valid TLD (at least 2 characters after the last dot)
+                'regex:/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/',
+            ],
+            'sales_phone' => [
+                'nullable',
+                'string',
+                'max:255',
+                // Require at least 10 digits (standard phone number length)
+                // Optional country code with + prefix, accepts formats like:
+                // (555) 123-4567, 555-123-4567, +1-555-123-4567, 5551234567, 555.123.4567
+                function ($attribute, $value, $fail) {
+                    if ($value === null || $value === '') {
+                        return; // nullable is handled separately
+                    }
+                    // Remove all non-digit characters except the leading +
+                    $digitsOnly = preg_replace('/[^0-9]/', '', $value);
+                    if (strlen($digitsOnly) < 10) {
+                        $fail('The ' . str_replace('_', ' ', $attribute) . ' must contain at least 10 digits.');
+                    }
+                    if (strlen($digitsOnly) > 15) {
+                        $fail('The ' . str_replace('_', ' ', $attribute) . ' must not exceed 15 digits.');
+                    }
+                    // Validate format: only allow digits, spaces, dashes, dots, parentheses, and optional leading +
+                    if (!preg_match('/^[\+]?[0-9()\-\s\.]+$/', $value)) {
+                        $fail('The ' . str_replace('_', ' ', $attribute) . ' format is invalid.');
+                    }
+                },
+            ],
+            'is_global' => 'required|boolean',
+            'location_id' => 'nullable|required_if:is_global,false|exists:locations,id',
+        ];
     }
 }
