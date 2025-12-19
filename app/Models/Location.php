@@ -17,7 +17,6 @@ class Location extends Model
         'description',
         'contact_email',
         'contact_phone',
-        'balance',
         'charge_for_transfers',
         'is_supplier',
         'settings',
@@ -29,7 +28,6 @@ class Location extends Model
     protected function casts(): array
     {
         return [
-            'balance' => 'decimal:2',
             'charge_for_transfers' => 'boolean',
             'is_supplier' => 'boolean',
             'settings' => 'array',

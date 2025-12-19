@@ -21,7 +21,6 @@ class LocationFactory extends Factory
             'description' => fake()->sentence(),
             'contact_email' => fake()->companyEmail(),
             'contact_phone' => fake()->phoneNumber(),
-            'balance' => 0,
             'charge_for_transfers' => fake()->boolean(),
             'settings' => [],
         ];

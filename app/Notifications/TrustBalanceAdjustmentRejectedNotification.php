@@ -1,0 +1,81 @@
+<?php
+
+namespace App\Notifications;
+
+use App\Models\NotificationPreference;
+use App\Models\TrustBalanceAdjustmentRequest;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Notifications\Notification;
+
+class TrustBalanceAdjustmentRejectedNotification extends Notification implements ShouldQueue
+{
+    use Queueable;
+
+    /**
+     * Create a new notification instance.
+     */
+    public function __construct(public TrustBalanceAdjustmentRequest $request)
+    {
+        //
+    }
+
+    /**
+     * Get the notification's delivery channels.
+     *
+     * @return array<int, string>
+     */
+    public function via(object $notifiable): array
+    {
+        $channels = [];
+        $requestingLocation = $this->request->requestedByLocation;
+
+        if (NotificationPreference::shouldNotify($notifiable, 'trust_balance_adjustment', $requestingLocation, 'in_app')) {
+            $channels[] = 'database';
+        }
+
+        if (NotificationPreference::shouldNotify($notifiable, 'trust_balance_adjustment', $requestingLocation, 'email')) {
+            $channels[] = 'mail';
+        }
+
+        return $channels;
+    }
+
+    /**
+     * Get the mail representation of the notification.
+     */
+    public function toMail(object $notifiable): MailMessage
+    {
+        $counterpartyLocation = $this->request->getCounterpartyLocation();
+        $typeLabel = $this->request->type === 'credit' ? 'Credit' : 'Debit';
+        $amount = number_format($this->request->amount, 2);
+
+        return (new MailMessage)
+            ->subject("Trust Balance Adjustment Rejected by {$counterpartyLocation->name}")
+            ->line("Your trust balance adjustment request has been rejected.")
+            ->line("Amount: \${$amount}")
+            ->line("Type: {$typeLabel}")
+            ->line("Description: {$this->request->description}")
+            ->action('View Trust Relationship', url('/locations/' . $this->request->requested_by_location_id . '/trust'))
+            ->line('The balance has not been changed.');
+    }
+
+    /**
+     * Get the array representation of the notification.
+     *
+     * @return array<string, mixed>
+     */
+    public function toArray(object $notifiable): array
+    {
+        return [
+            'request_id' => $this->request->id,
+            'trust_relationship_id' => $this->request->trust_relationship_id,
+            'amount' => $this->request->amount,
+            'type' => $this->request->type,
+            'description' => $this->request->description,
+            'counterparty_location_id' => $this->request->getCounterpartyLocation()->id,
+            'counterparty_location_name' => $this->request->getCounterpartyLocation()->name,
+        ];
+    }
+}

@@ -103,7 +103,6 @@ class LocationController extends Controller
                 'description' => $location->description,
                 'contact_email' => $location->contact_email,
                 'contact_phone' => $location->contact_phone,
-                'balance' => $location->balance,
                 'charge_for_transfers' => $location->charge_for_transfers,
                 'is_supplier' => $location->is_supplier,
                 'created_at' => $location->created_at,
@@ -182,30 +181,5 @@ class LocationController extends Controller
 
         return redirect()->route('locations.index')
             ->with('success', 'Location deleted successfully.');
-    }
-
-    /**
-     * Adjust the balance of a location.
-     * Only global system admins can adjust location balances.
-     */
-    public function adjustBalance(Request $request, Location $location): RedirectResponse
-    {
-        // Only global admins can adjust location balances
-        if (!$request->user()->isAdmin()) {
-            abort(403, 'Only system administrators can adjust location balances.');
-        }
-
-        $validated = $request->validate([
-            'amount' => 'required|numeric',
-            'reason' => 'nullable|string|max:500',
-        ]);
-
-        $location->balance += $validated['amount'];
-        $location->save();
-
-        $action = $validated['amount'] >= 0 ? 'credited' : 'debited';
-        $absAmount = abs($validated['amount']);
-
-        return back()->with('success', "Location balance {$action} by \${$absAmount}.");
     }
 }

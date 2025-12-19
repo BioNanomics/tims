@@ -60,6 +60,11 @@ class TrustRelationship extends Model
         return $this->hasMany(TrustRelationshipTransaction::class);
     }
 
+    public function balanceAdjustmentRequests(): HasMany
+    {
+        return $this->hasMany(TrustBalanceAdjustmentRequest::class);
+    }
+
     // Scopes
     public function scopePending(Builder $query): Builder
     {

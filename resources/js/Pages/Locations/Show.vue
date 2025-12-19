@@ -1,12 +1,7 @@
 <script setup lang="ts">
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import PrimaryButton from '@/Components/PrimaryButton.vue';
+import { Head, Link, router } from '@inertiajs/vue3';
 import DangerButton from '@/Components/DangerButton.vue';
-import InputLabel from '@/Components/InputLabel.vue';
-import TextInput from '@/Components/TextInput.vue';
-import InputError from '@/Components/InputError.vue';
-import { ref } from 'vue';
 
 interface Location {
     id: number;
@@ -14,7 +9,6 @@ interface Location {
     description: string | null;
     contact_email: string | null;
     contact_phone: string | null;
-    balance: number;
     charge_for_transfers: boolean;
     is_supplier: boolean;
     created_at: string;
@@ -59,22 +53,6 @@ const deleteLocation = (locationId: number) => {
     if (confirm('Are you sure you want to delete this location? This action cannot be undone.')) {
         router.delete(route('locations.destroy', locationId));
     }
-};
-
-// Balance adjustment form (global admin only)
-const showBalanceForm = ref(false);
-const balanceForm = useForm({
-    amount: 0,
-    reason: '',
-});
-
-const adjustBalance = () => {
-    balanceForm.post(route('locations.adjust-balance', props.location.id), {
-        onSuccess: () => {
-            balanceForm.reset();
-            showBalanceForm.value = false;
-        },
-    });
 };
 </script>
 
@@ -128,15 +106,6 @@ const adjustBalance = () => {
                                 <dd class="mt-1 text-sm text-gray-900">{{ location.contact_phone }}</dd>
                             </div>
                             <div>
-                                <dt class="text-sm font-medium text-gray-500">Balance</dt>
-                                <dd v-if="location.is_supplier" class="mt-1 text-sm text-gray-500 italic">
-                                    N/A (Supplier)
-                                </dd>
-                                <dd v-else class="mt-1 text-sm font-semibold" :class="location.balance >= 0 ? 'text-green-600' : 'text-red-600'">
-                                    ${{ Number(location.balance).toFixed(2) }}
-                                </dd>
-                            </div>
-                            <div>
                                 <dt class="text-sm font-medium text-gray-500">Location Type</dt>
                                 <dd class="mt-1 text-sm">
                                     <span v-if="location.is_supplier" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
@@ -150,65 +119,6 @@ const adjustBalance = () => {
                                 <dd class="mt-1 text-sm text-gray-900">{{ location.charge_for_transfers ? 'Yes' : 'No' }}</dd>
                             </div>
                         </dl>
-                    </div>
-                </div>
-
-                <!-- Balance Adjustment (Global Admin Only, not for suppliers) -->
-                <div v-if="isGlobalAdmin && !location.is_supplier" class="overflow-hidden bg-white shadow-sm sm:rounded-lg border-l-4 border-indigo-500">
-                    <div class="p-6">
-                        <div class="flex items-center justify-between mb-4">
-                            <div>
-                                <h3 class="text-lg font-medium text-gray-900">Adjust Balance</h3>
-                                <p class="text-sm text-gray-500">System Admin: Credit or debit this location's balance</p>
-                            </div>
-                            <button
-                                v-if="!showBalanceForm"
-                                @click="showBalanceForm = true"
-                                class="inline-flex items-center px-4 py-2 bg-indigo-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-indigo-700 focus:bg-indigo-700 active:bg-indigo-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 transition ease-in-out duration-150"
-                            >
-                                Adjust Balance
-                            </button>
-                        </div>
-
-                        <form v-if="showBalanceForm" @submit.prevent="adjustBalance" class="space-y-4">
-                            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                                <div>
-                                    <InputLabel for="amount" value="Amount (use negative to debit)" />
-                                    <TextInput
-                                        id="amount"
-                                        v-model.number="balanceForm.amount"
-                                        type="number"
-                                        step="0.01"
-                                        class="mt-1 block w-full"
-                                        required
-                                    />
-                                    <InputError :message="balanceForm.errors.amount" class="mt-2" />
-                                </div>
-                                <div>
-                                    <InputLabel for="reason" value="Reason (optional)" />
-                                    <TextInput
-                                        id="reason"
-                                        v-model="balanceForm.reason"
-                                        type="text"
-                                        class="mt-1 block w-full"
-                                        placeholder="e.g., Initial funding, correction, etc."
-                                    />
-                                    <InputError :message="balanceForm.errors.reason" class="mt-2" />
-                                </div>
-                            </div>
-                            <div class="flex items-center gap-4">
-                                <PrimaryButton :disabled="balanceForm.processing">
-                                    {{ balanceForm.amount >= 0 ? 'Credit' : 'Debit' }} ${{ Math.abs(balanceForm.amount).toFixed(2) }}
-                                </PrimaryButton>
-                                <button
-                                    type="button"
-                                    @click="showBalanceForm = false; balanceForm.reset()"
-                                    class="text-sm text-gray-600 hover:text-gray-900"
-                                >
-                                    Cancel
-                                </button>
-                            </div>
-                        </form>
                     </div>
                 </div>
 

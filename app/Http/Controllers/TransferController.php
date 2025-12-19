@@ -1151,15 +1151,6 @@ class TransferController extends Controller
 
         // Handle trust account balances for total transfer value
         if ($totalTransferValue > 0) {
-            // Update actual location balances
-            if (!$transfer->sourceLocation->is_supplier) {
-                $transfer->sourceLocation->increment('balance', $totalTransferValue);
-            }
-
-            if (!$destinationLocation->is_supplier) {
-                $destinationLocation->decrement('balance', $totalTransferValue);
-            }
-
             // Update trust account balances
             $sourceTrustAccount = TrustAccount::where('location_id', $transfer->source_location_id)
                 ->where('trusted_location_id', $transfer->destination_location_id)
@@ -1927,20 +1918,7 @@ class TransferController extends Controller
 
             // Handle balance updates for total transfer value
             if ($totalTransferValue > 0) {
-                // Update actual location balances
-                // Supplier locations don't accumulate balance - they absorb payments
-                if (!$transfer->sourceLocation->is_supplier) {
-                    // Source receives payment (balance increases)
-                    $transfer->sourceLocation->increment('balance', $totalTransferValue);
-                }
-
-                // Destination always pays for items (balance decreases)
-                // unless destination is a supplier (returning items to org)
-                if (!$destinationLocation->is_supplier) {
-                    $destinationLocation->decrement('balance', $totalTransferValue);
-                }
-
-                // Update trust relationship balance (new system)
+                // Update trust relationship balance
                 $trustRelationship = \App\Models\TrustRelationship::where(function ($query) use ($transfer) {
                     $query->where('requester_location_id', $transfer->source_location_id)
                         ->where('requested_location_id', $transfer->destination_location_id);

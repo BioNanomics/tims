@@ -6,7 +6,7 @@ use App\Models\Item;
 use App\Models\Location;
 use App\Models\Transfer;
 use App\Models\TransferItem;
-use App\Models\TrustAccount;
+use App\Models\TrustRelationship;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 
@@ -87,23 +87,25 @@ class TransferSeeder extends Seeder
             'quantity' => 2,
         ]);
 
-        // Update balances to reflect the completed transfer
+        // Update trust relationship balance to reflect the completed transfer
         // $180 worth of items (2 x $90 SPARK MAX)
-        $teamAlpha->decrement('balance', 180.00);
+        $trustRelationship = TrustRelationship::where(function ($query) use ($supplier, $teamAlpha) {
+            $query->where('requester_location_id', $teamAlpha->id)
+                  ->where('requested_location_id', $supplier->id);
+        })->orWhere(function ($query) use ($supplier, $teamAlpha) {
+            $query->where('requester_location_id', $supplier->id)
+                  ->where('requested_location_id', $teamAlpha->id);
+        })->first();
 
-        // Update trust account balances
-        $supplierTrust = TrustAccount::where('location_id', $supplier->id)
-            ->where('trusted_location_id', $teamAlpha->id)
-            ->first();
-        if ($supplierTrust) {
-            $supplierTrust->increment('balance', 180.00);
-        }
-
-        $alphaTrust = TrustAccount::where('location_id', $teamAlpha->id)
-            ->where('trusted_location_id', $supplier->id)
-            ->first();
-        if ($alphaTrust) {
-            $alphaTrust->decrement('balance', 180.00);
+        if ($trustRelationship) {
+            // Determine which location is the requester to adjust balance correctly
+            if ($trustRelationship->requester_location_id == $teamAlpha->id) {
+                // Team Alpha is requester, they owe more (negative balance)
+                $trustRelationship->decrement('balance', 180.00);
+            } else {
+                // Supplier is requester, Team Alpha owes them (positive balance for supplier)
+                $trustRelationship->increment('balance', 180.00);
+            }
         }
 
         // Decrement supplier inventory

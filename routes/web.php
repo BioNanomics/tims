@@ -15,6 +15,7 @@ use App\Http\Controllers\NotificationPreferenceController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\TransferController;
 use App\Http\Controllers\TrustAccountController;
+use App\Http\Controllers\TrustBalanceAdjustmentRequestController;
 use App\Http\Controllers\TrustRelationshipController;
 use App\Http\Controllers\StorageLocationController;
 use App\Http\Controllers\VendorController;
@@ -59,10 +60,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // Location routes
     Route::resource('locations', LocationController::class);
-
-    // Location balance adjustment (global admin only)
-    Route::post('/locations/{location}/adjust-balance', [LocationController::class, 'adjustBalance'])
-        ->name('locations.adjust-balance');
 
     // Location users routes
     Route::get('/locations/{location}/users', [LocationUserController::class, 'index'])
@@ -123,6 +120,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Trust relationship routes
     Route::get('/locations/{location}/trust-relationships', [TrustRelationshipController::class, 'index'])
         ->name('locations.trust-relationships.index');
+    Route::get('/locations/{location}/trust-relationships/{trustRelationship}', [TrustRelationshipController::class, 'show'])
+        ->name('locations.trust-relationships.show');
     Route::get('/locations/{location}/trust-requests/pending', [TrustRelationshipController::class, 'pending'])
         ->name('locations.trust-requests.pending');
     Route::post('/locations/{location}/trust-requests', [TrustRelationshipController::class, 'store'])
@@ -141,6 +140,16 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('locations.trust-accounts.debit');
     Route::patch('/locations/{location}/trust-accounts/{trustedLocation}', [TrustAccountController::class, 'update'])
         ->name('locations.trust-accounts.update');
+
+    // Trust balance adjustment request routes (new approval workflow)
+    Route::post('/locations/{location}/trust-balance-adjustment-requests/{trustedLocation}/request-credit', [TrustBalanceAdjustmentRequestController::class, 'requestCredit'])
+        ->name('locations.trust-balance-adjustment-requests.request-credit');
+    Route::post('/locations/{location}/trust-balance-adjustment-requests/{trustedLocation}/request-debit', [TrustBalanceAdjustmentRequestController::class, 'requestDebit'])
+        ->name('locations.trust-balance-adjustment-requests.request-debit');
+    Route::post('/locations/{location}/trust-balance-adjustment-requests/{adjustmentRequest}/approve', [TrustBalanceAdjustmentRequestController::class, 'approve'])
+        ->name('locations.trust-balance-adjustment-requests.approve');
+    Route::post('/locations/{location}/trust-balance-adjustment-requests/{adjustmentRequest}/reject', [TrustBalanceAdjustmentRequestController::class, 'reject'])
+        ->name('locations.trust-balance-adjustment-requests.reject');
 
     // Category routes
     Route::get('/locations/{location}/categories', [CategoryController::class, 'index'])

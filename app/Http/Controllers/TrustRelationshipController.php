@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Location;
+use App\Models\TrustBalanceAdjustmentRequest;
 use App\Models\TrustRelationship;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -190,5 +191,73 @@ class TrustRelationshipController extends Controller
         $trustRelationship->revoke($location);
 
         return back()->with('success', 'Trust relationship revoked successfully.');
+    }
+
+    /**
+     * Display a specific trust relationship.
+     */
+    public function show(Location $location, TrustRelationship $trustRelationship): Response
+    {
+        Gate::authorize('view', $location);
+
+        // Verify the location is part of this trust relationship
+        if ($trustRelationship->requester_location_id !== $location->id &&
+            $trustRelationship->requested_location_id !== $location->id) {
+            abort(403, 'Unauthorized');
+        }
+
+        // Determine the partner location
+        $partnerLocation = $trustRelationship->requester_location_id === $location->id
+            ? $trustRelationship->requestedLocation
+            : $trustRelationship->requesterLocation;
+
+        // Get balance from this location's perspective
+        $balance = $trustRelationship->getBalanceForLocation($location->id);
+        $chargeSetting = $trustRelationship->getChargeSettingForSender($location->id);
+
+        // Get pending adjustment requests for this relationship
+        $pendingIncomingRequests = TrustBalanceAdjustmentRequest::with([
+            'requestedByUser',
+            'requestedByLocation'
+        ])
+            ->where('trust_relationship_id', $trustRelationship->id)
+            ->where('status', 'pending')
+            ->latest()
+            ->get()
+            ->filter(function ($request) use ($location) {
+                return $request->getCounterpartyLocation()->id === $location->id;
+            })
+            ->values();
+
+        // Get outgoing requests (initiated by this location)
+        $pendingOutgoingRequests = TrustBalanceAdjustmentRequest::with([
+            'respondedByUser'
+        ])
+            ->where('trust_relationship_id', $trustRelationship->id)
+            ->where('requested_by_location_id', $location->id)
+            ->where('status', 'pending')
+            ->latest()
+            ->get();
+
+        // Get transaction history (paginated)
+        $transactions = $trustRelationship->transactions()
+            ->with(['performedBy', 'performedByLocation'])
+            ->latest()
+            ->paginate(20);
+
+        return Inertia::render('Locations/Trust/Show', [
+            'location' => $location,
+            'trustRelationship' => $trustRelationship,
+            'partnerLocation' => $partnerLocation,
+            'balance' => $balance,
+            'chargeSetting' => $chargeSetting,
+            'pendingIncomingRequests' => $pendingIncomingRequests,
+            'pendingOutgoingRequests' => $pendingOutgoingRequests,
+            'transactions' => $transactions,
+            'can' => [
+                'manageSettings' => Gate::allows('manageAccessRequests', $location),
+                'manageBalance' => Gate::allows('manageInventory', $location),
+            ],
+        ]);
     }
 }

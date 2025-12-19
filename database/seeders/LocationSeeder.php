@@ -19,7 +19,6 @@ class LocationSeeder extends Seeder
             'description' => 'Main warehouse and supplier for all teams. Provisions inventory to robotics teams.',
             'contact_email' => 'supply@tims.local',
             'contact_phone' => '555-0100',
-            'balance' => 0,
             'charge_for_transfers' => true,
             'is_supplier' => true,
         ]);
@@ -30,7 +29,6 @@ class LocationSeeder extends Seeder
             'description' => 'First Robotics Competition Team #1234',
             'contact_email' => 'team1@tims.local',
             'contact_phone' => '555-0101',
-            'balance' => 5000.00,
             'charge_for_transfers' => true,
             'is_supplier' => false,
         ]);
@@ -41,7 +39,6 @@ class LocationSeeder extends Seeder
             'description' => 'First Robotics Competition Team #5678',
             'contact_email' => 'team2@tims.local',
             'contact_phone' => '555-0102',
-            'balance' => 3000.00,
             'charge_for_transfers' => true,
             'is_supplier' => false,
         ]);

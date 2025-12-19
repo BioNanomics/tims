@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\Location;
 use App\Models\TrustAccount;
+use App\Models\TrustBalanceAdjustmentRequest;
 use App\Models\TrustRelationship;
+use App\Notifications\TrustBalanceAdjustmentRequestNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -12,11 +14,11 @@ use Illuminate\Support\Facades\Gate;
 class TrustAccountController extends Controller
 {
     /**
-     * Credit a trust relationship balance.
+     * Credit a trust relationship balance (creates an adjustment request).
      */
     public function credit(Request $request, Location $location, Location $trustedLocation): RedirectResponse
     {
-        Gate::authorize('manageAccessRequests', $location);
+        Gate::authorize('manageInventory', $location);
 
         $validated = $request->validate([
             'amount' => 'required|numeric|min:0.01',
@@ -36,26 +38,36 @@ class TrustAccountController extends Controller
             ->whereNull('revoked_at')
             ->firstOrFail();
 
-        try {
-            $trustRelationship->credit(
-                $validated['amount'],
-                $request->user(),
-                $location,
-                $validated['description']
-            );
+        // Create the adjustment request
+        $adjustmentRequest = TrustBalanceAdjustmentRequest::create([
+            'trust_relationship_id' => $trustRelationship->id,
+            'amount' => $validated['amount'],
+            'type' => 'credit',
+            'description' => $validated['description'],
+            'requested_by_user_id' => $request->user()->id,
+            'requested_by_location_id' => $location->id,
+            'status' => 'pending',
+        ]);
 
-            return back()->with('success', 'Trust balance credited successfully.');
-        } catch (\Exception $e) {
-            return back()->withErrors(['error' => $e->getMessage()]);
+        // Notify counterparty location managers
+        $counterpartyLocation = $adjustmentRequest->getCounterpartyLocation();
+        $managers = $counterpartyLocation->users()
+            ->wherePivotIn('role', ['owner', 'co_owner', 'admin', 'inventory_manager'])
+            ->get();
+
+        foreach ($managers as $manager) {
+            $manager->notify(new TrustBalanceAdjustmentRequestNotification($adjustmentRequest));
         }
+
+        return back()->with('success', 'Credit adjustment request sent. Waiting for approval from ' . $counterpartyLocation->name . '.');
     }
 
     /**
-     * Debit a trust relationship balance.
+     * Debit a trust relationship balance (creates an adjustment request).
      */
     public function debit(Request $request, Location $location, Location $trustedLocation): RedirectResponse
     {
-        Gate::authorize('manageAccessRequests', $location);
+        Gate::authorize('manageInventory', $location);
 
         $validated = $request->validate([
             'amount' => 'required|numeric|min:0.01',
@@ -75,18 +87,28 @@ class TrustAccountController extends Controller
             ->whereNull('revoked_at')
             ->firstOrFail();
 
-        try {
-            $trustRelationship->debit(
-                $validated['amount'],
-                $request->user(),
-                $location,
-                $validated['description']
-            );
+        // Create the adjustment request
+        $adjustmentRequest = TrustBalanceAdjustmentRequest::create([
+            'trust_relationship_id' => $trustRelationship->id,
+            'amount' => $validated['amount'],
+            'type' => 'debit',
+            'description' => $validated['description'],
+            'requested_by_user_id' => $request->user()->id,
+            'requested_by_location_id' => $location->id,
+            'status' => 'pending',
+        ]);
 
-            return back()->with('success', 'Trust balance debited successfully.');
-        } catch (\Exception $e) {
-            return back()->withErrors(['error' => $e->getMessage()]);
+        // Notify counterparty location managers
+        $counterpartyLocation = $adjustmentRequest->getCounterpartyLocation();
+        $managers = $counterpartyLocation->users()
+            ->wherePivotIn('role', ['owner', 'co_owner', 'admin', 'inventory_manager'])
+            ->get();
+
+        foreach ($managers as $manager) {
+            $manager->notify(new TrustBalanceAdjustmentRequestNotification($adjustmentRequest));
         }
+
+        return back()->with('success', 'Debit adjustment request sent. Waiting for approval from ' . $counterpartyLocation->name . '.');
     }
 
     /**

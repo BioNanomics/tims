@@ -1,0 +1,650 @@
+<script setup lang="ts">
+import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { ref, computed } from 'vue';
+import PrimaryButton from '@/Components/PrimaryButton.vue';
+import InputLabel from '@/Components/InputLabel.vue';
+import InputError from '@/Components/InputError.vue';
+
+interface Location {
+    id: number;
+    name: string;
+    description: string | null;
+}
+
+interface User {
+    id: number;
+    name: string;
+    email: string;
+}
+
+interface TrustRelationshipTransaction {
+    id: number;
+    amount: string;
+    type: 'credit' | 'debit' | 'transfer_charge';
+    description: string;
+    balance_after: string;
+    created_at: string;
+    performed_by?: User;
+    performed_by_location?: Location;
+    transfer?: {
+        id: number;
+    };
+}
+
+interface TrustRelationship {
+    id: number;
+    requester_location_id: number;
+    requested_location_id: number;
+    status: 'pending' | 'approved' | 'rejected' | 'revoked';
+    requested_at: string;
+    responded_at: string | null;
+    revoked_at: string | null;
+    balance: string;
+    requester_charge_setting: 'always' | 'ask' | 'never';
+    requested_charge_setting: 'always' | 'ask' | 'never';
+    emergency_override?: boolean;
+    notes?: string | null;
+}
+
+interface BalanceAdjustmentRequest {
+    id: number;
+    amount: string;
+    type: 'credit' | 'debit';
+    description: string;
+    status: 'pending' | 'approved' | 'rejected';
+    requested_by_user?: User;
+    requested_by_location?: Location;
+    responded_by_user?: User;
+    created_at: string;
+    responded_at?: string | null;
+}
+
+interface PaginatedTransactions {
+    data: TrustRelationshipTransaction[];
+    current_page: number;
+    last_page: number;
+    per_page: number;
+    total: number;
+}
+
+const props = defineProps<{
+    location: Location;
+    trustRelationship: TrustRelationship;
+    partnerLocation: Location;
+    balance: number;
+    chargeSetting: 'always' | 'ask' | 'never';
+    pendingIncomingRequests: BalanceAdjustmentRequest[];
+    pendingOutgoingRequests: BalanceAdjustmentRequest[];
+    transactions: PaginatedTransactions;
+    can: {
+        manageSettings: boolean;
+        manageBalance: boolean;
+    };
+}>();
+
+const showCreditForm = ref(false);
+const showDebitForm = ref(false);
+const showSettingsForm = ref(false);
+
+const creditForm = useForm({
+    amount: '',
+    description: '',
+});
+
+const debitForm = useForm({
+    amount: '',
+    description: '',
+});
+
+const settingsForm = useForm({
+    charge_setting: props.chargeSetting,
+    emergency_override: props.trustRelationship.emergency_override || false,
+    notes: props.trustRelationship.notes || '',
+});
+
+const submitCredit = () => {
+    creditForm.post(route('locations.trust-balance-adjustment-requests.request-credit', {
+        location: props.location.id,
+        trustedLocation: props.partnerLocation.id
+    }), {
+        onSuccess: () => {
+            creditForm.reset();
+            showCreditForm.value = false;
+        },
+    });
+};
+
+const submitDebit = () => {
+    debitForm.post(route('locations.trust-balance-adjustment-requests.request-debit', {
+        location: props.location.id,
+        trustedLocation: props.partnerLocation.id
+    }), {
+        onSuccess: () => {
+            debitForm.reset();
+            showDebitForm.value = false;
+        },
+    });
+};
+
+const submitSettings = () => {
+    settingsForm.patch(route('locations.trust-accounts.update', {
+        location: props.location.id,
+        trustedLocation: props.partnerLocation.id
+    }), {
+        onSuccess: () => {
+            showSettingsForm.value = false;
+        },
+    });
+};
+
+const approveRequest = (requestId: number) => {
+    router.post(route('locations.trust-balance-adjustment-requests.approve', {
+        location: props.location.id,
+        adjustmentRequest: requestId
+    }));
+};
+
+const rejectRequest = (requestId: number) => {
+    if (confirm('Are you sure you want to reject this balance adjustment request?')) {
+        router.post(route('locations.trust-balance-adjustment-requests.reject', {
+            location: props.location.id,
+            adjustmentRequest: requestId
+        }));
+    }
+};
+
+const revokeTrust = () => {
+    if (confirm('Are you sure you want to revoke this trust relationship? This action cannot be undone.')) {
+        router.delete(route('locations.trust-relationships.destroy', {
+            location: props.location.id,
+            trustRelationship: props.trustRelationship.id
+        }));
+    }
+};
+
+const formatBalance = (balance: number) => {
+    if (balance > 0) {
+        return {
+            text: `They owe you $${balance.toFixed(2)}`,
+            color: 'text-green-600',
+            icon: '↑'
+        };
+    } else if (balance < 0) {
+        return {
+            text: `You owe them $${Math.abs(balance).toFixed(2)}`,
+            color: 'text-red-600',
+            icon: '↓'
+        };
+    } else {
+        return {
+            text: 'Balance is even',
+            color: 'text-gray-600',
+            icon: '='
+        };
+    }
+};
+
+const formatChargeSetting = (setting: string) => {
+    const settings = {
+        always: 'Always charge',
+        ask: 'Ask each time',
+        never: 'Never charge',
+    };
+    return settings[setting as keyof typeof settings] || setting;
+};
+
+const formatTransactionType = (type: string) => {
+    const types = {
+        credit: 'Credit',
+        debit: 'Debit',
+        transfer_charge: 'Transfer Charge',
+    };
+    return types[type as keyof typeof types] || type;
+};
+
+const getStatusBadgeClass = (status: string) => {
+    const classes = {
+        pending: 'bg-yellow-100 text-yellow-800',
+        approved: 'bg-green-100 text-green-800',
+        rejected: 'bg-red-100 text-red-800',
+    };
+    return classes[status as keyof typeof classes] || 'bg-gray-100 text-gray-800';
+};
+
+const balanceInfo = computed(() => formatBalance(props.balance));
+</script>
+
+<template>
+    <Head :title="`Trust Relationship - ${partnerLocation.name}`" />
+
+    <AuthenticatedLayout>
+        <template #header>
+            <div class="flex items-center justify-between">
+                <h2 class="text-xl font-semibold leading-tight text-gray-800">
+                    Trust Relationship: {{ location.name }} ↔ {{ partnerLocation.name }}
+                </h2>
+                <Link
+                    :href="route('locations.trust-relationships.index', location.id)"
+                    class="rounded-md bg-gray-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-gray-500"
+                >
+                    Back to Trust Relationships
+                </Link>
+            </div>
+        </template>
+
+        <div class="py-12">
+            <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
+                <div class="space-y-6">
+                    <!-- Header Section with Balance -->
+                    <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                        <div class="p-6">
+                            <div class="flex items-center justify-between">
+                                <div>
+                                    <h3 class="text-lg font-medium text-gray-900">Current Balance</h3>
+                                    <p :class="['mt-2 text-2xl font-bold', balanceInfo.color]">
+                                        {{ balanceInfo.icon }} {{ balanceInfo.text }}
+                                    </p>
+                                </div>
+                                <div v-if="can.manageSettings" class="flex gap-3">
+                                    <button
+                                        @click="revokeTrust"
+                                        class="rounded-md bg-red-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-500"
+                                    >
+                                        Revoke Trust Relationship
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Trust Relationship Settings Section -->
+                    <div v-if="can.manageSettings" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                        <div class="border-b border-gray-200 bg-gray-50 px-6 py-4">
+                            <h3 class="text-lg font-medium text-gray-900">Trust Relationship Settings</h3>
+                        </div>
+                        <div class="p-6">
+                            <div v-if="!showSettingsForm" class="space-y-4">
+                                <div>
+                                    <dt class="text-sm font-medium text-gray-500">Charge Setting (when you send items)</dt>
+                                    <dd class="mt-1 text-sm text-gray-900">{{ formatChargeSetting(chargeSetting) }}</dd>
+                                </div>
+                                <div v-if="trustRelationship.notes">
+                                    <dt class="text-sm font-medium text-gray-500">Notes</dt>
+                                    <dd class="mt-1 text-sm text-gray-900">{{ trustRelationship.notes }}</dd>
+                                </div>
+                                <div>
+                                    <button
+                                        @click="showSettingsForm = true"
+                                        class="rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500"
+                                    >
+                                        Edit Settings
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Settings Form -->
+                            <form v-else @submit.prevent="submitSettings" class="space-y-4">
+                                <div>
+                                    <InputLabel for="charge_setting" value="Charge Setting (when you send items)" />
+                                    <select
+                                        id="charge_setting"
+                                        v-model="settingsForm.charge_setting"
+                                        class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                    >
+                                        <option value="always">Always charge</option>
+                                        <option value="ask">Ask each time</option>
+                                        <option value="never">Never charge</option>
+                                    </select>
+                                    <InputError :message="settingsForm.errors.charge_setting" class="mt-2" />
+                                </div>
+
+                                <div>
+                                    <InputLabel for="notes" value="Notes" />
+                                    <textarea
+                                        id="notes"
+                                        v-model="settingsForm.notes"
+                                        rows="3"
+                                        class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                        placeholder="Optional notes about this trust relationship"
+                                    ></textarea>
+                                    <InputError :message="settingsForm.errors.notes" class="mt-2" />
+                                </div>
+
+                                <div class="flex gap-3">
+                                    <PrimaryButton :disabled="settingsForm.processing">
+                                        Save Settings
+                                    </PrimaryButton>
+                                    <button
+                                        type="button"
+                                        @click="showSettingsForm = false; settingsForm.reset()"
+                                        class="rounded-md bg-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 shadow-sm hover:bg-gray-400"
+                                    >
+                                        Cancel
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Balance Adjustment Section -->
+                    <div v-if="can.manageBalance" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                        <div class="border-b border-gray-200 bg-gray-50 px-6 py-4">
+                            <h3 class="text-lg font-medium text-gray-900">Balance Adjustments</h3>
+                            <p class="mt-1 text-sm text-gray-600">
+                                Request balance adjustments that require approval from {{ partnerLocation.name }}
+                            </p>
+                        </div>
+                        <div class="p-6 space-y-6">
+                            <!-- Credit Form -->
+                            <div class="border-b border-gray-200 pb-6">
+                                <div class="flex items-center justify-between">
+                                    <div>
+                                        <h4 class="text-base font-medium text-gray-900">Request Credit Adjustment</h4>
+                                        <p class="mt-1 text-sm text-gray-600">
+                                            Increase your balance (they owe you more). Requires approval from {{ partnerLocation.name }}.
+                                        </p>
+                                    </div>
+                                    <button
+                                        v-if="!showCreditForm"
+                                        @click="showCreditForm = true"
+                                        class="rounded-md bg-green-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-green-500"
+                                    >
+                                        Show Form
+                                    </button>
+                                </div>
+
+                                <form v-if="showCreditForm" @submit.prevent="submitCredit" class="mt-4 space-y-4">
+                                    <div>
+                                        <InputLabel for="credit_amount" value="Amount ($)" />
+                                        <input
+                                            id="credit_amount"
+                                            v-model="creditForm.amount"
+                                            type="number"
+                                            step="0.01"
+                                            min="0.01"
+                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                            required
+                                        />
+                                        <InputError :message="creditForm.errors.amount" class="mt-2" />
+                                    </div>
+
+                                    <div>
+                                        <InputLabel for="credit_description" value="Description" />
+                                        <textarea
+                                            id="credit_description"
+                                            v-model="creditForm.description"
+                                            rows="3"
+                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                            placeholder="Explain why you're requesting this credit adjustment"
+                                            required
+                                        ></textarea>
+                                        <InputError :message="creditForm.errors.description" class="mt-2" />
+                                    </div>
+
+                                    <div class="flex gap-3">
+                                        <PrimaryButton :disabled="creditForm.processing">
+                                            Request Credit
+                                        </PrimaryButton>
+                                        <button
+                                            type="button"
+                                            @click="showCreditForm = false; creditForm.reset()"
+                                            class="rounded-md bg-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 shadow-sm hover:bg-gray-400"
+                                        >
+                                            Cancel
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+
+                            <!-- Debit Form -->
+                            <div>
+                                <div class="flex items-center justify-between">
+                                    <div>
+                                        <h4 class="text-base font-medium text-gray-900">Request Debit Adjustment</h4>
+                                        <p class="mt-1 text-sm text-gray-600">
+                                            Decrease your balance (reduce what they owe you). Requires approval from {{ partnerLocation.name }}.
+                                        </p>
+                                    </div>
+                                    <button
+                                        v-if="!showDebitForm"
+                                        @click="showDebitForm = true"
+                                        class="rounded-md bg-red-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-500"
+                                    >
+                                        Show Form
+                                    </button>
+                                </div>
+
+                                <form v-if="showDebitForm" @submit.prevent="submitDebit" class="mt-4 space-y-4">
+                                    <div>
+                                        <InputLabel for="debit_amount" value="Amount ($)" />
+                                        <input
+                                            id="debit_amount"
+                                            v-model="debitForm.amount"
+                                            type="number"
+                                            step="0.01"
+                                            min="0.01"
+                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                            required
+                                        />
+                                        <InputError :message="debitForm.errors.amount" class="mt-2" />
+                                    </div>
+
+                                    <div>
+                                        <InputLabel for="debit_description" value="Description" />
+                                        <textarea
+                                            id="debit_description"
+                                            v-model="debitForm.description"
+                                            rows="3"
+                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                            placeholder="Explain why you're requesting this debit adjustment"
+                                            required
+                                        ></textarea>
+                                        <InputError :message="debitForm.errors.description" class="mt-2" />
+                                    </div>
+
+                                    <div class="flex gap-3">
+                                        <PrimaryButton :disabled="debitForm.processing">
+                                            Request Debit
+                                        </PrimaryButton>
+                                        <button
+                                            type="button"
+                                            @click="showDebitForm = false; debitForm.reset()"
+                                            class="rounded-md bg-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 shadow-sm hover:bg-gray-400"
+                                        >
+                                            Cancel
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Pending Requests Section -->
+                    <div v-if="can.manageBalance && (pendingIncomingRequests.length > 0 || pendingOutgoingRequests.length > 0)" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                        <div class="border-b border-gray-200 bg-gray-50 px-6 py-4">
+                            <h3 class="text-lg font-medium text-gray-900">Pending Balance Adjustment Requests</h3>
+                        </div>
+                        <div class="p-6 space-y-6">
+                            <!-- Incoming Requests (Awaiting Your Approval) -->
+                            <div v-if="pendingIncomingRequests.length > 0">
+                                <h4 class="text-base font-medium text-gray-900 mb-4">Pending Incoming Requests</h4>
+                                <div class="space-y-4">
+                                    <div
+                                        v-for="request in pendingIncomingRequests"
+                                        :key="request.id"
+                                        class="border border-gray-200 rounded-lg p-4"
+                                    >
+                                        <div class="flex items-start justify-between">
+                                            <div class="flex-1">
+                                                <div class="flex items-center gap-2">
+                                                    <span :class="['px-2 py-1 text-xs font-semibold rounded-full', request.type === 'credit' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800']">
+                                                        {{ request.type.toUpperCase() }}
+                                                    </span>
+                                                    <span class="text-lg font-semibold text-gray-900">${{ Number(request.amount).toFixed(2) }}</span>
+                                                </div>
+                                                <p class="mt-2 text-sm text-gray-600">{{ request.description }}</p>
+                                                <p class="mt-1 text-xs text-gray-500">
+                                                    Requested by {{ request.requested_by_user?.name }} on {{ new Date(request.created_at).toLocaleDateString() }}
+                                                </p>
+                                            </div>
+                                            <div class="flex gap-2 ml-4">
+                                                <button
+                                                    @click="approveRequest(request.id)"
+                                                    class="rounded-md bg-green-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-green-500"
+                                                >
+                                                    Approve
+                                                </button>
+                                                <button
+                                                    @click="rejectRequest(request.id)"
+                                                    class="rounded-md bg-red-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-500"
+                                                >
+                                                    Reject
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Outgoing Requests (Your Requests) -->
+                            <div v-if="pendingOutgoingRequests.length > 0" :class="{ 'border-t border-gray-200 pt-6': pendingIncomingRequests.length > 0 }">
+                                <h4 class="text-base font-medium text-gray-900 mb-4">Pending Outgoing Requests</h4>
+                                <div class="space-y-4">
+                                    <div
+                                        v-for="request in pendingOutgoingRequests"
+                                        :key="request.id"
+                                        class="border border-gray-200 rounded-lg p-4 bg-gray-50"
+                                    >
+                                        <div class="flex items-start justify-between">
+                                            <div class="flex-1">
+                                                <div class="flex items-center gap-2">
+                                                    <span :class="['px-2 py-1 text-xs font-semibold rounded-full', request.type === 'credit' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800']">
+                                                        {{ request.type.toUpperCase() }}
+                                                    </span>
+                                                    <span class="text-lg font-semibold text-gray-900">${{ Number(request.amount).toFixed(2) }}</span>
+                                                    <span class="px-2 py-1 text-xs font-semibold rounded-full bg-yellow-100 text-yellow-800">
+                                                        PENDING
+                                                    </span>
+                                                </div>
+                                                <p class="mt-2 text-sm text-gray-600">{{ request.description }}</p>
+                                                <p class="mt-1 text-xs text-gray-500">
+                                                    Requested on {{ new Date(request.created_at).toLocaleDateString() }}
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Transaction History Section -->
+                    <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                        <div class="border-b border-gray-200 bg-gray-50 px-6 py-4">
+                            <h3 class="text-lg font-medium text-gray-900">Transaction History</h3>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table v-if="transactions.data.length > 0" class="min-w-full divide-y divide-gray-200">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th scope="col" class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+                                            Date
+                                        </th>
+                                        <th scope="col" class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+                                            Type
+                                        </th>
+                                        <th scope="col" class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+                                            Amount
+                                        </th>
+                                        <th scope="col" class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+                                            Description
+                                        </th>
+                                        <th scope="col" class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+                                            Balance After
+                                        </th>
+                                        <th scope="col" class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+                                            Performed By
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-200 bg-white">
+                                    <tr v-for="transaction in transactions.data" :key="transaction.id">
+                                        <td class="whitespace-nowrap px-6 py-4 text-sm text-gray-500">
+                                            {{ new Date(transaction.created_at).toLocaleDateString() }}
+                                        </td>
+                                        <td class="whitespace-nowrap px-6 py-4 text-sm">
+                                            <span :class="[
+                                                'px-2 py-1 text-xs font-semibold rounded-full',
+                                                transaction.type === 'credit' ? 'bg-green-100 text-green-800' :
+                                                transaction.type === 'debit' ? 'bg-red-100 text-red-800' :
+                                                'bg-blue-100 text-blue-800'
+                                            ]">
+                                                {{ formatTransactionType(transaction.type) }}
+                                            </span>
+                                        </td>
+                                        <td class="whitespace-nowrap px-6 py-4 text-sm font-medium text-gray-900">
+                                            ${{ Number(transaction.amount).toFixed(2) }}
+                                        </td>
+                                        <td class="px-6 py-4 text-sm text-gray-500">
+                                            {{ transaction.description }}
+                                        </td>
+                                        <td class="whitespace-nowrap px-6 py-4 text-sm text-gray-900">
+                                            ${{ Number(transaction.balance_after).toFixed(2) }}
+                                        </td>
+                                        <td class="whitespace-nowrap px-6 py-4 text-sm text-gray-500">
+                                            <div>{{ transaction.performed_by?.name || 'System' }}</div>
+                                            <div v-if="transaction.performed_by_location" class="text-xs text-gray-400">
+                                                {{ transaction.performed_by_location.name }}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                            <div v-else class="p-6 text-center text-gray-500">
+                                No transactions yet
+                            </div>
+                        </div>
+
+                        <!-- Pagination -->
+                        <div v-if="transactions.last_page > 1" class="border-t border-gray-200 bg-gray-50 px-6 py-4">
+                            <div class="flex items-center justify-between">
+                                <div class="text-sm text-gray-700">
+                                    Showing page {{ transactions.current_page }} of {{ transactions.last_page }}
+                                </div>
+                                <div class="flex gap-2">
+                                    <Link
+                                        v-if="transactions.current_page > 1"
+                                        :href="route('locations.trust-relationships.show', {
+                                            location: location.id,
+                                            trustRelationship: trustRelationship.id,
+                                            page: transactions.current_page - 1
+                                        })"
+                                        class="rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50"
+                                    >
+                                        Previous
+                                    </Link>
+                                    <Link
+                                        v-if="transactions.current_page < transactions.last_page"
+                                        :href="route('locations.trust-relationships.show', {
+                                            location: location.id,
+                                            trustRelationship: trustRelationship.id,
+                                            page: transactions.current_page + 1
+                                        })"
+                                        class="rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50"
+                                    >
+                                        Next
+                                    </Link>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </AuthenticatedLayout>
+</template>
+
+
+
+

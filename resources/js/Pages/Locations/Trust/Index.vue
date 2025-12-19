@@ -59,119 +59,16 @@ const props = defineProps<{
 }>();
 
 const showCreateForm = ref(false);
-const expandedRelationshipId = ref<number | null>(null);
-const showCreditForm = ref<number | null>(null);
-const showDebitForm = ref<number | null>(null);
-const showSettingsForm = ref<number | null>(null);
 
 const form = useForm({
     requested_location_id: '',
 });
-
-const creditForms = ref<Record<number, any>>({});
-const debitForms = ref<Record<number, any>>({});
-const settingsForms = ref<Record<number, any>>({});
 
 const submitTrustRequest = () => {
     form.post(route('locations.trust-requests.store', props.location.id), {
         onSuccess: () => {
             form.reset();
             showCreateForm.value = false;
-        },
-    });
-};
-
-const revokeTrust = (trustRelationshipId: number) => {
-    if (confirm('Are you sure you want to revoke this trust relationship?')) {
-        router.delete(route('locations.trust-relationships.destroy', {
-            location: props.location.id,
-            trustRelationship: trustRelationshipId
-        }));
-    }
-};
-
-const toggleExpanded = (relationshipId: number) => {
-    if (expandedRelationshipId.value === relationshipId) {
-        expandedRelationshipId.value = null;
-        showCreditForm.value = null;
-        showDebitForm.value = null;
-        showSettingsForm.value = null;
-    } else {
-        expandedRelationshipId.value = relationshipId;
-    }
-};
-
-const getCreditForm = (relationship: TrustRelationship) => {
-    if (!creditForms.value[relationship.id]) {
-        creditForms.value[relationship.id] = useForm({
-            amount: '',
-            description: '',
-        });
-    }
-    return creditForms.value[relationship.id];
-};
-
-const getDebitForm = (relationship: TrustRelationship) => {
-    if (!debitForms.value[relationship.id]) {
-        debitForms.value[relationship.id] = useForm({
-            amount: '',
-            description: '',
-        });
-    }
-    return debitForms.value[relationship.id];
-};
-
-const getSettingsForm = (relationship: TrustRelationship) => {
-    if (!settingsForms.value[relationship.id]) {
-        settingsForms.value[relationship.id] = useForm({
-            charge_setting: relationship.charge_setting || 'ask',
-            emergency_override: relationship.emergency_override || false,
-            notes: relationship.notes || '',
-        });
-    }
-    return settingsForms.value[relationship.id];
-};
-
-const submitCredit = (relationship: TrustRelationship) => {
-    const form = getCreditForm(relationship);
-    const otherLocation = relationship.other_location!;
-
-    form.post(route('locations.trust-accounts.credit', {
-        location: props.location.id,
-        trustedLocation: otherLocation.id
-    }), {
-        onSuccess: () => {
-            form.reset();
-            showCreditForm.value = null;
-        },
-    });
-};
-
-const submitDebit = (relationship: TrustRelationship) => {
-    const form = getDebitForm(relationship);
-    const otherLocation = relationship.other_location!;
-
-    form.post(route('locations.trust-accounts.debit', {
-        location: props.location.id,
-        trustedLocation: otherLocation.id
-    }), {
-        onSuccess: () => {
-            form.reset();
-            showDebitForm.value = null;
-        },
-    });
-};
-
-const submitSettings = (relationship: TrustRelationship) => {
-    const form = getSettingsForm(relationship);
-    const otherLocation = relationship.other_location!;
-
-    form.patch(route('locations.trust-accounts.update', {
-        location: props.location.id,
-        trustedLocation: otherLocation.id
-    }), {
-        onSuccess: () => {
-            showSettingsForm.value = null;
         },
     });
 };
@@ -293,13 +190,16 @@ const getStatusBadgeClass = (status: string) => {
                             No outgoing trust requests.
                         </div>
                         <div v-else class="space-y-4">
-                            <div
+                            <Link
                                 v-for="trust in outgoing"
                                 :key="trust.id"
-                                class="rounded-lg border border-gray-200"
+                                :href="trust.status === 'approved' ? route('locations.trust-relationships.show', { location: location.id, trustRelationship: trust.id }) : '#'"
+                                :class="[
+                                    'block rounded-lg border border-gray-200 p-4 transition-colors',
+                                    trust.status === 'approved' ? 'hover:bg-gray-50 cursor-pointer' : 'cursor-default'
+                                ]"
                             >
-                                <!-- Relationship Header -->
-                                <div class="flex items-center justify-between p-4">
+                                <div class="flex items-center justify-between">
                                     <div class="flex-1">
                                         <h4 class="font-semibold text-gray-900">
                                             {{ trust.requested_location?.name }}
@@ -329,208 +229,12 @@ const getStatusBadgeClass = (status: string) => {
                                         >
                                             {{ trust.status }}
                                         </span>
-                                        <button
-                                            v-if="trust.status === 'approved'"
-                                            @click="toggleExpanded(trust.id)"
-                                            class="rounded-md bg-indigo-600 px-3 py-1 text-sm text-white hover:bg-indigo-500"
-                                        >
-                                            {{ expandedRelationshipId === trust.id ? 'Close' : 'Manage Balance' }}
-                                        </button>
-                                        <button
-                                            v-if="trust.status === 'approved'"
-                                            @click="revokeTrust(trust.id)"
-                                            class="rounded-md bg-red-600 px-3 py-1 text-sm text-white hover:bg-red-500"
-                                        >
-                                            Revoke
-                                        </button>
+                                        <span v-if="trust.status === 'approved'" class="text-gray-400">
+                                            →
+                                        </span>
                                     </div>
                                 </div>
-
-                                <!-- Expanded Balance Management Section -->
-                                <div v-if="expandedRelationshipId === trust.id && trust.status === 'approved'" class="border-t border-gray-200 bg-gray-50 p-6">
-                                    <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                                        <!-- Left Column: Forms -->
-                                        <div class="space-y-6">
-                                            <!-- Credit Form -->
-                                            <div class="rounded-lg bg-white p-4 shadow">
-                                                <div class="mb-3 flex items-center justify-between">
-                                                    <h5 class="font-semibold text-gray-900">Add Credit</h5>
-                                                    <button
-                                                        @click="showCreditForm = showCreditForm === trust.id ? null : trust.id"
-                                                        class="text-sm text-indigo-600 hover:text-indigo-500"
-                                                    >
-                                                        {{ showCreditForm === trust.id ? 'Cancel' : 'Show Form' }}
-                                                    </button>
-                                                </div>
-                                                <form v-if="showCreditForm === trust.id" @submit.prevent="submitCredit(trust)" class="space-y-3">
-                                                    <div>
-                                                        <InputLabel for="credit_amount" value="Amount ($)" />
-                                                        <input
-                                                            id="credit_amount"
-                                                            v-model="getCreditForm(trust).amount"
-                                                            type="number"
-                                                            step="0.01"
-                                                            min="0.01"
-                                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
-                                                            required
-                                                        />
-                                                        <InputError :message="getCreditForm(trust).errors.amount" class="mt-1" />
-                                                    </div>
-                                                    <div>
-                                                        <InputLabel for="credit_description" value="Description (min 3 characters)" />
-                                                        <textarea
-                                                            id="credit_description"
-                                                            v-model="getCreditForm(trust).description"
-                                                            rows="2"
-                                                            minlength="3"
-                                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
-                                                            required
-                                                        ></textarea>
-                                                        <InputError :message="getCreditForm(trust).errors.description" class="mt-1" />
-                                                    </div>
-                                                    <PrimaryButton :disabled="getCreditForm(trust).processing">
-                                                        Add Credit
-                                                    </PrimaryButton>
-                                                </form>
-                                            </div>
-
-                                            <!-- Debit Form -->
-                                            <div class="rounded-lg bg-white p-4 shadow">
-                                                <div class="mb-3 flex items-center justify-between">
-                                                    <h5 class="font-semibold text-gray-900">Remove Credit (Debit)</h5>
-                                                    <button
-                                                        @click="showDebitForm = showDebitForm === trust.id ? null : trust.id"
-                                                        class="text-sm text-indigo-600 hover:text-indigo-500"
-                                                    >
-                                                        {{ showDebitForm === trust.id ? 'Cancel' : 'Show Form' }}
-                                                    </button>
-                                                </div>
-                                                <form v-if="showDebitForm === trust.id" @submit.prevent="submitDebit(trust)" class="space-y-3">
-                                                    <div>
-                                                        <InputLabel for="debit_amount" value="Amount ($)" />
-                                                        <input
-                                                            id="debit_amount"
-                                                            v-model="getDebitForm(trust).amount"
-                                                            type="number"
-                                                            step="0.01"
-                                                            min="0.01"
-                                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
-                                                            required
-                                                        />
-                                                        <InputError :message="getDebitForm(trust).errors.amount" class="mt-1" />
-                                                    </div>
-                                                    <div>
-                                                        <InputLabel for="debit_description" value="Description (min 3 characters)" />
-                                                        <textarea
-                                                            id="debit_description"
-                                                            v-model="getDebitForm(trust).description"
-                                                            rows="2"
-                                                            minlength="3"
-                                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
-                                                            required
-                                                        ></textarea>
-                                                        <InputError :message="getDebitForm(trust).errors.description" class="mt-1" />
-                                                    </div>
-                                                    <PrimaryButton :disabled="getDebitForm(trust).processing">
-                                                        Remove Credit
-                                                    </PrimaryButton>
-                                                </form>
-                                            </div>
-
-                                            <!-- Settings Form -->
-                                            <div class="rounded-lg bg-white p-4 shadow">
-                                                <div class="mb-3 flex items-center justify-between">
-                                                    <h5 class="font-semibold text-gray-900">Charge Settings</h5>
-                                                    <button
-                                                        @click="showSettingsForm = showSettingsForm === trust.id ? null : trust.id"
-                                                        class="text-sm text-indigo-600 hover:text-indigo-500"
-                                                    >
-                                                        {{ showSettingsForm === trust.id ? 'Cancel' : 'Edit Settings' }}
-                                                    </button>
-                                                </div>
-                                                <form v-if="showSettingsForm === trust.id" @submit.prevent="submitSettings(trust)" class="space-y-3">
-                                                    <div>
-                                                        <InputLabel value="When you send items to this location:" />
-                                                        <div class="mt-2 space-y-2">
-                                                            <label class="flex items-center">
-                                                                <input
-                                                                    v-model="getSettingsForm(trust).charge_setting"
-                                                                    type="radio"
-                                                                    value="always"
-                                                                    class="rounded-full border-gray-300 text-indigo-600 focus:ring-indigo-500"
-                                                                />
-                                                                <span class="ml-2 text-sm text-gray-700">Always charge (auto-deduct from balance)</span>
-                                                            </label>
-                                                            <label class="flex items-center">
-                                                                <input
-                                                                    v-model="getSettingsForm(trust).charge_setting"
-                                                                    type="radio"
-                                                                    value="ask"
-                                                                    class="rounded-full border-gray-300 text-indigo-600 focus:ring-indigo-500"
-                                                                />
-                                                                <span class="ml-2 text-sm text-gray-700">Ask each time (show checkbox during transfer)</span>
-                                                            </label>
-                                                            <label class="flex items-center">
-                                                                <input
-                                                                    v-model="getSettingsForm(trust).charge_setting"
-                                                                    type="radio"
-                                                                    value="never"
-                                                                    class="rounded-full border-gray-300 text-indigo-600 focus:ring-indigo-500"
-                                                                />
-                                                                <span class="ml-2 text-sm text-gray-700">Never charge (no effect on balance)</span>
-                                                            </label>
-                                                        </div>
-                                                    </div>
-                                                    <PrimaryButton :disabled="getSettingsForm(trust).processing">
-                                                        Save Settings
-                                                    </PrimaryButton>
-                                                </form>
-                                                <div v-else class="text-sm text-gray-600">
-                                                    Current setting: <span class="font-semibold">{{ formatChargeSetting(trust.charge_setting!) }}</span>
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        <!-- Right Column: Transaction History -->
-                                        <div class="rounded-lg bg-white p-4 shadow">
-                                            <h5 class="mb-3 font-semibold text-gray-900">Recent Transactions</h5>
-                                            <div v-if="!trust.recent_transactions || trust.recent_transactions.length === 0" class="text-sm text-gray-500">
-                                                No transactions yet.
-                                            </div>
-                                            <div v-else class="space-y-2">
-                                                <div
-                                                    v-for="transaction in trust.recent_transactions"
-                                                    :key="transaction.id"
-                                                    class="flex items-start justify-between border-b border-gray-100 pb-2 last:border-0"
-                                                >
-                                                    <div class="flex-1">
-                                                        <div class="flex items-center gap-2">
-                                                            <span
-                                                                :class="{
-                                                                    'text-green-600': transaction.type === 'credit',
-                                                                    'text-red-600': transaction.type === 'debit',
-                                                                    'text-blue-600': transaction.type === 'transfer_charge'
-                                                                }"
-                                                                class="font-semibold"
-                                                            >
-                                                                {{ transaction.type === 'debit' ? '-' : '+' }}${{ parseFloat(transaction.amount).toFixed(2) }}
-                                                            </span>
-                                                            <span class="text-xs text-gray-500">{{ formatTransactionType(transaction.type) }}</span>
-                                                        </div>
-                                                        <p class="text-xs text-gray-600">{{ transaction.description }}</p>
-                                                        <p class="text-xs text-gray-400">
-                                                            {{ new Date(transaction.created_at).toLocaleString() }}
-                                                        </p>
-                                                    </div>
-                                                    <div class="text-right text-xs text-gray-500">
-                                                        Balance: ${{ parseFloat(transaction.balance_after).toFixed(2) }}
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
+                            </Link>
                         </div>
                     </div>
                 </div>
@@ -551,13 +255,16 @@ const getStatusBadgeClass = (status: string) => {
                             No incoming trust requests.
                         </div>
                         <div v-else class="space-y-4">
-                            <div
+                            <Link
                                 v-for="trust in incoming"
                                 :key="trust.id"
-                                class="rounded-lg border border-gray-200"
+                                :href="trust.status === 'approved' ? route('locations.trust-relationships.show', { location: location.id, trustRelationship: trust.id }) : '#'"
+                                :class="[
+                                    'block rounded-lg border border-gray-200 p-4 transition-colors',
+                                    trust.status === 'approved' ? 'hover:bg-gray-50 cursor-pointer' : 'cursor-default'
+                                ]"
                             >
-                                <!-- Relationship Header -->
-                                <div class="flex items-center justify-between p-4">
+                                <div class="flex items-center justify-between">
                                     <div class="flex-1">
                                         <h4 class="font-semibold text-gray-900">
                                             {{ trust.requester_location?.name }}
@@ -587,208 +294,12 @@ const getStatusBadgeClass = (status: string) => {
                                         >
                                             {{ trust.status }}
                                         </span>
-                                        <button
-                                            v-if="trust.status === 'approved'"
-                                            @click="toggleExpanded(trust.id)"
-                                            class="rounded-md bg-indigo-600 px-3 py-1 text-sm text-white hover:bg-indigo-500"
-                                        >
-                                            {{ expandedRelationshipId === trust.id ? 'Close' : 'Manage Balance' }}
-                                        </button>
-                                        <button
-                                            v-if="trust.status === 'approved'"
-                                            @click="revokeTrust(trust.id)"
-                                            class="rounded-md bg-red-600 px-3 py-1 text-sm text-white hover:bg-red-500"
-                                        >
-                                            Revoke
-                                        </button>
+                                        <span v-if="trust.status === 'approved'" class="text-gray-400">
+                                            →
+                                        </span>
                                     </div>
                                 </div>
-
-                                <!-- Expanded Balance Management Section (same as outgoing) -->
-                                <div v-if="expandedRelationshipId === trust.id && trust.status === 'approved'" class="border-t border-gray-200 bg-gray-50 p-6">
-                                    <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                                        <!-- Left Column: Forms -->
-                                        <div class="space-y-6">
-                                            <!-- Credit Form -->
-                                            <div class="rounded-lg bg-white p-4 shadow">
-                                                <div class="mb-3 flex items-center justify-between">
-                                                    <h5 class="font-semibold text-gray-900">Add Credit</h5>
-                                                    <button
-                                                        @click="showCreditForm = showCreditForm === trust.id ? null : trust.id"
-                                                        class="text-sm text-indigo-600 hover:text-indigo-500"
-                                                    >
-                                                        {{ showCreditForm === trust.id ? 'Cancel' : 'Show Form' }}
-                                                    </button>
-                                                </div>
-                                                <form v-if="showCreditForm === trust.id" @submit.prevent="submitCredit(trust)" class="space-y-3">
-                                                    <div>
-                                                        <InputLabel for="credit_amount_in" value="Amount ($)" />
-                                                        <input
-                                                            id="credit_amount_in"
-                                                            v-model="getCreditForm(trust).amount"
-                                                            type="number"
-                                                            step="0.01"
-                                                            min="0.01"
-                                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
-                                                            required
-                                                        />
-                                                        <InputError :message="getCreditForm(trust).errors.amount" class="mt-1" />
-                                                    </div>
-                                                    <div>
-                                                        <InputLabel for="credit_description_in" value="Description (min 3 characters)" />
-                                                        <textarea
-                                                            id="credit_description_in"
-                                                            v-model="getCreditForm(trust).description"
-                                                            rows="2"
-                                                            minlength="3"
-                                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
-                                                            required
-                                                        ></textarea>
-                                                        <InputError :message="getCreditForm(trust).errors.description" class="mt-1" />
-                                                    </div>
-                                                    <PrimaryButton :disabled="getCreditForm(trust).processing">
-                                                        Add Credit
-                                                    </PrimaryButton>
-                                                </form>
-                                            </div>
-
-                                            <!-- Debit Form -->
-                                            <div class="rounded-lg bg-white p-4 shadow">
-                                                <div class="mb-3 flex items-center justify-between">
-                                                    <h5 class="font-semibold text-gray-900">Remove Credit (Debit)</h5>
-                                                    <button
-                                                        @click="showDebitForm = showDebitForm === trust.id ? null : trust.id"
-                                                        class="text-sm text-indigo-600 hover:text-indigo-500"
-                                                    >
-                                                        {{ showDebitForm === trust.id ? 'Cancel' : 'Show Form' }}
-                                                    </button>
-                                                </div>
-                                                <form v-if="showDebitForm === trust.id" @submit.prevent="submitDebit(trust)" class="space-y-3">
-                                                    <div>
-                                                        <InputLabel for="debit_amount_in" value="Amount ($)" />
-                                                        <input
-                                                            id="debit_amount_in"
-                                                            v-model="getDebitForm(trust).amount"
-                                                            type="number"
-                                                            step="0.01"
-                                                            min="0.01"
-                                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
-                                                            required
-                                                        />
-                                                        <InputError :message="getDebitForm(trust).errors.amount" class="mt-1" />
-                                                    </div>
-                                                    <div>
-                                                        <InputLabel for="debit_description_in" value="Description (min 3 characters)" />
-                                                        <textarea
-                                                            id="debit_description_in"
-                                                            v-model="getDebitForm(trust).description"
-                                                            rows="2"
-                                                            minlength="3"
-                                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
-                                                            required
-                                                        ></textarea>
-                                                        <InputError :message="getDebitForm(trust).errors.description" class="mt-1" />
-                                                    </div>
-                                                    <PrimaryButton :disabled="getDebitForm(trust).processing">
-                                                        Remove Credit
-                                                    </PrimaryButton>
-                                                </form>
-                                            </div>
-
-                                            <!-- Settings Form -->
-                                            <div class="rounded-lg bg-white p-4 shadow">
-                                                <div class="mb-3 flex items-center justify-between">
-                                                    <h5 class="font-semibold text-gray-900">Charge Settings</h5>
-                                                    <button
-                                                        @click="showSettingsForm = showSettingsForm === trust.id ? null : trust.id"
-                                                        class="text-sm text-indigo-600 hover:text-indigo-500"
-                                                    >
-                                                        {{ showSettingsForm === trust.id ? 'Cancel' : 'Edit Settings' }}
-                                                    </button>
-                                                </div>
-                                                <form v-if="showSettingsForm === trust.id" @submit.prevent="submitSettings(trust)" class="space-y-3">
-                                                    <div>
-                                                        <InputLabel value="When you send items to this location:" />
-                                                        <div class="mt-2 space-y-2">
-                                                            <label class="flex items-center">
-                                                                <input
-                                                                    v-model="getSettingsForm(trust).charge_setting"
-                                                                    type="radio"
-                                                                    value="always"
-                                                                    class="rounded-full border-gray-300 text-indigo-600 focus:ring-indigo-500"
-                                                                />
-                                                                <span class="ml-2 text-sm text-gray-700">Always charge (auto-deduct from balance)</span>
-                                                            </label>
-                                                            <label class="flex items-center">
-                                                                <input
-                                                                    v-model="getSettingsForm(trust).charge_setting"
-                                                                    type="radio"
-                                                                    value="ask"
-                                                                    class="rounded-full border-gray-300 text-indigo-600 focus:ring-indigo-500"
-                                                                />
-                                                                <span class="ml-2 text-sm text-gray-700">Ask each time (show checkbox during transfer)</span>
-                                                            </label>
-                                                            <label class="flex items-center">
-                                                                <input
-                                                                    v-model="getSettingsForm(trust).charge_setting"
-                                                                    type="radio"
-                                                                    value="never"
-                                                                    class="rounded-full border-gray-300 text-indigo-600 focus:ring-indigo-500"
-                                                                />
-                                                                <span class="ml-2 text-sm text-gray-700">Never charge (no effect on balance)</span>
-                                                            </label>
-                                                        </div>
-                                                    </div>
-                                                    <PrimaryButton :disabled="getSettingsForm(trust).processing">
-                                                        Save Settings
-                                                    </PrimaryButton>
-                                                </form>
-                                                <div v-else class="text-sm text-gray-600">
-                                                    Current setting: <span class="font-semibold">{{ formatChargeSetting(trust.charge_setting!) }}</span>
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        <!-- Right Column: Transaction History -->
-                                        <div class="rounded-lg bg-white p-4 shadow">
-                                            <h5 class="mb-3 font-semibold text-gray-900">Recent Transactions</h5>
-                                            <div v-if="!trust.recent_transactions || trust.recent_transactions.length === 0" class="text-sm text-gray-500">
-                                                No transactions yet.
-                                            </div>
-                                            <div v-else class="space-y-2">
-                                                <div
-                                                    v-for="transaction in trust.recent_transactions"
-                                                    :key="transaction.id"
-                                                    class="flex items-start justify-between border-b border-gray-100 pb-2 last:border-0"
-                                                >
-                                                    <div class="flex-1">
-                                                        <div class="flex items-center gap-2">
-                                                            <span
-                                                                :class="{
-                                                                    'text-green-600': transaction.type === 'credit',
-                                                                    'text-red-600': transaction.type === 'debit',
-                                                                    'text-blue-600': transaction.type === 'transfer_charge'
-                                                                }"
-                                                                class="font-semibold"
-                                                            >
-                                                                {{ transaction.type === 'debit' ? '-' : '+' }}${{ parseFloat(transaction.amount).toFixed(2) }}
-                                                            </span>
-                                                            <span class="text-xs text-gray-500">{{ formatTransactionType(transaction.type) }}</span>
-                                                        </div>
-                                                        <p class="text-xs text-gray-600">{{ transaction.description }}</p>
-                                                        <p class="text-xs text-gray-400">
-                                                            {{ new Date(transaction.created_at).toLocaleString() }}
-                                                        </p>
-                                                    </div>
-                                                    <div class="text-right text-xs text-gray-500">
-                                                        Balance: ${{ parseFloat(transaction.balance_after).toFixed(2) }}
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
+                            </Link>
                         </div>
                     </div>
                 </div>
