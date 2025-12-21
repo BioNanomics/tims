@@ -102,7 +102,6 @@ class LocationController extends Controller
                 'description' => $location->description,
                 'contact_email' => $location->contact_email,
                 'contact_phone' => $location->contact_phone,
-                'is_supplier' => $location->is_supplier,
                 'created_at' => $location->created_at,
             ],
             'userRole' => $userRole ?? ($isGlobalAdmin ? 'system_admin' : null),
@@ -133,7 +132,6 @@ class LocationController extends Controller
                 'description' => $location->description,
                 'contact_email' => $location->contact_email,
                 'contact_phone' => $location->contact_phone,
-                'is_supplier' => $location->is_supplier,
             ],
             'isGlobalAdmin' => $request->user()->isAdmin(),
         ]);
@@ -151,14 +149,8 @@ class LocationController extends Controller
             'description' => 'nullable|string|max:1000',
             'contact_email' => 'nullable|email|max:255',
             'contact_phone' => 'nullable|string|max:50',
-            'is_supplier' => 'boolean',
             'require_transfer_approval' => 'boolean',
         ]);
-
-        // Only global admins can set is_supplier
-        if (!$request->user()->isAdmin()) {
-            unset($validated['is_supplier']);
-        }
 
         $location->update($validated);
 

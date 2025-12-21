@@ -13,13 +13,12 @@ class LocationSeeder extends Seeder
      */
     public function run(): void
     {
-        // Central Supply (Supplier location)
+        // Central Supply
         $supplier = Location::create([
             'name' => 'Central Supply',
             'description' => 'Main warehouse and supplier for all teams. Provisions inventory to robotics teams.',
             'contact_email' => 'supply@tims.local',
             'contact_phone' => '555-0100',
-            'is_supplier' => true,
         ]);
 
         // Team Alpha
@@ -28,7 +27,6 @@ class LocationSeeder extends Seeder
             'description' => 'First Robotics Competition Team #1234',
             'contact_email' => 'team1@tims.local',
             'contact_phone' => '555-0101',
-            'is_supplier' => false,
         ]);
 
         // Team Beta
@@ -37,7 +35,6 @@ class LocationSeeder extends Seeder
             'description' => 'First Robotics Competition Team #5678',
             'contact_email' => 'team2@tims.local',
             'contact_phone' => '555-0102',
-            'is_supplier' => false,
         ]);
 
         // Assign users to locations

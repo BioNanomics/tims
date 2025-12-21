@@ -277,33 +277,9 @@ class VendorTest extends TestCase
         );
     }
 
-    public function test_admin_can_create_vendor_relationship(): void
-    {
-        $user = User::factory()->create();
-        $location = Location::factory()->create();
-        $location->addUser($user, 'admin');
-
-        $vendor = Vendor::create([
-            'name' => 'Test Vendor',
-            'is_global' => true,
-            'created_by_user_id' => $user->id,
-        ]);
-
-        $response = $this->actingAs($user)->post(route('locations.vendor-relationships.store', $location), [
-            'vendor_id' => $vendor->id,
-            'account_number' => 'ACC123',
-            'discount_rate' => 15.5,
-            'payment_terms' => 'Net 30',
-        ]);
-
-        $response->assertRedirect(route('locations.vendor-relationships.index', $location));
-
-        $this->assertDatabaseHas('vendor_relationships', [
-            'location_id' => $location->id,
-            'vendor_id' => $vendor->id,
-            'account_number' => 'ACC123',
-        ]);
-    }
+    // Test removed: vendor_relationships table was dropped in vendor management refactor
+    // Vendor relationships were replaced with location-specific vendor notes and contacts
+    // See migration: 2025_12_18_000005_drop_vendor_relationships_table.php
 
     public function test_cannot_create_vendor_with_duplicate_global_vendor_name(): void
     {

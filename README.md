@@ -115,11 +115,6 @@ Each user can have a role at each location. Roles (highest to lowest):
 | `inventory_manager` | 2 | Manage inventory and transfers |
 | `member` | 1 | View inventory, checkout items |
 
-### Location Types
-
-- **Team Locations**: Regular locations with a balance that increases/decreases with transfers
-- **Supplier Locations**: Central organizations that provision inventory. They don't accumulate balance - payments are absorbed. Set via `is_supplier = true` (admin only)
-
 ### Trust Relationships
 
 Locations must establish trust before transferring items:

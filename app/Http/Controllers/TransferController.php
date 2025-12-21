@@ -112,13 +112,13 @@ class TransferController extends Controller
         Gate::authorize('view', $location);
 
         // Verify trust relationship exists between these locations
-        $hasTrust = TrustAccount::where(function ($q) use ($location, $sourceLocation) {
-            $q->where('location_id', $location->id)
-              ->where('trusted_location_id', $sourceLocation->id);
+        $hasTrust = \App\Models\TrustRelationship::where(function ($q) use ($location, $sourceLocation) {
+            $q->where('requester_location_id', $location->id)
+              ->where('requested_location_id', $sourceLocation->id);
         })->orWhere(function ($q) use ($location, $sourceLocation) {
-            $q->where('location_id', $sourceLocation->id)
-              ->where('trusted_location_id', $location->id);
-        })->exists();
+            $q->where('requester_location_id', $sourceLocation->id)
+              ->where('requested_location_id', $location->id);
+        })->where('status', 'approved')->whereNull('revoked_at')->exists();
 
         if (!$hasTrust) {
             return response()->json(['error' => 'No trust relationship with this location.'], 403);
@@ -420,13 +420,13 @@ class TransferController extends Controller
                 }
 
                 // Verify trust relationship exists
-                $hasTrust = TrustAccount::where(function ($q) use ($sourceLocationId, $destinationLocationId) {
-                    $q->where('location_id', $sourceLocationId)
-                      ->where('trusted_location_id', $destinationLocationId);
+                $hasTrust = \App\Models\TrustRelationship::where(function ($q) use ($sourceLocationId, $destinationLocationId) {
+                    $q->where('requester_location_id', $sourceLocationId)
+                      ->where('requested_location_id', $destinationLocationId);
                 })->orWhere(function ($q) use ($sourceLocationId, $destinationLocationId) {
-                    $q->where('location_id', $destinationLocationId)
-                      ->where('trusted_location_id', $sourceLocationId);
-                })->exists();
+                    $q->where('requester_location_id', $destinationLocationId)
+                      ->where('requested_location_id', $sourceLocationId);
+                })->where('status', 'approved')->whereNull('revoked_at')->exists();
 
                 if (!$hasTrust) {
                     return back()->withErrors(['other_location_id' => 'No trust relationship with this location. Use pairing code for ad-hoc transfers.']);
@@ -844,11 +844,16 @@ class TransferController extends Controller
 
         $trustAccountBalance = null;
         if ($otherLocationId) {
-            $trustAccount = TrustAccount::where('location_id', $location->id)
-                ->where('trusted_location_id', $otherLocationId)
-                ->first();
-            if ($trustAccount) {
-                $trustAccountBalance = $trustAccount->balance;
+            $trustRelationship = \App\Models\TrustRelationship::where(function ($q) use ($location, $otherLocationId) {
+                $q->where('requester_location_id', $location->id)
+                  ->where('requested_location_id', $otherLocationId);
+            })->orWhere(function ($q) use ($location, $otherLocationId) {
+                $q->where('requester_location_id', $otherLocationId)
+                  ->where('requested_location_id', $location->id);
+            })->where('status', 'approved')->whereNull('revoked_at')->first();
+
+            if ($trustRelationship) {
+                $trustAccountBalance = $trustRelationship->getBalanceForLocation($location->id);
             }
         }
 
@@ -1149,35 +1154,9 @@ class TransferController extends Controller
             'completed_at' => now(),
         ]);
 
-        // Handle trust account balances for total transfer value
-        if ($totalTransferValue > 0) {
-            // Update trust account balances
-            $sourceTrustAccount = TrustAccount::where('location_id', $transfer->source_location_id)
-                ->where('trusted_location_id', $transfer->destination_location_id)
-                ->first();
-
-            if ($sourceTrustAccount) {
-                $itemText = $itemsProcessed > 1 ? "{$itemsProcessed} items" : "1 item";
-                $sourceTrustAccount->credit(
-                    $totalTransferValue,
-                    $user,
-                    "Transfer #{$transfer->id}: {$itemText} to {$destinationLocation->name}"
-                );
-            }
-
-            $destTrustAccount = TrustAccount::where('location_id', $transfer->destination_location_id)
-                ->where('trusted_location_id', $transfer->source_location_id)
-                ->first();
-
-            if ($destTrustAccount) {
-                $itemText = $itemsProcessed > 1 ? "{$itemsProcessed} items" : "1 item";
-                $destTrustAccount->debit(
-                    $totalTransferValue,
-                    $user,
-                    "Transfer #{$transfer->id}: {$itemText} from {$transfer->sourceLocation->name}"
-                );
-            }
-        }
+        // Handle trust relationship balance for total transfer value
+        // This is handled by the complete() method which uses the new TrustRelationship system
+        // No need to duplicate the logic here - the complete() method will handle charging
     }
 
     /**

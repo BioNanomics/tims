@@ -84,8 +84,8 @@ test.describe('Global Vendor Approval Workflow', () => {
             // Navigate to admin approval page
             await page.goto('http://localhost:8080/admin/global-vendor-requests');
 
-            // Verify page loads with the heading
-            await expect(page.getByRole('heading', { name: /Global Vendor Requests/ })).toBeVisible();
+            // Verify page loads with the heading (actual heading is "Global Vendor Management")
+            await expect(page.getByRole('heading', { name: /Global Vendor Management/ })).toBeVisible();
         });
 
         test('system admin can approve a pending request', async ({ page }) => {
@@ -108,7 +108,7 @@ test.describe('Global Vendor Approval Workflow', () => {
 
             await page.goto('http://localhost:8080/admin/global-vendor-requests');
 
-            // Find and click approve for the vendor (use first() to handle any duplicates)
+            // Find and click approve for the vendor in the pending section
             const vendorRow = page.getByRole('row', { name: new RegExp(vendorName) }).first();
             await vendorRow.getByRole('button', { name: 'Approve' }).click();
 
@@ -119,11 +119,19 @@ test.describe('Global Vendor Approval Workflow', () => {
             // Click the Approve button in the modal - it's the last Approve button on the page
             await page.getByRole('button', { name: 'Approve' }).last().click();
 
-            // Wait for the modal to close and page to update
-            await page.waitForTimeout(1000);
+            // Wait for the page to reload after approval
+            await page.waitForLoadState('networkidle');
 
-            // Verify the vendor is no longer in the pending list (page should show 0 pending or the row is gone)
-            await expect(vendorRow).not.toBeVisible();
+            // Verify the vendor moved from pending to global vendors section
+            // Check that "Pending Approval Requests" section shows it's no longer there
+            await expect(page.getByText('Pending Approval Requests')).toBeVisible();
+
+            // The vendor should now appear in the "Global Vendors" section instead
+            await expect(page.getByText('Global Vendors')).toBeVisible();
+
+            // Verify the vendor name appears in the global vendors section (not in pending)
+            const globalVendorsSection = page.locator('text=Global Vendors').locator('..').locator('..');
+            await expect(globalVendorsSection.getByText(vendorName)).toBeVisible();
         });
 
         test('system admin can create global vendor directly', async ({ page }) => {

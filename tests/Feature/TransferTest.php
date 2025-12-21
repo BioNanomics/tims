@@ -7,7 +7,6 @@ use App\Models\ItemHistory;
 use App\Models\Location;
 use App\Models\Transfer;
 use App\Models\TransferItem;
-use App\Models\TrustAccount;
 use App\Models\TrustRelationship;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -19,26 +18,14 @@ class TransferTest extends TestCase
 
     protected function createTrustRelationship(Location $locationA, Location $locationB): void
     {
-        // Create trust relationship
-        $trustRelationship = TrustRelationship::create([
+        // Create trust relationship with initial balance
+        TrustRelationship::create([
             'requester_location_id' => $locationA->id,
             'requested_location_id' => $locationB->id,
             'status' => 'approved',
             'requested_at' => now(),
             'responded_at' => now(),
-        ]);
-
-        // Create bidirectional trust accounts
-        TrustAccount::create([
-            'location_id' => $locationA->id,
-            'trusted_location_id' => $locationB->id,
-            'balance' => 1000.00,
-        ]);
-
-        TrustAccount::create([
-            'location_id' => $locationB->id,
-            'trusted_location_id' => $locationA->id,
-            'balance' => 1000.00,
+            'balance' => 0.00, // Start with zero balance
         ]);
     }
 

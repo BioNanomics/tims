@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Models\Location;
-use App\Models\TrustAccount;
 use App\Models\TrustRelationship;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -55,15 +54,9 @@ class TrustRelationshipTest extends TestCase
             'status' => 'approved',
         ]);
 
-        // Check that trust accounts were created
-        $this->assertDatabaseHas('trust_accounts', [
-            'location_id' => $location1->id,
-            'trusted_location_id' => $location2->id,
-        ]);
-        $this->assertDatabaseHas('trust_accounts', [
-            'location_id' => $location2->id,
-            'trusted_location_id' => $location1->id,
-        ]);
+        // Check that balance was initialized
+        $trustRelationship->refresh();
+        $this->assertEquals(0, $trustRelationship->balance);
     }
 
     public function test_user_can_reject_trust_request(): void
@@ -104,6 +97,7 @@ class TrustRelationshipTest extends TestCase
             'balance' => 0,
         ]);
 
+        // Credit now creates an adjustment request, not an immediate balance change
         $response = $this->actingAs($user)->post(
             route('locations.trust-accounts.credit', [
                 'location' => $location1,
@@ -116,13 +110,18 @@ class TrustRelationshipTest extends TestCase
         );
 
         $response->assertRedirect();
+
+        // Balance should not change yet (requires approval)
         $trustRelationship->refresh();
-        $this->assertEquals(100.50, $trustRelationship->balance);
-        $this->assertDatabaseHas('trust_relationship_transactions', [
+        $this->assertEquals(0, $trustRelationship->balance);
+
+        // But an adjustment request should be created
+        $this->assertDatabaseHas('trust_balance_adjustment_requests', [
             'trust_relationship_id' => $trustRelationship->id,
             'amount' => 100.50,
             'type' => 'credit',
             'description' => 'Initial credit',
+            'status' => 'pending',
         ]);
     }
 
@@ -141,6 +140,7 @@ class TrustRelationshipTest extends TestCase
             'balance' => 100,
         ]);
 
+        // Debit now creates an adjustment request, not an immediate balance change
         $response = $this->actingAs($user)->post(
             route('locations.trust-accounts.debit', [
                 'location' => $location1,
@@ -153,13 +153,18 @@ class TrustRelationshipTest extends TestCase
         );
 
         $response->assertRedirect();
+
+        // Balance should not change yet (requires approval)
         $trustRelationship->refresh();
-        $this->assertEquals(74.25, $trustRelationship->balance);
-        $this->assertDatabaseHas('trust_relationship_transactions', [
+        $this->assertEquals(100, $trustRelationship->balance);
+
+        // But an adjustment request should be created
+        $this->assertDatabaseHas('trust_balance_adjustment_requests', [
             'trust_relationship_id' => $trustRelationship->id,
             'amount' => 25.75,
             'type' => 'debit',
             'description' => 'Debit for transfer',
+            'status' => 'pending',
         ]);
     }
 
@@ -276,14 +281,10 @@ class TrustRelationshipTest extends TestCase
             'status' => 'approved',
         ]);
 
-        // Trust accounts should be created automatically
-        $this->assertDatabaseHas('trust_accounts', [
-            'location_id' => $location1->id,
-            'trusted_location_id' => $location2->id,
-        ]);
-        $this->assertDatabaseHas('trust_accounts', [
-            'location_id' => $location2->id,
-            'trusted_location_id' => $location1->id,
-        ]);
+        // Balance should be initialized
+        $trustRelationship = TrustRelationship::where('requester_location_id', $location1->id)
+            ->where('requested_location_id', $location2->id)
+            ->first();
+        $this->assertEquals(0, $trustRelationship->balance);
     }
 }

@@ -12,7 +12,6 @@ interface Location {
     description: string | null;
     contact_email: string | null;
     contact_phone: string | null;
-    is_supplier: boolean;
     require_transfer_approval: boolean;
 }
 
@@ -26,7 +25,6 @@ const form = useForm({
     description: props.location.description || '',
     contact_email: props.location.contact_email || '',
     contact_phone: props.location.contact_phone || '',
-    is_supplier: props.location.is_supplier,
     require_transfer_approval: props.location.require_transfer_approval,
 });
 
@@ -110,19 +108,6 @@ const submit = () => {
                             <p class="text-xs text-gray-500 mt-1 ml-6">
                                 When enabled, trusted transfers involving this location require explicit approval from the non-initiating party. When disabled, transfers auto-approve if neither location requires approval.
                             </p>
-                        </div>
-
-                        <!-- Supplier toggle - only visible to global admins -->
-                        <div v-if="isGlobalAdmin" class="flex items-center">
-                            <input
-                                id="is_supplier"
-                                v-model="form.is_supplier"
-                                type="checkbox"
-                                class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
-                            />
-                            <label for="is_supplier" class="ml-2 text-sm text-gray-600">
-                                Supplier location (does not accumulate balance - absorbs payments)
-                            </label>
                         </div>
 
                         <div class="flex items-center justify-end gap-4">

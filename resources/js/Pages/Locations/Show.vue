@@ -9,7 +9,6 @@ interface Location {
     description: string | null;
     contact_email: string | null;
     contact_phone: string | null;
-    is_supplier: boolean;
     created_at: string;
 }
 
@@ -103,15 +102,6 @@ const deleteLocation = (locationId: number) => {
                             <div v-if="location.contact_phone">
                                 <dt class="text-sm font-medium text-gray-500">Contact Phone</dt>
                                 <dd class="mt-1 text-sm text-gray-900">{{ location.contact_phone }}</dd>
-                            </div>
-                            <div>
-                                <dt class="text-sm font-medium text-gray-500">Location Type</dt>
-                                <dd class="mt-1 text-sm">
-                                    <span v-if="location.is_supplier" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
-                                        Supplier
-                                    </span>
-                                    <span v-else class="text-gray-900">Team</span>
-                                </dd>
                             </div>
                         </dl>
                     </div>
