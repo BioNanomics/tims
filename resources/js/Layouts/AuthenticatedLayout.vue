@@ -51,6 +51,13 @@ const showingNavigationDropdown = ref(false);
                                 >
                                     Notifications
                                 </NavLink>
+                                <NavLink
+                                    v-if="$page.props.auth.isGlobalAdmin"
+                                    :href="route('admin.global-vendor-requests.index')"
+                                    :active="route().current('admin.global-vendor-requests.*')"
+                                >
+                                    Admin
+                                </NavLink>
                             </div>
                         </div>
 
@@ -170,6 +177,13 @@ const showingNavigationDropdown = ref(false);
                             :active="route().current('notifications.*')"
                         >
                             Notifications
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink
+                            v-if="$page.props.auth.isGlobalAdmin"
+                            :href="route('admin.global-vendor-requests.index')"
+                            :active="route().current('admin.global-vendor-requests.*')"
+                        >
+                            Admin
                         </ResponsiveNavLink>
                     </div>
 

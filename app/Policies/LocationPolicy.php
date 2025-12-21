@@ -139,6 +139,17 @@ class LocationPolicy
     }
 
     /**
+     * Determine whether the user can create vendors.
+     * Global admins can create vendors at any location.
+     * Location-level: any member (including basic members) can create vendors.
+     * Basic members can create local vendors and request global vendor status.
+     */
+    public function createVendor(User $user, Location $location): bool
+    {
+        return $user->isAdmin() || $location->userHasRole($user, 'member');
+    }
+
+    /**
      * Determine whether the user can adjust stock/quantities.
      * Global admins can adjust stock at ANY location.
      * Location admins (admin, co_owner, owner) can adjust stock at their location.

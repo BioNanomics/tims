@@ -21,6 +21,10 @@ interface Vendor {
     id: number;
     name: string;
     website: string | null;
+    customer_service_email: string | null;
+    customer_service_phone: string | null;
+    sales_email: string | null;
+    sales_phone: string | null;
     location: Location | null;
     created_by: User | null;
     global_approval_requested_at: string;
@@ -28,11 +32,14 @@ interface Vendor {
 
 const props = defineProps<{
     pendingRequests: Vendor[];
+    globalVendors: Vendor[];
 }>();
 
 const selectedVendor = ref<Vendor | null>(null);
 const showApproveModal = ref(false);
 const showRejectModal = ref(false);
+const showEditModal = ref(false);
+const showRevokeModal = ref(false);
 
 const approveForm = useForm({
     notes: '',
@@ -41,6 +48,17 @@ const approveForm = useForm({
 const rejectForm = useForm({
     notes: '',
 });
+
+const editForm = useForm({
+    name: '',
+    website: '',
+    customer_service_email: '',
+    customer_service_phone: '',
+    sales_email: '',
+    sales_phone: '',
+});
+
+const revokeForm = useForm({});
 
 const openApproveModal = (vendor: Vendor) => {
     selectedVendor.value = vendor;
@@ -52,6 +70,22 @@ const openRejectModal = (vendor: Vendor) => {
     selectedVendor.value = vendor;
     rejectForm.reset();
     showRejectModal.value = true;
+};
+
+const openEditModal = (vendor: Vendor) => {
+    selectedVendor.value = vendor;
+    editForm.name = vendor.name;
+    editForm.website = vendor.website || '';
+    editForm.customer_service_email = vendor.customer_service_email || '';
+    editForm.customer_service_phone = vendor.customer_service_phone || '';
+    editForm.sales_email = vendor.sales_email || '';
+    editForm.sales_phone = vendor.sales_phone || '';
+    showEditModal.value = true;
+};
+
+const openRevokeModal = (vendor: Vendor) => {
+    selectedVendor.value = vendor;
+    showRevokeModal.value = true;
 };
 
 const submitApprove = () => {
@@ -74,6 +108,26 @@ const submitReject = () => {
     });
 };
 
+const submitEdit = () => {
+    if (!selectedVendor.value) return;
+    editForm.patch(route('admin.global-vendors.update', selectedVendor.value.id), {
+        onSuccess: () => {
+            showEditModal.value = false;
+            selectedVendor.value = null;
+        },
+    });
+};
+
+const submitRevoke = () => {
+    if (!selectedVendor.value) return;
+    revokeForm.post(route('admin.global-vendors.revoke', selectedVendor.value.id), {
+        onSuccess: () => {
+            showRevokeModal.value = false;
+            selectedVendor.value = null;
+        },
+    });
+};
+
 const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleDateString('en-US', {
         year: 'numeric',
@@ -90,15 +144,19 @@ const formatDate = (dateString: string) => {
     <AuthenticatedLayout>
         <template #header>
             <h2 class="text-xl font-semibold leading-tight text-gray-800">
-                Global Vendor Requests
-                <span class="ml-2 text-sm font-normal text-gray-500">({{ pendingRequests.length }} pending)</span>
+                Global Vendor Management
             </h2>
         </template>
 
         <div class="py-12">
-            <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
+            <div class="mx-auto max-w-7xl sm:px-6 lg:px-8 space-y-6">
+                <!-- Pending Approval Requests Section -->
                 <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
+                        <h3 class="text-lg font-semibold text-gray-900 mb-4">
+                            Pending Approval Requests
+                            <span class="ml-2 text-sm font-normal text-gray-500">({{ pendingRequests.length }})</span>
+                        </h3>
                         <div v-if="pendingRequests.length === 0" class="text-center py-8 text-gray-500">
                             No pending global vendor requests.
                         </div>
@@ -134,6 +192,48 @@ const formatDate = (dateString: string) => {
                                     <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium space-x-2">
                                         <PrimaryButton @click="openApproveModal(vendor)">Approve</PrimaryButton>
                                         <DangerButton @click="openRejectModal(vendor)">Reject</DangerButton>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Global Vendors Section -->
+                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div class="p-6">
+                        <h3 class="text-lg font-semibold text-gray-900 mb-4">
+                            Global Vendors
+                            <span class="ml-2 text-sm font-normal text-gray-500">({{ globalVendors.length }})</span>
+                        </h3>
+                        <div v-if="globalVendors.length === 0" class="text-center py-8 text-gray-500">
+                            No global vendors yet.
+                        </div>
+
+                        <table v-else class="min-w-full divide-y divide-gray-200">
+                            <thead class="bg-gray-50">
+                                <tr>
+                                    <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Vendor Name</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Website</th>
+                                    <th class="px-6 py-3 text-right text-xs font-medium uppercase tracking-wider text-gray-500">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody class="bg-white divide-y divide-gray-200">
+                                <tr v-for="vendor in globalVendors" :key="vendor.id">
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <Link :href="route('vendors.show', vendor.id)" class="text-indigo-600 hover:text-indigo-900 font-medium">
+                                            {{ vendor.name }}
+                                        </Link>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                        <a v-if="vendor.website" :href="vendor.website" target="_blank" class="text-indigo-600 hover:text-indigo-900">
+                                            {{ vendor.website }}
+                                        </a>
+                                        <span v-else class="text-gray-400">—</span>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium space-x-2">
+                                        <SecondaryButton @click="openEditModal(vendor)">Edit</SecondaryButton>
+                                        <DangerButton @click="openRevokeModal(vendor)">Revoke Global Status</DangerButton>
                                     </td>
                                 </tr>
                             </tbody>
@@ -190,6 +290,103 @@ const formatDate = (dateString: string) => {
                     <div class="flex justify-end gap-3">
                         <SecondaryButton @click="showRejectModal = false">Cancel</SecondaryButton>
                         <DangerButton @click="submitReject" :disabled="rejectForm.processing">Reject</DangerButton>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Edit Global Vendor Modal -->
+        <div v-if="showEditModal" class="fixed inset-0 z-50 overflow-y-auto">
+            <div class="flex min-h-screen items-center justify-center p-4">
+                <div class="fixed inset-0 bg-gray-500 bg-opacity-75" @click="showEditModal = false"></div>
+                <div class="relative bg-white rounded-lg shadow-xl max-w-2xl w-full p-6">
+                    <h3 class="text-lg font-medium text-gray-900 mb-4">Edit Global Vendor</h3>
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Vendor Name *</label>
+                            <input
+                                v-model="editForm.name"
+                                type="text"
+                                class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                required
+                            />
+                            <div v-if="editForm.errors.name" class="text-sm text-red-600 mt-1">{{ editForm.errors.name }}</div>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Website</label>
+                            <input
+                                v-model="editForm.website"
+                                type="url"
+                                class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                placeholder="https://example.com"
+                            />
+                            <div v-if="editForm.errors.website" class="text-sm text-red-600 mt-1">{{ editForm.errors.website }}</div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Customer Service Email</label>
+                                <input
+                                    v-model="editForm.customer_service_email"
+                                    type="email"
+                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                />
+                                <div v-if="editForm.errors.customer_service_email" class="text-sm text-red-600 mt-1">{{ editForm.errors.customer_service_email }}</div>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Customer Service Phone</label>
+                                <input
+                                    v-model="editForm.customer_service_phone"
+                                    type="tel"
+                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                />
+                                <div v-if="editForm.errors.customer_service_phone" class="text-sm text-red-600 mt-1">{{ editForm.errors.customer_service_phone }}</div>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Sales Email</label>
+                                <input
+                                    v-model="editForm.sales_email"
+                                    type="email"
+                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                />
+                                <div v-if="editForm.errors.sales_email" class="text-sm text-red-600 mt-1">{{ editForm.errors.sales_email }}</div>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Sales Phone</label>
+                                <input
+                                    v-model="editForm.sales_phone"
+                                    type="tel"
+                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                />
+                                <div v-if="editForm.errors.sales_phone" class="text-sm text-red-600 mt-1">{{ editForm.errors.sales_phone }}</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex justify-end gap-3 mt-6">
+                        <SecondaryButton @click="showEditModal = false">Cancel</SecondaryButton>
+                        <PrimaryButton @click="submitEdit" :disabled="editForm.processing">Save Changes</PrimaryButton>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Revoke Global Status Modal -->
+        <div v-if="showRevokeModal" class="fixed inset-0 z-50 overflow-y-auto">
+            <div class="flex min-h-screen items-center justify-center p-4">
+                <div class="fixed inset-0 bg-gray-500 bg-opacity-75" @click="showRevokeModal = false"></div>
+                <div class="relative bg-white rounded-lg shadow-xl max-w-md w-full p-6">
+                    <h3 class="text-lg font-medium text-gray-900 mb-4">Revoke Global Status</h3>
+                    <p class="text-sm text-gray-600 mb-4">
+                        Are you sure you want to revoke global status for <strong>{{ selectedVendor?.name }}</strong>?
+                    </p>
+                    <p class="text-sm text-gray-600 mb-4">
+                        This vendor will be converted to a local vendor for the location that has items tied to it.
+                        Other locations will no longer have access to this vendor.
+                    </p>
+                    <div class="flex justify-end gap-3">
+                        <SecondaryButton @click="showRevokeModal = false">Cancel</SecondaryButton>
+                        <DangerButton @click="submitRevoke" :disabled="revokeForm.processing">Revoke Global Status</DangerButton>
                     </div>
                 </div>
             </div>

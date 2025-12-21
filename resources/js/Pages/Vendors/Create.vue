@@ -16,6 +16,7 @@ interface Location {
 const props = defineProps<{
     location?: Location | null;
     isSystemAdmin?: boolean;
+    existingVendorId?: number | null;
 }>();
 
 const form = useForm({
@@ -64,6 +65,18 @@ const submit = () => {
                                     autofocus
                                 />
                                 <InputError :message="form.errors.name" class="mt-2" />
+
+                                <!-- Show link to existing vendor if duplicate detected -->
+                                <div v-if="form.errors.name && existingVendorId" class="mt-2 p-3 bg-blue-50 border border-blue-200 rounded-md">
+                                    <p class="text-sm text-blue-800">
+                                        <Link
+                                            :href="route('vendors.show', existingVendorId)"
+                                            class="font-medium underline hover:text-blue-900"
+                                        >
+                                            View the existing global vendor
+                                        </Link>
+                                    </p>
+                                </div>
                             </div>
 
                             <div>

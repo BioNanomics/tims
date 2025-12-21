@@ -34,6 +34,7 @@ class HandleInertiaRequests extends Middleware
             ...parent::share($request),
             'auth' => [
                 'user' => $request->user(),
+                'isGlobalAdmin' => $request->user()?->isAdmin() ?? false,
             ],
             'locations' => fn () => $this->getUserLocations($request),
             'flash' => [

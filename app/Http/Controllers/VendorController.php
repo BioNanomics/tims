@@ -56,7 +56,7 @@ class VendorController extends Controller
         // If coming from a location context, load and verify access
         if ($locationId) {
             $location = Location::findOrFail($locationId);
-            Gate::authorize('manageInventory', $location);
+            Gate::authorize('createVendor', $location);
         }
 
         return Inertia::render('Vendors/Create', [
@@ -81,6 +81,20 @@ class VendorController extends Controller
             return back()->withErrors(['location_id' => 'Location is required.']);
         }
 
+        // Check for duplicate global vendor (case-insensitive)
+        $existingGlobalVendor = Vendor::global()
+            ->whereRaw('LOWER(name) = ?', [strtolower($validated['name'])])
+            ->first();
+
+        if ($existingGlobalVendor) {
+            return back()
+                ->withInput()
+                ->withErrors([
+                    'name' => "A global vendor named \"{$existingGlobalVendor->name}\" already exists. Please use the existing global vendor instead of creating a duplicate.",
+                ])
+                ->with('existing_vendor_id', $existingGlobalVendor->id);
+        }
+
         // System admin creating a global vendor directly
         if ($requestsGlobalStatus && $isSystemAdmin) {
             $validated['location_id'] = null;
@@ -89,7 +103,7 @@ class VendorController extends Controller
         // Non-admin requesting global status - create as local with pending approval
         elseif ($requestsGlobalStatus && !$isSystemAdmin) {
             $location = Location::findOrFail($validated['location_id']);
-            Gate::authorize('manageInventory', $location);
+            Gate::authorize('createVendor', $location);
 
             // Override is_global to false - it stays local until approved
             $validated['is_global'] = false;
@@ -99,7 +113,22 @@ class VendorController extends Controller
         // Creating a local vendor (no global status requested)
         else {
             $location = Location::findOrFail($validated['location_id']);
-            Gate::authorize('manageInventory', $location);
+            Gate::authorize('createVendor', $location);
+
+            // Check for duplicate local vendor at the same location (case-insensitive)
+            $existingLocalVendor = Vendor::where('location_id', $validated['location_id'])
+                ->where('is_global', false)
+                ->whereRaw('LOWER(name) = ?', [strtolower($validated['name'])])
+                ->first();
+
+            if ($existingLocalVendor) {
+                return back()
+                    ->withInput()
+                    ->withErrors([
+                        'name' => "A vendor named \"{$existingLocalVendor->name}\" already exists at this location. Please use the existing vendor instead of creating a duplicate.",
+                    ])
+                    ->with('existing_vendor_id', $existingLocalVendor->id);
+            }
         }
 
         $vendor = Vendor::create([
