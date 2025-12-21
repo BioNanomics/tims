@@ -19,7 +19,7 @@ class TrustBalanceAdjustmentRequestController extends Controller
      */
     public function requestCredit(Request $request, Location $location, Location $trustedLocation): RedirectResponse
     {
-        Gate::authorize('manageInventory', $location);
+        Gate::authorize('manageTrustRelationshipSettings', $location);
 
         $validated = $request->validate([
             'amount' => 'required|numeric|min:0.01',
@@ -68,7 +68,7 @@ class TrustBalanceAdjustmentRequestController extends Controller
      */
     public function requestDebit(Request $request, Location $location, Location $trustedLocation): RedirectResponse
     {
-        Gate::authorize('manageInventory', $location);
+        Gate::authorize('manageTrustRelationshipSettings', $location);
 
         $validated = $request->validate([
             'amount' => 'required|numeric|min:0.01',

@@ -20,6 +20,7 @@ interface Can {
     transferOwnership: boolean;
     manageInventory: boolean;
     adjustStock: boolean;
+    manageCategories: boolean;
 }
 
 const props = defineProps<{
@@ -159,7 +160,7 @@ const deleteLocation = (locationId: number) => {
                                 </svg>
                                 <span class="text-sm font-medium text-gray-900">Members</span>
                             </Link>
-                            <Link :href="route('locations.categories.index', location.id)" class="flex flex-col items-center p-4 rounded-lg border border-gray-200 hover:border-indigo-500 hover:bg-indigo-50 transition-colors">
+                            <Link v-if="can.manageCategories" :href="route('locations.categories.index', location.id)" class="flex flex-col items-center p-4 rounded-lg border border-gray-200 hover:border-indigo-500 hover:bg-indigo-50 transition-colors">
                                 <svg class="h-8 w-8 text-indigo-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
                                 </svg>

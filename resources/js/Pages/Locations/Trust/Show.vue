@@ -78,8 +78,8 @@ const props = defineProps<{
     pendingOutgoingRequests: BalanceAdjustmentRequest[];
     transactions: PaginatedTransactions;
     can: {
-        manageSettings: boolean;
-        manageBalance: boolean;
+        manageTrustRelationshipLifecycle: boolean;
+        manageTrustRelationshipSettings: boolean;
     };
 }>();
 
@@ -246,7 +246,7 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                         {{ balanceInfo.icon }} {{ balanceInfo.text }}
                                     </p>
                                 </div>
-                                <div v-if="can.manageSettings" class="flex gap-3">
+                                <div v-if="can.manageTrustRelationshipLifecycle" class="flex gap-3">
                                     <button
                                         @click="revokeTrust"
                                         class="rounded-md bg-red-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-500"
@@ -259,7 +259,7 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                     </div>
 
                     <!-- Trust Relationship Settings Section -->
-                    <div v-if="can.manageSettings" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div v-if="can.manageTrustRelationshipSettings" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                         <div class="border-b border-gray-200 bg-gray-50 px-6 py-4">
                             <h3 class="text-lg font-medium text-gray-900">Trust Relationship Settings</h3>
                         </div>
@@ -328,7 +328,7 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                     </div>
 
                     <!-- Balance Adjustment Section -->
-                    <div v-if="can.manageBalance" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div v-if="can.manageTrustRelationshipSettings" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                         <div class="border-b border-gray-200 bg-gray-50 px-6 py-4">
                             <h3 class="text-lg font-medium text-gray-900">Balance Adjustments</h3>
                             <p class="mt-1 text-sm text-gray-600">
@@ -461,7 +461,7 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                     </div>
 
                     <!-- Pending Requests Section -->
-                    <div v-if="can.manageBalance && (pendingIncomingRequests.length > 0 || pendingOutgoingRequests.length > 0)" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div v-if="can.manageTrustRelationshipSettings && (pendingIncomingRequests.length > 0 || pendingOutgoingRequests.length > 0)" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                         <div class="border-b border-gray-200 bg-gray-50 px-6 py-4">
                             <h3 class="text-lg font-medium text-gray-900">Pending Balance Adjustment Requests</h3>
                         </div>

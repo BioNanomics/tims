@@ -114,6 +114,7 @@ class LocationController extends Controller
                 'transferOwnership' => Gate::allows('transferOwnership', $location),
                 'manageInventory' => $isGlobalAdmin || Gate::allows('manageInventory', $location),
                 'adjustStock' => $isGlobalAdmin || Gate::allows('adjustStock', $location),
+                'manageCategories' => $isGlobalAdmin || Gate::allows('manageCategories', $location),
             ],
         ]);
     }

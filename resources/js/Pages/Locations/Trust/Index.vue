@@ -12,52 +12,26 @@ interface Location {
     description: string | null;
 }
 
-interface User {
-    id: number;
-    name: string;
-    email: string;
-}
-
-interface TrustRelationshipTransaction {
-    id: number;
-    amount: string;
-    type: 'credit' | 'debit' | 'transfer_charge';
-    description: string;
-    balance_after: string;
-    created_at: string;
-    performed_by?: User;
-    performed_by_location?: Location;
-    transfer?: {
-        id: number;
-    };
-}
-
 interface TrustRelationship {
     id: number;
-    requester_location_id: number;
-    requested_location_id: number;
+    partner_location: {
+        id: number;
+        name: string;
+    };
     status: 'pending' | 'approved' | 'rejected' | 'revoked';
-    requested_at: string;
-    responded_at: string | null;
-    revoked_at: string | null;
-    balance?: string;
-    balance_for_location?: number;
-    charge_setting?: 'always' | 'ask' | 'never';
-    emergency_override?: boolean;
-    notes?: string | null;
-    requester_location?: Location;
-    requested_location?: Location;
-    other_location?: Location;
-    recent_transactions?: TrustRelationshipTransaction[];
+    date: string;
+    balance: number | null;
+    transfer_count: number;
+    awaiting_approval: boolean;
+    is_outgoing: boolean;
 }
 
 const props = defineProps<{
     location: Location;
-    outgoing: TrustRelationship[];
-    incoming: TrustRelationship[];
+    relationships: TrustRelationship[];
     availableLocations: Location[];
     can: {
-        manageTrustRelationships: boolean;
+        manageTrustRelationshipLifecycle: boolean;
     };
 }>();
 
@@ -98,23 +72,7 @@ const formatBalance = (balance: number) => {
     }
 };
 
-const formatChargeSetting = (setting: string) => {
-    const settings = {
-        always: 'Always charge',
-        ask: 'Ask each time',
-        never: 'Never charge',
-    };
-    return settings[setting as keyof typeof settings] || setting;
-};
 
-const formatTransactionType = (type: string) => {
-    const types = {
-        credit: 'Credit',
-        debit: 'Debit',
-        transfer_charge: 'Transfer Charge',
-    };
-    return types[type as keyof typeof types] || type;
-};
 
 const getStatusBadgeClass = (status: string) => {
     const classes = {
@@ -124,6 +82,14 @@ const getStatusBadgeClass = (status: string) => {
         revoked: 'bg-gray-100 text-gray-800',
     };
     return classes[status as keyof typeof classes] || 'bg-gray-100 text-gray-800';
+};
+
+const approveTrustRequest = (relationshipId: number) => {
+    router.post(route('locations.trust-requests.approve', { location: props.location.id, trustRelationship: relationshipId }));
+};
+
+const rejectTrustRequest = (relationshipId: number) => {
+    router.post(route('locations.trust-requests.reject', { location: props.location.id, trustRelationship: relationshipId }));
 };
 </script>
 
@@ -146,9 +112,9 @@ const getStatusBadgeClass = (status: string) => {
         </template>
 
         <div class="py-12">
-            <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
+            <div class="mx-auto max-w-7xl sm:px-6 lg:px-8 space-y-8">
                 <!-- Create Trust Request Form -->
-                <div v-if="can.manageTrustRelationships" class="mb-8 overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="can.manageTrustRelationshipLifecycle" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <div class="mb-4 flex items-center justify-between">
                             <h3 class="text-lg font-semibold text-gray-900">Request Trust Relationship</h3>
@@ -185,124 +151,124 @@ const getStatusBadgeClass = (status: string) => {
                     </div>
                 </div>
 
-                <!-- Outgoing Trust Requests -->
-                <div class="mb-8 overflow-hidden bg-white shadow-sm sm:rounded-lg">
-                    <div class="p-6">
-                        <h3 class="mb-4 text-lg font-semibold text-gray-900">Outgoing Trust Requests</h3>
-                        <div v-if="outgoing.length === 0" class="text-gray-500">
-                            No outgoing trust requests.
-                        </div>
-                        <div v-else class="space-y-4">
-                            <Link
-                                v-for="trust in outgoing"
-                                :key="trust.id"
-                                :href="trust.status === 'approved' ? route('locations.trust-relationships.show', { location: location.id, trustRelationship: trust.id }) : '#'"
-                                :class="[
-                                    'block rounded-lg border border-gray-200 p-4 transition-colors',
-                                    trust.status === 'approved' ? 'hover:bg-gray-50 cursor-pointer' : 'cursor-default'
-                                ]"
-                            >
-                                <div class="flex items-center justify-between">
-                                    <div class="flex-1">
-                                        <h4 class="font-semibold text-gray-900">
-                                            {{ trust.requested_location?.name }}
-                                        </h4>
-                                        <p class="text-sm text-gray-500">
-                                            Requested: {{ new Date(trust.requested_at).toLocaleDateString() }}
-                                        </p>
-
-                                        <!-- Balance info for approved relationships -->
-                                        <div v-if="trust.status === 'approved' && trust.balance_for_location !== undefined" class="mt-2 flex items-center gap-4">
-                                            <div>
-                                                <span class="text-xs text-gray-500">Balance: </span>
-                                                <span :class="formatBalance(trust.balance_for_location).color" class="font-semibold">
-                                                    {{ formatBalance(trust.balance_for_location).text }}
-                                                </span>
-                                            </div>
-                                            <div>
-                                                <span class="text-xs text-gray-500">When you send: </span>
-                                                <span class="text-sm text-gray-700">{{ formatChargeSetting(trust.charge_setting!) }}</span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div class="flex items-center gap-3">
-                                        <span
-                                            :class="getStatusBadgeClass(trust.status)"
-                                            class="rounded-full px-3 py-1 text-xs font-semibold"
-                                        >
-                                            {{ trust.status }}
-                                        </span>
-                                        <span v-if="trust.status === 'approved'" class="text-gray-400">
-                                            →
-                                        </span>
-                                    </div>
-                                </div>
-                            </Link>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Incoming Trust Requests -->
+                <!-- Trust Relationships Table -->
                 <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
-                        <div class="mb-4 flex items-center justify-between">
-                            <h3 class="text-lg font-semibold text-gray-900">Incoming Trust Requests</h3>
-                            <Link
-                                :href="route('locations.trust-requests.pending', location.id)"
-                                class="text-sm text-indigo-600 hover:text-indigo-500"
-                            >
-                                Manage Pending Requests
-                            </Link>
-                        </div>
-                        <div v-if="incoming.length === 0" class="text-gray-500">
-                            No incoming trust requests.
-                        </div>
-                        <div v-else class="space-y-4">
-                            <Link
-                                v-for="trust in incoming"
-                                :key="trust.id"
-                                :href="trust.status === 'approved' ? route('locations.trust-relationships.show', { location: location.id, trustRelationship: trust.id }) : '#'"
-                                :class="[
-                                    'block rounded-lg border border-gray-200 p-4 transition-colors',
-                                    trust.status === 'approved' ? 'hover:bg-gray-50 cursor-pointer' : 'cursor-default'
-                                ]"
-                            >
-                                <div class="flex items-center justify-between">
-                                    <div class="flex-1">
-                                        <h4 class="font-semibold text-gray-900">
-                                            {{ trust.requester_location?.name }}
-                                        </h4>
-                                        <p class="text-sm text-gray-500">
-                                            Requested: {{ new Date(trust.requested_at).toLocaleDateString() }}
-                                        </p>
+                        <h3 class="mb-4 text-lg font-semibold text-gray-900">Trust Relationships</h3>
 
-                                        <!-- Balance info for approved relationships -->
-                                        <div v-if="trust.status === 'approved' && trust.balance_for_location !== undefined" class="mt-2 flex items-center gap-4">
-                                            <div>
-                                                <span class="text-xs text-gray-500">Balance: </span>
-                                                <span :class="formatBalance(trust.balance_for_location).color" class="font-semibold">
-                                                    {{ formatBalance(trust.balance_for_location).text }}
+                        <div v-if="relationships.length === 0" class="text-center py-8 text-gray-500">
+                            No trust relationships yet.
+                        </div>
+
+                        <div v-else class="overflow-x-auto">
+                            <table class="min-w-full divide-y divide-gray-200">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                            Partner Location
+                                        </th>
+                                        <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                            Date
+                                        </th>
+                                        <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                            Balance
+                                        </th>
+                                        <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                            Items Transferred
+                                        </th>
+                                        <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                            Status/Actions
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody class="bg-white divide-y divide-gray-200">
+                                    <tr
+                                        v-for="relationship in relationships"
+                                        :key="relationship.id"
+                                        :class="relationship.status === 'approved' ? 'hover:bg-gray-50 cursor-pointer' : ''"
+                                        @click="relationship.status === 'approved' ? router.visit(route('locations.trust-relationships.show', { location: location.id, trustRelationship: relationship.id })) : null"
+                                    >
+                                        <td class="px-6 py-4 whitespace-nowrap">
+                                            <div class="text-sm font-medium text-gray-900">
+                                                {{ relationship.partner_location.name }}
+                                            </div>
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap">
+                                            <div class="text-sm text-gray-500">
+                                                {{ new Date(relationship.date).toLocaleDateString() }}
+                                            </div>
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap">
+                                            <div v-if="relationship.balance !== null" class="text-sm">
+                                                <span :class="formatBalance(relationship.balance).color" class="font-semibold">
+                                                    {{ formatBalance(relationship.balance).text }}
                                                 </span>
                                             </div>
-                                            <div>
-                                                <span class="text-xs text-gray-500">When you send: </span>
-                                                <span class="text-sm text-gray-700">{{ formatChargeSetting(trust.charge_setting!) }}</span>
+                                            <div v-else class="text-sm text-gray-400">
+                                                —
                                             </div>
-                                        </div>
-                                    </div>
-                                    <div class="flex items-center gap-3">
-                                        <span
-                                            :class="getStatusBadgeClass(trust.status)"
-                                            class="rounded-full px-3 py-1 text-xs font-semibold"
-                                        >
-                                            {{ trust.status }}
-                                        </span>
-                                        <span v-if="trust.status === 'approved'" class="text-gray-400">
-                                            →
-                                        </span>
-                                    </div>
-                                </div>
-                            </Link>
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap">
+                                            <div class="text-sm text-gray-900">
+                                                {{ relationship.transfer_count }}
+                                            </div>
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm">
+                                            <!-- Approved status -->
+                                            <span
+                                                v-if="relationship.status === 'approved'"
+                                                :class="getStatusBadgeClass(relationship.status)"
+                                                class="inline-flex rounded-full px-3 py-1 text-xs font-semibold"
+                                            >
+                                                Approved
+                                            </span>
+
+                                            <!-- Pending - awaiting other party -->
+                                            <span
+                                                v-else-if="relationship.status === 'pending' && !relationship.awaiting_approval"
+                                                :class="getStatusBadgeClass(relationship.status)"
+                                                class="inline-flex rounded-full px-3 py-1 text-xs font-semibold"
+                                            >
+                                                Pending
+                                            </span>
+
+                                            <!-- Pending - awaiting current user's approval -->
+                                            <div v-else-if="relationship.status === 'pending' && relationship.awaiting_approval" class="flex gap-2">
+                                                <button
+                                                    v-if="can.manageTrustRelationshipLifecycle"
+                                                    @click.stop="approveTrustRequest(relationship.id)"
+                                                    class="inline-flex items-center rounded-md bg-green-600 px-3 py-1 text-xs font-semibold text-white shadow-sm hover:bg-green-500"
+                                                >
+                                                    Approve
+                                                </button>
+                                                <button
+                                                    v-if="can.manageTrustRelationshipLifecycle"
+                                                    @click.stop="rejectTrustRequest(relationship.id)"
+                                                    class="inline-flex items-center rounded-md bg-red-600 px-3 py-1 text-xs font-semibold text-white shadow-sm hover:bg-red-500"
+                                                >
+                                                    Reject
+                                                </button>
+                                                <span
+                                                    v-if="!can.manageTrustRelationshipLifecycle"
+                                                    :class="getStatusBadgeClass(relationship.status)"
+                                                    class="inline-flex rounded-full px-3 py-1 text-xs font-semibold"
+                                                >
+                                                    Pending Approval
+                                                </span>
+                                            </div>
+
+                                            <!-- Other statuses -->
+                                            <span
+                                                v-else
+                                                :class="getStatusBadgeClass(relationship.status)"
+                                                class="inline-flex rounded-full px-3 py-1 text-xs font-semibold capitalize"
+                                            >
+                                                {{ relationship.status }}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
                         </div>
                     </div>
                 </div>

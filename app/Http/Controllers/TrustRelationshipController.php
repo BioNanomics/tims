@@ -20,47 +20,56 @@ class TrustRelationshipController extends Controller
     {
         Gate::authorize('view', $location);
 
+        // Get all trust relationships (both outgoing and incoming)
         $outgoing = $location->outgoingTrustRequests()
             ->with(['requestedLocation'])
             ->latest()
-            ->get()
-            ->map(function ($relationship) use ($location) {
-                // Add balance and transaction data for approved relationships
-                if ($relationship->status === 'approved') {
-                    $relationship->balance_for_location = $relationship->getBalanceForLocation($location->id);
-                    $relationship->charge_setting = $relationship->getChargeSettingForSender($location->id);
-                    $relationship->other_location = $relationship->requestedLocation;
-
-                    // Load recent transactions (last 10)
-                    $relationship->recent_transactions = $relationship->transactions()
-                        ->with(['performedBy', 'performedByLocation'])
-                        ->latest()
-                        ->limit(10)
-                        ->get();
-                }
-                return $relationship;
-            });
+            ->get();
 
         $incoming = $location->incomingTrustRequests()
             ->with(['requesterLocation'])
             ->latest()
-            ->get()
-            ->map(function ($relationship) use ($location) {
-                // Add balance and transaction data for approved relationships
-                if ($relationship->status === 'approved') {
-                    $relationship->balance_for_location = $relationship->getBalanceForLocation($location->id);
-                    $relationship->charge_setting = $relationship->getChargeSettingForSender($location->id);
-                    $relationship->other_location = $relationship->requesterLocation;
+            ->get();
 
-                    // Load recent transactions (last 10)
-                    $relationship->recent_transactions = $relationship->transactions()
-                        ->with(['performedBy', 'performedByLocation'])
-                        ->latest()
-                        ->limit(10)
-                        ->get();
-                }
-                return $relationship;
-            });
+        // Combine and enrich all relationships
+        $allRelationships = $outgoing->concat($incoming)->map(function ($relationship) use ($location) {
+            // Determine partner location and direction
+            $isOutgoing = $relationship->requester_location_id === $location->id;
+            $partnerLocation = $isOutgoing ? $relationship->requestedLocation : $relationship->requesterLocation;
+
+            // Determine if this location needs to approve
+            $awaitingApproval = $relationship->status === 'pending' && !$isOutgoing;
+
+            // Get the relevant date
+            $date = $relationship->status === 'approved'
+                ? $relationship->responded_at
+                : $relationship->requested_at;
+
+            // Count transfers between these locations
+            $transferCount = \App\Models\Transfer::where(function ($query) use ($location, $partnerLocation) {
+                $query->where('source_location_id', $location->id)
+                    ->where('destination_location_id', $partnerLocation->id);
+            })->orWhere(function ($query) use ($location, $partnerLocation) {
+                $query->where('source_location_id', $partnerLocation->id)
+                    ->where('destination_location_id', $location->id);
+            })->where('status', 'completed')->count();
+
+            return [
+                'id' => $relationship->id,
+                'partner_location' => [
+                    'id' => $partnerLocation->id,
+                    'name' => $partnerLocation->name,
+                ],
+                'status' => $relationship->status,
+                'date' => $date,
+                'balance' => $relationship->status === 'approved'
+                    ? $relationship->getBalanceForLocation($location->id)
+                    : null,
+                'transfer_count' => $transferCount,
+                'awaiting_approval' => $awaitingApproval,
+                'is_outgoing' => $isOutgoing,
+            ];
+        })->sortByDesc('date')->values();
 
         // Get locations that don't already have a trust relationship with this location
         $existingLocationIds = $outgoing->pluck('requested_location_id')
@@ -74,11 +83,10 @@ class TrustRelationshipController extends Controller
 
         return Inertia::render('Locations/Trust/Index', [
             'location' => $location,
-            'outgoing' => $outgoing,
-            'incoming' => $incoming,
+            'relationships' => $allRelationships,
             'availableLocations' => $availableLocations,
             'can' => [
-                'manageTrustRelationships' => Gate::allows('manageTrustRelationships', $location),
+                'manageTrustRelationshipLifecycle' => Gate::allows('manageTrustRelationshipLifecycle', $location),
             ],
         ]);
     }
@@ -100,7 +108,7 @@ class TrustRelationshipController extends Controller
             'location' => $location,
             'pendingRequests' => $pendingRequests,
             'can' => [
-                'manageTrustRelationships' => Gate::allows('manageTrustRelationships', $location),
+                'manageTrustRelationshipLifecycle' => Gate::allows('manageTrustRelationshipLifecycle', $location),
             ],
         ]);
     }
@@ -111,7 +119,7 @@ class TrustRelationshipController extends Controller
      */
     public function store(Request $request, Location $location): RedirectResponse
     {
-        Gate::authorize('manageTrustRelationships', $location);
+        Gate::authorize('manageTrustRelationshipLifecycle', $location);
 
         $validated = $request->validate([
             'requested_location_id' => 'required|exists:locations,id',
@@ -150,7 +158,7 @@ class TrustRelationshipController extends Controller
      */
     public function approve(TrustRelationship $trustRelationship): RedirectResponse
     {
-        Gate::authorize('manageTrustRelationships', $trustRelationship->requestedLocation);
+        Gate::authorize('manageTrustRelationshipLifecycle', $trustRelationship->requestedLocation);
 
         if ($trustRelationship->status !== 'pending') {
             return back()->with('error', 'This trust request has already been processed.');
@@ -166,7 +174,7 @@ class TrustRelationshipController extends Controller
      */
     public function reject(TrustRelationship $trustRelationship): RedirectResponse
     {
-        Gate::authorize('manageTrustRelationships', $trustRelationship->requestedLocation);
+        Gate::authorize('manageTrustRelationshipLifecycle', $trustRelationship->requestedLocation);
 
         if ($trustRelationship->status !== 'pending') {
             return back()->with('error', 'This trust request has already been processed.');
@@ -182,7 +190,7 @@ class TrustRelationshipController extends Controller
      */
     public function destroy(Location $location, TrustRelationship $trustRelationship): RedirectResponse
     {
-        Gate::authorize('manageTrustRelationships', $location);
+        Gate::authorize('manageTrustRelationshipLifecycle', $location);
 
         // Verify the location is part of this trust relationship
         if ($trustRelationship->requester_location_id !== $location->id &&
@@ -261,8 +269,8 @@ class TrustRelationshipController extends Controller
             'pendingOutgoingRequests' => $pendingOutgoingRequests,
             'transactions' => $transactions,
             'can' => [
-                'manageSettings' => Gate::allows('manageTrustRelationships', $location),
-                'manageBalance' => Gate::allows('manageInventory', $location),
+                'manageTrustRelationshipLifecycle' => Gate::allows('manageTrustRelationshipLifecycle', $location),
+                'manageTrustRelationshipSettings' => Gate::allows('manageTrustRelationshipSettings', $location),
             ],
         ]);
     }

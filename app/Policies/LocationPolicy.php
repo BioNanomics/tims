@@ -227,12 +227,26 @@ class LocationPolicy
     }
 
     /**
-     * Determine whether the user can manage trust relationships.
-     * Global admins can manage trust relationships at any location.
-     * Location-level: only owner or admin can manage trust relationships.
-     * Inventory managers and members cannot manage trust relationships.
+     * Determine whether the user can manage trust relationship lifecycle.
+     * This includes creating, approving, rejecting, and revoking trust relationships.
+     * Global admins can manage trust relationship lifecycle at any location.
+     * Location-level: only owner or co_owner can manage trust relationship lifecycle.
+     * Admins, inventory managers, and members cannot manage trust relationship lifecycle.
      */
-    public function manageTrustRelationships(User $user, Location $location): bool
+    public function manageTrustRelationshipLifecycle(User $user, Location $location): bool
+    {
+        return $user->isAdmin() || $location->userHasRole($user, 'co_owner');
+    }
+
+    /**
+     * Determine whether the user can manage trust relationship settings and balance.
+     * This includes editing settings (charge settings, emergency override, notes)
+     * and creating balance adjustment requests (credit/debit).
+     * Global admins can manage trust relationship settings at any location.
+     * Location-level: owner, co_owner, or admin can manage trust relationship settings.
+     * Inventory managers and members cannot manage trust relationship settings.
+     */
+    public function manageTrustRelationshipSettings(User $user, Location $location): bool
     {
         return $user->isAdmin() || $location->userHasRole($user, 'admin');
     }

@@ -431,4 +431,176 @@ class TrustRelationshipTest extends TestCase
 
         $response->assertForbidden();
     }
+
+    public function test_admin_cannot_create_trust_request(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location1->addUser($user, 'admin');
+
+        $response = $this->actingAs($user)->post(route('locations.trust-requests.store', $location1), [
+            'requested_location_id' => $location2->id,
+        ]);
+
+        $response->assertForbidden();
+    }
+
+    public function test_admin_cannot_approve_trust_request(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location2->addUser($user, 'admin');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'pending',
+        ]);
+
+        $response = $this->actingAs($user)->patch(route('trust-relationships.approve', $trustRelationship));
+
+        $response->assertForbidden();
+    }
+
+    public function test_admin_cannot_reject_trust_request(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location2->addUser($user, 'admin');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'pending',
+        ]);
+
+        $response = $this->actingAs($user)->patch(route('trust-relationships.reject', $trustRelationship));
+
+        $response->assertForbidden();
+    }
+
+    public function test_admin_cannot_revoke_trust_relationship(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location1->addUser($user, 'admin');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+        ]);
+
+        $response = $this->actingAs($user)->delete(route('locations.trust-relationships.destroy', [
+            'location' => $location1,
+            'trustRelationship' => $trustRelationship,
+        ]));
+
+        $response->assertForbidden();
+    }
+
+    public function test_admin_can_credit_trust_relationship(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location1->addUser($user, 'admin');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        $response = $this->actingAs($user)->post(route('locations.trust-balance-adjustment-requests.request-credit', [
+            'location' => $location1,
+            'trustedLocation' => $location2,
+        ]), [
+            'amount' => 100,
+            'description' => 'Test credit adjustment',
+        ]);
+
+        $response->assertRedirect();
+        $this->assertDatabaseHas('trust_balance_adjustment_requests', [
+            'trust_relationship_id' => $trustRelationship->id,
+            'requested_by_location_id' => $location1->id,
+            'type' => 'credit',
+            'amount' => 100,
+            'status' => 'pending',
+        ]);
+    }
+
+    public function test_admin_can_debit_trust_relationship(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location1->addUser($user, 'admin');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 100,
+        ]);
+
+        $response = $this->actingAs($user)->post(route('locations.trust-balance-adjustment-requests.request-debit', [
+            'location' => $location1,
+            'trustedLocation' => $location2,
+        ]), [
+            'amount' => 50,
+            'description' => 'Test debit adjustment',
+        ]);
+
+        $response->assertRedirect();
+        $this->assertDatabaseHas('trust_balance_adjustment_requests', [
+            'trust_relationship_id' => $trustRelationship->id,
+            'requested_by_location_id' => $location1->id,
+            'type' => 'debit',
+            'amount' => 50,
+            'status' => 'pending',
+        ]);
+    }
+
+    public function test_admin_can_update_trust_relationship_settings(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location1->addUser($user, 'admin');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        $response = $this->actingAs($user)->patch(route('locations.trust-accounts.update', [
+            'location' => $location1,
+            'trustedLocation' => $location2,
+        ]), [
+            'charge_setting' => 'always',
+            'emergency_override' => true,
+            'notes' => 'Test notes',
+        ]);
+
+        $response->assertRedirect();
+        $trustRelationship->refresh();
+        $this->assertEquals('always', $trustRelationship->requester_charge_setting);
+        $this->assertTrue($trustRelationship->emergency_override);
+        $this->assertEquals('Test notes', $trustRelationship->notes);
+    }
 }
