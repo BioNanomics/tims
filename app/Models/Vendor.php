@@ -243,6 +243,8 @@ class Vendor extends Model
                 // Ensure email has a valid TLD (at least 2 characters after the last dot)
                 'regex:/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/',
             ],
+            'is_global' => 'nullable|boolean',
+            'location_id' => 'nullable|exists:locations,id',
             'sales_phone' => [
                 'nullable',
                 'string',

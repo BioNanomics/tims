@@ -17,8 +17,9 @@ test.describe('Vendor Management Refactor', () => {
         await page.goto('http://localhost:8080/vendors/create');
         await page.waitForLoadState('networkidle');
 
-        // Fill only the required field (name) - using id selector
-        await page.fill('#name', 'Test Vendor - Name Only');
+        // Fill only the required field (name) - using id selector with unique timestamp
+        const uniqueName = `Test Vendor - Name Only ${Date.now()}`;
+        await page.fill('#name', uniqueName);
 
         // Ensure is_global is checked - using id selector
         const isGlobalCheckbox = page.locator('#is_global');
@@ -41,7 +42,8 @@ test.describe('Vendor Management Refactor', () => {
         await page.goto('http://localhost:8080/vendors/create');
         await page.waitForLoadState('networkidle');
 
-        await page.fill('#name', 'Test Vendor - Full Info');
+        const uniqueName = `Test Vendor - Full Info ${Date.now()}`;
+        await page.fill('#name', uniqueName);
         await page.fill('#customer_service_email', 'support@testvendor.com');
         await page.fill('#customer_service_phone', '555-555-1234'); // Must have 10+ digits
         await page.fill('#website', 'https://testvendor.com');
