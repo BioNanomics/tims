@@ -56,6 +56,9 @@ const props = defineProps<{
     outgoing: TrustRelationship[];
     incoming: TrustRelationship[];
     availableLocations: Location[];
+    can: {
+        manageTrustRelationships: boolean;
+    };
 }>();
 
 const showCreateForm = ref(false);
@@ -145,7 +148,7 @@ const getStatusBadgeClass = (status: string) => {
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
                 <!-- Create Trust Request Form -->
-                <div class="mb-8 overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="can.manageTrustRelationships" class="mb-8 overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <div class="mb-4 flex items-center justify-between">
                             <h3 class="text-lg font-semibold text-gray-900">Request Trust Relationship</h3>

@@ -31,6 +31,9 @@ const props = defineProps<{
     location: Location;
     category: Category;
     fullPath: string;
+    can: {
+        manageCategories: boolean;
+    };
 }>();
 
 // Sort custom fields by sort_order, preserving original order for fields without sort_order
@@ -86,7 +89,7 @@ const formatFieldType = (type: string): string => {
                         {{ category.name }}
                     </h2>
                 </div>
-                <Link :href="route('locations.categories.edit', [location.id, category.id])">
+                <Link v-if="can.manageCategories" :href="route('locations.categories.edit', [location.id, category.id])">
                     <PrimaryButton>Edit</PrimaryButton>
                 </Link>
             </div>

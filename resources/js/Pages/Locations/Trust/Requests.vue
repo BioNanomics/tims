@@ -20,6 +20,9 @@ interface TrustRelationship {
 const props = defineProps<{
     location: Location;
     pendingRequests: TrustRelationship[];
+    can: {
+        manageTrustRelationships: boolean;
+    };
 }>();
 
 const approve = (trustRelationshipId: number) => {
@@ -75,7 +78,7 @@ const reject = (trustRelationshipId: number) => {
                                         Requested: {{ new Date(request.requested_at).toLocaleDateString() }}
                                     </p>
                                 </div>
-                                <div class="flex gap-2">
+                                <div v-if="can.manageTrustRelationships" class="flex gap-2">
                                     <button
                                         @click="approve(request.id)"
                                         class="rounded-md bg-green-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-green-500"

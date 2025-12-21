@@ -154,6 +154,55 @@ class CategoryTest extends TestCase
         $response->assertForbidden();
     }
 
+    public function test_inventory_manager_cannot_create_category(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'inventory_manager');
+
+        $response = $this->actingAs($user)->post(route('locations.categories.store', $location), [
+            'name' => 'Electronics',
+        ]);
+
+        $response->assertForbidden();
+    }
+
+    public function test_inventory_manager_cannot_edit_category(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'inventory_manager');
+
+        $category = Category::create([
+            'location_id' => $location->id,
+            'name' => 'Electronics',
+            'sort_order' => 0,
+        ]);
+
+        $response = $this->actingAs($user)->patch(route('locations.categories.update', [$location, $category]), [
+            'name' => 'Electronic Components',
+        ]);
+
+        $response->assertForbidden();
+    }
+
+    public function test_inventory_manager_cannot_delete_category(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'inventory_manager');
+
+        $category = Category::create([
+            'location_id' => $location->id,
+            'name' => 'Electronics',
+            'sort_order' => 0,
+        ]);
+
+        $response = $this->actingAs($user)->delete(route('locations.categories.destroy', [$location, $category]));
+
+        $response->assertForbidden();
+    }
+
     public function test_user_can_create_category_with_custom_fields(): void
     {
         $user = User::factory()->create();

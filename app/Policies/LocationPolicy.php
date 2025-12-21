@@ -214,4 +214,26 @@ class LocationPolicy
     {
         return $user->isAdmin() || $location->userHasRole($user, 'admin');
     }
+
+    /**
+     * Determine whether the user can manage categories.
+     * Global admins can manage categories at any location.
+     * Location-level: only owner or admin can manage categories.
+     * Inventory managers and members cannot manage categories.
+     */
+    public function manageCategories(User $user, Location $location): bool
+    {
+        return $user->isAdmin() || $location->userHasRole($user, 'admin');
+    }
+
+    /**
+     * Determine whether the user can manage trust relationships.
+     * Global admins can manage trust relationships at any location.
+     * Location-level: only owner or admin can manage trust relationships.
+     * Inventory managers and members cannot manage trust relationships.
+     */
+    public function manageTrustRelationships(User $user, Location $location): bool
+    {
+        return $user->isAdmin() || $location->userHasRole($user, 'admin');
+    }
 }

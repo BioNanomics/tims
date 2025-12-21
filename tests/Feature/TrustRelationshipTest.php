@@ -287,4 +287,148 @@ class TrustRelationshipTest extends TestCase
             ->first();
         $this->assertEquals(0, $trustRelationship->balance);
     }
+
+    public function test_member_cannot_create_trust_request(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location1->addUser($user, 'member');
+
+        $response = $this->actingAs($user)->post(route('locations.trust-requests.store', $location1), [
+            'requested_location_id' => $location2->id,
+        ]);
+
+        $response->assertForbidden();
+    }
+
+    public function test_inventory_manager_cannot_create_trust_request(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location1->addUser($user, 'inventory_manager');
+
+        $response = $this->actingAs($user)->post(route('locations.trust-requests.store', $location1), [
+            'requested_location_id' => $location2->id,
+        ]);
+
+        $response->assertForbidden();
+    }
+
+    public function test_member_cannot_approve_trust_request(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location2->addUser($user, 'member');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'pending',
+        ]);
+
+        $response = $this->actingAs($user)->patch(route('trust-relationships.approve', $trustRelationship));
+
+        $response->assertForbidden();
+    }
+
+    public function test_inventory_manager_cannot_approve_trust_request(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location2->addUser($user, 'inventory_manager');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'pending',
+        ]);
+
+        $response = $this->actingAs($user)->patch(route('trust-relationships.approve', $trustRelationship));
+
+        $response->assertForbidden();
+    }
+
+    public function test_member_cannot_reject_trust_request(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location2->addUser($user, 'member');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'pending',
+        ]);
+
+        $response = $this->actingAs($user)->patch(route('trust-relationships.reject', $trustRelationship));
+
+        $response->assertForbidden();
+    }
+
+    public function test_inventory_manager_cannot_reject_trust_request(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location2->addUser($user, 'inventory_manager');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'pending',
+        ]);
+
+        $response = $this->actingAs($user)->patch(route('trust-relationships.reject', $trustRelationship));
+
+        $response->assertForbidden();
+    }
+
+    public function test_member_cannot_revoke_trust_relationship(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location1->addUser($user, 'member');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+        ]);
+
+        $response = $this->actingAs($user)->delete(route('locations.trust-relationships.destroy', [$location1, $trustRelationship]));
+
+        $response->assertForbidden();
+    }
+
+    public function test_inventory_manager_cannot_revoke_trust_relationship(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location1->addUser($user, 'inventory_manager');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+        ]);
+
+        $response = $this->actingAs($user)->delete(route('locations.trust-relationships.destroy', [$location1, $trustRelationship]));
+
+        $response->assertForbidden();
+    }
 }

@@ -25,6 +25,9 @@ class CategoryController extends Controller
         return Inertia::render('Locations/Categories/Index', [
             'location' => $location,
             'categories' => $categories,
+            'can' => [
+                'manageCategories' => Gate::allows('manageCategories', $location),
+            ],
         ]);
     }
 
@@ -33,7 +36,7 @@ class CategoryController extends Controller
      */
     public function create(Location $location): Response
     {
-        Gate::authorize('manageInventory', $location);
+        Gate::authorize('manageCategories', $location);
 
         $categories = $location->categories()->get();
 
@@ -48,7 +51,7 @@ class CategoryController extends Controller
      */
     public function store(Request $request, Location $location)
     {
-        Gate::authorize('manageInventory', $location);
+        Gate::authorize('manageCategories', $location);
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
@@ -90,6 +93,9 @@ class CategoryController extends Controller
             'location' => $location,
             'category' => $category,
             'fullPath' => $category->getFullPath(),
+            'can' => [
+                'manageCategories' => Gate::allows('manageCategories', $location),
+            ],
         ]);
     }
 
@@ -98,7 +104,7 @@ class CategoryController extends Controller
      */
     public function edit(Location $location, Category $category): Response
     {
-        Gate::authorize('manageInventory', $location);
+        Gate::authorize('manageCategories', $location);
 
         abort_if($category->location_id !== $location->id, 404);
 
@@ -118,7 +124,7 @@ class CategoryController extends Controller
      */
     public function update(Request $request, Location $location, Category $category)
     {
-        Gate::authorize('manageInventory', $location);
+        Gate::authorize('manageCategories', $location);
 
         abort_if($category->location_id !== $location->id, 404);
 
@@ -149,7 +155,7 @@ class CategoryController extends Controller
      */
     public function destroy(Location $location, Category $category)
     {
-        Gate::authorize('manageInventory', $location);
+        Gate::authorize('manageCategories', $location);
 
         abort_if($category->location_id !== $location->id, 404);
 

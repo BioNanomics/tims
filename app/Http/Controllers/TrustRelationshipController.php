@@ -77,6 +77,9 @@ class TrustRelationshipController extends Controller
             'outgoing' => $outgoing,
             'incoming' => $incoming,
             'availableLocations' => $availableLocations,
+            'can' => [
+                'manageTrustRelationships' => Gate::allows('manageTrustRelationships', $location),
+            ],
         ]);
     }
 
@@ -85,7 +88,7 @@ class TrustRelationshipController extends Controller
      */
     public function pending(Location $location): Response
     {
-        Gate::authorize('manageAccessRequests', $location);
+        Gate::authorize('manageTrustRelationships', $location);
 
         $pendingRequests = $location->incomingTrustRequests()
             ->pending()
@@ -96,6 +99,9 @@ class TrustRelationshipController extends Controller
         return Inertia::render('Locations/Trust/Requests', [
             'location' => $location,
             'pendingRequests' => $pendingRequests,
+            'can' => [
+                'manageTrustRelationships' => Gate::allows('manageTrustRelationships', $location),
+            ],
         ]);
     }
 
@@ -105,7 +111,7 @@ class TrustRelationshipController extends Controller
      */
     public function store(Request $request, Location $location): RedirectResponse
     {
-        Gate::authorize('view', $location);
+        Gate::authorize('manageTrustRelationships', $location);
 
         $validated = $request->validate([
             'requested_location_id' => 'required|exists:locations,id',
@@ -144,7 +150,7 @@ class TrustRelationshipController extends Controller
      */
     public function approve(TrustRelationship $trustRelationship): RedirectResponse
     {
-        Gate::authorize('manageAccessRequests', $trustRelationship->requestedLocation);
+        Gate::authorize('manageTrustRelationships', $trustRelationship->requestedLocation);
 
         if ($trustRelationship->status !== 'pending') {
             return back()->with('error', 'This trust request has already been processed.');
@@ -160,7 +166,7 @@ class TrustRelationshipController extends Controller
      */
     public function reject(TrustRelationship $trustRelationship): RedirectResponse
     {
-        Gate::authorize('manageAccessRequests', $trustRelationship->requestedLocation);
+        Gate::authorize('manageTrustRelationships', $trustRelationship->requestedLocation);
 
         if ($trustRelationship->status !== 'pending') {
             return back()->with('error', 'This trust request has already been processed.');
@@ -176,7 +182,7 @@ class TrustRelationshipController extends Controller
      */
     public function destroy(Location $location, TrustRelationship $trustRelationship): RedirectResponse
     {
-        Gate::authorize('manageAccessRequests', $location);
+        Gate::authorize('manageTrustRelationships', $location);
 
         // Verify the location is part of this trust relationship
         if ($trustRelationship->requester_location_id !== $location->id &&
@@ -255,7 +261,7 @@ class TrustRelationshipController extends Controller
             'pendingOutgoingRequests' => $pendingOutgoingRequests,
             'transactions' => $transactions,
             'can' => [
-                'manageSettings' => Gate::allows('manageAccessRequests', $location),
+                'manageSettings' => Gate::allows('manageTrustRelationships', $location),
                 'manageBalance' => Gate::allows('manageInventory', $location),
             ],
         ]);

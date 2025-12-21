@@ -19,6 +19,9 @@ interface Location {
 defineProps<{
     location: Location;
     categories: Category[];
+    can: {
+        manageCategories: boolean;
+    };
 }>();
 </script>
 
@@ -38,7 +41,7 @@ defineProps<{
                         Categories - {{ location.name }}
                     </h2>
                 </div>
-                <Link :href="route('locations.categories.create', location.id)">
+                <Link v-if="can.manageCategories" :href="route('locations.categories.create', location.id)">
                     <PrimaryButton>Create Category</PrimaryButton>
                 </Link>
             </div>
@@ -54,7 +57,7 @@ defineProps<{
                             </svg>
                             <h3 class="mt-2 text-sm font-medium text-gray-900">No categories</h3>
                             <p class="mt-1 text-sm text-gray-500">Get started by creating a new category.</p>
-                            <div class="mt-6">
+                            <div v-if="can.manageCategories" class="mt-6">
                                 <Link :href="route('locations.categories.create', location.id)">
                                     <PrimaryButton>Create Category</PrimaryButton>
                                 </Link>
@@ -70,7 +73,7 @@ defineProps<{
                                         </Link>
                                         <p v-if="category.description" class="mt-1 text-sm text-gray-500">{{ category.description }}</p>
                                     </div>
-                                    <Link :href="route('locations.categories.edit', [location.id, category.id])">
+                                    <Link v-if="can.manageCategories" :href="route('locations.categories.edit', [location.id, category.id])">
                                         <PrimaryButton type="button">Edit</PrimaryButton>
                                     </Link>
                                 </div>
