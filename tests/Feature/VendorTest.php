@@ -13,11 +13,9 @@ class VendorTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_admin_can_create_global_vendor(): void
+    public function test_system_admin_can_create_global_vendor(): void
     {
-        $user = User::factory()->create();
-        $location = Location::factory()->create();
-        $location->addUser($user, 'admin');
+        $user = User::factory()->create(['is_admin' => true]);
 
         $response = $this->actingAs($user)->post(route('vendors.store'), [
             'name' => 'Global Vendor Inc',
@@ -25,12 +23,36 @@ class VendorTest extends TestCase
             'is_global' => true,
         ]);
 
-        $response->assertRedirect(route('vendors.index'));
+        $response->assertRedirect(route('dashboard'));
 
         $this->assertDatabaseHas('vendors', [
             'name' => 'Global Vendor Inc',
             'is_global' => true,
             'location_id' => null,
+        ]);
+    }
+
+    public function test_location_admin_requesting_global_creates_local_with_pending_approval(): void
+    {
+        $user = User::factory()->create(['is_admin' => false]);
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $response = $this->actingAs($user)->post(route('vendors.store'), [
+            'name' => 'Global Vendor Inc',
+            'website' => 'https://globalvendor.com',
+            'is_global' => true,
+            'location_id' => $location->id,
+        ]);
+
+        $response->assertRedirect(route('locations.vendors.index', $location));
+
+        // Vendor is created as local with pending approval
+        $this->assertDatabaseHas('vendors', [
+            'name' => 'Global Vendor Inc',
+            'is_global' => false,
+            'location_id' => $location->id,
+            'global_approval_status' => 'pending',
         ]);
     }
 
@@ -56,23 +78,53 @@ class VendorTest extends TestCase
         ]);
     }
 
-    public function test_member_cannot_create_global_vendor(): void
+    public function test_member_cannot_create_vendor(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->create(['is_admin' => false]);
         $location = Location::factory()->create();
         $location->addUser($user, 'member');
 
+        // Members don't have manageInventory permission, so they can't create vendors
         $response = $this->actingAs($user)->post(route('vendors.store'), [
             'name' => 'Global Vendor Inc',
             'is_global' => true,
+            'location_id' => $location->id,
         ]);
 
-        $response->assertSessionHasErrors('is_global');
+        $response->assertForbidden();
+
+        $this->assertDatabaseMissing('vendors', [
+            'name' => 'Global Vendor Inc',
+        ]);
     }
 
-    public function test_admin_can_update_vendor(): void
+    public function test_system_admin_can_update_global_vendor(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->create(['is_admin' => true]);
+
+        $vendor = Vendor::create([
+            'name' => 'Test Vendor',
+            'is_global' => true,
+            'created_by_user_id' => $user->id,
+        ]);
+
+        $response = $this->actingAs($user)->patch(route('vendors.update', $vendor), [
+            'name' => 'Updated Vendor Name',
+            'website' => 'https://updated.com',
+        ]);
+
+        $response->assertRedirect(route('vendors.show', $vendor));
+
+        $this->assertDatabaseHas('vendors', [
+            'id' => $vendor->id,
+            'name' => 'Updated Vendor Name',
+            'website' => 'https://updated.com',
+        ]);
+    }
+
+    public function test_location_admin_cannot_update_global_vendor(): void
+    {
+        $user = User::factory()->create(['is_admin' => false]);
         $location = Location::factory()->create();
         $location->addUser($user, 'admin');
 
@@ -87,18 +139,36 @@ class VendorTest extends TestCase
             'website' => 'https://updated.com',
         ]);
 
-        $response->assertRedirect(route('vendors.index'));
+        $response->assertForbidden();
 
         $this->assertDatabaseHas('vendors', [
             'id' => $vendor->id,
-            'name' => 'Updated Vendor Name',
-            'website' => 'https://updated.com',
+            'name' => 'Test Vendor',
         ]);
     }
 
-    public function test_admin_can_delete_vendor(): void
+    public function test_system_admin_can_delete_global_vendor(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->create(['is_admin' => true]);
+
+        $vendor = Vendor::create([
+            'name' => 'Test Vendor',
+            'is_global' => true,
+            'created_by_user_id' => $user->id,
+        ]);
+
+        $response = $this->actingAs($user)->delete(route('vendors.destroy', $vendor));
+
+        $response->assertRedirect(route('dashboard'));
+
+        $this->assertDatabaseMissing('vendors', [
+            'id' => $vendor->id,
+        ]);
+    }
+
+    public function test_location_admin_cannot_delete_global_vendor(): void
+    {
+        $user = User::factory()->create(['is_admin' => false]);
         $location = Location::factory()->create();
         $location->addUser($user, 'admin');
 
@@ -110,11 +180,97 @@ class VendorTest extends TestCase
 
         $response = $this->actingAs($user)->delete(route('vendors.destroy', $vendor));
 
-        $response->assertRedirect(route('vendors.index'));
+        $response->assertForbidden();
 
-        $this->assertDatabaseMissing('vendors', [
+        $this->assertDatabaseHas('vendors', [
             'id' => $vendor->id,
         ]);
+    }
+
+    public function test_non_admin_cannot_edit_global_vendor(): void
+    {
+        $user = User::factory()->create(['is_admin' => false]);
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $vendor = Vendor::create([
+            'name' => 'Test Vendor',
+            'is_global' => true,
+            'created_by_user_id' => $user->id,
+        ]);
+
+        $response = $this->actingAs($user)->get(route('vendors.edit', $vendor));
+        $response->assertForbidden();
+
+        $response = $this->actingAs($user)->patch(route('vendors.update', $vendor), [
+            'name' => 'Updated Vendor Name',
+        ]);
+        $response->assertForbidden();
+
+        $response = $this->actingAs($user)->delete(route('vendors.destroy', $vendor));
+        $response->assertForbidden();
+    }
+
+    public function test_system_admin_can_see_edit_button_for_global_vendor(): void
+    {
+        $user = User::factory()->create(['is_admin' => true]);
+
+        $vendor = Vendor::create([
+            'name' => 'Test Vendor',
+            'is_global' => true,
+            'created_by_user_id' => $user->id,
+        ]);
+
+        $response = $this->actingAs($user)->get(route('vendors.show', $vendor));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Vendors/Show')
+            ->where('can.edit', true)
+        );
+    }
+
+    public function test_location_admin_cannot_see_edit_button_for_global_vendor(): void
+    {
+        $user = User::factory()->create(['is_admin' => false]);
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $vendor = Vendor::create([
+            'name' => 'Test Vendor',
+            'is_global' => true,
+            'created_by_user_id' => $user->id,
+        ]);
+
+        $response = $this->actingAs($user)->get(route('vendors.show', $vendor));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Vendors/Show')
+            ->where('can.edit', false)
+        );
+    }
+
+    public function test_location_admin_can_see_edit_button_for_local_vendor(): void
+    {
+        $user = User::factory()->create(['is_admin' => false]);
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $vendor = Vendor::create([
+            'name' => 'Test Vendor',
+            'is_global' => false,
+            'location_id' => $location->id,
+            'created_by_user_id' => $user->id,
+        ]);
+
+        $response = $this->actingAs($user)->get(route('vendors.show', $vendor));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Vendors/Show')
+            ->where('can.edit', true)
+        );
     }
 
     public function test_admin_can_create_vendor_relationship(): void

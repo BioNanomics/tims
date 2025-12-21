@@ -35,6 +35,8 @@ interface Vendor {
     website: string | null;
     is_global: boolean;
     location: Location | null;
+    global_approval_status: 'pending' | 'approved' | 'rejected' | null;
+    global_approval_notes: string | null;
 }
 
 interface VendorContact {
@@ -61,6 +63,9 @@ const props = defineProps<{
     locationNote?: LocationVendorNote | null;
     locationContacts?: VendorContact[];
     locationId?: number | null;
+    can?: {
+        edit: boolean;
+    };
 }>();
 
 // State for editing notes
@@ -176,9 +181,22 @@ const cancelContactEdit = () => {
                         {{ vendor.name }}
                         <span v-if="vendor.is_global" class="ml-2 text-sm font-normal text-gray-500">(Global)</span>
                         <span v-else class="ml-2 text-sm font-normal text-gray-500">({{ vendor.location?.name }})</span>
+                        <!-- Global approval status badges -->
+                        <span
+                            v-if="vendor.global_approval_status === 'pending'"
+                            class="ml-2 inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800"
+                        >
+                            Pending Global Approval
+                        </span>
+                        <span
+                            v-else-if="vendor.global_approval_status === 'rejected'"
+                            class="ml-2 inline-flex items-center rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-medium text-red-800"
+                        >
+                            Global Request Rejected
+                        </span>
                     </h2>
                 </div>
-                <Link :href="route('vendors.edit', { vendor: vendor.id, location_id: locationId })">
+                <Link v-if="can?.edit" :href="route('vendors.edit', { vendor: vendor.id, location_id: locationId })">
                     <PrimaryButton>Edit</PrimaryButton>
                 </Link>
             </div>
@@ -186,6 +204,48 @@ const cancelContactEdit = () => {
 
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8 space-y-6">
+                <!-- Global Approval Status Alert -->
+                <div
+                    v-if="vendor.global_approval_status === 'pending'"
+                    class="rounded-md bg-amber-50 p-4"
+                >
+                    <div class="flex">
+                        <div class="flex-shrink-0">
+                            <svg class="h-5 w-5 text-amber-400" viewBox="0 0 20 20" fill="currentColor">
+                                <path fill-rule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 5zm0 9a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd" />
+                            </svg>
+                        </div>
+                        <div class="ml-3">
+                            <h3 class="text-sm font-medium text-amber-800">Pending Global Approval</h3>
+                            <p class="mt-2 text-sm text-amber-700">
+                                This vendor has been submitted for global vendor status. A system administrator will review your request.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <div
+                    v-if="vendor.global_approval_status === 'rejected'"
+                    class="rounded-md bg-red-50 p-4"
+                >
+                    <div class="flex">
+                        <div class="flex-shrink-0">
+                            <svg class="h-5 w-5 text-red-400" viewBox="0 0 20 20" fill="currentColor">
+                                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.28 7.22a.75.75 0 00-1.06 1.06L8.94 10l-1.72 1.72a.75.75 0 101.06 1.06L10 11.06l1.72 1.72a.75.75 0 101.06-1.06L11.06 10l1.72-1.72a.75.75 0 00-1.06-1.06L10 8.94 8.28 7.22z" clip-rule="evenodd" />
+                            </svg>
+                        </div>
+                        <div class="ml-3">
+                            <h3 class="text-sm font-medium text-red-800">Global Request Rejected</h3>
+                            <p class="mt-2 text-sm text-red-700">
+                                Your request for this vendor to become a global vendor was rejected.
+                                <span v-if="vendor.global_approval_notes" class="block mt-1">
+                                    <strong>Reason:</strong> {{ vendor.global_approval_notes }}
+                                </span>
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Vendor Details -->
                 <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">

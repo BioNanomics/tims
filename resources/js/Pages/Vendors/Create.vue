@@ -1,18 +1,30 @@
 <script setup lang="ts">
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, useForm, Link } from '@inertiajs/vue3';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
+import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
 import Checkbox from '@/Components/Checkbox.vue';
+
+interface Location {
+    id: number;
+    name: string;
+}
+
+const props = defineProps<{
+    location?: Location | null;
+    isSystemAdmin?: boolean;
+}>();
 
 const form = useForm({
     name: '',
     customer_service_email: '',
     customer_service_phone: '',
     website: '',
-    is_global: true,
+    is_global: true,  // Default to requesting global status
+    location_id: props.location?.id ?? null,
 });
 
 const submit = () => {
@@ -24,7 +36,17 @@ const submit = () => {
     <Head title="Create Vendor" />
     <AuthenticatedLayout>
         <template #header>
-            <h2 class="text-xl font-semibold leading-tight text-gray-800">Create Vendor</h2>
+            <div class="flex items-center justify-between">
+                <h2 class="text-xl font-semibold leading-tight text-gray-800">
+                    Create Vendor
+                    <span v-if="location" class="text-gray-500 font-normal">
+                        for {{ location.name }}
+                    </span>
+                </h2>
+                <Link v-if="location" :href="route('locations.vendors.index', location.id)">
+                    <SecondaryButton>Cancel</SecondaryButton>
+                </Link>
+            </div>
         </template>
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
@@ -78,19 +100,37 @@ const submit = () => {
                                 <InputError :message="form.errors.website" class="mt-2" />
                             </div>
 
-                            <div class="flex items-center">
-                                <Checkbox
-                                    id="is_global"
-                                    v-model:checked="form.is_global"
-                                />
-                                <InputLabel for="is_global" value="Global Vendor" class="ml-2" />
-                                <p class="ml-2 text-sm text-gray-600">(Available to all locations)</p>
+                            <!-- Global vendor option -->
+                            <div class="rounded-lg border border-gray-200 p-4">
+                                <div class="flex items-start">
+                                    <Checkbox
+                                        id="is_global"
+                                        v-model:checked="form.is_global"
+                                    />
+                                    <div class="ml-3">
+                                        <InputLabel for="is_global" class="font-medium">
+                                            {{ isSystemAdmin ? 'Create as Global Vendor' : 'Request Global Vendor Status' }}
+                                        </InputLabel>
+                                        <p class="text-sm text-gray-600 mt-1">
+                                            <template v-if="isSystemAdmin">
+                                                Global vendors are available to all locations in the system.
+                                            </template>
+                                            <template v-else>
+                                                Request this vendor to be available to all locations. A system administrator will review your request.
+                                                <span class="block mt-1 text-amber-600">
+                                                    The vendor will be created as a local vendor until approved.
+                                                </span>
+                                            </template>
+                                        </p>
+                                    </div>
+                                </div>
                             </div>
                             <InputError :message="form.errors.is_global" class="mt-2" />
+                            <InputError :message="form.errors.location_id" class="mt-2" />
 
                             <div class="flex items-center justify-end gap-4">
                                 <PrimaryButton :disabled="form.processing">
-                                    Create Vendor
+                                    {{ form.is_global && !isSystemAdmin ? 'Create & Request Global Status' : 'Create Vendor' }}
                                 </PrimaryButton>
                             </div>
                         </form>

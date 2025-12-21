@@ -8,6 +8,7 @@ import ResponsiveNavLink from '@/Components/ResponsiveNavLink.vue';
 import LocationNavigationDropdown from '@/Components/LocationNavigationDropdown.vue';
 import ResponsiveLocationNavigation from '@/Components/ResponsiveLocationNavigation.vue';
 import GlobalItemSearch from '@/Components/GlobalItemSearch.vue';
+import FlashMessages from '@/Components/FlashMessages.vue';
 import { Link } from '@inertiajs/vue3';
 
 const showingNavigationDropdown = ref(false);
@@ -15,6 +16,7 @@ const showingNavigationDropdown = ref(false);
 
 <template>
     <div>
+        <FlashMessages />
         <div class="min-h-screen bg-gray-100">
             <nav
                 class="border-b border-gray-100 bg-white"

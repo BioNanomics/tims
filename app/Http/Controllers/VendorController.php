@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Location;
+use App\Models\User;
 use App\Models\Vendor;
+use App\Notifications\GlobalVendorRequestNotification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -46,9 +48,21 @@ class VendorController extends Controller
     /**
      * Show the form for creating a new vendor.
      */
-    public function create(): Response
+    public function create(Request $request): Response
     {
-        return Inertia::render('Vendors/Create');
+        $locationId = $request->query('location_id') ? (int) $request->query('location_id') : null;
+        $location = null;
+
+        // If coming from a location context, load and verify access
+        if ($locationId) {
+            $location = Location::findOrFail($locationId);
+            Gate::authorize('manageInventory', $location);
+        }
+
+        return Inertia::render('Vendors/Create', [
+            'location' => $location,
+            'isSystemAdmin' => Auth::user()->isAdmin(),
+        ]);
     }
 
     /**
@@ -59,23 +73,31 @@ class VendorController extends Controller
         // Use validation rules from Vendor model
         $validated = $request->validate(Vendor::validationRules());
 
-        // If creating a global vendor, user must be admin of at least one location
-        if ($validated['is_global'] ?? false) {
-            $hasAdminRole = Auth::user()->locations()
-                ->wherePivotIn('role', ['owner', 'co_owner', 'admin'])
-                ->exists();
+        $isSystemAdmin = Auth::user()->isAdmin();
+        $requestsGlobalStatus = $validated['is_global'] ?? false;
 
-            if (!$hasAdminRole) {
-                return back()->withErrors(['is_global' => 'Only location admins can create global vendors.']);
-            }
+        // Always require a location_id for non-system-admin users
+        if (!$isSystemAdmin && !isset($validated['location_id'])) {
+            return back()->withErrors(['location_id' => 'Location is required.']);
+        }
 
+        // System admin creating a global vendor directly
+        if ($requestsGlobalStatus && $isSystemAdmin) {
             $validated['location_id'] = null;
-        } else {
-            // For local vendors, verify user has admin access to the location
-            if (!isset($validated['location_id'])) {
-                return back()->withErrors(['location_id' => 'Location is required for local vendors.']);
-            }
+            // No approval needed for system admins
+        }
+        // Non-admin requesting global status - create as local with pending approval
+        elseif ($requestsGlobalStatus && !$isSystemAdmin) {
+            $location = Location::findOrFail($validated['location_id']);
+            Gate::authorize('manageInventory', $location);
 
+            // Override is_global to false - it stays local until approved
+            $validated['is_global'] = false;
+            $validated['global_approval_status'] = 'pending';
+            $validated['global_approval_requested_at'] = now();
+        }
+        // Creating a local vendor (no global status requested)
+        else {
             $location = Location::findOrFail($validated['location_id']);
             Gate::authorize('manageInventory', $location);
         }
@@ -84,6 +106,17 @@ class VendorController extends Controller
             ...$validated,
             'created_by_user_id' => Auth::id(),
         ]);
+
+        // If this is a global approval request, notify system admins
+        if ($vendor->hasPendingGlobalApproval()) {
+            $systemAdmins = User::where('is_admin', true)->get();
+            foreach ($systemAdmins as $admin) {
+                $admin->notify(new GlobalVendorRequestNotification($vendor));
+            }
+
+            return redirect()->route('locations.vendors.index', $vendor->location_id)
+                ->with('success', 'Vendor created. Your request for global vendor status has been submitted for review.');
+        }
 
         if ($vendor->is_global) {
             return redirect()->route('dashboard')
@@ -117,12 +150,25 @@ class VendorController extends Controller
             $locationContacts = $vendor->contactsForLocation($locationId);
         }
 
+        // Determine if user can edit this vendor
+        $canEdit = false;
+        if ($vendor->is_global) {
+            // Only system admins can edit global vendors
+            $canEdit = Auth::user()->isAdmin();
+        } else {
+            // For local vendors, check if user has manageInventory permission for the vendor's location
+            $canEdit = Gate::check('manageInventory', $vendor->location);
+        }
+
         return Inertia::render('Vendors/Show', [
             'vendor' => $vendor,
             'items' => $items,
             'locationNote' => $locationNote,
             'locationContacts' => $locationContacts,
             'locationId' => $locationId,
+            'can' => [
+                'edit' => $canEdit,
+            ],
         ]);
     }
 
@@ -131,12 +177,9 @@ class VendorController extends Controller
      */
     public function edit(Request $request, Vendor $vendor): Response
     {
-        // Authorization: global vendors can be edited by any admin, local vendors only by location admins
+        // Authorization: global vendors can only be edited by system admins, local vendors by location admins
         if ($vendor->is_global) {
-            $hasAdminRole = Auth::user()->locations()
-                ->wherePivotIn('role', ['owner', 'co_owner', 'admin'])
-                ->exists();
-            abort_unless($hasAdminRole, 403, 'Only admins can edit global vendors.');
+            abort_unless(Auth::user()->isAdmin(), 403, 'Only system admins can edit global vendors.');
         } else {
             Gate::authorize('manageInventory', $vendor->location);
         }
@@ -154,15 +197,9 @@ class VendorController extends Controller
      */
     public function update(Request $request, Vendor $vendor)
     {
-        // Authorization: global vendors can be edited by any admin, local vendors only by location admins
+        // Authorization: global vendors can only be edited by system admins, local vendors by location admins
         if ($vendor->is_global) {
-            $hasAdminRole = Auth::user()->locations()
-                ->wherePivotIn('role', ['owner', 'co_owner', 'admin'])
-                ->exists();
-
-            if (!$hasAdminRole) {
-                abort(403, 'Only location admins can edit global vendors.');
-            }
+            abort_unless(Auth::user()->isAdmin(), 403, 'Only system admins can edit global vendors.');
         } else {
             Gate::authorize('manageInventory', $vendor->location);
         }
@@ -189,15 +226,9 @@ class VendorController extends Controller
      */
     public function destroy(Vendor $vendor)
     {
-        // Authorization: global vendors can be deleted by any admin, local vendors only by location admins
+        // Authorization: global vendors can only be deleted by system admins, local vendors by location admins
         if ($vendor->is_global) {
-            $hasAdminRole = Auth::user()->locations()
-                ->wherePivotIn('role', ['owner', 'co_owner', 'admin'])
-                ->exists();
-
-            if (!$hasAdminRole) {
-                abort(403, 'Only location admins can delete global vendors.');
-            }
+            abort_unless(Auth::user()->isAdmin(), 403, 'Only system admins can delete global vendors.');
         } else {
             Gate::authorize('manageInventory', $vendor->location);
         }

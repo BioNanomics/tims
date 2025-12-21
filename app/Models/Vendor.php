@@ -20,10 +20,18 @@ class Vendor extends Model
         'location_id',
         'is_global',
         'created_by_user_id',
+        // Global approval workflow fields
+        'global_approval_status',
+        'global_approval_requested_at',
+        'global_approval_reviewed_by',
+        'global_approval_reviewed_at',
+        'global_approval_notes',
     ];
 
     protected $casts = [
         'is_global' => 'boolean',
+        'global_approval_requested_at' => 'datetime',
+        'global_approval_reviewed_at' => 'datetime',
     ];
 
     /**
@@ -117,6 +125,74 @@ class Vendor extends Model
     public function isLocal(): bool
     {
         return !$this->is_global && $this->location_id !== null;
+    }
+
+    /**
+     * Get the user who reviewed the global approval request.
+     */
+    public function globalApprovalReviewedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'global_approval_reviewed_by');
+    }
+
+    /**
+     * Check if this vendor has a pending global approval request.
+     */
+    public function hasPendingGlobalApproval(): bool
+    {
+        return $this->global_approval_status === 'pending';
+    }
+
+    /**
+     * Check if this vendor's global approval request was rejected.
+     */
+    public function wasGlobalApprovalRejected(): bool
+    {
+        return $this->global_approval_status === 'rejected';
+    }
+
+    /**
+     * Check if this vendor's global approval request was approved.
+     */
+    public function wasGlobalApprovalApproved(): bool
+    {
+        return $this->global_approval_status === 'approved';
+    }
+
+    /**
+     * Approve the global vendor request and convert to global vendor.
+     */
+    public function approveGlobalStatus(User $reviewer, ?string $notes = null): void
+    {
+        $this->update([
+            'is_global' => true,
+            'location_id' => null,
+            'global_approval_status' => 'approved',
+            'global_approval_reviewed_by' => $reviewer->id,
+            'global_approval_reviewed_at' => now(),
+            'global_approval_notes' => $notes,
+        ]);
+    }
+
+    /**
+     * Reject the global vendor request and keep as local vendor.
+     */
+    public function rejectGlobalStatus(User $reviewer, ?string $notes = null): void
+    {
+        $this->update([
+            'global_approval_status' => 'rejected',
+            'global_approval_reviewed_by' => $reviewer->id,
+            'global_approval_reviewed_at' => now(),
+            'global_approval_notes' => $notes,
+        ]);
+    }
+
+    /**
+     * Scope to get vendors with pending global approval.
+     */
+    public function scopePendingGlobalApproval(Builder $query): Builder
+    {
+        return $query->where('global_approval_status', 'pending');
     }
 
     /**

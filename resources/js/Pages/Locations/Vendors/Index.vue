@@ -34,7 +34,7 @@ const navigateToVendor = (vendorId: number, locationId: number) => {
                 <h2 class="text-xl font-semibold leading-tight text-gray-800">
                     Vendors - {{ location.name }}
                 </h2>
-                <Link :href="route('vendors.create')">
+                <Link :href="route('vendors.create', { location_id: location.id })">
                     <PrimaryButton>Create Vendor</PrimaryButton>
                 </Link>
             </div>

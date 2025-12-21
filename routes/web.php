@@ -21,6 +21,7 @@ use App\Http\Controllers\StorageLocationController;
 use App\Http\Controllers\VendorController;
 use App\Http\Controllers\LocationVendorNoteController;
 use App\Http\Controllers\VendorContactController;
+use App\Http\Controllers\Admin\GlobalVendorApprovalController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -300,6 +301,17 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('notification-preferences.index');
     Route::patch('/notification-preferences', [NotificationPreferenceController::class, 'update'])
         ->name('notification-preferences.update');
+});
+
+// Admin routes (require system admin privileges)
+Route::middleware(['auth', 'verified', 'admin'])->prefix('admin')->name('admin.')->group(function () {
+    // Global vendor approval requests
+    Route::get('/global-vendor-requests', [GlobalVendorApprovalController::class, 'index'])
+        ->name('global-vendor-requests.index');
+    Route::post('/global-vendor-requests/{vendor}/approve', [GlobalVendorApprovalController::class, 'approve'])
+        ->name('global-vendor-requests.approve');
+    Route::post('/global-vendor-requests/{vendor}/reject', [GlobalVendorApprovalController::class, 'reject'])
+        ->name('global-vendor-requests.reject');
 });
 
 require __DIR__.'/auth.php';
