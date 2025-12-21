@@ -73,7 +73,6 @@ class LocationController extends Controller
             'description' => 'nullable|string|max:1000',
             'contact_email' => 'nullable|email|max:255',
             'contact_phone' => 'nullable|string|max:50',
-            'charge_for_transfers' => 'boolean',
         ]);
 
         $location = Location::create($validated);
@@ -103,7 +102,6 @@ class LocationController extends Controller
                 'description' => $location->description,
                 'contact_email' => $location->contact_email,
                 'contact_phone' => $location->contact_phone,
-                'charge_for_transfers' => $location->charge_for_transfers,
                 'is_supplier' => $location->is_supplier,
                 'created_at' => $location->created_at,
             ],
@@ -135,7 +133,6 @@ class LocationController extends Controller
                 'description' => $location->description,
                 'contact_email' => $location->contact_email,
                 'contact_phone' => $location->contact_phone,
-                'charge_for_transfers' => $location->charge_for_transfers,
                 'is_supplier' => $location->is_supplier,
             ],
             'isGlobalAdmin' => $request->user()->isAdmin(),
@@ -154,7 +151,6 @@ class LocationController extends Controller
             'description' => 'nullable|string|max:1000',
             'contact_email' => 'nullable|email|max:255',
             'contact_phone' => 'nullable|string|max:50',
-            'charge_for_transfers' => 'boolean',
             'is_supplier' => 'boolean',
             'require_transfer_approval' => 'boolean',
         ]);

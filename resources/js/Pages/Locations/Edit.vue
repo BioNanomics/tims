@@ -12,7 +12,6 @@ interface Location {
     description: string | null;
     contact_email: string | null;
     contact_phone: string | null;
-    charge_for_transfers: boolean;
     is_supplier: boolean;
     require_transfer_approval: boolean;
 }
@@ -27,7 +26,6 @@ const form = useForm({
     description: props.location.description || '',
     contact_email: props.location.contact_email || '',
     contact_phone: props.location.contact_phone || '',
-    charge_for_transfers: props.location.charge_for_transfers,
     is_supplier: props.location.is_supplier,
     require_transfer_approval: props.location.require_transfer_approval,
 });
@@ -95,18 +93,6 @@ const submit = () => {
                                 class="mt-1 block w-full"
                             />
                             <InputError :message="form.errors.contact_phone" class="mt-2" />
-                        </div>
-
-                        <div class="flex items-center">
-                            <input
-                                id="charge_for_transfers"
-                                v-model="form.charge_for_transfers"
-                                type="checkbox"
-                                class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
-                            />
-                            <label for="charge_for_transfers" class="ml-2 text-sm text-gray-600">
-                                Charge for transfers (deduct from trust account balance)
-                            </label>
                         </div>
 
                         <div>

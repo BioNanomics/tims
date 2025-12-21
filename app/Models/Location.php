@@ -17,7 +17,6 @@ class Location extends Model
         'description',
         'contact_email',
         'contact_phone',
-        'charge_for_transfers',
         'is_supplier',
         'settings',
         'storage_location_mode',
@@ -28,7 +27,6 @@ class Location extends Model
     protected function casts(): array
     {
         return [
-            'charge_for_transfers' => 'boolean',
             'is_supplier' => 'boolean',
             'settings' => 'array',
             'require_transfer_approval' => 'boolean',

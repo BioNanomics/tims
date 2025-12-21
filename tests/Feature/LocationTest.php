@@ -20,7 +20,6 @@ class LocationTest extends TestCase
             'description' => 'Test Description',
             'contact_email' => 'test@example.com',
             'contact_phone' => '123-456-7890',
-            'charge_for_transfers' => true,
         ]);
 
         $response->assertRedirect();
@@ -60,7 +59,6 @@ class LocationTest extends TestCase
             'description' => 'Updated Description',
             'contact_email' => 'new@example.com',
             'contact_phone' => '987-654-3210',
-            'charge_for_transfers' => false,
         ]);
 
         $response->assertRedirect();

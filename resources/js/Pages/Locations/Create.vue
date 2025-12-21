@@ -11,7 +11,6 @@ const form = useForm({
     description: '',
     contact_email: '',
     contact_phone: '',
-    charge_for_transfers: true,
 });
 
 const submit = () => {
@@ -77,18 +76,6 @@ const submit = () => {
                                 class="mt-1 block w-full"
                             />
                             <InputError :message="form.errors.contact_phone" class="mt-2" />
-                        </div>
-
-                        <div class="flex items-center">
-                            <input
-                                id="charge_for_transfers"
-                                v-model="form.charge_for_transfers"
-                                type="checkbox"
-                                class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
-                            />
-                            <label for="charge_for_transfers" class="ml-2 text-sm text-gray-600">
-                                Charge for transfers (deduct from trust account balance)
-                            </label>
                         </div>
 
                         <div class="flex items-center justify-end gap-4">

@@ -9,7 +9,6 @@ interface Location {
     description: string | null;
     contact_email: string | null;
     contact_phone: string | null;
-    charge_for_transfers: boolean;
     is_supplier: boolean;
     created_at: string;
 }
@@ -113,10 +112,6 @@ const deleteLocation = (locationId: number) => {
                                     </span>
                                     <span v-else class="text-gray-900">Team</span>
                                 </dd>
-                            </div>
-                            <div>
-                                <dt class="text-sm font-medium text-gray-500">Charge for Transfers</dt>
-                                <dd class="mt-1 text-sm text-gray-900">{{ location.charge_for_transfers ? 'Yes' : 'No' }}</dd>
                             </div>
                         </dl>
                     </div>
