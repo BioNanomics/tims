@@ -225,6 +225,11 @@ class TrustRelationshipController extends Controller
             ? $trustRelationship->requestedLocation
             : $trustRelationship->requesterLocation;
 
+        // Load partner location contacts that are visible to trusted locations
+        $partnerContacts = $partnerLocation->contacts()
+            ->where('display_to_trusted', true)
+            ->get();
+
         // Get balance from this location's perspective
         $balance = $trustRelationship->getBalanceForLocation($location->id);
         $chargeSetting = $trustRelationship->getChargeSettingForSender($location->id);
@@ -262,7 +267,14 @@ class TrustRelationshipController extends Controller
         return Inertia::render('Locations/Trust/Show', [
             'location' => $location,
             'trustRelationship' => $trustRelationship,
-            'partnerLocation' => $partnerLocation,
+            'partnerLocation' => [
+                'id' => $partnerLocation->id,
+                'name' => $partnerLocation->name,
+                'description' => $partnerLocation->description,
+                'contact_email' => $partnerLocation->contact_email,
+                'contact_phone' => $partnerLocation->contact_phone,
+            ],
+            'partnerContacts' => $partnerContacts,
             'balance' => $balance,
             'chargeSetting' => $chargeSetting,
             'pendingIncomingRequests' => $pendingIncomingRequests,

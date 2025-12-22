@@ -5,11 +5,29 @@ import { ref, computed } from 'vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
+import { formatPhoneForDisplay, formatPhoneForTel } from '@/Utils/phoneUtils';
 
 interface Location {
     id: number;
     name: string;
     description: string | null;
+}
+
+interface PartnerLocation {
+    id: number;
+    name: string;
+    description: string | null;
+    contact_email: string | null;
+    contact_phone: string | null;
+}
+
+interface PartnerContact {
+    id: number;
+    name: string;
+    role: string | null;
+    email: string | null;
+    phone: string | null;
+    notes: string | null;
 }
 
 interface User {
@@ -71,7 +89,8 @@ interface PaginatedTransactions {
 const props = defineProps<{
     location: Location;
     trustRelationship: TrustRelationship;
-    partnerLocation: Location;
+    partnerLocation: PartnerLocation;
+    partnerContacts: PartnerContact[];
     balance: number;
     chargeSetting: 'always' | 'ask' | 'never';
     pendingIncomingRequests: BalanceAdjustmentRequest[];
@@ -82,6 +101,16 @@ const props = defineProps<{
         manageTrustRelationshipSettings: boolean;
     };
 }>();
+
+// Computed property to determine if Partner Location Details section should be visible
+const hasPartnerDetails = computed(() => {
+    return !!(
+        props.partnerLocation.description ||
+        props.partnerLocation.contact_email ||
+        props.partnerLocation.contact_phone ||
+        (props.partnerContacts && props.partnerContacts.length > 0)
+    );
+});
 
 const showCreditForm = ref(false);
 const showDebitForm = ref(false);
@@ -253,6 +282,62 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                     >
                                         Revoke Trust Relationship
                                     </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Partner Location Details Section -->
+                    <div v-if="hasPartnerDetails" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                        <div class="p-6">
+                            <h3 class="text-lg font-medium text-gray-900 mb-4">Partner Location Details</h3>
+
+                            <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                <div v-if="partnerLocation.description">
+                                    <dt class="text-sm font-medium text-gray-500">Description</dt>
+                                    <dd class="mt-1 text-sm text-gray-900">{{ partnerLocation.description }}</dd>
+                                </div>
+                                <div v-if="partnerLocation.contact_email">
+                                    <dt class="text-sm font-medium text-gray-500">Contact Email</dt>
+                                    <dd class="mt-1 text-sm">
+                                        <a :href="`mailto:${partnerLocation.contact_email}`" class="text-indigo-600 hover:text-indigo-900">{{ partnerLocation.contact_email }}</a>
+                                    </dd>
+                                </div>
+                                <div v-if="partnerLocation.contact_phone">
+                                    <dt class="text-sm font-medium text-gray-500">Contact Phone</dt>
+                                    <dd class="mt-1 text-sm">
+                                        <a :href="`tel:${formatPhoneForTel(partnerLocation.contact_phone)}`" class="text-indigo-600 hover:text-indigo-900">{{ formatPhoneForDisplay(partnerLocation.contact_phone) }}</a>
+                                    </dd>
+                                </div>
+                            </dl>
+
+                            <!-- Location Contacts subsection -->
+                            <div v-if="partnerContacts && partnerContacts.length > 0" class="mt-6 pt-6 border-t border-gray-200">
+                                <h4 class="text-md font-medium text-gray-900 mb-4">
+                                    Location Contacts
+                                    <span class="ml-2 text-sm font-normal text-gray-500">({{ partnerContacts.length }} {{ partnerContacts.length === 1 ? 'contact' : 'contacts' }})</span>
+                                </h4>
+
+                                <div class="space-y-4">
+                                    <div v-for="contact in partnerContacts" :key="contact.id" class="border-l-4 border-indigo-500 pl-4 py-2 bg-gray-50 rounded">
+                                        <div class="flex items-start justify-between">
+                                            <div class="flex-1">
+                                                <div class="font-medium text-gray-900">
+                                                    {{ contact.name }}
+                                                    <span v-if="contact.role" class="ml-2 text-sm font-normal text-gray-500">({{ contact.role }})</span>
+                                                </div>
+                                                <div v-if="contact.email" class="text-sm text-gray-600 mt-1">
+                                                    <a :href="`mailto:${contact.email}`" class="text-indigo-600 hover:text-indigo-900">{{ contact.email }}</a>
+                                                </div>
+                                                <div v-if="contact.phone" class="text-sm text-gray-600 mt-1">
+                                                    <a :href="`tel:${formatPhoneForTel(contact.phone)}`" class="text-indigo-600 hover:text-indigo-900">{{ formatPhoneForDisplay(contact.phone) }}</a>
+                                                </div>
+                                                <div v-if="contact.notes" class="text-sm text-gray-500 mt-2 italic">
+                                                    {{ contact.notes }}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                         </div>
