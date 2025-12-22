@@ -4,6 +4,7 @@ import { Head, Link, useForm } from '@inertiajs/vue3';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
+import UrlPatternBuilder from '@/Components/UrlPatternBuilder.vue';
 import { ref } from 'vue';
 
 interface Location {
@@ -25,6 +26,7 @@ interface Vendor {
     customer_service_phone: string | null;
     sales_email: string | null;
     sales_phone: string | null;
+    url_product_pattern: string | null;
     location: Location | null;
     created_by: User | null;
     global_approval_requested_at: string;
@@ -56,6 +58,7 @@ const editForm = useForm({
     customer_service_phone: '',
     sales_email: '',
     sales_phone: '',
+    url_product_pattern: '',
 });
 
 const revokeForm = useForm({});
@@ -80,6 +83,7 @@ const openEditModal = (vendor: Vendor) => {
     editForm.customer_service_phone = vendor.customer_service_phone || '';
     editForm.sales_email = vendor.sales_email || '';
     editForm.sales_phone = vendor.sales_phone || '';
+    editForm.url_product_pattern = vendor.url_product_pattern || '';
     showEditModal.value = true;
 };
 
@@ -361,6 +365,19 @@ const formatDate = (dateString: string) => {
                                 />
                                 <div v-if="editForm.errors.sales_phone" class="text-sm text-red-600 mt-1">{{ editForm.errors.sales_phone }}</div>
                             </div>
+                        </div>
+
+                        <!-- URL Product Pattern -->
+                        <div class="border-t pt-4 mt-4">
+                            <h4 class="text-sm font-medium text-gray-700 mb-3">URL Product Pattern</h4>
+                            <p class="text-xs text-gray-500 mb-3">
+                                Configure a regex pattern to automatically extract product numbers when users paste URLs from this vendor.
+                            </p>
+                            <UrlPatternBuilder
+                                v-model="editForm.url_product_pattern"
+                                :vendor-website="editForm.website"
+                                :error="editForm.errors.url_product_pattern"
+                            />
                         </div>
                     </div>
                     <div class="flex justify-end gap-3 mt-6">

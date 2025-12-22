@@ -17,6 +17,7 @@ class Vendor extends Model
         'sales_email',               // optional
         'sales_phone',               // optional
         'website',                   // optional
+        'url_product_pattern',       // optional - regex pattern for extracting product numbers from URLs
         'location_id',
         'is_global',
         'created_by_user_id',
@@ -270,6 +271,26 @@ class Vendor extends Model
             ],
             'is_global' => 'nullable|boolean',
             'location_id' => 'nullable|exists:locations,id',
+            'url_product_pattern' => [
+                'nullable',
+                'string',
+                'max:500',
+                // Validate that the pattern is a valid regex
+                function ($attribute, $value, $fail) {
+                    if ($value === null || $value === '') {
+                        return;
+                    }
+                    // Test if the pattern is a valid regex by attempting to use it
+                    // Suppress errors and check for false return
+                    set_error_handler(function () {
+                    });
+                    $result = @preg_match('/' . $value . '/', '');
+                    restore_error_handler();
+                    if ($result === false) {
+                        $fail('The URL product pattern must be a valid regular expression.');
+                    }
+                },
+            ],
         ];
     }
 }

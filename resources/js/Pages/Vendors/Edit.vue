@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, useForm, usePage } from '@inertiajs/vue3';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
 import Checkbox from '@/Components/Checkbox.vue';
-import { ref } from 'vue';
+import UrlPatternBuilder from '@/Components/UrlPatternBuilder.vue';
+import { ref, computed } from 'vue';
 import Modal from '@/Components/Modal.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 
@@ -19,6 +20,7 @@ interface Vendor {
     sales_email: string | null;
     sales_phone: string | null;
     website: string | null;
+    url_product_pattern: string | null;
     is_global: boolean;
 }
 
@@ -27,6 +29,9 @@ const props = defineProps<{
     locationId?: number | null;
 }>();
 
+const page = usePage();
+const isSystemAdmin = computed(() => (page.props.auth as any)?.user?.is_admin === true);
+
 const form = useForm({
     name: props.vendor.name,
     customer_service_email: props.vendor.customer_service_email || '',
@@ -34,6 +39,7 @@ const form = useForm({
     sales_email: props.vendor.sales_email || '',
     sales_phone: props.vendor.sales_phone || '',
     website: props.vendor.website || '',
+    url_product_pattern: props.vendor.url_product_pattern || '',
     is_global: props.vendor.is_global,
 });
 
@@ -135,6 +141,19 @@ const deleteVendor = () => {
                                     placeholder="https://example.com"
                                 />
                                 <InputError :message="form.errors.website" class="mt-2" />
+                            </div>
+
+                            <!-- URL Product Pattern - Only for system admins editing global vendors -->
+                            <div v-if="isSystemAdmin && vendor.is_global" class="border-t pt-6">
+                                <h3 class="text-lg font-medium text-gray-900 mb-2">URL Product Pattern</h3>
+                                <p class="text-sm text-gray-600 mb-4">
+                                    Configure a regex pattern to automatically extract product numbers when users paste URLs from this vendor.
+                                </p>
+                                <UrlPatternBuilder
+                                    v-model="form.url_product_pattern"
+                                    :vendor-website="form.website"
+                                    :error="form.errors.url_product_pattern"
+                                />
                             </div>
 
                             <div class="flex items-center">

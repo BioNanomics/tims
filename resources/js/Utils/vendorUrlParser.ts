@@ -3,7 +3,7 @@
  *
  * Extracts vendor and product information from pasted URLs by:
  * 1. Matching the URL domain against vendor website fields
- * 2. Extracting product numbers using vendor-specific patterns
+ * 2. Extracting product numbers using vendor-configured patterns (from database)
  */
 
 export interface VendorUrlParseResult {
@@ -11,57 +11,6 @@ export interface VendorUrlParseResult {
     productNumber: string | null;
     domain: string | null;
 }
-
-interface ProductPattern {
-    regex: RegExp;
-    transform?: (match: string) => string;
-}
-
-/**
- * Product number extraction patterns by domain.
- * Only define patterns for vendors where URL structure is predictable.
- */
-const PRODUCT_PATTERNS: Record<string, ProductPattern[]> = {
-    'revrobotics.com': [
-        // https://www.revrobotics.com/rev-21-2520/
-        // The (?:\?|$) allows matching before query string or at end
-        { regex: /\/(rev-[\d]+-[\d]+)\/?(?:\?|$)/i, transform: (m) => m.toUpperCase() },
-    ],
-    'mcmaster.com': [
-        // https://www.mcmaster.com/91251A518/
-        { regex: /\/(\d+[A-Z]\d+)\/?(?:\?|$)/i, transform: (m) => m.toUpperCase() },
-        // https://www.mcmaster.com/catalog/123/456/91251A518
-        { regex: /\/catalog\/[\d\/]*(\d+[A-Z]\d+)/i, transform: (m) => m.toUpperCase() },
-    ],
-    'digikey.com': [
-        // https://www.digikey.com/en/products/detail/texas-instruments/296-1395-ND/123
-        { regex: /\/products\/detail\/[^\/]+\/([^\/]+)/i },
-    ],
-    'mouser.com': [
-        // https://www.mouser.com/ProductDetail/556-ATMEGA328P-PU
-        { regex: /\/ProductDetail\/([^\/\?]+)/i },
-    ],
-    'sparkfun.com': [
-        // https://www.sparkfun.com/products/14574
-        { regex: /\/products\/(\d+)/i },
-    ],
-    'adafruit.com': [
-        // https://www.adafruit.com/product/4295
-        { regex: /\/product\/(\d+)/i },
-    ],
-    'pololu.com': [
-        // https://www.pololu.com/product/1475
-        { regex: /\/product\/(\d+)/i },
-    ],
-    'grainger.com': [
-        // https://www.grainger.com/product/1RUE2
-        { regex: /\/product\/([A-Z0-9]+)/i, transform: (m) => m.toUpperCase() },
-    ],
-    'playingwithfusion.com': [
-        // https://www.playingwithfusion.com/productview.php?pdid=133
-        { regex: /[?&]pdid=(\d+)/i },
-    ],
-};
 
 /**
  * Extract domain from URL, stripping www. and m. prefixes
@@ -94,40 +43,56 @@ export function matchVendorByWebsite<
 }
 
 /**
- * Extract product number from URL using vendor-specific patterns
+ * Extract product number from URL using a custom regex pattern.
+ * The pattern should contain a capture group for the product number.
  */
-export function extractProductNumber(url: string): string | null {
-    const domain = extractDomain(url);
-    if (!domain) return null;
-
-    const patterns = PRODUCT_PATTERNS[domain];
-    if (!patterns) return null;
-
+export function extractProductNumberWithPattern(
+    url: string,
+    pattern: string,
+): string | null {
     try {
         const parsedUrl = new URL(url);
         const fullPath = parsedUrl.pathname + parsedUrl.search;
-
-        for (const pattern of patterns) {
-            const match = fullPath.match(pattern.regex);
-            if (match?.[1]) {
-                return pattern.transform ? pattern.transform(match[1]) : match[1];
-            }
+        const regex = new RegExp(pattern, 'i');
+        const match = fullPath.match(regex);
+        if (match?.[1]) {
+            return match[1];
         }
     } catch {
-        // Invalid URL - return null
+        // Invalid URL or regex - return null
     }
     return null;
 }
 
 /**
- * Parse a vendor URL and return matched vendor and product number
+ * Extract product number from URL using a vendor-configured pattern.
+ * Returns null if no pattern is provided or if the pattern doesn't match.
+ */
+export function extractProductNumber(
+    url: string,
+    vendorPattern?: string | null,
+): string | null {
+    if (!vendorPattern) {
+        return null;
+    }
+    return extractProductNumberWithPattern(url, vendorPattern);
+}
+
+/**
+ * Parse a vendor URL and return matched vendor and product number.
+ * If the matched vendor has a url_product_pattern, it will be used first.
  */
 export function parseVendorUrl<
-    T extends { id: number; name: string; website?: string | null },
+    T extends {
+        id: number;
+        name: string;
+        website?: string | null;
+        url_product_pattern?: string | null;
+    },
 >(url: string, vendors: T[]): VendorUrlParseResult {
     const domain = extractDomain(url);
     const vendor = matchVendorByWebsite(url, vendors);
-    const productNumber = extractProductNumber(url);
+    const productNumber = extractProductNumber(url, vendor?.url_product_pattern);
 
     return {
         vendor: vendor ? { id: vendor.id, name: vendor.name } : null,

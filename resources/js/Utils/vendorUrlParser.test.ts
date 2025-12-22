@@ -3,6 +3,7 @@ import {
     extractDomain,
     matchVendorByWebsite,
     extractProductNumber,
+    extractProductNumberWithPattern,
     parseVendorUrl,
 } from './vendorUrlParser';
 
@@ -106,66 +107,41 @@ describe('matchVendorByWebsite', () => {
 });
 
 describe('extractProductNumber', () => {
-    describe('REV Robotics', () => {
-        it('extracts product number from URL', () => {
-            expect(extractProductNumber('https://www.revrobotics.com/rev-21-2520/')).toBe('REV-21-2520');
-        });
-
-        it('extracts product number without trailing slash', () => {
-            expect(extractProductNumber('https://www.revrobotics.com/rev-21-2520')).toBe('REV-21-2520');
-        });
-
-        it('handles lowercase input and transforms to uppercase', () => {
-            expect(extractProductNumber('https://www.revrobotics.com/REV-21-2520/')).toBe('REV-21-2520');
-        });
+    it('extracts product number when pattern is provided', () => {
+        const pattern = '\\/products\\/(\\d+)';
+        expect(extractProductNumber('https://example.com/products/14574', pattern)).toBe('14574');
     });
 
-    describe('McMaster-Carr', () => {
-        it('extracts product number from URL', () => {
-            expect(extractProductNumber('https://www.mcmaster.com/91251A518/')).toBe('91251A518');
-        });
-
-        it('extracts from catalog URL pattern', () => {
-            expect(extractProductNumber('https://www.mcmaster.com/catalog/123/456/91251A518')).toBe('91251A518');
-        });
+    it('returns null when no pattern is provided', () => {
+        expect(extractProductNumber('https://example.com/products/14574')).toBeNull();
+        expect(extractProductNumber('https://example.com/products/14574', null)).toBeNull();
+        expect(extractProductNumber('https://example.com/products/14574', '')).toBeNull();
     });
 
-    describe('SparkFun', () => {
-        it('extracts product ID', () => {
-            expect(extractProductNumber('https://www.sparkfun.com/products/14574')).toBe('14574');
-        });
+    it('returns null when pattern does not match', () => {
+        const pattern = '\\/items\\/(\\d+)';
+        expect(extractProductNumber('https://example.com/products/14574', pattern)).toBeNull();
     });
 
-    describe('Adafruit', () => {
-        it('extracts product ID', () => {
-            expect(extractProductNumber('https://www.adafruit.com/product/4295')).toBe('4295');
-        });
-    });
-
-    describe('unknown vendors', () => {
-        it('returns null for unknown vendor URLs', () => {
-            expect(extractProductNumber('https://unknown-vendor.com/product/123')).toBeNull();
-        });
-
-        it('returns null for invalid URLs', () => {
-            expect(extractProductNumber('not-a-url')).toBeNull();
-        });
+    it('returns null for invalid URLs', () => {
+        const pattern = '\\/products\\/(\\d+)';
+        expect(extractProductNumber('not-a-url', pattern)).toBeNull();
     });
 });
 
 describe('parseVendorUrl', () => {
     const vendors = [
-        { id: 1, name: 'REV Robotics', website: 'https://www.revrobotics.com' },
-        { id: 2, name: 'McMaster-Carr', website: 'https://www.mcmaster.com' },
-        { id: 3, name: 'AndyMark', website: 'https://www.andymark.com' },
+        { id: 1, name: 'REV Robotics', website: 'https://www.revrobotics.com', url_product_pattern: '\\/([a-z]+-\\d+-\\d+)\\/?(?:\\?|$)' },
+        { id: 2, name: 'McMaster-Carr', website: 'https://www.mcmaster.com', url_product_pattern: '\\/(\\d+[A-Z]\\d+)\\/?(?:\\?|$)' },
+        { id: 3, name: 'AndyMark', website: 'https://www.andymark.com', url_product_pattern: null },
     ];
 
-    describe('full parsing', () => {
+    describe('full parsing with vendor patterns', () => {
         it('parses REV Robotics URL with vendor and product number', () => {
             const result = parseVendorUrl('https://www.revrobotics.com/rev-21-2520/', vendors);
             expect(result.vendor?.id).toBe(1);
             expect(result.vendor?.name).toBe('REV Robotics');
-            expect(result.productNumber).toBe('REV-21-2520');
+            expect(result.productNumber).toBe('rev-21-2520');
             expect(result.domain).toBe('revrobotics.com');
         });
 
@@ -177,17 +153,22 @@ describe('parseVendorUrl', () => {
     });
 
     describe('partial matches', () => {
-        it('matches vendor but not product number for non-product pages', () => {
+        it('matches vendor but returns null product number when no pattern configured', () => {
+            const result = parseVendorUrl('https://www.andymark.com/products/am-1234', vendors);
+            expect(result.vendor?.id).toBe(3);
+            expect(result.productNumber).toBeNull();
+        });
+
+        it('matches vendor but returns null product number for non-matching URLs', () => {
             const result = parseVendorUrl('https://www.revrobotics.com/about-us/', vendors);
             expect(result.vendor?.id).toBe(1);
             expect(result.productNumber).toBeNull();
         });
 
-        it('extracts product number but no vendor match for unknown vendor', () => {
-            // SparkFun is not in our vendor list but we can still extract product numbers
+        it('returns null product number for unknown vendors (no pattern to use)', () => {
             const result = parseVendorUrl('https://www.sparkfun.com/products/14574', vendors);
             expect(result.vendor).toBeNull();
-            expect(result.productNumber).toBe('14574');
+            expect(result.productNumber).toBeNull();
         });
     });
 
@@ -211,7 +192,7 @@ describe('parseVendorUrl', () => {
         it('handles URLs with query parameters', () => {
             const result = parseVendorUrl('https://www.revrobotics.com/rev-21-2520/?qty=10', vendors);
             expect(result.vendor?.id).toBe(1);
-            expect(result.productNumber).toBe('REV-21-2520');
+            expect(result.productNumber).toBe('rev-21-2520');
         });
 
         it('handles URLs with hash fragments', () => {
@@ -222,8 +203,102 @@ describe('parseVendorUrl', () => {
         it('handles empty vendor list', () => {
             const result = parseVendorUrl('https://www.revrobotics.com/rev-21-2520/', []);
             expect(result.vendor).toBeNull();
-            expect(result.productNumber).toBe('REV-21-2520');
+            expect(result.productNumber).toBeNull();
         });
+    });
+});
+
+describe('extractProductNumberWithPattern', () => {
+    it('extracts product number using custom pattern', () => {
+        const url = 'https://example.com/items/SKU-12345';
+        const pattern = '\\/items\\/(SKU-\\d+)';
+        expect(extractProductNumberWithPattern(url, pattern)).toBe('SKU-12345');
+    });
+
+    it('returns null for non-matching pattern', () => {
+        const url = 'https://example.com/products/abc';
+        const pattern = '\\/items\\/(\\d+)';
+        expect(extractProductNumberWithPattern(url, pattern)).toBeNull();
+    });
+
+    it('returns null for invalid regex pattern', () => {
+        const url = 'https://example.com/products/123';
+        const pattern = '[invalid(regex';
+        expect(extractProductNumberWithPattern(url, pattern)).toBeNull();
+    });
+
+    it('returns null for invalid URL', () => {
+        const url = 'not-a-url';
+        const pattern = '\\/products\\/(\\d+)';
+        expect(extractProductNumberWithPattern(url, pattern)).toBeNull();
+    });
+
+    it('handles query string patterns', () => {
+        const url = 'https://example.com/view?item=ABC123&qty=5';
+        const pattern = '[?&]item=([A-Z0-9]+)';
+        expect(extractProductNumberWithPattern(url, pattern)).toBe('ABC123');
+    });
+});
+
+describe('vendor-provided patterns', () => {
+    it('uses vendor pattern when provided to extractProductNumber', () => {
+        const url = 'https://example.com/custom/PROD-999';
+        const vendorPattern = '\\/custom\\/(PROD-\\d+)';
+        expect(extractProductNumber(url, vendorPattern)).toBe('PROD-999');
+    });
+
+    it('returns null when vendor pattern does not match', () => {
+        const url = 'https://www.mcmaster.com/91251A518/';
+        const vendorPattern = '\\/nonexistent\\/(\\d+)';
+        expect(extractProductNumber(url, vendorPattern)).toBeNull();
+    });
+
+    it('uses vendor pattern in parseVendorUrl', () => {
+        const vendors = [
+            {
+                id: 1,
+                name: 'Custom Vendor',
+                website: 'https://customvendor.com',
+                url_product_pattern: '\\/item\\/(CV-\\d+)',
+            },
+        ];
+        const result = parseVendorUrl('https://customvendor.com/item/CV-12345', vendors);
+        expect(result.vendor?.id).toBe(1);
+        expect(result.productNumber).toBe('CV-12345');
+    });
+
+    it('returns null when vendor has no custom pattern', () => {
+        const vendors = [
+            {
+                id: 1,
+                name: 'REV Robotics',
+                website: 'https://www.revrobotics.com',
+                url_product_pattern: null,
+            },
+        ];
+        const result = parseVendorUrl(
+            'https://www.revrobotics.com/rev-21-2520/',
+            vendors,
+        );
+        expect(result.vendor?.id).toBe(1);
+        expect(result.productNumber).toBeNull();
+    });
+
+    it('returns null when vendor has empty string pattern', () => {
+        const vendors = [
+            {
+                id: 1,
+                name: 'REV Robotics',
+                website: 'https://www.revrobotics.com',
+                url_product_pattern: '',
+            },
+        ];
+        const result = parseVendorUrl(
+            'https://www.revrobotics.com/rev-21-2520/',
+            vendors,
+        );
+        expect(result.vendor?.id).toBe(1);
+        expect(result.productNumber).toBeNull();
     });
 });
 

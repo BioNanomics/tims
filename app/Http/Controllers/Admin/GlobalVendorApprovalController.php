@@ -127,6 +127,23 @@ class GlobalVendorApprovalController extends Controller
                 'string',
                 'max:255',
             ],
+            'url_product_pattern' => [
+                'nullable',
+                'string',
+                'max:500',
+                function ($attribute, $value, $fail) {
+                    if ($value === null || $value === '') {
+                        return;
+                    }
+                    set_error_handler(function () {
+                    });
+                    $result = @preg_match('/' . $value . '/', '');
+                    restore_error_handler();
+                    if ($result === false) {
+                        $fail('The URL product pattern must be a valid regular expression.');
+                    }
+                },
+            ],
         ]);
 
         $vendor->update($validated);
