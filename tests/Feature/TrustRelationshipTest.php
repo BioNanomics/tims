@@ -48,7 +48,10 @@ class TrustRelationshipTest extends TestCase
             'status' => 'pending',
         ]);
 
-        $response = $this->actingAs($user)->patch(route('trust-relationships.approve', $trustRelationship));
+        $response = $this->actingAs($user)->patch(route('trust-relationships.approve', $trustRelationship), [
+            'charge_setting' => 'ask',
+            'auto_approve_incoming' => false,
+        ]);
 
         $response->assertRedirect();
         $this->assertDatabaseHas('trust_relationships', [
@@ -334,7 +337,10 @@ class TrustRelationshipTest extends TestCase
             'status' => 'pending',
         ]);
 
-        $response = $this->actingAs($user)->patch(route('trust-relationships.approve', $trustRelationship));
+        $response = $this->actingAs($user)->patch(route('trust-relationships.approve', $trustRelationship), [
+            'charge_setting' => 'ask',
+            'auto_approve_incoming' => false,
+        ]);
 
         $response->assertForbidden();
     }
@@ -353,7 +359,10 @@ class TrustRelationshipTest extends TestCase
             'status' => 'pending',
         ]);
 
-        $response = $this->actingAs($user)->patch(route('trust-relationships.approve', $trustRelationship));
+        $response = $this->actingAs($user)->patch(route('trust-relationships.approve', $trustRelationship), [
+            'charge_setting' => 'ask',
+            'auto_approve_incoming' => false,
+        ]);
 
         $response->assertForbidden();
     }
@@ -463,7 +472,10 @@ class TrustRelationshipTest extends TestCase
             'status' => 'pending',
         ]);
 
-        $response = $this->actingAs($user)->patch(route('trust-relationships.approve', $trustRelationship));
+        $response = $this->actingAs($user)->patch(route('trust-relationships.approve', $trustRelationship), [
+            'charge_setting' => 'ask',
+            'auto_approve_incoming' => false,
+        ]);
 
         $response->assertForbidden();
     }
@@ -898,6 +910,8 @@ class TrustRelationshipTest extends TestCase
 
         $response = $this->actingAs($requestingUser)->post(route('trust-invitations.request', $token->token), [
             'requesting_location_id' => $requestingLocation->id,
+            'charge_setting' => 'ask',
+            'auto_approve_incoming' => false,
         ]);
 
         $response->assertRedirect(route('dashboard'));
@@ -975,6 +989,8 @@ class TrustRelationshipTest extends TestCase
 
         $response = $this->actingAs($user)->post(route('trust-invitations.request', $token->token), [
             'requesting_location_id' => $location->id,
+            'charge_setting' => 'ask',
+            'auto_approve_incoming' => false,
         ]);
 
         $response->assertRedirect();
@@ -1009,6 +1025,8 @@ class TrustRelationshipTest extends TestCase
 
         $response = $this->actingAs($requestingUser)->post(route('trust-invitations.request', $token->token), [
             'requesting_location_id' => $requestingLocation->id,
+            'charge_setting' => 'ask',
+            'auto_approve_incoming' => false,
         ]);
 
         $response->assertRedirect();

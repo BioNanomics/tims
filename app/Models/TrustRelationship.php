@@ -25,6 +25,8 @@ class TrustRelationship extends Model
         'balance',
         'requester_charge_setting',
         'requested_charge_setting',
+        'requester_auto_approve_incoming',
+        'requested_auto_approve_incoming',
         'notes',
         'emergency_override',
     ];
@@ -37,6 +39,8 @@ class TrustRelationship extends Model
             'revoked_at' => 'datetime',
             'balance' => 'decimal:2',
             'emergency_override' => 'boolean',
+            'requester_auto_approve_incoming' => 'boolean',
+            'requested_auto_approve_incoming' => 'boolean',
         ];
     }
 
@@ -88,12 +92,27 @@ class TrustRelationship extends Model
     }
 
     // Methods
-    public function approve(): void
+    /**
+     * Approve the trust relationship with optional settings from the approver.
+     *
+     * @param array $approverSettings Optional settings: charge_setting, auto_approve_incoming
+     */
+    public function approve(array $approverSettings = []): void
     {
-        $this->update([
+        $updateData = [
             'status' => 'approved',
             'responded_at' => now(),
-        ]);
+        ];
+
+        // The approver is the "requested" location, so apply settings to requested_* fields
+        if (isset($approverSettings['charge_setting'])) {
+            $updateData['requested_charge_setting'] = $approverSettings['charge_setting'];
+        }
+        if (isset($approverSettings['auto_approve_incoming'])) {
+            $updateData['requested_auto_approve_incoming'] = $approverSettings['auto_approve_incoming'];
+        }
+
+        $this->update($updateData);
     }
 
     public function reject(): void

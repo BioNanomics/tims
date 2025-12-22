@@ -90,6 +90,8 @@ class TrustInvitationController extends Controller
 
         $validated = $request->validate([
             'requesting_location_id' => 'required|exists:locations,id',
+            'charge_setting' => 'required|in:always,ask,never',
+            'auto_approve_incoming' => 'required|boolean',
         ]);
 
         $requestingLocationId = $validated['requesting_location_id'];
@@ -129,13 +131,16 @@ class TrustInvitationController extends Controller
         }
 
         // Create the trust relationship request within a transaction
-        $trustRelationship = DB::transaction(function () use ($invitationToken, $requestingLocationId, $invitingLocationId) {
+        $trustRelationship = DB::transaction(function () use ($invitationToken, $requestingLocationId, $invitingLocationId, $validated) {
             // Create the trust relationship with the requesting location as the requester
+            // The requester's settings are stored in requester_* fields
             $trustRelationship = TrustRelationship::create([
                 'requester_location_id' => $requestingLocationId,
                 'requested_location_id' => $invitingLocationId,
                 'invitation_token_id' => $invitationToken->id,
                 'status' => 'pending',
+                'requester_charge_setting' => $validated['charge_setting'],
+                'requester_auto_approve_incoming' => $validated['auto_approve_incoming'],
             ]);
 
             // Increment the token's uses count

@@ -158,12 +158,36 @@ const getStatusBadgeClass = (status: string) => {
     return classes[status as keyof typeof classes] || 'bg-gray-100 text-gray-800';
 };
 
-const approveTrustRequest = (relationshipId: number) => {
-    router.post(route('locations.trust-requests.approve', { location: props.location.id, trustRelationship: relationshipId }));
+// Approval modal state
+const showApprovalModal = ref(false);
+const approvalRelationshipId = ref<number | null>(null);
+const approvalPartnerName = ref('');
+
+const approvalForm = useForm({
+    charge_setting: 'ask' as 'always' | 'ask' | 'never',
+    auto_approve_incoming: false,
+});
+
+const openApprovalModal = (relationship: TrustRelationship) => {
+    approvalRelationshipId.value = relationship.id;
+    approvalPartnerName.value = relationship.partner_location.name;
+    approvalForm.reset();
+    showApprovalModal.value = true;
+};
+
+const submitApproval = () => {
+    if (!approvalRelationshipId.value) return;
+
+    approvalForm.patch(route('trust-relationships.approve', { trustRelationship: approvalRelationshipId.value }), {
+        onSuccess: () => {
+            showApprovalModal.value = false;
+            approvalRelationshipId.value = null;
+        },
+    });
 };
 
 const rejectTrustRequest = (relationshipId: number) => {
-    router.post(route('locations.trust-requests.reject', { location: props.location.id, trustRelationship: relationshipId }));
+    router.patch(route('trust-relationships.reject', { trustRelationship: relationshipId }));
 };
 </script>
 
@@ -336,7 +360,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                                             <div v-else-if="relationship.status === 'pending' && relationship.awaiting_approval" class="flex gap-2">
                                                 <button
                                                     v-if="can.manageTrustRelationshipLifecycle"
-                                                    @click.stop="approveTrustRequest(relationship.id)"
+                                                    @click.stop="openApprovalModal(relationship)"
                                                     class="inline-flex items-center rounded-md bg-green-600 px-3 py-1 text-xs font-semibold text-white shadow-sm hover:bg-green-500"
                                                 >
                                                     Approve
@@ -489,6 +513,84 @@ const rejectTrustRequest = (relationshipId: number) => {
                     <div class="mt-6 flex justify-end">
                         <PrimaryButton @click="showGeneratedLinkModal = false">Done</PrimaryButton>
                     </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Approval Settings Modal -->
+        <div v-if="showApprovalModal" class="fixed inset-0 z-50 overflow-y-auto">
+            <div class="flex min-h-screen items-center justify-center p-4">
+                <div class="fixed inset-0 bg-gray-500 bg-opacity-75" @click="showApprovalModal = false"></div>
+                <div class="relative bg-white rounded-lg shadow-xl max-w-md w-full p-6">
+                    <h3 class="text-lg font-medium text-gray-900 mb-4">Configure Trust Relationship Settings</h3>
+                    <p class="text-sm text-gray-500 mb-6">
+                        Configure how your location will handle transfers with {{ approvalPartnerName }}.
+                    </p>
+
+                    <form @submit.prevent="submitApproval" class="space-y-6">
+                        <!-- Charge Setting -->
+                        <div>
+                            <InputLabel value="Charge Setting" class="text-sm font-medium text-gray-700" />
+                            <p class="text-xs text-gray-500 mb-2">
+                                When you send items to {{ approvalPartnerName }}, how should charges be handled?
+                            </p>
+                            <div class="space-y-2">
+                                <label class="flex items-center">
+                                    <input
+                                        type="radio"
+                                        v-model="approvalForm.charge_setting"
+                                        value="always"
+                                        class="mr-2 text-indigo-600 focus:ring-indigo-500"
+                                    />
+                                    <span class="text-sm text-gray-700">Always charge</span>
+                                </label>
+                                <label class="flex items-center">
+                                    <input
+                                        type="radio"
+                                        v-model="approvalForm.charge_setting"
+                                        value="ask"
+                                        class="mr-2 text-indigo-600 focus:ring-indigo-500"
+                                    />
+                                    <span class="text-sm text-gray-700">Ask each time</span>
+                                </label>
+                                <label class="flex items-center">
+                                    <input
+                                        type="radio"
+                                        v-model="approvalForm.charge_setting"
+                                        value="never"
+                                        class="mr-2 text-indigo-600 focus:ring-indigo-500"
+                                    />
+                                    <span class="text-sm text-gray-700">Never charge</span>
+                                </label>
+                            </div>
+                            <InputError :message="approvalForm.errors.charge_setting" class="mt-2" />
+                        </div>
+
+                        <!-- Auto-approve Setting -->
+                        <div>
+                            <label class="flex items-start">
+                                <input
+                                    type="checkbox"
+                                    v-model="approvalForm.auto_approve_incoming"
+                                    class="mt-1 mr-3 rounded text-indigo-600 focus:ring-indigo-500"
+                                />
+                                <div>
+                                    <span class="text-sm font-medium text-gray-700">Auto-approve incoming transfers</span>
+                                    <p class="text-xs text-gray-500">
+                                        Automatically approve transfer requests from {{ approvalPartnerName }} without requiring manual approval.
+                                    </p>
+                                </div>
+                            </label>
+                            <InputError :message="approvalForm.errors.auto_approve_incoming" class="mt-2" />
+                        </div>
+
+                        <div class="flex justify-end gap-3 pt-4 border-t">
+                            <SecondaryButton @click="showApprovalModal = false">Cancel</SecondaryButton>
+                            <PrimaryButton :disabled="approvalForm.processing">
+                                Approve Trust Relationship
+                            </PrimaryButton>
+                        </div>
+                    </form>
                 </div>
             </div>
         </div>

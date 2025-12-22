@@ -161,9 +161,9 @@ class TrustRelationshipController extends Controller
     }
 
     /**
-     * Approve a trust request.
+     * Approve a trust request with approver's settings.
      */
-    public function approve(TrustRelationship $trustRelationship): RedirectResponse
+    public function approve(Request $request, TrustRelationship $trustRelationship): RedirectResponse
     {
         Gate::authorize('manageTrustRelationshipLifecycle', $trustRelationship->requestedLocation);
 
@@ -171,7 +171,15 @@ class TrustRelationshipController extends Controller
             return back()->with('error', 'This trust request has already been processed.');
         }
 
-        $trustRelationship->approve();
+        $validated = $request->validate([
+            'charge_setting' => 'required|in:always,ask,never',
+            'auto_approve_incoming' => 'required|boolean',
+        ]);
+
+        $trustRelationship->approve([
+            'charge_setting' => $validated['charge_setting'],
+            'auto_approve_incoming' => $validated['auto_approve_incoming'],
+        ]);
 
         return back()->with('success', 'Trust request approved successfully.');
     }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, useForm } from '@inertiajs/vue3';
+import { ref } from 'vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import InputLabel from '@/Components/InputLabel.vue';
@@ -28,12 +29,29 @@ const props = defineProps<{
     eligibleLocations: EligibleLocation[];
 }>();
 
+const showSettingsModal = ref(false);
+
 const form = useForm({
     requesting_location_id: props.eligibleLocations.length === 1 ? props.eligibleLocations[0].id : '',
+    charge_setting: 'ask' as 'always' | 'ask' | 'never',
+    auto_approve_incoming: false,
 });
 
+const openSettingsModal = () => {
+    if (!form.requesting_location_id) {
+        // If no location selected yet, show validation error
+        form.setError('requesting_location_id', 'Please select a location first.');
+        return;
+    }
+    showSettingsModal.value = true;
+};
+
 const submitRequest = () => {
-    form.post(route('trust-invitations.request', props.token));
+    form.post(route('trust-invitations.request', props.token), {
+        onSuccess: () => {
+            showSettingsModal.value = false;
+        },
+    });
 };
 
 const formatDate = (dateString: string) => {
@@ -117,7 +135,7 @@ const formatDate = (dateString: string) => {
                             </div>
 
                             <!-- Request Form -->
-                            <form v-else @submit.prevent="submitRequest" class="space-y-4">
+                            <div v-else class="space-y-4">
                                 <div v-if="eligibleLocations.length > 1">
                                     <InputLabel for="requesting_location_id" value="Select your location" />
                                     <select
@@ -137,13 +155,91 @@ const formatDate = (dateString: string) => {
                                 </div>
 
                                 <div class="flex justify-center gap-3">
-                                    <PrimaryButton :disabled="form.processing || !form.requesting_location_id">
+                                    <PrimaryButton @click="openSettingsModal" :disabled="!form.requesting_location_id">
                                         Request Trust Relationship
                                     </PrimaryButton>
                                 </div>
-                            </form>
+                            </div>
                         </div>
                     </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Trust Settings Modal -->
+        <div v-if="showSettingsModal" class="fixed inset-0 z-50 overflow-y-auto">
+            <div class="flex min-h-screen items-center justify-center p-4">
+                <div class="fixed inset-0 bg-gray-500 bg-opacity-75" @click="showSettingsModal = false"></div>
+                <div class="relative bg-white rounded-lg shadow-xl max-w-md w-full p-6">
+                    <h3 class="text-lg font-medium text-gray-900 mb-4">Configure Trust Relationship Settings</h3>
+                    <p class="text-sm text-gray-500 mb-6">
+                        Configure how your location will handle transfers with {{ invitingLocation.name }}.
+                    </p>
+
+                    <form @submit.prevent="submitRequest" class="space-y-6">
+                        <!-- Charge Setting -->
+                        <div>
+                            <InputLabel value="Charge Setting" class="text-sm font-medium text-gray-700" />
+                            <p class="text-xs text-gray-500 mb-2">
+                                When you send items to {{ invitingLocation.name }}, how should charges be handled?
+                            </p>
+                            <div class="space-y-2">
+                                <label class="flex items-center">
+                                    <input
+                                        type="radio"
+                                        v-model="form.charge_setting"
+                                        value="always"
+                                        class="mr-2 text-indigo-600 focus:ring-indigo-500"
+                                    />
+                                    <span class="text-sm text-gray-700">Always charge</span>
+                                </label>
+                                <label class="flex items-center">
+                                    <input
+                                        type="radio"
+                                        v-model="form.charge_setting"
+                                        value="ask"
+                                        class="mr-2 text-indigo-600 focus:ring-indigo-500"
+                                    />
+                                    <span class="text-sm text-gray-700">Ask each time</span>
+                                </label>
+                                <label class="flex items-center">
+                                    <input
+                                        type="radio"
+                                        v-model="form.charge_setting"
+                                        value="never"
+                                        class="mr-2 text-indigo-600 focus:ring-indigo-500"
+                                    />
+                                    <span class="text-sm text-gray-700">Never charge</span>
+                                </label>
+                            </div>
+                            <InputError :message="form.errors.charge_setting" class="mt-2" />
+                        </div>
+
+                        <!-- Auto-approve Setting -->
+                        <div>
+                            <label class="flex items-start">
+                                <input
+                                    type="checkbox"
+                                    v-model="form.auto_approve_incoming"
+                                    class="mt-1 mr-3 rounded text-indigo-600 focus:ring-indigo-500"
+                                />
+                                <div>
+                                    <span class="text-sm font-medium text-gray-700">Auto-approve incoming transfers</span>
+                                    <p class="text-xs text-gray-500">
+                                        Automatically approve transfer requests from {{ invitingLocation.name }} without requiring manual approval.
+                                    </p>
+                                </div>
+                            </label>
+                            <InputError :message="form.errors.auto_approve_incoming" class="mt-2" />
+                        </div>
+
+                        <div class="flex justify-end gap-3 pt-4 border-t">
+                            <SecondaryButton @click="showSettingsModal = false">Cancel</SecondaryButton>
+                            <PrimaryButton :disabled="form.processing">
+                                Submit Request
+                            </PrimaryButton>
+                        </div>
+                    </form>
                 </div>
             </div>
         </div>
