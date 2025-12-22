@@ -111,6 +111,14 @@ class Location extends Model
     }
 
     /**
+     * Get trust relationship invitation tokens for this location.
+     */
+    public function trustInvitationTokens(): HasMany
+    {
+        return $this->hasMany(TrustRelationshipInvitationToken::class);
+    }
+
+    /**
      * Get pending joins (invitations and join link requests) for this location.
      */
     public function pendingJoins(): HasMany

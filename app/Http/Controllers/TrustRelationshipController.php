@@ -71,20 +71,27 @@ class TrustRelationshipController extends Controller
             ];
         })->sortByDesc('date')->values();
 
-        // Get locations that don't already have a trust relationship with this location
-        $existingLocationIds = $outgoing->pluck('requested_location_id')
-            ->merge($incoming->pluck('requester_location_id'))
-            ->push($location->id)
-            ->unique();
-
-        $availableLocations = \App\Models\Location::whereNotIn('id', $existingLocationIds)
-            ->orderBy('name')
-            ->get(['id', 'name', 'description']);
+        // Get active invitation tokens for this location
+        $invitationTokens = $location->trustInvitationTokens()
+            ->valid()
+            ->with('createdBy:id,name')
+            ->latest()
+            ->get()
+            ->map(fn ($token) => [
+                'id' => $token->id,
+                'token' => $token->token,
+                'url' => $token->getInvitationUrl(),
+                'expires_at' => $token->expires_at,
+                'max_uses' => $token->max_uses,
+                'uses_count' => $token->uses_count,
+                'created_by' => $token->createdBy?->name,
+                'created_at' => $token->created_at,
+            ]);
 
         return Inertia::render('Locations/Trust/Index', [
             'location' => $location,
             'relationships' => $allRelationships,
-            'availableLocations' => $availableLocations,
+            'invitationTokens' => $invitationTokens,
             'can' => [
                 'manageTrustRelationshipLifecycle' => Gate::allows('manageTrustRelationshipLifecycle', $location),
             ],

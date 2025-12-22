@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { ref, computed } from 'vue';
+import { ref } from 'vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
+import SecondaryButton from '@/Components/SecondaryButton.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
+import QrcodeVue from 'qrcode.vue';
 
 interface Location {
     id: number;
@@ -26,28 +28,100 @@ interface TrustRelationship {
     is_outgoing: boolean;
 }
 
+interface InvitationToken {
+    id: number;
+    token: string;
+    url: string;
+    expires_at: string;
+    max_uses: number | null;
+    uses_count: number;
+    created_by: string | null;
+    created_at: string;
+}
+
 const props = defineProps<{
     location: Location;
     relationships: TrustRelationship[];
-    availableLocations: Location[];
+    invitationTokens: InvitationToken[];
     can: {
         manageTrustRelationshipLifecycle: boolean;
     };
 }>();
 
-const showCreateForm = ref(false);
+// Invitation link modal state
+const showCreateLinkModal = ref(false);
+const showGeneratedLinkModal = ref(false);
+const generatedLinkUrl = ref('');
+const generatedLinkCopied = ref(false);
+const qrCodeCopied = ref(false);
 
-const form = useForm({
-    requested_location_id: '',
+const invitationLinkForm = useForm({
+    expires_in_days: 7,
+    max_uses: 1,
 });
 
-const submitTrustRequest = () => {
-    form.post(route('locations.trust-requests.store', props.location.id), {
+const createInvitationLink = () => {
+    invitationLinkForm.post(route('locations.trust-invitation-tokens.store', props.location.id), {
+        preserveScroll: true,
         onSuccess: () => {
-            form.reset();
-            showCreateForm.value = false;
+            showCreateLinkModal.value = false;
+            invitationLinkForm.reset();
+
+            // Get the newly created invitation link (it will be the first one in the list after creation)
+            const newLink = props.invitationTokens[0];
+            if (newLink) {
+                generatedLinkUrl.value = newLink.url;
+                generatedLinkCopied.value = false;
+                qrCodeCopied.value = false;
+                showGeneratedLinkModal.value = true;
+            }
         },
     });
+};
+
+const copyGeneratedLink = () => {
+    navigator.clipboard.writeText(generatedLinkUrl.value);
+    generatedLinkCopied.value = true;
+    setTimeout(() => {
+        generatedLinkCopied.value = false;
+    }, 2000);
+};
+
+const copyQRCode = async () => {
+    try {
+        const canvas = document.querySelector('.qr-code-canvas') as HTMLCanvasElement;
+        if (!canvas) return;
+
+        canvas.toBlob(async (blob) => {
+            if (!blob) return;
+
+            await navigator.clipboard.write([
+                new ClipboardItem({
+                    'image/png': blob
+                })
+            ]);
+
+            qrCodeCopied.value = true;
+            setTimeout(() => {
+                qrCodeCopied.value = false;
+            }, 2000);
+        });
+    } catch (error) {
+        console.error('Failed to copy QR code:', error);
+    }
+};
+
+const revokeInvitationLink = (tokenId: number) => {
+    if (confirm('Are you sure you want to revoke this invitation link? It will no longer work.')) {
+        router.delete(route('locations.trust-invitation-tokens.destroy', { location: props.location.id, token: tokenId }));
+    }
+};
+
+const showExistingLinkQR = (token: InvitationToken) => {
+    generatedLinkUrl.value = token.url;
+    generatedLinkCopied.value = false;
+    qrCodeCopied.value = false;
+    showGeneratedLinkModal.value = true;
 };
 
 const formatBalance = (balance: number) => {
@@ -113,41 +187,67 @@ const rejectTrustRequest = (relationshipId: number) => {
 
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8 space-y-8">
-                <!-- Create Trust Request Form -->
+                <!-- Invitation Links Section -->
                 <div v-if="can.manageTrustRelationshipLifecycle" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <div class="mb-4 flex items-center justify-between">
-                            <h3 class="text-lg font-semibold text-gray-900">Request Trust Relationship</h3>
-                            <button
-                                @click="showCreateForm = !showCreateForm"
-                                class="text-sm text-indigo-600 hover:text-indigo-500"
-                            >
-                                {{ showCreateForm ? 'Cancel' : 'New Request' }}
-                            </button>
-                        </div>
-                        <form v-if="showCreateForm" @submit.prevent="submitTrustRequest" class="space-y-4">
                             <div>
-                                <InputLabel for="requested_location_id" value="Select Location" />
-                                <select
-                                    id="requested_location_id"
-                                    v-model="form.requested_location_id"
-                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
-                                >
-                                    <option value="">Choose a location...</option>
-                                    <option
-                                        v-for="loc in availableLocations"
-                                        :key="loc.id"
-                                        :value="loc.id"
-                                    >
-                                        {{ loc.name }}
-                                    </option>
-                                </select>
-                                <InputError :message="form.errors.requested_location_id" class="mt-2" />
+                                <h3 class="text-lg font-semibold text-gray-900">Invite Locations to Trust</h3>
+                                <p class="mt-1 text-sm text-gray-500">
+                                    Generate a shareable link or QR code to invite other locations to establish a trust relationship.
+                                </p>
                             </div>
-                            <PrimaryButton :disabled="form.processing">
-                                Send Trust Request
+                            <PrimaryButton @click="showCreateLinkModal = true">
+                                Generate Invitation Link
                             </PrimaryButton>
-                        </form>
+                        </div>
+
+                        <!-- Active Invitation Links -->
+                        <div v-if="invitationTokens.length > 0" class="mt-6">
+                            <h4 class="text-sm font-medium text-gray-700 mb-3">Active Invitation Links</h4>
+                            <div class="overflow-x-auto">
+                                <table class="min-w-full divide-y divide-gray-200">
+                                    <thead class="bg-gray-50">
+                                        <tr>
+                                            <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Created</th>
+                                            <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Expires</th>
+                                            <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Uses</th>
+                                            <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="bg-white divide-y divide-gray-200">
+                                        <tr v-for="token in invitationTokens" :key="token.id">
+                                            <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-500">
+                                                {{ new Date(token.created_at).toLocaleDateString() }}
+                                                <span v-if="token.created_by" class="text-gray-400">by {{ token.created_by }}</span>
+                                            </td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-500">
+                                                {{ new Date(token.expires_at).toLocaleDateString() }}
+                                            </td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-500">
+                                                {{ token.uses_count }} / {{ token.max_uses ?? '∞' }}
+                                            </td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-sm">
+                                                <div class="flex gap-2">
+                                                    <button
+                                                        @click="showExistingLinkQR(token)"
+                                                        class="text-indigo-600 hover:text-indigo-900"
+                                                    >
+                                                        View Link/QR
+                                                    </button>
+                                                    <button
+                                                        @click="revokeInvitationLink(token.id)"
+                                                        class="text-red-600 hover:text-red-900"
+                                                    >
+                                                        Revoke
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -274,8 +374,123 @@ const rejectTrustRequest = (relationshipId: number) => {
                 </div>
             </div>
         </div>
+
+        <!-- Create Invitation Link Modal -->
+        <div v-if="showCreateLinkModal" class="fixed inset-0 z-50 overflow-y-auto">
+            <div class="flex min-h-screen items-center justify-center p-4">
+                <div class="fixed inset-0 bg-gray-500 bg-opacity-75" @click="showCreateLinkModal = false"></div>
+                <div class="relative bg-white rounded-lg shadow-xl max-w-md w-full p-6">
+                    <h3 class="text-lg font-medium text-gray-900 mb-4">Create Invitation Link</h3>
+                    <form @submit.prevent="createInvitationLink">
+                        <div class="space-y-4">
+                            <div>
+                                <InputLabel for="expires_in_days" value="Expires In (days)" />
+                                <input
+                                    id="expires_in_days"
+                                    type="number"
+                                    v-model="invitationLinkForm.expires_in_days"
+                                    min="1"
+                                    max="90"
+                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                />
+                                <InputError :message="invitationLinkForm.errors.expires_in_days" class="mt-2" />
+                            </div>
+                            <div>
+                                <InputLabel for="max_uses" value="Maximum Uses (0 for unlimited)" />
+                                <input
+                                    id="max_uses"
+                                    type="number"
+                                    v-model="invitationLinkForm.max_uses"
+                                    min="0"
+                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                />
+                                <InputError :message="invitationLinkForm.errors.max_uses" class="mt-2" />
+                                <p class="mt-1 text-xs text-gray-500">Set to 0 for unlimited uses, or 1 for single-use.</p>
+                            </div>
+                        </div>
+                        <div class="mt-6 flex justify-end gap-3">
+                            <SecondaryButton @click="showCreateLinkModal = false">Cancel</SecondaryButton>
+                            <PrimaryButton :disabled="invitationLinkForm.processing">Create Link</PrimaryButton>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Generated Link Modal -->
+        <div v-if="showGeneratedLinkModal" class="fixed inset-0 z-50 overflow-y-auto">
+            <div class="flex min-h-screen items-center justify-center p-4">
+                <div class="fixed inset-0 bg-gray-500 bg-opacity-75" @click="showGeneratedLinkModal = false"></div>
+                <div class="relative bg-white rounded-lg shadow-xl max-w-3xl w-full p-6">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-lg font-medium text-gray-900">Trust Invitation Link</h3>
+                        <button @click="showGeneratedLinkModal = false" class="text-gray-400 hover:text-gray-500">
+                            <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
+
+                    <p class="text-sm text-gray-600 mb-4">
+                        Share this link or QR code with another location to invite them to establish a trust relationship with you.
+                    </p>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <!-- Left column: Link -->
+                        <div class="bg-gray-50 rounded-lg p-4 border border-gray-200">
+                            <label class="block text-xs font-medium text-gray-700 mb-2">Invitation Link</label>
+                            <div class="space-y-3">
+                                <div class="flex items-center gap-2">
+                                    <input
+                                        type="text"
+                                        :value="generatedLinkUrl"
+                                        readonly
+                                        class="flex-1 text-sm bg-white border border-gray-300 rounded-md px-3 py-2 focus:outline-none"
+                                    />
+                                </div>
+                                <button
+                                    @click="copyGeneratedLink"
+                                    class="w-full inline-flex items-center justify-center gap-2 rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500"
+                                >
+                                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                                    </svg>
+                                    {{ generatedLinkCopied ? 'Copied!' : 'Copy Link' }}
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Right column: QR Code -->
+                        <div class="bg-gray-50 rounded-lg p-4 border border-gray-200">
+                            <label class="block text-xs font-medium text-gray-700 mb-2">QR Code</label>
+                            <div class="space-y-3">
+                                <div class="flex justify-center bg-white p-4 rounded-lg border border-gray-200">
+                                    <QrcodeVue
+                                        :value="generatedLinkUrl"
+                                        :size="200"
+                                        level="H"
+                                        render-as="canvas"
+                                        class="qr-code-canvas"
+                                    />
+                                </div>
+                                <button
+                                    @click="copyQRCode"
+                                    class="w-full inline-flex items-center justify-center gap-2 rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500"
+                                >
+                                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                    </svg>
+                                    {{ qrCodeCopied ? 'Copied!' : 'Copy QR Code' }}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mt-6 flex justify-end">
+                        <PrimaryButton @click="showGeneratedLinkModal = false">Done</PrimaryButton>
+                    </div>
+                </div>
+            </div>
+        </div>
     </AuthenticatedLayout>
 </template>
-
-
-

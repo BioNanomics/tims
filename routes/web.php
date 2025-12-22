@@ -16,6 +16,8 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\TransferController;
 use App\Http\Controllers\TrustAccountController;
 use App\Http\Controllers\TrustBalanceAdjustmentRequestController;
+use App\Http\Controllers\TrustInvitationController;
+use App\Http\Controllers\TrustInvitationTokenController;
 use App\Http\Controllers\TrustRelationshipController;
 use App\Http\Controllers\StorageLocationController;
 use App\Http\Controllers\VendorController;
@@ -134,6 +136,20 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('trust-relationships.reject');
     Route::delete('/locations/{location}/trust-relationships/{trustRelationship}', [TrustRelationshipController::class, 'destroy'])
         ->name('locations.trust-relationships.destroy');
+
+    // Trust invitation token routes
+    Route::get('/locations/{location}/trust-invitation-tokens', [TrustInvitationTokenController::class, 'index'])
+        ->name('locations.trust-invitation-tokens.index');
+    Route::post('/locations/{location}/trust-invitation-tokens', [TrustInvitationTokenController::class, 'store'])
+        ->name('locations.trust-invitation-tokens.store');
+    Route::delete('/locations/{location}/trust-invitation-tokens/{token}', [TrustInvitationTokenController::class, 'destroy'])
+        ->name('locations.trust-invitation-tokens.destroy');
+
+    // Trust invitation public routes (viewing and requesting via invitation link)
+    Route::get('/trust-invitations/{token}', [TrustInvitationController::class, 'show'])
+        ->name('trust-invitations.show');
+    Route::post('/trust-invitations/{token}/request', [TrustInvitationController::class, 'request'])
+        ->name('trust-invitations.request');
 
     // Trust account action routes (balance management integrated into trust-relationships page)
     Route::post('/locations/{location}/trust-accounts/{trustedLocation}/credit', [TrustAccountController::class, 'credit'])

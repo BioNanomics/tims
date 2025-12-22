@@ -1,0 +1,152 @@
+<script setup lang="ts">
+import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import { Head, useForm } from '@inertiajs/vue3';
+import PrimaryButton from '@/Components/PrimaryButton.vue';
+import SecondaryButton from '@/Components/SecondaryButton.vue';
+import InputLabel from '@/Components/InputLabel.vue';
+import InputError from '@/Components/InputError.vue';
+
+interface InvitingLocation {
+    id: number;
+    name: string;
+    description: string | null;
+    contact_email: string | null;
+    contact_phone: string | null;
+}
+
+interface EligibleLocation {
+    id: number;
+    name: string;
+}
+
+const props = defineProps<{
+    token: string;
+    invitingLocation: InvitingLocation;
+    expiresAt: string;
+    isValid: boolean;
+    error: string | null;
+    eligibleLocations: EligibleLocation[];
+}>();
+
+const form = useForm({
+    requesting_location_id: props.eligibleLocations.length === 1 ? props.eligibleLocations[0].id : '',
+});
+
+const submitRequest = () => {
+    form.post(route('trust-invitations.request', props.token));
+};
+
+const formatDate = (dateString: string) => {
+    return new Date(dateString).toLocaleDateString(undefined, {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+    });
+};
+</script>
+
+<template>
+    <Head :title="`Trust Invitation from ${invitingLocation.name}`" />
+
+    <AuthenticatedLayout>
+        <template #header>
+            <h2 class="text-xl font-semibold leading-tight text-gray-800">
+                Trust Relationship Invitation
+            </h2>
+        </template>
+
+        <div class="py-12">
+            <div class="mx-auto max-w-2xl sm:px-6 lg:px-8">
+                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div class="p-6">
+                        <!-- Error State -->
+                        <div v-if="error" class="text-center py-8">
+                            <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-100">
+                                <svg class="h-6 w-6 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                            </div>
+                            <h3 class="mt-4 text-lg font-medium text-gray-900">Invitation Not Available</h3>
+                            <p class="mt-2 text-sm text-gray-500">{{ error }}</p>
+                        </div>
+
+                        <!-- Valid Invitation -->
+                        <div v-else>
+                            <div class="text-center mb-6">
+                                <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-indigo-100">
+                                    <svg class="h-6 w-6 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                                    </svg>
+                                </div>
+                                <h3 class="mt-4 text-lg font-medium text-gray-900">
+                                    {{ invitingLocation.name }} invites you to establish a trust relationship
+                                </h3>
+                            </div>
+
+                            <!-- Location Details -->
+                            <div class="bg-gray-50 rounded-lg p-4 mb-6">
+                                <h4 class="text-sm font-medium text-gray-700 mb-3">About {{ invitingLocation.name }}</h4>
+                                <dl class="space-y-2 text-sm">
+                                    <div v-if="invitingLocation.description">
+                                        <dt class="text-gray-500">Description</dt>
+                                        <dd class="text-gray-900">{{ invitingLocation.description }}</dd>
+                                    </div>
+                                    <div v-if="invitingLocation.contact_email">
+                                        <dt class="text-gray-500">Contact Email</dt>
+                                        <dd class="text-gray-900">{{ invitingLocation.contact_email }}</dd>
+                                    </div>
+                                    <div v-if="invitingLocation.contact_phone">
+                                        <dt class="text-gray-500">Contact Phone</dt>
+                                        <dd class="text-gray-900">{{ invitingLocation.contact_phone }}</dd>
+                                    </div>
+                                </dl>
+                            </div>
+
+                            <p class="text-xs text-gray-500 mb-6 text-center">
+                                This invitation expires on {{ formatDate(expiresAt) }}
+                            </p>
+
+                            <!-- No Eligible Locations -->
+                            <div v-if="eligibleLocations.length === 0" class="text-center py-4">
+                                <p class="text-sm text-gray-500">
+                                    You don't have any locations that can establish a trust relationship with {{ invitingLocation.name }}.
+                                    You may need owner or co-owner permissions on a location.
+                                </p>
+                            </div>
+
+                            <!-- Request Form -->
+                            <form v-else @submit.prevent="submitRequest" class="space-y-4">
+                                <div v-if="eligibleLocations.length > 1">
+                                    <InputLabel for="requesting_location_id" value="Select your location" />
+                                    <select
+                                        id="requesting_location_id"
+                                        v-model="form.requesting_location_id"
+                                        class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                    >
+                                        <option value="">Choose a location...</option>
+                                        <option v-for="loc in eligibleLocations" :key="loc.id" :value="loc.id">
+                                            {{ loc.name }}
+                                        </option>
+                                    </select>
+                                    <InputError :message="form.errors.requesting_location_id" class="mt-2" />
+                                </div>
+                                <div v-else class="text-center text-sm text-gray-600 mb-4">
+                                    Requesting as: <strong>{{ eligibleLocations[0].name }}</strong>
+                                </div>
+
+                                <div class="flex justify-center gap-3">
+                                    <PrimaryButton :disabled="form.processing || !form.requesting_location_id">
+                                        Request Trust Relationship
+                                    </PrimaryButton>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </AuthenticatedLayout>
+</template>
+

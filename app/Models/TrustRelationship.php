@@ -16,6 +16,7 @@ class TrustRelationship extends Model
     protected $fillable = [
         'requester_location_id',
         'requested_location_id',
+        'invitation_token_id',
         'status',
         'requested_at',
         'responded_at',
@@ -53,6 +54,11 @@ class TrustRelationship extends Model
     public function revokedByLocation(): BelongsTo
     {
         return $this->belongsTo(Location::class, 'revoked_by_location_id');
+    }
+
+    public function invitationToken(): BelongsTo
+    {
+        return $this->belongsTo(TrustRelationshipInvitationToken::class, 'invitation_token_id');
     }
 
     public function transactions(): HasMany

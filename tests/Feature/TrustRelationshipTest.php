@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Location;
 use App\Models\LocationContact;
 use App\Models\TrustRelationship;
+use App\Models\TrustRelationshipInvitationToken;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -772,5 +773,245 @@ class TrustRelationshipTest extends TestCase
             ->component('Locations/Trust/Show')
             ->has('partnerContacts', 0) // Should have no contacts
         );
+    }
+
+    // ==========================================
+    // Trust Invitation Token Tests
+    // ==========================================
+
+    public function test_owner_can_create_invitation_token(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'owner');
+
+        $response = $this->actingAs($user)->post(route('locations.trust-invitation-tokens.store', $location), [
+            'expires_in_days' => 7,
+            'max_uses' => 1,
+        ]);
+
+        $response->assertRedirect();
+        $this->assertDatabaseHas('trust_relationship_invitation_tokens', [
+            'location_id' => $location->id,
+            'created_by_user_id' => $user->id,
+            'max_uses' => 1,
+            'uses_count' => 0,
+            'is_active' => true,
+        ]);
+    }
+
+    public function test_co_owner_can_create_invitation_token(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'co_owner');
+
+        $response = $this->actingAs($user)->post(route('locations.trust-invitation-tokens.store', $location), [
+            'expires_in_days' => 7,
+            // max_uses not provided = defaults to single use (1)
+        ]);
+
+        $response->assertRedirect();
+        $this->assertDatabaseHas('trust_relationship_invitation_tokens', [
+            'location_id' => $location->id,
+            'max_uses' => 1, // Default single use
+        ]);
+    }
+
+    public function test_member_cannot_create_invitation_token(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $response = $this->actingAs($user)->post(route('locations.trust-invitation-tokens.store', $location), [
+            'expires_in_days' => 7,
+            'max_uses' => 1,
+        ]);
+
+        $response->assertForbidden();
+    }
+
+    public function test_owner_can_revoke_invitation_token(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'owner');
+
+        $token = TrustRelationshipInvitationToken::factory()->create([
+            'location_id' => $location->id,
+            'created_by_user_id' => $user->id,
+        ]);
+
+        $response = $this->actingAs($user)->delete(route('locations.trust-invitation-tokens.destroy', [
+            'location' => $location->id,
+            'token' => $token->id,
+        ]));
+
+        $response->assertRedirect();
+        $this->assertDatabaseHas('trust_relationship_invitation_tokens', [
+            'id' => $token->id,
+            'is_active' => false,
+        ]);
+    }
+
+    public function test_user_can_view_invitation_page(): void
+    {
+        $invitingUser = User::factory()->create();
+        $invitingLocation = Location::factory()->create();
+        $invitingLocation->addUser($invitingUser, 'owner');
+
+        $token = TrustRelationshipInvitationToken::factory()->create([
+            'location_id' => $invitingLocation->id,
+            'created_by_user_id' => $invitingUser->id,
+        ]);
+
+        $requestingUser = User::factory()->create();
+        $requestingLocation = Location::factory()->create();
+        $requestingLocation->addUser($requestingUser, 'owner');
+
+        $response = $this->actingAs($requestingUser)->get(route('trust-invitations.show', $token->token));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Trust/Invitation')
+            ->has('invitingLocation')
+            ->where('invitingLocation.name', $invitingLocation->name)
+            ->where('isValid', true)
+        );
+    }
+
+    public function test_user_can_request_trust_via_invitation(): void
+    {
+        $invitingUser = User::factory()->create();
+        $invitingLocation = Location::factory()->create();
+        $invitingLocation->addUser($invitingUser, 'owner');
+
+        $token = TrustRelationshipInvitationToken::factory()->create([
+            'location_id' => $invitingLocation->id,
+            'created_by_user_id' => $invitingUser->id,
+        ]);
+
+        $requestingUser = User::factory()->create();
+        $requestingLocation = Location::factory()->create();
+        $requestingLocation->addUser($requestingUser, 'owner');
+
+        $response = $this->actingAs($requestingUser)->post(route('trust-invitations.request', $token->token), [
+            'requesting_location_id' => $requestingLocation->id,
+        ]);
+
+        $response->assertRedirect(route('dashboard'));
+        $this->assertDatabaseHas('trust_relationships', [
+            'requester_location_id' => $requestingLocation->id,
+            'requested_location_id' => $invitingLocation->id,
+            'invitation_token_id' => $token->id,
+            'status' => 'pending',
+        ]);
+
+        // Token uses count should be incremented
+        $token->refresh();
+        $this->assertEquals(1, $token->uses_count);
+    }
+
+    public function test_expired_invitation_token_shows_error(): void
+    {
+        $invitingUser = User::factory()->create();
+        $invitingLocation = Location::factory()->create();
+        $invitingLocation->addUser($invitingUser, 'owner');
+
+        $token = TrustRelationshipInvitationToken::factory()->expired()->create([
+            'location_id' => $invitingLocation->id,
+            'created_by_user_id' => $invitingUser->id,
+        ]);
+
+        $requestingUser = User::factory()->create();
+        $requestingLocation = Location::factory()->create();
+        $requestingLocation->addUser($requestingUser, 'owner');
+
+        $response = $this->actingAs($requestingUser)->get(route('trust-invitations.show', $token->token));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Trust/Invitation')
+            ->where('isValid', false)
+            ->has('error')
+        );
+    }
+
+    public function test_fully_used_invitation_token_shows_error(): void
+    {
+        $invitingUser = User::factory()->create();
+        $invitingLocation = Location::factory()->create();
+        $invitingLocation->addUser($invitingUser, 'owner');
+
+        $token = TrustRelationshipInvitationToken::factory()->fullyUsed()->create([
+            'location_id' => $invitingLocation->id,
+            'created_by_user_id' => $invitingUser->id,
+        ]);
+
+        $requestingUser = User::factory()->create();
+        $requestingLocation = Location::factory()->create();
+        $requestingLocation->addUser($requestingUser, 'owner');
+
+        $response = $this->actingAs($requestingUser)->get(route('trust-invitations.show', $token->token));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Trust/Invitation')
+            ->where('isValid', false)
+        );
+    }
+
+    public function test_cannot_request_trust_with_own_location(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'owner');
+
+        $token = TrustRelationshipInvitationToken::factory()->create([
+            'location_id' => $location->id,
+            'created_by_user_id' => $user->id,
+        ]);
+
+        $response = $this->actingAs($user)->post(route('trust-invitations.request', $token->token), [
+            'requesting_location_id' => $location->id,
+        ]);
+
+        $response->assertRedirect();
+        $response->assertSessionHas('error');
+        $this->assertDatabaseMissing('trust_relationships', [
+            'requester_location_id' => $location->id,
+            'requested_location_id' => $location->id,
+        ]);
+    }
+
+    public function test_cannot_request_trust_when_relationship_already_exists(): void
+    {
+        $invitingUser = User::factory()->create();
+        $invitingLocation = Location::factory()->create();
+        $invitingLocation->addUser($invitingUser, 'owner');
+
+        $token = TrustRelationshipInvitationToken::factory()->create([
+            'location_id' => $invitingLocation->id,
+            'created_by_user_id' => $invitingUser->id,
+        ]);
+
+        $requestingUser = User::factory()->create();
+        $requestingLocation = Location::factory()->create();
+        $requestingLocation->addUser($requestingUser, 'owner');
+
+        // Create existing relationship
+        TrustRelationship::create([
+            'requester_location_id' => $requestingLocation->id,
+            'requested_location_id' => $invitingLocation->id,
+            'status' => 'approved',
+        ]);
+
+        $response = $this->actingAs($requestingUser)->post(route('trust-invitations.request', $token->token), [
+            'requesting_location_id' => $requestingLocation->id,
+        ]);
+
+        $response->assertRedirect();
+        $response->assertSessionHas('error');
     }
 }

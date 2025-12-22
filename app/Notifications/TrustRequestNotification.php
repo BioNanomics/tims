@@ -30,11 +30,11 @@ class TrustRequestNotification extends Notification implements ShouldQueue
     {
         $channels = [];
 
-        if (NotificationPreference::shouldNotify($notifiable, 'trust_request', $this->trustRelationship->trustedLocation, 'in_app')) {
+        if (NotificationPreference::shouldNotify($notifiable, 'trust_request', $this->trustRelationship->requestedLocation, 'in_app')) {
             $channels[] = 'database';
         }
 
-        if (NotificationPreference::shouldNotify($notifiable, 'trust_request', $this->trustRelationship->trustedLocation, 'email')) {
+        if (NotificationPreference::shouldNotify($notifiable, 'trust_request', $this->trustRelationship->requestedLocation, 'email')) {
             $channels[] = 'mail';
         }
 
@@ -47,9 +47,9 @@ class TrustRequestNotification extends Notification implements ShouldQueue
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject("New Trust Request from {$this->trustRelationship->trustingLocation->name}")
-            ->line("{$this->trustRelationship->trustingLocation->name} has requested to establish a trust relationship.")
-            ->action('Review Request', url('/locations/' . $this->trustRelationship->trusted_location_id . '/trust-relationships'))
+            ->subject("New Trust Request from {$this->trustRelationship->requesterLocation->name}")
+            ->line("{$this->trustRelationship->requesterLocation->name} has requested to establish a trust relationship.")
+            ->action('Review Request', url('/locations/' . $this->trustRelationship->requested_location_id . '/trust-relationships'))
             ->line('Please review and approve or reject this request.');
     }
 
@@ -63,10 +63,10 @@ class TrustRequestNotification extends Notification implements ShouldQueue
         return [
             'type' => 'trust_request',
             'trust_relationship_id' => $this->trustRelationship->id,
-            'trusting_location_id' => $this->trustRelationship->trusting_location_id,
-            'trusting_location_name' => $this->trustRelationship->trustingLocation->name,
-            'trusted_location_id' => $this->trustRelationship->trusted_location_id,
-            'message' => "New trust request from {$this->trustRelationship->trustingLocation->name}",
+            'requester_location_id' => $this->trustRelationship->requester_location_id,
+            'requester_location_name' => $this->trustRelationship->requesterLocation->name,
+            'requested_location_id' => $this->trustRelationship->requested_location_id,
+            'message' => "New trust request from {$this->trustRelationship->requesterLocation->name}",
         ];
     }
 }
