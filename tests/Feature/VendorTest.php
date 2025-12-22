@@ -485,4 +485,307 @@ class VendorTest extends TestCase
         // Verify no new vendor was created
         $this->assertEquals(1, Vendor::count());
     }
+
+    public function test_admin_can_create_vendor_contact(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $vendor = Vendor::create([
+            'name' => 'Test Vendor',
+            'is_global' => false,
+            'created_by_user_id' => $user->id,
+        ]);
+
+        $response = $this->actingAs($user)->post(
+            route('locations.vendors.contacts.store', [$location, $vendor]),
+            [
+                'contact_name' => 'John Doe',
+                'contact_role' => 'Sales Rep',
+                'contact_email' => 'john@vendor.com',
+                'contact_phone' => '555-123-4567',
+                'notes' => 'Primary contact',
+            ]
+        );
+
+        $response->assertRedirect();
+
+        $this->assertDatabaseHas('vendor_contacts', [
+            'location_id' => $location->id,
+            'vendor_id' => $vendor->id,
+            'contact_name' => 'John Doe',
+            'contact_email' => 'john@vendor.com',
+        ]);
+    }
+
+    public function test_vendor_contact_requires_email_or_phone(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $vendor = Vendor::create([
+            'name' => 'Test Vendor',
+            'is_global' => false,
+            'created_by_user_id' => $user->id,
+        ]);
+
+        // Try to create contact without email or phone
+        $response = $this->actingAs($user)->post(
+            route('locations.vendors.contacts.store', [$location, $vendor]),
+            [
+                'contact_name' => 'John Doe',
+                'contact_role' => 'Sales Rep',
+            ]
+        );
+
+        $response->assertSessionHasErrors(['contact_email', 'contact_phone']);
+    }
+
+    public function test_vendor_contact_accepts_email_only(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $vendor = Vendor::create([
+            'name' => 'Test Vendor',
+            'is_global' => false,
+            'created_by_user_id' => $user->id,
+        ]);
+
+        $response = $this->actingAs($user)->post(
+            route('locations.vendors.contacts.store', [$location, $vendor]),
+            [
+                'contact_name' => 'Jane Doe',
+                'contact_email' => 'jane@vendor.com',
+            ]
+        );
+
+        $response->assertRedirect();
+
+        $this->assertDatabaseHas('vendor_contacts', [
+            'location_id' => $location->id,
+            'vendor_id' => $vendor->id,
+            'contact_name' => 'Jane Doe',
+            'contact_email' => 'jane@vendor.com',
+        ]);
+    }
+
+    public function test_vendor_contact_accepts_phone_only(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $vendor = Vendor::create([
+            'name' => 'Test Vendor',
+            'is_global' => false,
+            'created_by_user_id' => $user->id,
+        ]);
+
+        $response = $this->actingAs($user)->post(
+            route('locations.vendors.contacts.store', [$location, $vendor]),
+            [
+                'contact_name' => 'Bob Smith',
+                'contact_phone' => '555-987-6543',
+            ]
+        );
+
+        $response->assertRedirect();
+
+        $this->assertDatabaseHas('vendor_contacts', [
+            'location_id' => $location->id,
+            'vendor_id' => $vendor->id,
+            'contact_name' => 'Bob Smith',
+            'contact_phone' => '555-987-6543',
+        ]);
+    }
+
+    public function test_admin_can_update_vendor_contact(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $vendor = Vendor::create([
+            'name' => 'Test Vendor',
+            'is_global' => false,
+            'created_by_user_id' => $user->id,
+        ]);
+
+        $contact = \App\Models\VendorContact::create([
+            'location_id' => $location->id,
+            'vendor_id' => $vendor->id,
+            'contact_name' => 'Old Name',
+            'contact_email' => 'old@vendor.com',
+        ]);
+
+        $response = $this->actingAs($user)->put(
+            route('locations.vendors.contacts.update', [$location, $vendor, $contact]),
+            [
+                'contact_name' => 'New Name',
+                'contact_email' => 'new@vendor.com',
+            ]
+        );
+
+        $response->assertRedirect();
+
+        $this->assertDatabaseHas('vendor_contacts', [
+            'id' => $contact->id,
+            'contact_name' => 'New Name',
+            'contact_email' => 'new@vendor.com',
+        ]);
+    }
+
+    public function test_admin_can_delete_vendor_contact(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $vendor = Vendor::create([
+            'name' => 'Test Vendor',
+            'is_global' => false,
+            'created_by_user_id' => $user->id,
+        ]);
+
+        $contact = \App\Models\VendorContact::create([
+            'location_id' => $location->id,
+            'vendor_id' => $vendor->id,
+            'contact_name' => 'To Delete',
+            'contact_email' => 'delete@vendor.com',
+        ]);
+
+        $response = $this->actingAs($user)->delete(
+            route('locations.vendors.contacts.destroy', [$location, $vendor, $contact])
+        );
+
+        $response->assertRedirect();
+
+        $this->assertDatabaseMissing('vendor_contacts', [
+            'id' => $contact->id,
+        ]);
+    }
+
+    public function test_admin_can_create_location_vendor_note(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $vendor = Vendor::create([
+            'name' => 'Test Vendor',
+            'is_global' => false,
+            'created_by_user_id' => $user->id,
+        ]);
+
+        $response = $this->actingAs($user)->post(
+            route('locations.vendors.notes.store', [$location, $vendor]),
+            [
+                'notes' => 'This vendor offers great discounts on bulk orders.',
+            ]
+        );
+
+        $response->assertRedirect();
+
+        $this->assertDatabaseHas('location_vendor_notes', [
+            'location_id' => $location->id,
+            'vendor_id' => $vendor->id,
+            'notes' => 'This vendor offers great discounts on bulk orders.',
+        ]);
+    }
+
+    public function test_admin_can_update_location_vendor_note(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $vendor = Vendor::create([
+            'name' => 'Test Vendor',
+            'is_global' => false,
+            'created_by_user_id' => $user->id,
+        ]);
+
+        \App\Models\LocationVendorNote::create([
+            'location_id' => $location->id,
+            'vendor_id' => $vendor->id,
+            'notes' => 'Old note',
+        ]);
+
+        $response = $this->actingAs($user)->post(
+            route('locations.vendors.notes.store', [$location, $vendor]),
+            [
+                'notes' => 'Updated note',
+            ]
+        );
+
+        $response->assertRedirect();
+
+        $this->assertDatabaseHas('location_vendor_notes', [
+            'location_id' => $location->id,
+            'vendor_id' => $vendor->id,
+            'notes' => 'Updated note',
+        ]);
+
+        // Should only have one note (updateOrCreate)
+        $this->assertEquals(1, \App\Models\LocationVendorNote::where('location_id', $location->id)
+            ->where('vendor_id', $vendor->id)
+            ->count());
+    }
+
+    public function test_admin_can_delete_location_vendor_note(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $vendor = Vendor::create([
+            'name' => 'Test Vendor',
+            'is_global' => false,
+            'created_by_user_id' => $user->id,
+        ]);
+
+        \App\Models\LocationVendorNote::create([
+            'location_id' => $location->id,
+            'vendor_id' => $vendor->id,
+            'notes' => 'To delete',
+        ]);
+
+        $response = $this->actingAs($user)->delete(
+            route('locations.vendors.notes.destroy', [$location, $vendor])
+        );
+
+        $response->assertRedirect();
+
+        $this->assertDatabaseMissing('location_vendor_notes', [
+            'location_id' => $location->id,
+            'vendor_id' => $vendor->id,
+        ]);
+    }
+
+    public function test_member_cannot_create_vendor_contact(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $vendor = Vendor::create([
+            'name' => 'Test Vendor',
+            'is_global' => false,
+            'created_by_user_id' => $user->id,
+        ]);
+
+        $response = $this->actingAs($user)->post(
+            route('locations.vendors.contacts.store', [$location, $vendor]),
+            [
+                'contact_name' => 'John Doe',
+                'contact_email' => 'john@vendor.com',
+            ]
+        );
+
+        $response->assertForbidden();
+    }
 }

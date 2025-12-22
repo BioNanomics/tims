@@ -270,6 +270,145 @@ class ItemTest extends TestCase
         $this->assertNotNull($checkout->returned_at);
     }
 
+    public function test_checkout_without_expected_return_date(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $item = $location->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $response = $this->actingAs($user)->post(route('locations.items.checkout', [$location, $item]), [
+            'quantity' => 1,
+            'notes' => 'No return date',
+        ]);
+
+        $response->assertRedirect(route('locations.items.show', [$location, $item]));
+
+        $this->assertDatabaseHas('item_checkouts', [
+            'item_id' => $item->id,
+            'user_id' => $user->id,
+            'quantity' => 1,
+        ]);
+
+        $checkout = ItemCheckout::where('item_id', $item->id)->first();
+        $this->assertNull($checkout->expected_return_at);
+    }
+
+    public function test_overdue_checkout_is_detected(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $item = $location->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Create an overdue checkout
+        $overdueCheckout = $item->checkouts()->create([
+            'user_id' => $user->id,
+            'quantity' => 2,
+            'checked_out_at' => now()->subDays(10),
+            'expected_return_at' => now()->subDays(3),
+        ]);
+
+        // Create a non-overdue checkout
+        $activeCheckout = $item->checkouts()->create([
+            'user_id' => $user->id,
+            'quantity' => 1,
+            'checked_out_at' => now()->subDays(1),
+            'expected_return_at' => now()->addDays(7),
+        ]);
+
+        $this->assertTrue($overdueCheckout->isOverdue());
+        $this->assertFalse($activeCheckout->isOverdue());
+
+        // Test overdue scope
+        $overdueCheckouts = ItemCheckout::overdue()->get();
+        $this->assertTrue($overdueCheckouts->contains($overdueCheckout));
+        $this->assertFalse($overdueCheckouts->contains($activeCheckout));
+    }
+
+    public function test_checkout_prevents_overbooking_without_confirmation(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $item = $location->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+        ]);
+
+        // Try to checkout more than available
+        $response = $this->actingAs($user)->post(route('locations.items.checkout', [$location, $item]), [
+            'quantity' => 10,
+            'expected_return_at' => now()->addDays(7)->toDateTimeString(),
+        ]);
+
+        $response->assertSessionHasErrors(['overbook_warning']);
+    }
+
+    public function test_checkout_allows_overbooking_with_confirmation(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $item = $location->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+        ]);
+
+        // Checkout more than available with confirmation
+        $response = $this->actingAs($user)->post(route('locations.items.checkout', [$location, $item]), [
+            'quantity' => 10,
+            'expected_return_at' => now()->addDays(7)->toDateTimeString(),
+            'confirm_overbook' => true,
+        ]);
+
+        $response->assertRedirect(route('locations.items.show', [$location, $item]));
+
+        $this->assertDatabaseHas('item_checkouts', [
+            'item_id' => $item->id,
+            'user_id' => $user->id,
+            'quantity' => 10,
+        ]);
+    }
+
+    public function test_cannot_checkin_already_returned_item(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $item = $location->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $checkout = $item->checkouts()->create([
+            'user_id' => $user->id,
+            'quantity' => 2,
+            'checked_out_at' => now()->subDays(5),
+            'returned_at' => now()->subDays(1),
+        ]);
+
+        $response = $this->actingAs($user)->post(route('locations.items.checkin', [$location, $item, $checkout]));
+
+        $response->assertSessionHasErrors(['checkout']);
+    }
+
     public function test_low_stock_scope_works(): void
     {
         $user = User::factory()->create();
