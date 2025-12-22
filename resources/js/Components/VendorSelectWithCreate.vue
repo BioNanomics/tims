@@ -6,9 +6,9 @@ interface Vendor {
     id: number;
     name: string;
     is_global: boolean;
-    website?: string;
-    customer_service_email?: string;
-    customer_service_phone?: string;
+    website?: string | null;
+    customer_service_email?: string | null;
+    customer_service_phone?: string | null;
 }
 
 const props = defineProps<{

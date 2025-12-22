@@ -14,6 +14,7 @@ import CategoryTreeSelect, { type CategoryWithHierarchy } from '@/Components/Cat
 import VendorPreferenceButtons from '@/Components/VendorPreferenceButtons.vue';
 import StorageLocationInput, { type StorageLocationNode } from '@/Components/StorageLocationInput.vue';
 import VendorSelectWithCreate from '@/Components/VendorSelectWithCreate.vue';
+import { parseVendorUrl } from '@/Utils/vendorUrlParser';
 
 interface Location {
     id: number;
@@ -24,6 +25,7 @@ interface Vendor {
     id: number;
     name: string;
     is_global: boolean;
+    website?: string | null;
 }
 
 interface CustomField {
@@ -141,6 +143,32 @@ const handleVendorCreated = (vendor: Vendor) => {
     localVendors.value.push(vendor);
 };
 
+/**
+ * Handle paste event on product link field to auto-populate vendor and item number
+ */
+const handleProductLinkPaste = (event: ClipboardEvent, index: number) => {
+    const pastedText = event.clipboardData?.getData('text')?.trim();
+    if (!pastedText) return;
+
+    // Only process if it looks like a URL
+    if (!pastedText.startsWith('http://') && !pastedText.startsWith('https://')) {
+        return;
+    }
+
+    const result = parseVendorUrl(pastedText, localVendors.value);
+    const vendorAssoc = form.vendors[index];
+
+    // Auto-select vendor if matched and not already selected
+    if (result.vendor && !vendorAssoc.vendor_id) {
+        vendorAssoc.vendor_id = result.vendor.id;
+    }
+
+    // Auto-fill product number if extracted and field is empty
+    if (result.productNumber && !vendorAssoc.item_number) {
+        vendorAssoc.item_number = result.productNumber;
+    }
+};
+
 const submit = () => {
     form.post(route('locations.items.store', props.location.id));
 };
@@ -246,9 +274,15 @@ const submit = () => {
                                         <InputError :message="(form.errors as any)[`vendors.${index}.item_number`]" class="mt-1 text-xs" />
                                     </div>
                                     <!-- Product Link -->
-                                    <div class="flex-1 min-w-[120px]">
+                                    <div class="flex-1 min-w-[120px]" @paste="handleProductLinkPaste($event, index)">
                                         <InputLabel :for="`product_link_${index}`" value="Link" class="text-xs" />
-                                        <TextInput :id="`product_link_${index}`" v-model="vendorAssoc.product_link" type="url" class="mt-1 block w-full text-sm" placeholder="https://..." />
+                                        <TextInput
+                                            :id="`product_link_${index}`"
+                                            v-model="vendorAssoc.product_link"
+                                            type="url"
+                                            class="mt-1 block w-full text-sm"
+                                            placeholder="https://..."
+                                        />
                                         <InputError :message="(form.errors as any)[`vendors.${index}.product_link`]" class="mt-1 text-xs" />
                                     </div>
                                     <!-- Preference Buttons -->
