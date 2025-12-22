@@ -130,30 +130,6 @@ describe('extractProductNumber', () => {
         });
     });
 
-    describe('AndyMark', () => {
-        it('extracts am- pattern product number', () => {
-            expect(extractProductNumber('https://www.andymark.com/products/am-3461')).toBe('am-3461');
-        });
-    });
-
-    describe('VEX Robotics', () => {
-        it('extracts VEX product number', () => {
-            expect(extractProductNumber('https://www.vexrobotics.com/276-4847.html')).toBe('276-4847');
-        });
-    });
-
-    describe('West Coast Products', () => {
-        it('extracts WCP product number', () => {
-            expect(extractProductNumber('https://www.wcproducts.com/products/wcp-0925')).toBe('WCP-0925');
-        });
-    });
-
-    describe('ThriftyBot', () => {
-        it('extracts product slug', () => {
-            expect(extractProductNumber('https://www.thethriftybot.com/products/thrifty-swerve-module')).toBe('thrifty-swerve-module');
-        });
-    });
-
     describe('SparkFun', () => {
         it('extracts product ID', () => {
             expect(extractProductNumber('https://www.sparkfun.com/products/14574')).toBe('14574');

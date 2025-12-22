@@ -27,29 +27,11 @@ const PRODUCT_PATTERNS: Record<string, ProductPattern[]> = {
         // The (?:\?|$) allows matching before query string or at end
         { regex: /\/(rev-[\d]+-[\d]+)\/?(?:\?|$)/i, transform: (m) => m.toUpperCase() },
     ],
-    'andymark.com': [
-        // https://www.andymark.com/products/am-3461
-        { regex: /\/(am-\d+[a-z]?)\/?(?:\?|$)/i, transform: (m) => m.toLowerCase() },
-        { regex: /\/products\/(am-\d+[a-z]?)/i, transform: (m) => m.toLowerCase() },
-    ],
-    'vexrobotics.com': [
-        // https://www.vexrobotics.com/276-4847.html
-        { regex: /\/(\d{3}-\d{4})(?:\.html)?/i },
-    ],
-    'wcproducts.com': [
-        // https://wcproducts.com/products/wcp-0925
-        { regex: /\/(wcp-\d+)\/?(?:\?|$)/i, transform: (m) => m.toUpperCase() },
-        { regex: /\/products\/(wcp-\d+)/i, transform: (m) => m.toUpperCase() },
-    ],
     'mcmaster.com': [
         // https://www.mcmaster.com/91251A518/
         { regex: /\/(\d+[A-Z]\d+)\/?(?:\?|$)/i, transform: (m) => m.toUpperCase() },
         // https://www.mcmaster.com/catalog/123/456/91251A518
         { regex: /\/catalog\/[\d\/]*(\d+[A-Z]\d+)/i, transform: (m) => m.toUpperCase() },
-    ],
-    'thethriftybot.com': [
-        // https://www.thethriftybot.com/products/thrifty-swerve-module
-        { regex: /\/products\/([\w-]+)\/?(?:\?|$)/i },
     ],
     'digikey.com': [
         // https://www.digikey.com/en/products/detail/texas-instruments/296-1395-ND/123
@@ -74,10 +56,6 @@ const PRODUCT_PATTERNS: Record<string, ProductPattern[]> = {
     'grainger.com': [
         // https://www.grainger.com/product/1RUE2
         { regex: /\/product\/([A-Z0-9]+)/i, transform: (m) => m.toUpperCase() },
-    ],
-    'swervedrivespecialties.com': [
-        // https://www.swervedrivespecialties.com/products/mk4i-swerve-module
-        { regex: /\/products\/([\w-]+)\/?(?:\?|$)/i },
     ],
     'playingwithfusion.com': [
         // https://www.playingwithfusion.com/productview.php?pdid=133
