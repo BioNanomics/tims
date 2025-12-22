@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Location;
+use App\Models\LocationContact;
 use App\Models\TrustRelationship;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -602,5 +603,174 @@ class TrustRelationshipTest extends TestCase
         $this->assertEquals('always', $trustRelationship->requester_charge_setting);
         $this->assertTrue($trustRelationship->emergency_override);
         $this->assertEquals('Test notes', $trustRelationship->notes);
+    }
+
+    public function test_show_page_includes_partner_location_details_from_requester_perspective(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create([
+            'description' => 'Location 1 Description',
+            'contact_email' => 'location1@example.com',
+            'contact_phone' => '555-111-1111',
+        ]);
+        $location2 = Location::factory()->create([
+            'description' => 'Location 2 Description',
+            'contact_email' => 'location2@example.com',
+            'contact_phone' => '555-222-2222',
+        ]);
+
+        $location1->addUser($user, 'owner');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        $response = $this->actingAs($user)->get(route('locations.trust-relationships.show', [
+            'location' => $location1,
+            'trustRelationship' => $trustRelationship,
+        ]));
+
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Trust/Show')
+            ->where('partnerLocation.id', $location2->id)
+            ->where('partnerLocation.name', $location2->name)
+            ->where('partnerLocation.description', 'Location 2 Description')
+            ->where('partnerLocation.contact_email', 'location2@example.com')
+            ->where('partnerLocation.contact_phone', '555-222-2222')
+        );
+    }
+
+    public function test_show_page_includes_partner_location_details_from_requested_perspective(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create([
+            'description' => 'Location 1 Description',
+            'contact_email' => 'location1@example.com',
+            'contact_phone' => '555-111-1111',
+        ]);
+        $location2 = Location::factory()->create([
+            'description' => 'Location 2 Description',
+            'contact_email' => 'location2@example.com',
+            'contact_phone' => '555-222-2222',
+        ]);
+
+        $location2->addUser($user, 'owner');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        $response = $this->actingAs($user)->get(route('locations.trust-relationships.show', [
+            'location' => $location2,
+            'trustRelationship' => $trustRelationship,
+        ]));
+
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Trust/Show')
+            ->where('partnerLocation.id', $location1->id)
+            ->where('partnerLocation.name', $location1->name)
+            ->where('partnerLocation.description', 'Location 1 Description')
+            ->where('partnerLocation.contact_email', 'location1@example.com')
+            ->where('partnerLocation.contact_phone', '555-111-1111')
+        );
+    }
+
+    public function test_show_page_includes_only_contacts_with_display_to_trusted_enabled(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location1->addUser($user, 'owner');
+
+        // Create contacts for location2 (the partner location)
+        $visibleContact1 = LocationContact::create([
+            'location_id' => $location2->id,
+            'name' => 'Visible Contact 1',
+            'email' => 'visible1@example.com',
+            'display_to_trusted' => true,
+        ]);
+
+        $visibleContact2 = LocationContact::create([
+            'location_id' => $location2->id,
+            'name' => 'Visible Contact 2',
+            'email' => 'visible2@example.com',
+            'display_to_trusted' => true,
+        ]);
+
+        $hiddenContact = LocationContact::create([
+            'location_id' => $location2->id,
+            'name' => 'Hidden Contact',
+            'email' => 'hidden@example.com',
+            'display_to_trusted' => false,
+        ]);
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        $response = $this->actingAs($user)->get(route('locations.trust-relationships.show', [
+            'location' => $location1,
+            'trustRelationship' => $trustRelationship,
+        ]));
+
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Trust/Show')
+            ->has('partnerContacts', 2)
+            ->where('partnerContacts.0.name', 'Visible Contact 1')
+            ->where('partnerContacts.0.email', 'visible1@example.com')
+            ->where('partnerContacts.1.name', 'Visible Contact 2')
+            ->where('partnerContacts.1.email', 'visible2@example.com')
+        );
+    }
+
+    public function test_show_page_excludes_contacts_with_display_to_trusted_disabled(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location1->addUser($user, 'owner');
+
+        // Create only hidden contacts for location2
+        LocationContact::create([
+            'location_id' => $location2->id,
+            'name' => 'Hidden Contact 1',
+            'email' => 'hidden1@example.com',
+            'display_to_trusted' => false,
+        ]);
+
+        LocationContact::create([
+            'location_id' => $location2->id,
+            'name' => 'Hidden Contact 2',
+            'email' => 'hidden2@example.com',
+            'display_to_trusted' => false,
+        ]);
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        $response = $this->actingAs($user)->get(route('locations.trust-relationships.show', [
+            'location' => $location1,
+            'trustRelationship' => $trustRelationship,
+        ]));
+
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Trust/Show')
+            ->has('partnerContacts', 0) // Should have no contacts
+        );
     }
 }
