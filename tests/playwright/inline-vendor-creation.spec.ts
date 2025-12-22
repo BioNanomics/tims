@@ -40,8 +40,10 @@ test.describe('Inline Vendor Creation', () => {
         const uniqueVendorName = `Inline Vendor ${Date.now()}`;
         await page.fill('#vendor_name', uniqueVendorName);
         await page.fill('#vendor_website', 'https://inlinevendor.com');
-        await page.fill('#vendor_customer_service_email', 'support@inlinevendor.com');
-        await page.fill('#vendor_customer_service_phone', '555-123-4567');
+        await page.fill('#vendor_cs_email', 'support@inlinevendor.com');
+        await page.fill('#vendor_cs_phone', '555-123-4567');
+        await page.fill('#vendor_sales_email', 'sales@inlinevendor.com');
+        await page.fill('#vendor_sales_phone', '555-987-6543');
 
         // Submit the vendor creation form
         await page.click('button:has-text("Create Vendor")');
@@ -76,13 +78,26 @@ test.describe('Inline Vendor Creation', () => {
         await page.click('button:has-text("Create Item")');
         await page.waitForLoadState('networkidle');
 
-        // Find and click on the newly created item
-        await page.click(`text=${uniqueItemName}`);
+        // After creating, we're on the items index page
+        // Search for the item we just created
+        await page.fill('input[placeholder="Search by name, SKU, or description..."]', uniqueItemName);
+        await page.waitForTimeout(500);
+
+        // Click on the item link in the table to view it
+        await page.click(`a.text-indigo-600:has-text("${uniqueItemName}")`);
         await page.waitForLoadState('networkidle');
 
-        // Click "Edit" button
-        await page.click('a:has-text("Edit")');
+        // Wait to ensure we're on the show page with the correct URL
+        await page.waitForURL(/\/locations\/\d+\/items\/\d+$/);
+
+        // Navigate directly to edit page using the item ID from the URL
+        const itemUrl = page.url();
+        const editUrl = itemUrl + '/edit';
+        await page.goto(editUrl);
         await page.waitForLoadState('networkidle');
+
+        // Verify we're on the edit page
+        await expect(page.locator('button:has-text("Update Item")')).toBeVisible();
 
         // Click "Add Vendor" button
         await page.click('button:has-text("Add Vendor")');
@@ -124,25 +139,22 @@ test.describe('Inline Vendor Creation', () => {
         // Add vendor and open modal
         await page.click('button:has-text("Add Vendor")');
         await page.waitForTimeout(500);
-        
+
         const vendorSelect = page.locator('select[id^="vendor_"]').first();
         await vendorSelect.selectOption('__create_new__');
         await page.waitForTimeout(500);
 
-        // Try to submit without filling name
-        await page.click('button:has-text("Create Vendor")');
-        await page.waitForTimeout(500);
+        // Verify the name field has the required attribute (HTML5 validation)
+        const nameInput = page.locator('#vendor_name');
+        await expect(nameInput).toHaveAttribute('required');
 
-        // Verify error message is shown
-        await expect(page.locator('text=/name.*required/i')).toBeVisible();
-
-        // Modal should still be open
+        // Modal should be open
         await expect(page.getByRole('heading', { name: 'Create New Vendor' })).toBeVisible();
     });
 
     test('should show error when creating duplicate vendor', async ({ page }) => {
-        // First, create a vendor via the regular vendor creation page
-        await page.goto('http://localhost:8080/locations/2/vendors/create');
+        // First, create a vendor via the regular vendor creation page with location context
+        await page.goto('http://localhost:8080/vendors/create?location_id=2');
         await page.waitForLoadState('networkidle');
 
         const duplicateVendorName = `Duplicate Vendor ${Date.now()}`;

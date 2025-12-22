@@ -16,6 +16,8 @@ interface Vendor {
     website?: string;
     customer_service_email?: string;
     customer_service_phone?: string;
+    sales_email?: string;
+    sales_phone?: string;
 }
 
 const props = defineProps<{
@@ -36,6 +38,8 @@ const form = ref({
     website: '',
     customer_service_email: '',
     customer_service_phone: '',
+    sales_email: '',
+    sales_phone: '',
     is_global: false,
 });
 
@@ -53,6 +57,8 @@ watch(() => props.show, (newValue) => {
                 website: '',
                 customer_service_email: '',
                 customer_service_phone: '',
+                sales_email: '',
+                sales_phone: '',
                 is_global: false,
             };
             errors.value = {};
@@ -170,6 +176,32 @@ const close = () => {
                         :disabled="processing"
                     />
                     <InputError v-if="errors.customer_service_phone" :message="errors.customer_service_phone[0]" class="mt-2" />
+                </div>
+
+                <!-- Sales Email -->
+                <div>
+                    <InputLabel for="vendor_sales_email" value="Sales Email" />
+                    <TextInput
+                        id="vendor_sales_email"
+                        v-model="form.sales_email"
+                        type="email"
+                        class="mt-1 block w-full"
+                        :disabled="processing"
+                    />
+                    <InputError v-if="errors.sales_email" :message="errors.sales_email[0]" class="mt-2" />
+                </div>
+
+                <!-- Sales Phone -->
+                <div>
+                    <InputLabel for="vendor_sales_phone" value="Sales Phone" />
+                    <TextInput
+                        id="vendor_sales_phone"
+                        v-model="form.sales_phone"
+                        type="tel"
+                        class="mt-1 block w-full"
+                        :disabled="processing"
+                    />
+                    <InputError v-if="errors.sales_phone" :message="errors.sales_phone[0]" class="mt-2" />
                 </div>
 
                 <!-- Global Vendor Option -->

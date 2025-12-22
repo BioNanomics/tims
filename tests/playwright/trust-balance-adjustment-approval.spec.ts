@@ -23,9 +23,9 @@ test.describe('Trust Balance Adjustment Approval Workflow', () => {
         // Should see trust relationships page
         await expect(page.locator('text=Trust Relationships - Team Alpha')).toBeVisible();
 
-        // Click on the first trust relationship row to navigate to detail page
-        // The first approved relationship should be clickable
-        const trustRelationshipRow = page.locator('a[href*="/locations/2/trust-relationships/"]').first();
+        // Click on the first approved trust relationship row to navigate to detail page
+        // Trust relationships are rendered as table rows with click handlers
+        const trustRelationshipRow = page.locator('tbody tr.hover\\:bg-gray-50').first();
         await trustRelationshipRow.click();
         await page.waitForLoadState('networkidle');
 
@@ -60,8 +60,8 @@ test.describe('Trust Balance Adjustment Approval Workflow', () => {
         // Navigate to Team Alpha's trust relationships page
         await page.goto('http://localhost:8080/locations/2/trust-relationships');
 
-        // Click on the first trust relationship row to navigate to detail page
-        const trustRelationshipRow = page.locator('a[href*="/locations/2/trust-relationships/"]').first();
+        // Click on the first approved trust relationship row to navigate to detail page
+        const trustRelationshipRow = page.locator('tbody tr.hover\\:bg-gray-50').first();
         await trustRelationshipRow.click();
         await page.waitForLoadState('networkidle');
 
@@ -91,7 +91,7 @@ test.describe('Trust Balance Adjustment Approval Workflow', () => {
     test('should display pending incoming requests for approval', async ({ page, context }) => {
         // First, create a request from Team Alpha
         await page.goto('http://localhost:8080/locations/2/trust-relationships');
-        const trustRelationshipRow = page.locator('a[href*="/locations/2/trust-relationships/"]').first();
+        const trustRelationshipRow = page.locator('tbody tr.hover\\:bg-gray-50').first();
         await trustRelationshipRow.click();
         await page.waitForLoadState('networkidle');
         const showFormButton = page.locator('button:has-text("Show Form")').first();
@@ -103,7 +103,12 @@ test.describe('Trust Balance Adjustment Approval Workflow', () => {
 
         // Logout and login as Central Supply owner
         await page.context().clearCookies();
-        await page.goto('http://localhost:8080/login');
+        await page.evaluate(() => {
+            localStorage.clear();
+            sessionStorage.clear();
+        });
+        await page.goto('http://localhost:8080/login', { waitUntil: 'networkidle' });
+        await page.waitForSelector('#email', { state: 'visible' });
         await page.fill('#email', 'supplier-owner@tims.local');
         await page.fill('#password', 'password');
         await page.click('button:has-text("Log in")');
@@ -111,12 +116,13 @@ test.describe('Trust Balance Adjustment Approval Workflow', () => {
 
         // Navigate to Central Supply's trust relationships and click on Team Alpha relationship
         await page.goto('http://localhost:8080/locations/1/trust-relationships');
-        const centralSupplyTrustRow = page.locator('a[href*="/locations/1/trust-relationships/"]').first();
+        // Click on the row that contains "Team Alpha" text
+        const centralSupplyTrustRow = page.locator('tbody tr:has-text("Team Alpha")');
         await centralSupplyTrustRow.click();
         await page.waitForLoadState('networkidle');
 
         // Should see the pending request from Team Alpha in "Pending Incoming Requests" section
-        await expect(page.locator('text=Pending Incoming Requests')).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Pending Incoming Requests' })).toBeVisible();
         await expect(page.locator('text=$75.00').first()).toBeVisible();
         await expect(page.locator('text=Request from Location 1').first()).toBeVisible();
 
@@ -128,7 +134,7 @@ test.describe('Trust Balance Adjustment Approval Workflow', () => {
     test('should approve a balance adjustment request', async ({ page, context }) => {
         // Create a request from Team Alpha
         await page.goto('http://localhost:8080/locations/2/trust-relationships');
-        const trustRelationshipRow = page.locator('a[href*="/locations/2/trust-relationships/"]').first();
+        const trustRelationshipRow = page.locator('tbody tr.hover\\:bg-gray-50').first();
         await trustRelationshipRow.click();
         await page.waitForLoadState('networkidle');
         const showFormButton = page.locator('button:has-text("Show Form")').first();
@@ -140,7 +146,12 @@ test.describe('Trust Balance Adjustment Approval Workflow', () => {
 
         // Logout and login as Central Supply owner
         await page.context().clearCookies();
-        await page.goto('http://localhost:8080/login');
+        await page.evaluate(() => {
+            localStorage.clear();
+            sessionStorage.clear();
+        });
+        await page.goto('http://localhost:8080/login', { waitUntil: 'networkidle' });
+        await page.waitForSelector('#email', { state: 'visible' });
         await page.fill('#email', 'supplier-owner@tims.local');
         await page.fill('#password', 'password');
         await page.click('button:has-text("Log in")');
@@ -148,7 +159,7 @@ test.describe('Trust Balance Adjustment Approval Workflow', () => {
 
         // Navigate to Central Supply's trust relationships and click on Team Alpha relationship
         await page.goto('http://localhost:8080/locations/1/trust-relationships');
-        const centralSupplyTrustRow = page.locator('a[href*="/locations/1/trust-relationships/"]').first();
+        const centralSupplyTrustRow = page.locator('tbody tr:has-text("Team Alpha")');
         await centralSupplyTrustRow.click();
         await page.waitForLoadState('networkidle');
 
@@ -166,7 +177,7 @@ test.describe('Trust Balance Adjustment Approval Workflow', () => {
     test('should reject a balance adjustment request', async ({ page, context }) => {
         // Create a request from Team Alpha
         await page.goto('http://localhost:8080/locations/2/trust-relationships');
-        const trustRelationshipRow = page.locator('a[href*="/locations/2/trust-relationships/"]').first();
+        const trustRelationshipRow = page.locator('tbody tr.hover\\:bg-gray-50').first();
         await trustRelationshipRow.click();
         await page.waitForLoadState('networkidle');
         const showFormButton = page.locator('button:has-text("Show Form")').first();
@@ -178,7 +189,12 @@ test.describe('Trust Balance Adjustment Approval Workflow', () => {
 
         // Logout and login as Central Supply owner
         await page.context().clearCookies();
-        await page.goto('http://localhost:8080/login');
+        await page.evaluate(() => {
+            localStorage.clear();
+            sessionStorage.clear();
+        });
+        await page.goto('http://localhost:8080/login', { waitUntil: 'networkidle' });
+        await page.waitForSelector('#email', { state: 'visible' });
         await page.fill('#email', 'supplier-owner@tims.local');
         await page.fill('#password', 'password');
         await page.click('button:has-text("Log in")');
@@ -186,7 +202,7 @@ test.describe('Trust Balance Adjustment Approval Workflow', () => {
 
         // Navigate to Central Supply's trust relationships and click on Team Alpha relationship
         await page.goto('http://localhost:8080/locations/1/trust-relationships');
-        const centralSupplyTrustRow = page.locator('a[href*="/locations/1/trust-relationships/"]').first();
+        const centralSupplyTrustRow = page.locator('tbody tr:has-text("Team Alpha")');
         await centralSupplyTrustRow.click();
         await page.waitForLoadState('networkidle');
 
@@ -204,7 +220,7 @@ test.describe('Trust Balance Adjustment Approval Workflow', () => {
     test('should show rejected status in requester\'s "Pending Outgoing Requests" section', async ({ page, context }) => {
         // Create a request from Team Alpha
         await page.goto('http://localhost:8080/locations/2/trust-relationships');
-        const trustRelationshipRow = page.locator('a[href*="/locations/2/trust-relationships/"]').first();
+        const trustRelationshipRow = page.locator('tbody tr.hover\\:bg-gray-50').first();
         await trustRelationshipRow.click();
         await page.waitForLoadState('networkidle');
         const showFormButton = page.locator('button:has-text("Show Form")').first();
@@ -216,13 +232,18 @@ test.describe('Trust Balance Adjustment Approval Workflow', () => {
 
         // Logout and login as Central Supply owner and reject
         await page.context().clearCookies();
-        await page.goto('http://localhost:8080/login');
+        await page.evaluate(() => {
+            localStorage.clear();
+            sessionStorage.clear();
+        });
+        await page.goto('http://localhost:8080/login', { waitUntil: 'networkidle' });
+        await page.waitForSelector('#email', { state: 'visible' });
         await page.fill('#email', 'supplier-owner@tims.local');
         await page.fill('#password', 'password');
         await page.click('button:has-text("Log in")');
         await page.waitForURL('**/dashboard');
         await page.goto('http://localhost:8080/locations/1/trust-relationships');
-        const centralSupplyTrustRow = page.locator('a[href*="/locations/1/trust-relationships/"]').first();
+        const centralSupplyTrustRow = page.locator('tbody tr:has-text("Team Alpha")');
         await centralSupplyTrustRow.click();
         await page.waitForLoadState('networkidle');
         await page.locator('button:has-text("Reject")').first().click();
@@ -230,13 +251,18 @@ test.describe('Trust Balance Adjustment Approval Workflow', () => {
 
         // Logout and go back to Team Alpha to check pending requests
         await page.context().clearCookies();
-        await page.goto('http://localhost:8080/login');
+        await page.evaluate(() => {
+            localStorage.clear();
+            sessionStorage.clear();
+        });
+        await page.goto('http://localhost:8080/login', { waitUntil: 'networkidle' });
+        await page.waitForSelector('#email', { state: 'visible' });
         await page.fill('#email', 'team1-owner@tims.local');
         await page.fill('#password', 'password');
         await page.click('button:has-text("Log in")');
         await page.waitForURL('**/dashboard');
         await page.goto('http://localhost:8080/locations/2/trust-relationships');
-        const teamAlphaTrustRow = page.locator('a[href*="/locations/2/trust-relationships/"]').first();
+        const teamAlphaTrustRow = page.locator('tbody tr.hover\\:bg-gray-50').first();
         await teamAlphaTrustRow.click();
         await page.waitForLoadState('networkidle');
 
@@ -248,7 +274,7 @@ test.describe('Trust Balance Adjustment Approval Workflow', () => {
     test('should prevent non-counterparty from approving request', async ({ page, context }) => {
         // Create a request from Team Alpha to Central Supply
         await page.goto('http://localhost:8080/locations/2/trust-relationships');
-        const trustRelationshipRow = page.locator('a[href*="/locations/2/trust-relationships/"]').first();
+        const trustRelationshipRow = page.locator('tbody tr.hover\\:bg-gray-50').first();
         await trustRelationshipRow.click();
         await page.waitForLoadState('networkidle');
         const showFormButton = page.locator('button:has-text("Show Form")').first();
@@ -272,7 +298,7 @@ test.describe('Trust Balance Adjustment Approval Workflow', () => {
     test('should prevent double-processing of requests', async ({ page, context }) => {
         // Create a request from Team Alpha
         await page.goto('http://localhost:8080/locations/2/trust-relationships');
-        const trustRelationshipRow = page.locator('a[href*="/locations/2/trust-relationships/"]').first();
+        const trustRelationshipRow = page.locator('tbody tr.hover\\:bg-gray-50').first();
         await trustRelationshipRow.click();
         await page.waitForLoadState('networkidle');
         const showFormButton = page.locator('button:has-text("Show Form")').first();
@@ -284,7 +310,12 @@ test.describe('Trust Balance Adjustment Approval Workflow', () => {
 
         // Logout and login as Central Supply owner
         await page.context().clearCookies();
-        await page.goto('http://localhost:8080/login');
+        await page.evaluate(() => {
+            localStorage.clear();
+            sessionStorage.clear();
+        });
+        await page.goto('http://localhost:8080/login', { waitUntil: 'networkidle' });
+        await page.waitForSelector('#email', { state: 'visible' });
         await page.fill('#email', 'supplier-owner@tims.local');
         await page.fill('#password', 'password');
         await page.click('button:has-text("Log in")');
@@ -292,7 +323,7 @@ test.describe('Trust Balance Adjustment Approval Workflow', () => {
 
         // Approve the request
         await page.goto('http://localhost:8080/locations/1/trust-relationships');
-        const centralSupplyTrustRow = page.locator('a[href*="/locations/1/trust-relationships/"]').first();
+        const centralSupplyTrustRow = page.locator('tbody tr:has-text("Team Alpha")');
         await centralSupplyTrustRow.click();
         await page.waitForLoadState('networkidle');
         await page.locator('button:has-text("Approve")').first().click();
@@ -309,8 +340,8 @@ test.describe('Trust Balance Adjustment Approval Workflow', () => {
         // Navigate to trust relationships
         await page.goto('http://localhost:8080/locations/2/trust-relationships');
 
-        // Click on the first trust relationship row to navigate to detail page
-        const trustRelationshipRow = page.locator('a[href*="/locations/2/trust-relationships/"]').first();
+        // Click on the first approved trust relationship row to navigate to detail page
+        const trustRelationshipRow = page.locator('tbody tr.hover\\:bg-gray-50').first();
         await trustRelationshipRow.click();
         await page.waitForLoadState('networkidle');
 

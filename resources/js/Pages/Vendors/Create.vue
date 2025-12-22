@@ -23,6 +23,8 @@ const form = useForm({
     name: '',
     customer_service_email: '',
     customer_service_phone: '',
+    sales_email: '',
+    sales_phone: '',
     website: '',
     is_global: true,  // Default to requesting global status
     location_id: props.location?.id ?? null,
@@ -99,6 +101,28 @@ const submit = () => {
                                     class="mt-1 block w-full"
                                 />
                                 <InputError :message="form.errors.customer_service_phone" class="mt-2" />
+                            </div>
+
+                            <div>
+                                <InputLabel for="sales_email" value="Sales Email" />
+                                <TextInput
+                                    id="sales_email"
+                                    v-model="form.sales_email"
+                                    type="email"
+                                    class="mt-1 block w-full"
+                                />
+                                <InputError :message="form.errors.sales_email" class="mt-2" />
+                            </div>
+
+                            <div>
+                                <InputLabel for="sales_phone" value="Sales Phone" />
+                                <TextInput
+                                    id="sales_phone"
+                                    v-model="form.sales_phone"
+                                    type="tel"
+                                    class="mt-1 block w-full"
+                                />
+                                <InputError :message="form.errors.sales_phone" class="mt-2" />
                             </div>
 
                             <div>

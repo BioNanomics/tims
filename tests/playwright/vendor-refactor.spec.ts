@@ -46,6 +46,8 @@ test.describe('Vendor Management Refactor', () => {
         await page.fill('#name', uniqueName);
         await page.fill('#customer_service_email', 'support@testvendor.com');
         await page.fill('#customer_service_phone', '555-555-1234'); // Must have 10+ digits
+        await page.fill('#sales_email', 'sales@testvendor.com');
+        await page.fill('#sales_phone', '555-555-5678');
         await page.fill('#website', 'https://testvendor.com');
 
         const isGlobalCheckbox = page.locator('#is_global');
@@ -94,6 +96,8 @@ test.describe('Vendor Management Refactor', () => {
         await expect(page.locator('#name')).toBeVisible();
         await expect(page.locator('#customer_service_email')).toBeVisible();
         await expect(page.locator('#customer_service_phone')).toBeVisible();
+        await expect(page.locator('#sales_email')).toBeVisible();
+        await expect(page.locator('#sales_phone')).toBeVisible();
         await expect(page.locator('#website')).toBeVisible();
     });
 

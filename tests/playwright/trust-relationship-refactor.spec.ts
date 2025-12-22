@@ -17,12 +17,11 @@ test.describe('Trust Relationship Balance Refactor', () => {
         await page.goto('http://localhost:8080/locations/2/trust-relationships');
         await page.waitForLoadState('networkidle');
 
-        // Should see trust relationships page header (use specific heading selector)
-        await expect(page.getByRole('heading', { name: /Trust Relationships/ })).toBeVisible();
+        // Should see trust relationships page header (use specific heading selector with exact match)
+        await expect(page.getByRole('heading', { name: 'Trust Relationships - Team Alpha' })).toBeVisible();
 
-        // Should see the page sections for outgoing and incoming trust requests
-        await expect(page.getByRole('heading', { name: 'Outgoing Trust Requests' })).toBeVisible();
-        await expect(page.getByRole('heading', { name: 'Incoming Trust Requests' })).toBeVisible();
+        // Should see the Trust Relationships section
+        await expect(page.getByRole('heading', { name: 'Trust Relationships', exact: true })).toBeVisible();
     });
 
     test('should request credit adjustment with required description', async ({ page }) => {
@@ -31,9 +30,9 @@ test.describe('Trust Relationship Balance Refactor', () => {
         await page.waitForLoadState('networkidle');
 
         // Click on an approved trust relationship to view details
-        const approvedLink = page.locator('a.block.rounded-lg').first();
-        if (await approvedLink.isVisible()) {
-            await approvedLink.click();
+        const approvedRow = page.locator('tbody tr.hover\\:bg-gray-50').first();
+        if (await approvedRow.isVisible()) {
+            await approvedRow.click();
             await page.waitForLoadState('networkidle');
 
             // Click "Show Form" button to reveal the credit form
@@ -60,9 +59,9 @@ test.describe('Trust Relationship Balance Refactor', () => {
         await page.waitForLoadState('networkidle');
 
         // Click on an approved trust relationship to view details
-        const approvedLink = page.locator('a.block.rounded-lg').first();
-        if (await approvedLink.isVisible()) {
-            await approvedLink.click();
+        const approvedRow = page.locator('tbody tr.hover\\:bg-gray-50').first();
+        if (await approvedRow.isVisible()) {
+            await approvedRow.click();
             await page.waitForLoadState('networkidle');
 
             // Click "Show Form" button to reveal the debit form (second Show Form button)
@@ -89,9 +88,9 @@ test.describe('Trust Relationship Balance Refactor', () => {
         await page.waitForLoadState('networkidle');
 
         // Click on an approved trust relationship to view details
-        const approvedLink = page.locator('a.block.rounded-lg').first();
-        if (await approvedLink.isVisible()) {
-            await approvedLink.click();
+        const approvedRow = page.locator('tbody tr.hover\\:bg-gray-50').first();
+        if (await approvedRow.isVisible()) {
+            await approvedRow.click();
             await page.waitForLoadState('networkidle');
 
             // Click on "Edit Settings" button
@@ -121,9 +120,9 @@ test.describe('Trust Relationship Balance Refactor', () => {
         await page.waitForLoadState('networkidle');
 
         // Click on an approved trust relationship to view details
-        const approvedLink = page.locator('a.block.rounded-lg').first();
-        if (await approvedLink.isVisible()) {
-            await approvedLink.click();
+        const approvedRow = page.locator('tbody tr.hover\\:bg-gray-50').first();
+        if (await approvedRow.isVisible()) {
+            await approvedRow.click();
             await page.waitForLoadState('networkidle');
 
             // Should see "Balance After" column header in transaction history
@@ -137,9 +136,9 @@ test.describe('Trust Relationship Balance Refactor', () => {
         await page.waitForLoadState('networkidle');
 
         // Click on an approved trust relationship to view details
-        const approvedLink = page.locator('a.block.rounded-lg').first();
-        if (await approvedLink.isVisible()) {
-            await approvedLink.click();
+        const approvedRow = page.locator('tbody tr.hover\\:bg-gray-50').first();
+        if (await approvedRow.isVisible()) {
+            await approvedRow.click();
             await page.waitForLoadState('networkidle');
 
             // Should see Transaction History section

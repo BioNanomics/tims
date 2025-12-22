@@ -108,6 +108,7 @@ class VendorController extends Controller
         }
         // Creating a local vendor (no global status requested)
         else {
+            $validated['is_global'] = false;
             $validated['location_id'] = $location->id;
 
             // Check for duplicate local vendor at the same location (case-insensitive)
