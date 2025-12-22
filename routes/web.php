@@ -6,6 +6,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GlobalItemSearchController;
 use App\Http\Controllers\ItemCheckoutController;
 use App\Http\Controllers\ItemController;
+use App\Http\Controllers\ItemImportController;
 use App\Http\Controllers\LocationController;
 use App\Http\Controllers\LocationJoinController;
 use App\Http\Controllers\LocationMemberInvitationController;
@@ -244,6 +245,30 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('locations.storage-locations.reorder');
     Route::patch('/locations/{location}/storage-location-mode', [StorageLocationController::class, 'updateMode'])
         ->name('locations.storage-location-mode.update');
+
+    // Item import routes (must be before {item} routes to avoid matching "import" as an item ID)
+    Route::get('/locations/{location}/items/import', [ItemImportController::class, 'index'])
+        ->name('locations.items.import.index');
+    Route::post('/locations/{location}/items/import/upload', [ItemImportController::class, 'uploadFile'])
+        ->name('locations.items.import.upload');
+    Route::get('/locations/{location}/items/import/template', [ItemImportController::class, 'downloadTemplate'])
+        ->name('locations.items.import.template');
+    Route::get('/locations/{location}/items/import/{session}/parse', [ItemImportController::class, 'parseFile'])
+        ->name('locations.items.import.parse');
+    Route::get('/locations/{location}/items/import/{session}/suggested-mappings', [ItemImportController::class, 'getSuggestedMappings'])
+        ->name('locations.items.import.suggested-mappings');
+    Route::post('/locations/{location}/items/import/{session}/mapping', [ItemImportController::class, 'saveMapping'])
+        ->name('locations.items.import.mapping');
+    Route::get('/locations/{location}/items/import/{session}/validate', [ItemImportController::class, 'validateData'])
+        ->name('locations.items.import.validate');
+    Route::get('/locations/{location}/items/import/{session}/preview', [ItemImportController::class, 'previewImport'])
+        ->name('locations.items.import.preview');
+    Route::post('/locations/{location}/items/import/{session}/execute', [ItemImportController::class, 'executeImport'])
+        ->name('locations.items.import.execute');
+    Route::get('/locations/{location}/items/import/{session}/errors', [ItemImportController::class, 'downloadErrors'])
+        ->name('locations.items.import.errors');
+    Route::delete('/locations/{location}/items/import/{session}', [ItemImportController::class, 'destroy'])
+        ->name('locations.items.import.destroy');
 
     // Item routes
     Route::get('/locations/{location}/items', [ItemController::class, 'index'])

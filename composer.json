@@ -11,6 +11,8 @@
         "laravel/framework": "^12.0",
         "laravel/sanctum": "^4.0",
         "laravel/tinker": "^2.10.1",
+        "league/csv": "^9.27",
+        "phpoffice/phpspreadsheet": "^5.3",
         "symfony/http-client": "^8.0",
         "symfony/mailgun-mailer": "^7.4",
         "tightenco/ziggy": "^2.0"

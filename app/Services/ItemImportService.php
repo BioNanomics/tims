@@ -1,0 +1,1354 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Category;
+use App\Models\Item;
+use App\Models\ItemHistory;
+use App\Models\ItemImportSession;
+use App\Models\Location;
+use App\Models\User;
+use Illuminate\Support\Facades\Storage;
+use League\Csv\Reader;
+use League\Csv\Writer;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Csv;
+
+class ItemImportService
+{
+    /**
+     * Core item fields that can be imported.
+     */
+    public const IMPORTABLE_FIELDS = [
+        'name' => [
+            'label' => 'Name',
+            'required' => true,
+            'type' => 'string',
+        ],
+        'sku' => [
+            'label' => 'SKU',
+            'required' => false,
+            'type' => 'string',
+        ],
+        'price' => [
+            'label' => 'Price',
+            'required' => false,
+            'type' => 'decimal',
+        ],
+        'quantity_on_hand' => [
+            'label' => 'Quantity',
+            'required' => true,
+            'type' => 'integer',
+        ],
+        'restock_threshold' => [
+            'label' => 'Restock Threshold',
+            'required' => false,
+            'type' => 'integer',
+        ],
+        'consumable' => [
+            'label' => 'Consumable',
+            'required' => false,
+            'type' => 'boolean',
+        ],
+        'notes' => [
+            'label' => 'Notes',
+            'required' => false,
+            'type' => 'text',
+        ],
+        'storage_location' => [
+            'label' => 'Storage Location (Text)',
+            'required' => false,
+            'type' => 'string',
+        ],
+    ];
+
+    /**
+     * Maximum file size in bytes (5MB).
+     */
+    public const MAX_FILE_SIZE = 5 * 1024 * 1024;
+
+    /**
+     * Maximum number of rows to import.
+     */
+    public const MAX_ROWS = 10000;
+
+    /**
+     * Parse an uploaded file and return headers and sample data.
+     *
+     * @return array{headers: array, rows: array, total_rows: int}
+     * @throws \Exception
+     */
+    public function parseFile(string $filePath, string $fileName): array
+    {
+        $extension = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
+
+        return match ($extension) {
+            'csv' => $this->parseCsv($filePath),
+            'xlsx' => $this->parseExcel($filePath),
+            default => throw new \Exception("Unsupported file format: {$extension}"),
+        };
+    }
+
+    /**
+     * Parse a CSV file.
+     *
+     * @return array{headers: array, rows: array, total_rows: int}
+     */
+    protected function parseCsv(string $filePath): array
+    {
+        $fullPath = Storage::disk('local')->path($filePath);
+        
+        $csv = Reader::createFromPath($fullPath, 'r');
+        $csv->setHeaderOffset(0);
+        
+        $headers = $csv->getHeader();
+        $records = iterator_to_array($csv->getRecords());
+        
+        $totalRows = count($records);
+        
+        if ($totalRows > self::MAX_ROWS) {
+            throw new \Exception("File exceeds maximum row limit of " . self::MAX_ROWS);
+        }
+
+        // Get all rows for storage
+        $rows = array_values($records);
+
+        return [
+            'headers' => $headers,
+            'rows' => $rows,
+            'total_rows' => $totalRows,
+        ];
+    }
+
+    /**
+     * Parse an Excel (.xlsx) file.
+     *
+     * @return array{headers: array, rows: array, total_rows: int}
+     */
+    protected function parseExcel(string $filePath): array
+    {
+        $fullPath = Storage::disk('local')->path($filePath);
+        
+        $spreadsheet = IOFactory::load($fullPath);
+        $worksheet = $spreadsheet->getActiveSheet();
+        
+        $data = $worksheet->toArray(null, true, true, true);
+        
+        if (empty($data)) {
+            throw new \Exception("Excel file is empty");
+        }
+
+        // First row is headers
+        $headers = array_values(array_filter(array_shift($data), fn($v) => $v !== null && $v !== ''));
+        
+        if (empty($headers)) {
+            throw new \Exception("No headers found in Excel file");
+        }
+
+        $totalRows = count($data);
+        
+        if ($totalRows > self::MAX_ROWS) {
+            throw new \Exception("File exceeds maximum row limit of " . self::MAX_ROWS);
+        }
+
+        // Convert rows to associative arrays using headers
+        $rows = [];
+        foreach ($data as $rowData) {
+            $row = [];
+            $rowValues = array_values($rowData);
+            foreach ($headers as $index => $header) {
+                $row[$header] = $rowValues[$index] ?? null;
+            }
+            // Skip completely empty rows
+            if (array_filter($row, fn($v) => $v !== null && $v !== '') !== []) {
+                $rows[] = $row;
+            }
+        }
+
+        return [
+            'headers' => $headers,
+            'rows' => $rows,
+            'total_rows' => count($rows),
+        ];
+    }
+
+    /**
+     * Generate a CSV template with headers.
+     */
+    public function generateTemplate(Location $location): string
+    {
+        $headers = array_keys(self::IMPORTABLE_FIELDS);
+
+        // Add custom field headers based on location's categories
+        $customFieldHeaders = $this->getCustomFieldHeaders($location);
+        $allHeaders = array_merge($headers, $customFieldHeaders);
+
+        $csv = Writer::createFromString('');
+        $csv->insertOne($allHeaders);
+
+        // Add a sample row
+        $sampleRow = [
+            'Example Item Name', // name
+            'SKU-001', // sku
+            '19.99', // price
+            '100', // quantity_on_hand
+            '10', // restock_threshold
+            'false', // consumable
+            'Sample notes', // notes
+            'Shelf A1', // storage_location
+        ];
+
+        // Add empty values for custom fields
+        foreach ($customFieldHeaders as $header) {
+            $sampleRow[] = '';
+        }
+
+        $csv->insertOne($sampleRow);
+
+        return $csv->toString();
+    }
+
+    /**
+     * Get custom field headers from location's categories.
+     */
+    public function getCustomFieldHeaders(Location $location): array
+    {
+        $headers = [];
+
+        $categories = Category::where('location_id', $location->id)
+            ->whereNotNull('custom_fields')
+            ->get();
+
+        foreach ($categories as $category) {
+            $customFields = $category->custom_fields ?? [];
+            foreach ($customFields as $field) {
+                $headerName = 'custom:' . $field['name'];
+                if (!in_array($headerName, $headers)) {
+                    $headers[] = $headerName;
+                }
+            }
+        }
+
+        return $headers;
+    }
+
+    /**
+     * Get the list of importable fields with their metadata.
+     */
+    public function getImportableFields(Location $location): array
+    {
+        $fields = self::IMPORTABLE_FIELDS;
+
+        // Add custom fields from categories
+        $customFieldHeaders = $this->getCustomFieldHeaders($location);
+        foreach ($customFieldHeaders as $header) {
+            $fieldName = str_replace('custom:', '', $header);
+            $fields[$header] = [
+                'label' => $fieldName . ' (Custom)',
+                'required' => false,
+                'type' => 'custom',
+            ];
+        }
+
+        return $fields;
+    }
+
+    /**
+     * Get sample data for preview (first 5 rows).
+     */
+    public function getSampleRows(array $rows, int $limit = 5): array
+    {
+        return array_slice($rows, 0, $limit);
+    }
+
+    /**
+     * Auto-detect column mappings based on header names.
+     *
+     * @param array $fileHeaders Headers from the uploaded file
+     * @param Location $location The location for custom field lookup
+     * @return array Mapping of file header => database field (or null if no match)
+     */
+    public function autoDetectMappings(array $fileHeaders, Location $location): array
+    {
+        $importableFields = $this->getImportableFields($location);
+        $mappings = [];
+
+        // Build a lookup of normalized field names to actual field keys
+        $fieldLookup = [];
+        foreach ($importableFields as $fieldKey => $fieldMeta) {
+            // Add variations for matching
+            $normalized = $this->normalizeHeader($fieldKey);
+            $fieldLookup[$normalized] = $fieldKey;
+
+            // Also add the label as a lookup option
+            $labelNormalized = $this->normalizeHeader($fieldMeta['label']);
+            $fieldLookup[$labelNormalized] = $fieldKey;
+        }
+
+        // Add common aliases
+        $aliases = [
+            'qty' => 'quantity_on_hand',
+            'quantity' => 'quantity_on_hand',
+            'stock' => 'quantity_on_hand',
+            'item_name' => 'name',
+            'item name' => 'name',
+            'product' => 'name',
+            'product_name' => 'name',
+            'product name' => 'name',
+            'description' => 'notes',
+            'desc' => 'notes',
+            'cost' => 'price',
+            'unit_price' => 'price',
+            'unit price' => 'price',
+            'reorder_point' => 'restock_threshold',
+            'reorder point' => 'restock_threshold',
+            'min_stock' => 'restock_threshold',
+            'minimum' => 'restock_threshold',
+            'location' => 'storage_location',
+            'bin' => 'storage_location',
+            'shelf' => 'storage_location',
+            'is_consumable' => 'consumable',
+        ];
+
+        foreach ($aliases as $alias => $fieldKey) {
+            $fieldLookup[$this->normalizeHeader($alias)] = $fieldKey;
+        }
+
+        // Match each file header to a database field
+        foreach ($fileHeaders as $header) {
+            $normalized = $this->normalizeHeader($header);
+
+            if (isset($fieldLookup[$normalized])) {
+                $mappings[$header] = $fieldLookup[$normalized];
+            } else {
+                // Check for custom field prefix
+                if (str_starts_with(strtolower($header), 'custom:')) {
+                    $mappings[$header] = $header;
+                } else {
+                    $mappings[$header] = null; // No match found
+                }
+            }
+        }
+
+        return $mappings;
+    }
+
+    /**
+     * Normalize a header string for comparison.
+     */
+    protected function normalizeHeader(string $header): string
+    {
+        // Convert to lowercase, replace separators with spaces, trim
+        $normalized = strtolower(trim($header));
+        $normalized = preg_replace('/[_\-]+/', ' ', $normalized);
+        $normalized = preg_replace('/\s+/', ' ', $normalized);
+
+        return $normalized;
+    }
+
+    /**
+     * Validate column mappings.
+     *
+     * @param array $mappings User-provided mappings (file_header => database_field)
+     * @param Location $location The location for field validation
+     * @return array{valid: bool, errors: array}
+     */
+    public function validateMappings(array $mappings, Location $location): array
+    {
+        $errors = [];
+        $importableFields = $this->getImportableFields($location);
+        $mappedFields = array_filter($mappings); // Remove null/empty mappings
+
+        // Check required fields are mapped
+        foreach ($importableFields as $fieldKey => $fieldMeta) {
+            if ($fieldMeta['required'] && !in_array($fieldKey, $mappedFields)) {
+                $errors[] = "Required field '{$fieldMeta['label']}' is not mapped to any column.";
+            }
+        }
+
+        // Check for invalid field mappings
+        foreach ($mappings as $fileHeader => $dbField) {
+            if ($dbField !== null && !isset($importableFields[$dbField])) {
+                $errors[] = "Invalid database field '{$dbField}' for column '{$fileHeader}'.";
+            }
+        }
+
+        // Check for duplicate mappings (same db field mapped twice)
+        $fieldCounts = array_count_values($mappedFields);
+        foreach ($fieldCounts as $field => $count) {
+            if ($count > 1) {
+                $fieldLabel = $importableFields[$field]['label'] ?? $field;
+                $errors[] = "Field '{$fieldLabel}' is mapped to multiple columns.";
+            }
+        }
+
+        return [
+            'valid' => empty($errors),
+            'errors' => $errors,
+        ];
+    }
+
+    /**
+     * Get suggested mappings with confidence scores.
+     *
+     * @param array $fileHeaders Headers from the uploaded file
+     * @param Location $location The location for custom field lookup
+     * @return array Array of suggestions with confidence scores
+     */
+    public function getSuggestedMappings(array $fileHeaders, Location $location): array
+    {
+        $autoMappings = $this->autoDetectMappings($fileHeaders, $location);
+        $importableFields = $this->getImportableFields($location);
+        $suggestions = [];
+
+        foreach ($fileHeaders as $header) {
+            $mappedField = $autoMappings[$header] ?? null;
+
+            $suggestions[$header] = [
+                'suggested_field' => $mappedField,
+                'confidence' => $mappedField !== null ? 'high' : 'none',
+                'available_fields' => $importableFields,
+            ];
+        }
+
+        return $suggestions;
+    }
+
+    // ========== Data Validation Methods ==========
+
+    /**
+     * Validate all rows of data against the column mappings.
+     *
+     * @param array $rows Parsed data rows
+     * @param array $mappings Column mappings (file_header => db_field)
+     * @param Location $location The location for context
+     * @return array{valid_rows: array, invalid_rows: array, summary: array}
+     */
+    public function validateData(array $rows, array $mappings, Location $location): array
+    {
+        $validRows = [];
+        $invalidRows = [];
+        $existingSkus = $this->getExistingSkus($location);
+
+        // Track SKUs within import file for duplicate detection
+        $importSkus = [];
+
+        foreach ($rows as $rowIndex => $row) {
+            $mappedRow = $this->mapRowToFields($row, $mappings);
+            $errors = $this->validateRow($mappedRow, $rowIndex, $existingSkus, $importSkus, $location);
+
+            if (empty($errors)) {
+                $validRows[] = [
+                    'row_index' => $rowIndex,
+                    'original' => $row,
+                    'mapped' => $mappedRow,
+                ];
+            } else {
+                $invalidRows[] = [
+                    'row_index' => $rowIndex,
+                    'original' => $row,
+                    'mapped' => $mappedRow,
+                    'errors' => $errors,
+                ];
+            }
+
+            // Track SKU for duplicate detection within file
+            if (!empty($mappedRow['sku'])) {
+                $importSkus[strtolower(trim($mappedRow['sku']))] = $rowIndex;
+            }
+        }
+
+        return [
+            'valid_rows' => $validRows,
+            'invalid_rows' => $invalidRows,
+            'summary' => [
+                'total' => count($rows),
+                'valid' => count($validRows),
+                'invalid' => count($invalidRows),
+            ],
+        ];
+    }
+
+    /**
+     * Map a row of data to database field names using the mappings.
+     */
+    protected function mapRowToFields(array $row, array $mappings): array
+    {
+        $mapped = [];
+
+        foreach ($mappings as $fileHeader => $dbField) {
+            if ($dbField !== null && isset($row[$fileHeader])) {
+                $value = $row[$fileHeader];
+                // Trim string values
+                if (is_string($value)) {
+                    $value = trim($value);
+                }
+                $mapped[$dbField] = $value;
+            }
+        }
+
+        return $mapped;
+    }
+
+    /**
+     * Validate a single row of mapped data.
+     *
+     * @return array List of error messages for this row
+     */
+    protected function validateRow(
+        array $mappedRow,
+        int $rowIndex,
+        array $existingSkus,
+        array $importSkus,
+        Location $location
+    ): array {
+        $errors = [];
+
+        // Required field validation
+        $errors = array_merge($errors, $this->validateRequiredFields($mappedRow));
+
+        // Type validation
+        $errors = array_merge($errors, $this->validateFieldTypes($mappedRow));
+
+        // Constraint validation
+        $errors = array_merge($errors, $this->validateConstraints($mappedRow, $existingSkus, $importSkus, $rowIndex));
+
+        // Custom field validation
+        $errors = array_merge($errors, $this->validateCustomFields($mappedRow, $location));
+
+        return $errors;
+    }
+
+    /**
+     * Validate required fields are present and non-empty.
+     */
+    protected function validateRequiredFields(array $mappedRow): array
+    {
+        $errors = [];
+
+        // Name is required
+        if (empty($mappedRow['name'])) {
+            $errors[] = ['field' => 'name', 'message' => 'Name is required.'];
+        }
+
+        // Quantity is required
+        if (!isset($mappedRow['quantity_on_hand']) || $mappedRow['quantity_on_hand'] === '') {
+            $errors[] = ['field' => 'quantity_on_hand', 'message' => 'Quantity is required.'];
+        }
+
+        return $errors;
+    }
+
+    /**
+     * Validate field types match expected types.
+     */
+    protected function validateFieldTypes(array $mappedRow): array
+    {
+        $errors = [];
+
+        // Quantity must be a non-negative integer
+        if (isset($mappedRow['quantity_on_hand']) && $mappedRow['quantity_on_hand'] !== '') {
+            $qty = $mappedRow['quantity_on_hand'];
+            if (!is_numeric($qty) || (int) $qty < 0 || (int) $qty != $qty) {
+                $errors[] = ['field' => 'quantity_on_hand', 'message' => 'Quantity must be a non-negative integer.'];
+            }
+        }
+
+        // Price must be a non-negative number
+        if (!empty($mappedRow['price'])) {
+            $price = $mappedRow['price'];
+            // Handle currency symbols and commas
+            $cleanPrice = preg_replace('/[^0-9.\-]/', '', $price);
+            if (!is_numeric($cleanPrice) || (float) $cleanPrice < 0) {
+                $errors[] = ['field' => 'price', 'message' => 'Price must be a non-negative number.'];
+            }
+        }
+
+        // Restock threshold must be a non-negative integer
+        if (!empty($mappedRow['restock_threshold'])) {
+            $threshold = $mappedRow['restock_threshold'];
+            if (!is_numeric($threshold) || (int) $threshold < 0 || (int) $threshold != $threshold) {
+                $errors[] = ['field' => 'restock_threshold', 'message' => 'Restock threshold must be a non-negative integer.'];
+            }
+        }
+
+        // Consumable must be boolean-like
+        if (isset($mappedRow['consumable']) && $mappedRow['consumable'] !== '') {
+            $consumable = strtolower(trim($mappedRow['consumable']));
+            $validValues = ['true', 'false', '1', '0', 'yes', 'no', 'y', 'n'];
+            if (!in_array($consumable, $validValues)) {
+                $errors[] = ['field' => 'consumable', 'message' => 'Consumable must be true/false, yes/no, or 1/0.'];
+            }
+        }
+
+        // Name length check
+        if (!empty($mappedRow['name']) && strlen($mappedRow['name']) > 255) {
+            $errors[] = ['field' => 'name', 'message' => 'Name must be 255 characters or less.'];
+        }
+
+        // SKU length check
+        if (!empty($mappedRow['sku']) && strlen($mappedRow['sku']) > 255) {
+            $errors[] = ['field' => 'sku', 'message' => 'SKU must be 255 characters or less.'];
+        }
+
+        return $errors;
+    }
+
+    /**
+     * Validate constraints like unique SKUs.
+     */
+    protected function validateConstraints(
+        array $mappedRow,
+        array $existingSkus,
+        array $importSkus,
+        int $rowIndex
+    ): array {
+        $errors = [];
+
+        // Check for duplicate SKU within the import file
+        if (!empty($mappedRow['sku'])) {
+            $skuLower = strtolower(trim($mappedRow['sku']));
+
+            // Check if SKU already appeared earlier in import file
+            if (isset($importSkus[$skuLower]) && $importSkus[$skuLower] !== $rowIndex) {
+                $errors[] = [
+                    'field' => 'sku',
+                    'message' => "Duplicate SKU '{$mappedRow['sku']}' found in import file (row " . ($importSkus[$skuLower] + 2) . ").",
+                ];
+            }
+        }
+
+        return $errors;
+    }
+
+    /**
+     * Get existing SKUs for a location.
+     */
+    protected function getExistingSkus(Location $location): array
+    {
+        return Item::where('location_id', $location->id)
+            ->whereNotNull('sku')
+            ->pluck('sku')
+            ->map(fn($sku) => strtolower($sku))
+            ->toArray();
+    }
+
+    /**
+     * Validate custom fields based on category definitions.
+     */
+    protected function validateCustomFields(array $mappedRow, Location $location): array
+    {
+        $errors = [];
+
+        // Get all custom field definitions for this location
+        $customFieldDefs = $this->getCustomFieldDefinitions($location);
+
+        foreach ($mappedRow as $field => $value) {
+            if (!str_starts_with($field, 'custom:')) {
+                continue;
+            }
+
+            $fieldName = str_replace('custom:', '', $field);
+            $definition = $customFieldDefs[$fieldName] ?? null;
+
+            if ($definition === null) {
+                // Custom field doesn't exist in any category - just a warning, not error
+                continue;
+            }
+
+            // Skip empty values for non-required fields
+            if (($value === '' || $value === null) && !($definition['required'] ?? false)) {
+                continue;
+            }
+
+            // Required check
+            if (($definition['required'] ?? false) && ($value === '' || $value === null)) {
+                $errors[] = ['field' => "custom:{$fieldName}", 'message' => "Custom field '{$fieldName}' is required."];
+                continue;
+            }
+
+            // Type-specific validation
+            $typeError = $this->validateCustomFieldType($fieldName, $value, $definition);
+            if ($typeError) {
+                $errors[] = ['field' => "custom:{$fieldName}", 'message' => $typeError];
+            }
+        }
+
+        return $errors;
+    }
+
+    /**
+     * Get all custom field definitions for a location.
+     */
+    protected function getCustomFieldDefinitions(Location $location): array
+    {
+        $definitions = [];
+
+        $categories = Category::where('location_id', $location->id)
+            ->whereNotNull('custom_fields')
+            ->get();
+
+        foreach ($categories as $category) {
+            foreach ($category->custom_fields ?? [] as $field) {
+                // Use first definition found if duplicate names exist
+                if (!isset($definitions[$field['name']])) {
+                    $definitions[$field['name']] = $field;
+                }
+            }
+        }
+
+        return $definitions;
+    }
+
+    /**
+     * Validate a custom field value against its type definition.
+     */
+    protected function validateCustomFieldType(string $fieldName, $value, array $definition): ?string
+    {
+        $type = $definition['type'] ?? 'text';
+
+        switch ($type) {
+            case 'number':
+                if (!is_numeric($value)) {
+                    return "Custom field '{$fieldName}' must be a number.";
+                }
+                break;
+
+            case 'boolean':
+                $boolValues = ['true', 'false', '1', '0', 'yes', 'no', 'y', 'n'];
+                if (!in_array(strtolower(trim($value)), $boolValues)) {
+                    return "Custom field '{$fieldName}' must be true/false.";
+                }
+                break;
+
+            case 'date':
+                if (!$this->isValidDate($value)) {
+                    return "Custom field '{$fieldName}' must be a valid date.";
+                }
+                break;
+
+            case 'select':
+                $options = $definition['options'] ?? [];
+                if (!empty($options) && !in_array($value, $options)) {
+                    return "Custom field '{$fieldName}' must be one of: " . implode(', ', $options);
+                }
+                break;
+
+            case 'multiselect':
+                $options = $definition['options'] ?? [];
+                if (!empty($options)) {
+                    // Value could be comma-separated
+                    $values = array_map('trim', explode(',', $value));
+                    foreach ($values as $v) {
+                        if (!in_array($v, $options)) {
+                            return "Custom field '{$fieldName}' contains invalid option: {$v}";
+                        }
+                    }
+                }
+                break;
+        }
+
+        return null;
+    }
+
+    /**
+     * Check if a value is a valid date.
+     */
+    protected function isValidDate(string $value): bool
+    {
+        // Try common date formats
+        $formats = ['Y-m-d', 'm/d/Y', 'd/m/Y', 'Y/m/d', 'm-d-Y', 'd-m-Y'];
+
+        foreach ($formats as $format) {
+            $date = \DateTime::createFromFormat($format, $value);
+            if ($date && $date->format($format) === $value) {
+                return true;
+            }
+        }
+
+        // Try strtotime as fallback
+        return strtotime($value) !== false;
+    }
+
+    /**
+     * Convert a boolean-like value to actual boolean.
+     */
+    public function parseBooleanValue($value): bool
+    {
+        if (is_bool($value)) {
+            return $value;
+        }
+
+        $falseValues = ['false', '0', 'no', 'n', ''];
+        return !in_array(strtolower(trim((string) $value)), $falseValues);
+    }
+
+    /**
+     * Clean and parse a price value.
+     */
+    public function parsePriceValue($value): ?float
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        // Remove currency symbols and commas
+        $clean = preg_replace('/[^0-9.\-]/', '', $value);
+
+        return is_numeric($clean) ? (float) $clean : null;
+    }
+
+    /**
+     * Generate a CSV error report for failed rows.
+     *
+     * @param array $invalidRows Array of invalid row data with errors
+     * @param array $mappings Column mappings used
+     * @return string CSV content
+     */
+    public function generateErrorReport(array $invalidRows, array $mappings): string
+    {
+        if (empty($invalidRows)) {
+            return '';
+        }
+
+        // Get the original headers from first row
+        $firstRow = $invalidRows[0]['original'] ?? [];
+        $originalHeaders = array_keys($firstRow);
+
+        // Build CSV
+        $csv = Writer::createFromString('');
+
+        // Headers: Row Number, [original columns], Field, Errors
+        $headers = array_merge(['Row Number'], $originalHeaders, ['Field', 'Errors']);
+        $csv->insertOne($headers);
+
+        // Add each invalid row
+        foreach ($invalidRows as $rowData) {
+            $rowNumber = ($rowData['row_index'] ?? 0) + 1; // 1-based for user display
+            $original = $rowData['original'] ?? [];
+            $errors = $rowData['errors'] ?? [];
+
+            $row = [$rowNumber];
+            foreach ($originalHeaders as $header) {
+                $row[] = $original[$header] ?? '';
+            }
+
+            // Format errors - handle both string and structured error formats
+            $formattedErrors = [];
+            $errorFields = [];
+            foreach ($errors as $error) {
+                if (is_array($error)) {
+                    $errorFields[] = $error['field'] ?? '-';
+                    $formattedErrors[] = $error['message'] ?? '';
+                } else {
+                    $errorFields[] = '-';
+                    $formattedErrors[] = $error;
+                }
+            }
+            $row[] = implode('; ', array_unique($errorFields));
+            $row[] = implode('; ', $formattedErrors);
+
+            $csv->insertOne($row);
+        }
+
+        return $csv->toString();
+    }
+
+    // ========== Merge Detection Methods ==========
+
+    /**
+     * Generate import preview with merge detection.
+     *
+     * @param array $validRows Valid rows from validation
+     * @param Location $location The location for merge detection
+     * @return array{creates: array, updates: array, summary: array}
+     */
+    public function generateImportPreview(array $validRows, Location $location): array
+    {
+        $creates = [];
+        $updates = [];
+
+        // Load existing items for matching
+        $existingItems = $this->loadExistingItems($location);
+
+        foreach ($validRows as $rowData) {
+            $mappedRow = $rowData['mapped'];
+            $match = $this->findExistingItem($mappedRow, $existingItems);
+
+            if ($match !== null) {
+                $updates[] = [
+                    'row_index' => $rowData['row_index'],
+                    'original' => $rowData['original'],
+                    'mapped' => $mappedRow,
+                    'existing_item' => $match['item'],
+                    'match_type' => $match['type'],
+                    'match_confidence' => $match['confidence'],
+                    'changes' => $this->calculateChanges($mappedRow, $match['item']),
+                ];
+            } else {
+                $creates[] = [
+                    'row_index' => $rowData['row_index'],
+                    'original' => $rowData['original'],
+                    'mapped' => $mappedRow,
+                ];
+            }
+        }
+
+        return [
+            'creates' => $creates,
+            'updates' => $updates,
+            'summary' => [
+                'total' => count($validRows),
+                'creates' => count($creates),
+                'updates' => count($updates),
+            ],
+        ];
+    }
+
+    /**
+     * Load existing items for a location into a searchable structure.
+     */
+    protected function loadExistingItems(Location $location): array
+    {
+        $items = Item::where('location_id', $location->id)->get();
+
+        $indexed = [
+            'by_sku' => [],
+            'by_name' => [],
+            'items' => [],
+        ];
+
+        foreach ($items as $item) {
+            $indexed['items'][$item->id] = $item;
+
+            // Index by SKU (exact match, case-insensitive)
+            if (!empty($item->sku)) {
+                $skuKey = strtolower(trim($item->sku));
+                $indexed['by_sku'][$skuKey] = $item->id;
+            }
+
+            // Index by name (normalized for fuzzy matching)
+            $nameKey = $this->normalizeForMatching($item->name);
+            if (!isset($indexed['by_name'][$nameKey])) {
+                $indexed['by_name'][$nameKey] = [];
+            }
+            $indexed['by_name'][$nameKey][] = $item->id;
+        }
+
+        return $indexed;
+    }
+
+    /**
+     * Find an existing item that matches the import row.
+     *
+     * @param array $mappedRow The mapped row data
+     * @param array $existingItems Indexed existing items
+     * @return array|null Match info with item, type, and confidence
+     */
+    public function findExistingItem(array $mappedRow, array $existingItems): ?array
+    {
+        // Priority 1: Exact SKU match (highest confidence)
+        if (!empty($mappedRow['sku'])) {
+            $skuKey = strtolower(trim($mappedRow['sku']));
+            if (isset($existingItems['by_sku'][$skuKey])) {
+                $itemId = $existingItems['by_sku'][$skuKey];
+                return [
+                    'item' => $existingItems['items'][$itemId],
+                    'type' => 'sku',
+                    'confidence' => 1.0,
+                ];
+            }
+        }
+
+        // Priority 2: Fuzzy name match
+        if (!empty($mappedRow['name'])) {
+            $match = $this->fuzzyMatchByName($mappedRow['name'], $existingItems);
+            if ($match !== null) {
+                return $match;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Fuzzy match by name using normalized comparison.
+     */
+    protected function fuzzyMatchByName(string $name, array $existingItems): ?array
+    {
+        $normalizedName = $this->normalizeForMatching($name);
+
+        // Exact normalized match (high confidence)
+        if (isset($existingItems['by_name'][$normalizedName])) {
+            $itemId = $existingItems['by_name'][$normalizedName][0];
+            return [
+                'item' => $existingItems['items'][$itemId],
+                'type' => 'name_exact',
+                'confidence' => 0.95,
+            ];
+        }
+
+        // Fuzzy matching using similar_text / levenshtein
+        $bestMatch = null;
+        $bestScore = 0;
+        $threshold = 0.8; // 80% similarity threshold
+
+        foreach ($existingItems['by_name'] as $existingName => $itemIds) {
+            $similarity = $this->calculateNameSimilarity($normalizedName, $existingName);
+
+            if ($similarity >= $threshold && $similarity > $bestScore) {
+                $bestScore = $similarity;
+                $itemId = $itemIds[0];
+                $bestMatch = [
+                    'item' => $existingItems['items'][$itemId],
+                    'type' => 'name_fuzzy',
+                    'confidence' => $similarity,
+                ];
+            }
+        }
+
+        return $bestMatch;
+    }
+
+    /**
+     * Normalize a string for matching.
+     */
+    protected function normalizeForMatching(string $value): string
+    {
+        // Lowercase, remove extra whitespace, remove special chars
+        $normalized = strtolower(trim($value));
+        $normalized = preg_replace('/[^\w\s]/', '', $normalized);
+        $normalized = preg_replace('/\s+/', ' ', $normalized);
+
+        return $normalized;
+    }
+
+    /**
+     * Calculate similarity between two names.
+     */
+    protected function calculateNameSimilarity(string $name1, string $name2): float
+    {
+        // Use a combination of algorithms for better accuracy
+        similar_text($name1, $name2, $percent);
+        $similarTextScore = $percent / 100;
+
+        // Levenshtein distance (normalized)
+        $maxLen = max(strlen($name1), strlen($name2));
+        if ($maxLen === 0) {
+            return 1.0;
+        }
+
+        $levenshtein = levenshtein($name1, $name2);
+        $levenshteinScore = 1 - ($levenshtein / $maxLen);
+
+        // Weighted average (similar_text is often better for partial matches)
+        return ($similarTextScore * 0.6) + ($levenshteinScore * 0.4);
+    }
+
+    /**
+     * Calculate what fields would change if updating an existing item.
+     */
+    protected function calculateChanges(array $mappedRow, Item $existingItem): array
+    {
+        $changes = [];
+
+        $comparableFields = [
+            'name' => 'Name',
+            'sku' => 'SKU',
+            'price' => 'Price',
+            'quantity_on_hand' => 'Quantity',
+            'restock_threshold' => 'Restock Threshold',
+            'consumable' => 'Consumable',
+            'notes' => 'Notes',
+            'storage_location' => 'Storage Location',
+        ];
+
+        foreach ($comparableFields as $field => $label) {
+            if (!isset($mappedRow[$field]) || $mappedRow[$field] === '') {
+                continue;
+            }
+
+            $newValue = $mappedRow[$field];
+            $oldValue = $existingItem->{$field};
+
+            // Type-specific comparison
+            if ($field === 'price') {
+                $newValue = $this->parsePriceValue($newValue);
+                $oldValue = $oldValue !== null ? (float) $oldValue : null;
+            } elseif ($field === 'quantity_on_hand' || $field === 'restock_threshold') {
+                $newValue = (int) $newValue;
+                $oldValue = $oldValue !== null ? (int) $oldValue : null;
+            } elseif ($field === 'consumable') {
+                $newValue = $this->parseBooleanValue($newValue);
+            }
+
+            // Skip if values are equivalent
+            if ($this->valuesAreEqual($newValue, $oldValue)) {
+                continue;
+            }
+
+            $changes[] = [
+                'field' => $field,
+                'label' => $label,
+                'old_value' => $oldValue,
+                'new_value' => $newValue,
+            ];
+        }
+
+        // Check custom fields
+        $customChanges = $this->calculateCustomFieldChanges($mappedRow, $existingItem);
+        $changes = array_merge($changes, $customChanges);
+
+        return $changes;
+    }
+
+    /**
+     * Calculate changes for custom fields.
+     */
+    protected function calculateCustomFieldChanges(array $mappedRow, Item $existingItem): array
+    {
+        $changes = [];
+        $existingCustomFields = $existingItem->custom_field_values ?? [];
+
+        foreach ($mappedRow as $field => $value) {
+            if (!str_starts_with($field, 'custom:') || $value === '') {
+                continue;
+            }
+
+            $fieldName = str_replace('custom:', '', $field);
+            $oldValue = $existingCustomFields[$fieldName] ?? null;
+
+            if (!$this->valuesAreEqual($value, $oldValue)) {
+                $changes[] = [
+                    'field' => $field,
+                    'label' => $fieldName . ' (Custom)',
+                    'old_value' => $oldValue,
+                    'new_value' => $value,
+                ];
+            }
+        }
+
+        return $changes;
+    }
+
+    /**
+     * Check if two values are equal (handling type differences).
+     */
+    protected function valuesAreEqual($val1, $val2): bool
+    {
+        // Handle null comparisons
+        if ($val1 === null && $val2 === null) {
+            return true;
+        }
+        if ($val1 === null || $val2 === null) {
+            return false;
+        }
+
+        // String comparison for most cases
+        return (string) $val1 === (string) $val2;
+    }
+
+    // ========== Import Execution Methods ==========
+
+    /**
+     * Execute the import with user merge decisions.
+     *
+     * @param array $validRows Valid rows from validation
+     * @param array $mergeDecisions User decisions for updates (row_index => 'update'|'skip'|'create_new')
+     * @param Location $location The location for the import
+     * @param User $user The user performing the import
+     * @return array{created: int, updated: int, skipped: int, failed: int, errors: array}
+     */
+    public function executeImport(
+        array $validRows,
+        array $mergeDecisions,
+        Location $location,
+        User $user
+    ): array {
+        $results = [
+            'created' => 0,
+            'updated' => 0,
+            'skipped' => 0,
+            'failed' => 0,
+            'errors' => [],
+        ];
+
+        // Load existing items for matching
+        $existingItems = $this->loadExistingItems($location);
+
+        foreach ($validRows as $rowData) {
+            $rowIndex = $rowData['row_index'];
+            $mappedRow = $rowData['mapped'];
+
+            try {
+                // Find if this row matches an existing item
+                $match = $this->findExistingItem($mappedRow, $existingItems);
+
+                if ($match !== null) {
+                    // Handle update/merge scenario
+                    $decision = $mergeDecisions[$rowIndex] ?? 'update'; // Default to update
+
+                    if ($decision === 'skip') {
+                        $results['skipped']++;
+                        continue;
+                    }
+
+                    if ($decision === 'create_new') {
+                        // Force create as new item (ignore match)
+                        $item = $this->createItem($mappedRow, $location, $user);
+                        $results['created']++;
+                    } else {
+                        // Update existing item
+                        $item = $this->updateItem($match['item'], $mappedRow, $user);
+                        $results['updated']++;
+                    }
+                } else {
+                    // Create new item
+                    $item = $this->createItem($mappedRow, $location, $user);
+                    $results['created']++;
+                }
+            } catch (\Exception $e) {
+                $results['failed']++;
+                $results['errors'][] = [
+                    'row_index' => $rowIndex,
+                    'error' => $e->getMessage(),
+                ];
+            }
+        }
+
+        return $results;
+    }
+
+    /**
+     * Create a new item from import data.
+     */
+    public function createItem(array $mappedRow, Location $location, User $user): Item
+    {
+        // Prepare item data
+        $itemData = $this->prepareItemData($mappedRow, $location);
+
+        // Create the item
+        $item = Item::create($itemData);
+
+        // Log the import
+        ItemHistory::log(
+            $item,
+            'imported',
+            $user,
+            $item->quantity_on_hand,
+            'Created via bulk import',
+            [
+                'action' => 'create',
+                'import_data' => $mappedRow,
+            ]
+        );
+
+        return $item;
+    }
+
+    /**
+     * Update an existing item from import data.
+     */
+    public function updateItem(Item $item, array $mappedRow, User $user): Item
+    {
+        // Calculate what changed for history
+        $changes = $this->calculateChanges($mappedRow, $item);
+        $oldQuantity = $item->quantity_on_hand;
+
+        // Prepare update data
+        $updateData = $this->prepareItemData($mappedRow, $item->location, true);
+
+        // Update the item
+        $item->update($updateData);
+
+        // Calculate quantity change
+        $quantityChange = null;
+        if (isset($mappedRow['quantity_on_hand'])) {
+            $newQuantity = (int) $mappedRow['quantity_on_hand'];
+            $quantityChange = $newQuantity - $oldQuantity;
+        }
+
+        // Log the import/update
+        ItemHistory::log(
+            $item,
+            'imported',
+            $user,
+            $quantityChange,
+            'Updated via bulk import',
+            [
+                'action' => 'update',
+                'changes' => $changes,
+                'import_data' => $mappedRow,
+            ]
+        );
+
+        return $item->fresh();
+    }
+
+    /**
+     * Prepare item data from mapped row for create/update.
+     */
+    protected function prepareItemData(array $mappedRow, Location $location, bool $isUpdate = false): array
+    {
+        $data = [];
+
+        if (!$isUpdate) {
+            $data['location_id'] = $location->id;
+        }
+
+        // Standard fields
+        $fieldMappings = [
+            'name' => 'name',
+            'sku' => 'sku',
+            'notes' => 'notes',
+            'storage_location' => 'storage_location',
+        ];
+
+        foreach ($fieldMappings as $importField => $dbField) {
+            if (isset($mappedRow[$importField]) && $mappedRow[$importField] !== '') {
+                $data[$dbField] = $mappedRow[$importField];
+            }
+        }
+
+        // Numeric fields
+        if (isset($mappedRow['quantity_on_hand']) && $mappedRow['quantity_on_hand'] !== '') {
+            $data['quantity_on_hand'] = (int) $mappedRow['quantity_on_hand'];
+        }
+
+        if (isset($mappedRow['price']) && $mappedRow['price'] !== '') {
+            $data['price'] = $this->parsePriceValue($mappedRow['price']);
+        }
+
+        if (isset($mappedRow['restock_threshold']) && $mappedRow['restock_threshold'] !== '') {
+            $data['restock_threshold'] = (int) $mappedRow['restock_threshold'];
+        }
+
+        // Boolean field
+        if (isset($mappedRow['consumable']) && $mappedRow['consumable'] !== '') {
+            $data['consumable'] = $this->parseBooleanValue($mappedRow['consumable']);
+        }
+
+        // Custom fields
+        $customFields = [];
+        foreach ($mappedRow as $field => $value) {
+            if (str_starts_with($field, 'custom:') && $value !== '') {
+                $fieldName = str_replace('custom:', '', $field);
+                $customFields[$fieldName] = $value;
+            }
+        }
+
+        if (!empty($customFields)) {
+            // Merge with existing custom fields if updating
+            if ($isUpdate) {
+                // Note: For update, we'll need to handle this in updateItem
+                $data['custom_field_values'] = $customFields;
+            } else {
+                $data['custom_field_values'] = $customFields;
+            }
+        }
+
+        return $data;
+    }
+}
+
