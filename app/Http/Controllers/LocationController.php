@@ -100,6 +100,7 @@ class LocationController extends Controller
                 'contact_phone' => $location->contact_phone,
                 'created_at' => $location->created_at,
             ],
+            'contacts' => $location->contacts,
             'userRole' => $userRole ?? ($isGlobalAdmin ? 'system_admin' : null),
             'isGlobalAdmin' => $isGlobalAdmin,
             'can' => [
@@ -129,7 +130,18 @@ class LocationController extends Controller
                 'description' => $location->description,
                 'contact_email' => $location->contact_email,
                 'contact_phone' => $location->contact_phone,
+                'require_transfer_approval' => $location->require_transfer_approval,
             ],
+            'contacts' => $location->contacts()->orderBy('name')->get()->map(fn ($contact) => [
+                'id' => $contact->id,
+                'location_id' => $contact->location_id,
+                'name' => $contact->name,
+                'role' => $contact->role,
+                'email' => $contact->email,
+                'phone' => $contact->phone,
+                'notes' => $contact->notes,
+                'display_to_trusted' => $contact->display_to_trusted,
+            ]),
             'isGlobalAdmin' => $request->user()->isAdmin(),
         ]);
     }

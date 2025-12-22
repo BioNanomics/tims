@@ -3,6 +3,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import DangerButton from '@/Components/DangerButton.vue';
 import { formatPhoneForDisplay, formatPhoneForTel } from '@/Utils/phoneUtils';
+import { ref } from 'vue';
 
 interface Location {
     id: number;
@@ -11,6 +12,17 @@ interface Location {
     contact_email: string | null;
     contact_phone: string | null;
     created_at: string;
+}
+
+interface LocationContact {
+    id: number;
+    location_id: number;
+    name: string;
+    role: string | null;
+    email: string | null;
+    phone: string | null;
+    notes: string | null;
+    display_to_trusted: boolean;
 }
 
 interface Can {
@@ -26,6 +38,7 @@ interface Can {
 
 const props = defineProps<{
     location: Location;
+    contacts: LocationContact[];
     userRole: string;
     isGlobalAdmin: boolean;
     can: Can;
@@ -54,6 +67,8 @@ const deleteLocation = (locationId: number) => {
         router.delete(route('locations.destroy', locationId));
     }
 };
+
+const isDetailsExpanded = ref(false);
 </script>
 
 <template>
@@ -91,25 +106,76 @@ const deleteLocation = (locationId: number) => {
                 <!-- Location Details -->
                 <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
-                        <h3 class="text-lg font-medium text-gray-900 mb-4">Location Details</h3>
-                        <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <div v-if="location.description">
-                                <dt class="text-sm font-medium text-gray-500">Description</dt>
-                                <dd class="mt-1 text-sm text-gray-900">{{ location.description }}</dd>
+                        <div class="flex items-center justify-between cursor-pointer w-full" @click="isDetailsExpanded = !isDetailsExpanded">
+                            <h3 class="text-lg font-medium text-gray-900">Location Details</h3>
+                            <svg
+                                :class="['h-5 w-5 text-gray-500 transition-transform duration-200', isDetailsExpanded ? 'rotate-180' : '']"
+                                fill="none"
+                                stroke="currentColor"
+                                viewBox="0 0 24 24"
+                            >
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                            </svg>
+                        </div>
+
+                        <!-- Description - Always visible -->
+                        <div v-if="location.description" class="mt-4">
+                            <dt class="text-sm font-medium text-gray-500">Description</dt>
+                            <dd class="mt-1 text-sm text-gray-900">{{ location.description }}</dd>
+                        </div>
+
+                        <!-- Collapsible content: Contact Email, Contact Phone, and Location Contacts -->
+                        <div v-show="isDetailsExpanded" class="mt-4">
+                            <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                <div v-if="location.contact_email">
+                                    <dt class="text-sm font-medium text-gray-500">Contact Email</dt>
+                                    <dd class="mt-1 text-sm">
+                                        <a :href="`mailto:${location.contact_email}`" class="text-indigo-600 hover:text-indigo-900">{{ location.contact_email }}</a>
+                                    </dd>
+                                </div>
+                                <div v-if="location.contact_phone">
+                                    <dt class="text-sm font-medium text-gray-500">Contact Phone</dt>
+                                    <dd class="mt-1 text-sm">
+                                        <a :href="`tel:${formatPhoneForTel(location.contact_phone)}`" class="text-indigo-600 hover:text-indigo-900">{{ formatPhoneForDisplay(location.contact_phone) }}</a>
+                                    </dd>
+                                </div>
+                            </dl>
+
+                            <!-- Location Contacts (nested inside Location Details) -->
+                            <div v-if="contacts && contacts.length > 0" class="mt-6 pt-6 border-t border-gray-200">
+                                <h4 class="text-md font-medium text-gray-900 mb-4">
+                                    Location Contacts
+                                    <span class="ml-2 text-sm font-normal text-gray-500">({{ contacts.length }} {{ contacts.length === 1 ? 'contact' : 'contacts' }})</span>
+                                </h4>
+
+                                <div class="space-y-4">
+                                    <div v-for="contact in contacts" :key="contact.id" class="border-l-4 border-indigo-500 pl-4 py-2 bg-gray-50 rounded">
+                                        <div class="flex items-start justify-between">
+                                            <div class="flex-1">
+                                                <div class="font-medium text-gray-900">
+                                                    {{ contact.name }}
+                                                    <span v-if="contact.role" class="ml-2 text-sm font-normal text-gray-500">({{ contact.role }})</span>
+                                                </div>
+                                                <div v-if="contact.email" class="text-sm text-gray-600 mt-1">
+                                                    <a :href="`mailto:${contact.email}`" class="text-indigo-600 hover:text-indigo-900">{{ contact.email }}</a>
+                                                </div>
+                                                <div v-if="contact.phone" class="text-sm text-gray-600 mt-1">
+                                                    <a :href="`tel:${formatPhoneForTel(contact.phone)}`" class="text-indigo-600 hover:text-indigo-900">{{ formatPhoneForDisplay(contact.phone) }}</a>
+                                                </div>
+                                                <div v-if="contact.notes" class="text-sm text-gray-500 mt-2 italic">
+                                                    {{ contact.notes }}
+                                                </div>
+                                                <div v-if="contact.display_to_trusted" class="mt-2">
+                                                    <span class="inline-flex items-center rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-800">
+                                                        Visible to trusted locations
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
-                            <div v-if="location.contact_email">
-                                <dt class="text-sm font-medium text-gray-500">Contact Email</dt>
-                                <dd class="mt-1 text-sm">
-                                    <a :href="`mailto:${location.contact_email}`" class="text-indigo-600 hover:text-indigo-900">{{ location.contact_email }}</a>
-                                </dd>
-                            </div>
-                            <div v-if="location.contact_phone">
-                                <dt class="text-sm font-medium text-gray-500">Contact Phone</dt>
-                                <dd class="mt-1 text-sm">
-                                    <a :href="`tel:${formatPhoneForTel(location.contact_phone)}`" class="text-indigo-600 hover:text-indigo-900">{{ formatPhoneForDisplay(location.contact_phone) }}</a>
-                                </dd>
-                            </div>
-                        </dl>
+                        </div>
                     </div>
                 </div>
 
@@ -190,4 +256,3 @@ const deleteLocation = (locationId: number) => {
         </div>
     </AuthenticatedLayout>
 </template>
-

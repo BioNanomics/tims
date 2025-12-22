@@ -20,6 +20,7 @@ use App\Http\Controllers\TrustRelationshipController;
 use App\Http\Controllers\StorageLocationController;
 use App\Http\Controllers\VendorController;
 use App\Http\Controllers\LocationVendorNoteController;
+use App\Http\Controllers\LocationContactController;
 use App\Http\Controllers\VendorContactController;
 use App\Http\Controllers\Admin\GlobalVendorApprovalController;
 use Illuminate\Foundation\Application;
@@ -203,6 +204,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('locations.vendors.contacts.update');
     Route::delete('/locations/{location}/vendors/{vendor}/contacts/{contact}', [VendorContactController::class, 'destroy'])
         ->name('locations.vendors.contacts.destroy');
+
+    // Location contacts
+    Route::post('/locations/{location}/contacts', [LocationContactController::class, 'store'])
+        ->name('locations.contacts.store');
+    Route::put('/locations/{location}/contacts/{contact}', [LocationContactController::class, 'update'])
+        ->name('locations.contacts.update');
+    Route::delete('/locations/{location}/contacts/{contact}', [LocationContactController::class, 'destroy'])
+        ->name('locations.contacts.destroy');
 
     // Storage location routes
     Route::get('/locations/{location}/storage-locations', [StorageLocationController::class, 'index'])

@@ -255,6 +255,14 @@ class Location extends Model
     }
 
     /**
+     * Get contacts for this location.
+     */
+    public function contacts(): HasMany
+    {
+        return $this->hasMany(LocationContact::class);
+    }
+
+    /**
      * Get all items for this location.
      */
     public function items(): HasMany
