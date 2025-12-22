@@ -2,6 +2,7 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import DangerButton from '@/Components/DangerButton.vue';
+import { formatPhoneForDisplay, formatPhoneForTel } from '@/Utils/phoneUtils';
 
 interface Location {
     id: number;
@@ -98,11 +99,15 @@ const deleteLocation = (locationId: number) => {
                             </div>
                             <div v-if="location.contact_email">
                                 <dt class="text-sm font-medium text-gray-500">Contact Email</dt>
-                                <dd class="mt-1 text-sm text-gray-900">{{ location.contact_email }}</dd>
+                                <dd class="mt-1 text-sm">
+                                    <a :href="`mailto:${location.contact_email}`" class="text-indigo-600 hover:text-indigo-900">{{ location.contact_email }}</a>
+                                </dd>
                             </div>
                             <div v-if="location.contact_phone">
                                 <dt class="text-sm font-medium text-gray-500">Contact Phone</dt>
-                                <dd class="mt-1 text-sm text-gray-900">{{ location.contact_phone }}</dd>
+                                <dd class="mt-1 text-sm">
+                                    <a :href="`tel:${formatPhoneForTel(location.contact_phone)}`" class="text-indigo-600 hover:text-indigo-900">{{ formatPhoneForDisplay(location.contact_phone) }}</a>
+                                </dd>
                             </div>
                         </dl>
                     </div>

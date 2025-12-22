@@ -72,7 +72,7 @@ const submit = () => {
                             <TextInput
                                 id="contact_phone"
                                 v-model="form.contact_phone"
-                                type="tel"
+                                type="text"
                                 class="mt-1 block w-full"
                             />
                             <InputError :message="form.errors.contact_phone" class="mt-2" />

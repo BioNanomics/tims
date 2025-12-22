@@ -7,6 +7,7 @@ import DangerButton from '@/Components/DangerButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import { ref } from 'vue';
+import { formatPhoneForDisplay, formatPhoneForTel } from '@/Utils/phoneUtils';
 
 interface Location {
     id: number;
@@ -89,13 +90,6 @@ const deleteNotes = () => {
             preserveScroll: true,
         });
     }
-};
-
-// Helper function to strip formatting from phone numbers for tel: links
-const formatPhoneForTel = (phone: string | null): string => {
-    if (!phone) return '';
-    // Remove all non-digit characters except leading +
-    return phone.replace(/[^0-9+]/g, '');
 };
 
 // State for managing contacts
@@ -260,7 +254,7 @@ const cancelContactEdit = () => {
                             <div v-if="vendor.customer_service_phone">
                                 <dt class="text-sm font-medium text-gray-500">Customer Service Phone</dt>
                                 <dd class="mt-1 text-sm">
-                                    <a :href="`tel:${formatPhoneForTel(vendor.customer_service_phone)}`" class="text-indigo-600 hover:text-indigo-900">{{ vendor.customer_service_phone }}</a>
+                                    <a :href="`tel:${formatPhoneForTel(vendor.customer_service_phone)}`" class="text-indigo-600 hover:text-indigo-900">{{ formatPhoneForDisplay(vendor.customer_service_phone) }}</a>
                                 </dd>
                             </div>
                             <div v-if="vendor.sales_email">
@@ -272,7 +266,7 @@ const cancelContactEdit = () => {
                             <div v-if="vendor.sales_phone">
                                 <dt class="text-sm font-medium text-gray-500">Sales Phone</dt>
                                 <dd class="mt-1 text-sm">
-                                    <a :href="`tel:${formatPhoneForTel(vendor.sales_phone)}`" class="text-indigo-600 hover:text-indigo-900">{{ vendor.sales_phone }}</a>
+                                    <a :href="`tel:${formatPhoneForTel(vendor.sales_phone)}`" class="text-indigo-600 hover:text-indigo-900">{{ formatPhoneForDisplay(vendor.sales_phone) }}</a>
                                 </dd>
                             </div>
                             <div v-if="vendor.website">
@@ -440,7 +434,7 @@ const cancelContactEdit = () => {
                                             <a :href="`mailto:${contact.contact_email}`" class="text-indigo-600 hover:text-indigo-900">{{ contact.contact_email }}</a>
                                         </div>
                                         <div v-if="contact.contact_phone" class="text-sm text-gray-600 mt-1">
-                                            <a :href="`tel:${formatPhoneForTel(contact.contact_phone)}`" class="text-indigo-600 hover:text-indigo-900">{{ contact.contact_phone }}</a>
+                                            <a :href="`tel:${formatPhoneForTel(contact.contact_phone)}`" class="text-indigo-600 hover:text-indigo-900">{{ formatPhoneForDisplay(contact.contact_phone) }}</a>
                                         </div>
                                         <div v-if="contact.notes" class="text-sm text-gray-500 mt-2 italic">
                                             {{ contact.notes }}

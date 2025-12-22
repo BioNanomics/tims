@@ -108,22 +108,47 @@ const settingsMenuItems = [
 
 <template>
     <div class="relative">
-        <!-- Trigger Button -->
-        <button
-            type="button"
-            @click="toggleDropdown"
-            class="inline-flex items-center px-3 py-2 border border-transparent text-sm leading-4 font-medium rounded-md text-gray-500 bg-white hover:text-gray-700 focus:outline-none transition ease-in-out duration-150"
-            :class="{ 'text-gray-900': open }"
-        >
-            <svg class="h-4 w-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-            </svg>
-            <span>{{ currentLocation?.name || 'Locations' }}</span>
-            <svg class="ml-2 h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
-                <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
-            </svg>
-        </button>
+        <!-- Split Button: Location Name (Link) + Dropdown Toggle (Chevron) -->
+        <div class="inline-flex items-center rounded-md bg-white border border-transparent">
+            <!-- Location Name Link (navigates to location page) -->
+            <Link
+                v-if="currentLocation"
+                :href="route('locations.show', currentLocation.id)"
+                class="inline-flex items-center px-3 py-2 text-sm leading-4 font-medium text-gray-500 hover:text-indigo-600 focus:outline-none transition ease-in-out duration-150 cursor-pointer"
+                :class="{ 'text-gray-900': open }"
+            >
+                <svg class="h-4 w-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+                <span>{{ currentLocation.name }}</span>
+            </Link>
+
+            <!-- Fallback when no current location (just shows "Locations" text) -->
+            <span
+                v-else
+                class="inline-flex items-center px-3 py-2 text-sm leading-4 font-medium text-gray-500"
+            >
+                <svg class="h-4 w-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+                <span>Locations</span>
+            </span>
+
+            <!-- Dropdown Toggle Button (chevron only) -->
+            <button
+                type="button"
+                @click="toggleDropdown"
+                class="inline-flex items-center px-2 py-2 text-sm leading-4 font-medium text-gray-500 hover:text-gray-700 focus:outline-none transition ease-in-out duration-150 cursor-pointer border-l border-gray-200"
+                :class="{ 'text-gray-900': open }"
+                aria-label="Toggle location menu"
+            >
+                <svg class="h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
+                    <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+                </svg>
+            </button>
+        </div>
 
         <!-- Overlay -->
         <div v-show="open" class="fixed inset-0 z-40" @click="closeDropdown"></div>
@@ -144,30 +169,45 @@ const settingsMenuItems = [
                 <div class="py-1">
                     <!-- Location list with expandable sub-menus -->
                     <div v-for="location in locations" :key="location.id">
-                        <button
-                            type="button"
-                            @click="toggleLocation(location.id)"
-                            class="w-full flex items-center justify-between px-4 py-2 text-sm text-left transition-colors"
+                        <!-- Split button: Location name (link) + Chevron (toggle) -->
+                        <div
+                            class="flex items-center justify-between transition-colors"
                             :class="currentLocationId === location.id
-                                ? 'bg-indigo-50 text-indigo-700 font-medium'
+                                ? 'bg-indigo-50 text-indigo-700'
                                 : 'text-gray-700 hover:bg-gray-100'"
                         >
-                            <span class="flex items-center">
+                            <!-- Location name link -->
+                            <Link
+                                :href="route('locations.show', location.id)"
+                                @click="closeDropdown"
+                                class="flex-1 flex items-center px-4 py-2 text-sm cursor-pointer hover:text-indigo-600 transition-colors"
+                                :class="currentLocationId === location.id ? 'font-medium' : ''"
+                            >
                                 <svg class="h-4 w-4 mr-2 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
                                 </svg>
                                 <span class="truncate">{{ location.name }}</span>
-                            </span>
-                            <svg
-                                class="h-4 w-4 flex-shrink-0 transition-transform"
-                                :class="{ 'rotate-180': expandedLocationId === location.id }"
-                                fill="currentColor"
-                                viewBox="0 0 20 20"
+                            </Link>
+
+                            <!-- Chevron toggle button -->
+                            <button
+                                type="button"
+                                @click="toggleLocation(location.id)"
+                                class="px-3 py-2 hover:bg-gray-200 transition-colors cursor-pointer"
+                                :class="currentLocationId === location.id ? 'hover:bg-indigo-100' : ''"
+                                aria-label="Toggle location menu"
                             >
-                                <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
-                            </svg>
-                        </button>
+                                <svg
+                                    class="h-4 w-4 flex-shrink-0 transition-transform"
+                                    :class="{ 'rotate-180': expandedLocationId === location.id }"
+                                    fill="currentColor"
+                                    viewBox="0 0 20 20"
+                                >
+                                    <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+                                </svg>
+                            </button>
+                        </div>
 
                         <!-- Expanded sub-menu -->
                         <Transition

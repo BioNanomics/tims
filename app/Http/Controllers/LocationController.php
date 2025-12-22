@@ -68,12 +68,8 @@ class LocationController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'name' => 'required|string|max:255',
-            'description' => 'nullable|string|max:1000',
-            'contact_email' => 'nullable|email|max:255',
-            'contact_phone' => 'nullable|string|max:50',
-        ]);
+        // Use validation rules from Location model
+        $validated = $request->validate(Location::validationRules());
 
         $location = Location::create($validated);
 
@@ -145,13 +141,8 @@ class LocationController extends Controller
     {
         Gate::authorize('update', $location);
 
-        $validated = $request->validate([
-            'name' => 'required|string|max:255',
-            'description' => 'nullable|string|max:1000',
-            'contact_email' => 'nullable|email|max:255',
-            'contact_phone' => 'nullable|string|max:50',
-            'require_transfer_approval' => 'boolean',
-        ]);
+        // Use validation rules from Location model
+        $validated = $request->validate(Location::validationRules());
 
         $location->update($validated);
 

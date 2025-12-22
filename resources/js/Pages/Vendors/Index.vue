@@ -2,6 +2,7 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link } from '@inertiajs/vue3';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
+import { formatPhoneForDisplay } from '@/Utils/phoneUtils';
 
 interface Vendor {
     id: number;
@@ -55,7 +56,7 @@ defineProps<{
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ vendor.contact_name || '-' }}</td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ vendor.email || '-' }}</td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ vendor.phone || '-' }}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ vendor.phone ? formatPhoneForDisplay(vendor.phone) : '-' }}</td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
                                         <Link :href="route('vendors.show', vendor.id)" class="text-indigo-600 hover:text-indigo-900 mr-3">View</Link>
                                         <Link :href="route('vendors.edit', vendor.id)" class="text-indigo-600 hover:text-indigo-900 mr-3">Edit</Link>
