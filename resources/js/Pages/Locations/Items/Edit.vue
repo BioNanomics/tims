@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, useForm, router } from '@inertiajs/vue3';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
@@ -13,6 +13,7 @@ import CustomFieldInput, { type CustomFieldDefinition } from '@/Components/Custo
 import CategoryTreeSelect, { type CategoryWithHierarchy } from '@/Components/CategoryTreeSelect.vue';
 import VendorPreferenceButtons from '@/Components/VendorPreferenceButtons.vue';
 import StorageLocationInput, { type StorageLocationNode } from '@/Components/StorageLocationInput.vue';
+import VendorSelectWithCreate from '@/Components/VendorSelectWithCreate.vue';
 
 interface Vendor {
     id: number;
@@ -74,6 +75,9 @@ const props = defineProps<{
     storageLocationMode: 'freeform' | 'hierarchy' | 'both';
     selectedStorageLocationIds: number[];
 }>();
+
+// Local vendors list that can be updated when new vendors are created
+const localVendors = ref<Vendor[]>([...props.vendors]);
 
 // Transform existing vendors to the form format
 const initialVendors: VendorAssociation[] = (props.item.vendors || []).map(v => ({
@@ -160,7 +164,12 @@ const getAvailableVendors = (currentIndex: number) => {
         .filter((_, index) => index !== currentIndex)
         .map(v => v.vendor_id)
         .filter(id => id !== '');
-    return props.vendors.filter(v => !selectedVendorIds.includes(v.id));
+    return localVendors.value.filter(v => !selectedVendorIds.includes(v.id));
+};
+
+const handleVendorCreated = (vendor: Vendor) => {
+    // Add the newly created vendor to the local vendors list
+    localVendors.value.push(vendor);
 };
 
 const submit = () => {
@@ -241,7 +250,7 @@ const deleteItem = () => {
                         <div class="border-t pt-6">
                             <div class="flex items-center justify-between mb-4">
                                 <InputLabel value="Vendors (Optional)" class="text-base font-medium" />
-                                <SecondaryButton type="button" @click="addVendor" :disabled="form.vendors.length >= vendors.length">
+                                <SecondaryButton type="button" @click="addVendor" :disabled="form.vendors.length >= localVendors.length">
                                     + Add Vendor
                                 </SecondaryButton>
                             </div>
@@ -256,24 +265,15 @@ const deleteItem = () => {
                                     <!-- Vendor Select -->
                                     <div class="flex-1 min-w-[150px]">
                                         <InputLabel :for="`vendor_${index}`" value="Vendor" class="text-xs" />
-                                        <select
+                                        <VendorSelectWithCreate
                                             :id="`vendor_${index}`"
                                             v-model="vendorAssoc.vendor_id"
-                                            class="mt-1 block w-full text-sm border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
-                                            required
-                                        >
-                                            <option value="">Select...</option>
-                                            <optgroup v-if="getAvailableVendors(index).filter(v => v.is_global).length > 0" label="Global">
-                                                <option v-for="vendor in getAvailableVendors(index).filter(v => v.is_global)" :key="vendor.id" :value="vendor.id">
-                                                    {{ vendor.name }}
-                                                </option>
-                                            </optgroup>
-                                            <optgroup v-if="getAvailableVendors(index).filter(v => !v.is_global).length > 0" label="Local">
-                                                <option v-for="vendor in getAvailableVendors(index).filter(v => !v.is_global)" :key="vendor.id" :value="vendor.id">
-                                                    {{ vendor.name }}
-                                                </option>
-                                            </optgroup>
-                                        </select>
+                                            :vendors="getAvailableVendors(index)"
+                                            :location-id="location.id"
+                                            :required="true"
+                                            select-class="mt-1 block w-full text-sm border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                                            @vendor-created="handleVendorCreated"
+                                        />
                                         <InputError :message="(form.errors as any)[`vendors.${index}.vendor_id`]" class="mt-1 text-xs" />
                                     </div>
                                     <!-- Item Number -->

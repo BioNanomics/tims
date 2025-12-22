@@ -190,6 +190,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Location-specific vendor routes
     Route::get('/locations/{location}/vendors', [VendorController::class, 'forLocation'])
         ->name('locations.vendors.index');
+    Route::post('/locations/{location}/vendors/quick', [VendorController::class, 'storeQuick'])
+        ->name('locations.vendors.store-quick');
 
     // Location-specific vendor notes
     Route::post('/locations/{location}/vendors/{vendor}/notes', [LocationVendorNoteController::class, 'store'])

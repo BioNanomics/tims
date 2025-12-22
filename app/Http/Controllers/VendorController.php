@@ -66,6 +66,96 @@ class VendorController extends Controller
     }
 
     /**
+     * Store a newly created vendor (quick inline creation for AJAX requests).
+     * Returns JSON response for use in modals/inline forms.
+     */
+    public function storeQuick(Request $request, Location $location)
+    {
+        Gate::authorize('createVendor', $location);
+
+        // Use validation rules from Vendor model
+        $validated = $request->validate(Vendor::validationRules());
+
+        $isSystemAdmin = Auth::user()->isAdmin();
+        $requestsGlobalStatus = $validated['is_global'] ?? false;
+
+        // Check for duplicate global vendor (case-insensitive)
+        $existingGlobalVendor = Vendor::global()
+            ->whereRaw('LOWER(name) = ?', [strtolower($validated['name'])])
+            ->first();
+
+        if ($existingGlobalVendor) {
+            return response()->json([
+                'message' => 'Validation failed',
+                'errors' => [
+                    'name' => ["A global vendor named \"{$existingGlobalVendor->name}\" already exists. Please use the existing global vendor instead of creating a duplicate."],
+                ],
+            ], 422);
+        }
+
+        // System admin creating a global vendor directly
+        if ($requestsGlobalStatus && $isSystemAdmin) {
+            $validated['location_id'] = null;
+            // No approval needed for system admins
+        }
+        // Non-admin requesting global status - create as local with pending approval
+        elseif ($requestsGlobalStatus && !$isSystemAdmin) {
+            // Override is_global to false - it stays local until approved
+            $validated['is_global'] = false;
+            $validated['global_approval_status'] = 'pending';
+            $validated['global_approval_requested_at'] = now();
+            $validated['location_id'] = $location->id;
+        }
+        // Creating a local vendor (no global status requested)
+        else {
+            $validated['location_id'] = $location->id;
+
+            // Check for duplicate local vendor at the same location (case-insensitive)
+            $existingLocalVendor = Vendor::where('location_id', $location->id)
+                ->where('is_global', false)
+                ->whereRaw('LOWER(name) = ?', [strtolower($validated['name'])])
+                ->first();
+
+            if ($existingLocalVendor) {
+                return response()->json([
+                    'message' => 'Validation failed',
+                    'errors' => [
+                        'name' => ["A vendor named \"{$existingLocalVendor->name}\" already exists at this location. Please use the existing vendor instead of creating a duplicate."],
+                    ],
+                ], 422);
+            }
+        }
+
+        $vendor = Vendor::create([
+            ...$validated,
+            'created_by_user_id' => Auth::id(),
+        ]);
+
+        // If this is a global approval request, notify system admins
+        if ($vendor->hasPendingGlobalApproval()) {
+            $systemAdmins = User::where('is_admin', true)->get();
+            foreach ($systemAdmins as $admin) {
+                $admin->notify(new GlobalVendorRequestNotification($vendor));
+            }
+        }
+
+        // Return the created vendor as JSON
+        return response()->json([
+            'vendor' => [
+                'id' => $vendor->id,
+                'name' => $vendor->name,
+                'is_global' => $vendor->is_global,
+                'website' => $vendor->website,
+                'customer_service_email' => $vendor->customer_service_email,
+                'customer_service_phone' => $vendor->customer_service_phone,
+            ],
+            'message' => $vendor->hasPendingGlobalApproval()
+                ? 'Vendor created. Your request for global vendor status has been submitted for review.'
+                : 'Vendor created successfully.',
+        ], 201);
+    }
+
+    /**
      * Store a newly created vendor.
      */
     public function store(Request $request)
