@@ -68,23 +68,53 @@ class TransferController extends Controller
         $items = $location->items()->with('vendors')->orderBy('name')->get();
 
         // Get trusted locations (where we can send/request transfers with auto-approval)
-        $outgoingTrusted = $location->outgoingTrustRequests()
+        // Include charge settings for each relationship
+        $outgoingTrustRelationships = $location->outgoingTrustRequests()
             ->where('status', 'approved')
             ->with('requestedLocation')
-            ->get()
-            ->pluck('requestedLocation');
+            ->get();
 
-        $incomingTrusted = $location->incomingTrustRequests()
+        $incomingTrustRelationships = $location->incomingTrustRequests()
             ->where('status', 'approved')
             ->with('requesterLocation')
-            ->get()
-            ->pluck('requesterLocation');
+            ->get();
 
-        // Only return trusted locations - ad-hoc transfers use pairing code flow
-        $trustedLocations = $outgoingTrusted->merge($incomingTrusted)
-            ->unique('id')
-            ->map(fn ($loc) => ['id' => $loc->id, 'name' => $loc->name])
-            ->values();
+        // Build trusted locations array with their charge settings
+        // Each location's charge_setting represents how THEY charge when THEY send items
+        $trustedLocationsData = [];
+
+        foreach ($outgoingTrustRelationships as $rel) {
+            $otherLocationId = $rel->requested_location_id;
+            $trustedLocationsData[$otherLocationId] = [
+                'id' => $rel->requestedLocation->id,
+                'name' => $rel->requestedLocation->name,
+                // How the other location charges when they send (used for incoming requests)
+                'charge_setting' => $rel->getChargeSettingForSender($otherLocationId),
+            ];
+        }
+
+        foreach ($incomingTrustRelationships as $rel) {
+            $otherLocationId = $rel->requester_location_id;
+            if (!isset($trustedLocationsData[$otherLocationId])) {
+                $trustedLocationsData[$otherLocationId] = [
+                    'id' => $rel->requesterLocation->id,
+                    'name' => $rel->requesterLocation->name,
+                    // How the other location charges when they send (used for incoming requests)
+                    'charge_setting' => $rel->getChargeSettingForSender($otherLocationId),
+                ];
+            }
+        }
+
+        $trustedLocations = array_values($trustedLocationsData);
+
+        // Get current location's charge settings for outgoing transfers
+        // We need to get this from any trust relationship where current location is involved
+        $currentLocationChargeSetting = 'ask'; // Default
+        if ($outgoingTrustRelationships->isNotEmpty()) {
+            $currentLocationChargeSetting = $outgoingTrustRelationships->first()->getChargeSettingForSender($location->id);
+        } elseif ($incomingTrustRelationships->isNotEmpty()) {
+            $currentLocationChargeSetting = $incomingTrustRelationships->first()->getChargeSettingForSender($location->id);
+        }
 
         // Check for pre-selected item (when coming from item show page)
         $preselectedItemId = null;
@@ -100,6 +130,7 @@ class TransferController extends Controller
             'location' => $location,
             'items' => $items,
             'trustedLocations' => $trustedLocations,
+            'currentLocationChargeSetting' => $currentLocationChargeSetting,
             'preselectedItemId' => $preselectedItemId,
         ]);
     }
@@ -222,6 +253,8 @@ class TransferController extends Controller
                     'transfer_type' => 'nullable|in:permanent,loan',
                     'expected_return_at' => 'nullable|date|after:now',
                     'notes' => 'nullable|string',
+                    // Charge preference (for trusted transfers)
+                    'charge_applied' => 'nullable|boolean',
                 ];
             } else {
                 $rules = [
@@ -240,6 +273,8 @@ class TransferController extends Controller
                     'new_item_sku' => 'nullable|string|max:255',
                     'new_item_price' => 'nullable|numeric|min:0',
                     'new_item_notes' => 'nullable|string',
+                    // Charge preference (for trusted transfers)
+                    'charge_applied' => 'nullable|boolean',
                 ];
             }
 
@@ -464,6 +499,7 @@ class TransferController extends Controller
                         'expected_return_at' => $validated['expected_return_at'] ?? null,
                         'notes' => $validated['notes'] ?? null,
                         'is_trusted_transfer' => true,
+                        'charge_applied' => $validated['charge_applied'] ?? false,
                         // Initiator auto-approves
                         'sender_approved_at' => $initiatorIsSender ? now() : null,
                         'sender_approved_by_user_id' => $initiatorIsSender ? $request->user()->id : null,
@@ -488,6 +524,7 @@ class TransferController extends Controller
                         'expected_return_at' => $validated['expected_return_at'] ?? null,
                         'notes' => $validated['notes'] ?? null,
                         'is_trusted_transfer' => true,
+                        'charge_applied' => $validated['charge_applied'] ?? false,
                         'sender_approved_at' => now(),
                         'sender_approved_by_user_id' => $request->user()->id,
                         'receiver_approved_at' => now(),
@@ -930,6 +967,46 @@ class TransferController extends Controller
             $transferData['join_url'] = $transfer->getJoinUrl();
         }
 
+        // Get sender's charge setting for trusted transfers
+        $senderChargeSetting = null;
+        if ($transfer->is_trusted_transfer && $transfer->source_location_id && $transfer->destination_location_id) {
+            $trustRelationship = \App\Models\TrustRelationship::where(function ($q) use ($transfer) {
+                $q->where('requester_location_id', $transfer->source_location_id)
+                  ->where('requested_location_id', $transfer->destination_location_id);
+            })->orWhere(function ($q) use ($transfer) {
+                $q->where('requester_location_id', $transfer->destination_location_id)
+                  ->where('requested_location_id', $transfer->source_location_id);
+            })->where('status', 'approved')->whereNull('revoked_at')->first();
+
+            if ($trustRelationship) {
+                $senderChargeSetting = $trustRelationship->getChargeSettingForSender($transfer->source_location_id);
+                \Log::info("Transfer #{$transfer->id} - Sender charge setting", [
+                    'transfer_id' => $transfer->id,
+                    'source_location_id' => $transfer->source_location_id,
+                    'destination_location_id' => $transfer->destination_location_id,
+                    'is_trusted_transfer' => $transfer->is_trusted_transfer,
+                    'trust_relationship_id' => $trustRelationship->id,
+                    'sender_charge_setting' => $senderChargeSetting,
+                    'requester_charge_setting' => $trustRelationship->requester_charge_setting,
+                    'requested_charge_setting' => $trustRelationship->requested_charge_setting,
+                ]);
+            } else {
+                \Log::warning("Transfer #{$transfer->id} - No trust relationship found", [
+                    'transfer_id' => $transfer->id,
+                    'source_location_id' => $transfer->source_location_id,
+                    'destination_location_id' => $transfer->destination_location_id,
+                    'is_trusted_transfer' => $transfer->is_trusted_transfer,
+                ]);
+            }
+        } else {
+            \Log::info("Transfer #{$transfer->id} - Not checking charge setting", [
+                'transfer_id' => $transfer->id,
+                'is_trusted_transfer' => $transfer->is_trusted_transfer,
+                'source_location_id' => $transfer->source_location_id,
+                'destination_location_id' => $transfer->destination_location_id,
+            ]);
+        }
+
         return Inertia::render('Locations/Transfers/Show', [
             'location' => $location,
             'transfer' => $transferData,
@@ -939,6 +1016,7 @@ class TransferController extends Controller
             'trustAccountBalance' => $trustAccountBalance,
             'otherLocationName' => $otherLocationName,
             'transferValue' => $transferValue,
+            'senderChargeSetting' => $senderChargeSetting,
             'canApprove' => $canApprove,
             'canSenderApprove' => $canSenderApprove,
             'canReceiverApprove' => $canReceiverApprove,
@@ -1154,9 +1232,60 @@ class TransferController extends Controller
             'completed_at' => now(),
         ]);
 
-        // Handle trust relationship balance for total transfer value
-        // This is handled by the complete() method which uses the new TrustRelationship system
-        // No need to duplicate the logic here - the complete() method will handle charging
+        // Handle trust relationship balance and charging
+        if ($totalTransferValue > 0) {
+            $trustRelationship = \App\Models\TrustRelationship::where(function ($query) use ($transfer) {
+                $query->where('requester_location_id', $transfer->source_location_id)
+                    ->where('requested_location_id', $transfer->destination_location_id);
+            })
+                ->orWhere(function ($query) use ($transfer) {
+                    $query->where('requester_location_id', $transfer->destination_location_id)
+                        ->where('requested_location_id', $transfer->source_location_id);
+                })
+                ->where('status', 'approved')
+                ->whereNull('revoked_at')
+                ->first();
+
+            if ($trustRelationship) {
+                // Check charge setting for the sender (source location)
+                $chargeSetting = $trustRelationship->getChargeSettingForSender($transfer->source_location_id);
+
+                // Determine if we should apply charge
+                $shouldCharge = false;
+                if ($chargeSetting === 'always') {
+                    $shouldCharge = true;
+                } elseif ($chargeSetting === 'ask') {
+                    // Check if charge_applied was set during transfer creation
+                    $shouldCharge = $transfer->charge_applied ?? false;
+                }
+                // If 'never', shouldCharge remains false
+
+                if ($shouldCharge && $totalTransferValue > 0) {
+                    $itemText = $itemsProcessed > 1 ? "{$itemsProcessed} items" : "1 item";
+
+                    try {
+                        // Source location credits the relationship (destination owes them)
+                        $transaction = $trustRelationship->credit(
+                            $totalTransferValue,
+                            $user,
+                            $transfer->sourceLocation,
+                            "Transfer #{$transfer->id}: {$itemText} to {$destinationLocation->name}",
+                            $transfer
+                        );
+
+                        // Link the transfer to the transaction
+                        $transfer->update([
+                            'trust_relationship_transaction_id' => $transaction->id,
+                            'charge_applied' => true,
+                            'charge_amount' => $totalTransferValue,
+                        ]);
+                    } catch (\Exception $e) {
+                        // Log error but don't fail the transfer
+                        \Log::error("Failed to apply trust charge for transfer #{$transfer->id}: " . $e->getMessage());
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -1192,12 +1321,24 @@ class TransferController extends Controller
             }
         }
 
+        // Validate charge_applied if provided (for trusted transfers with 'ask' charge setting)
+        $validated = $request->validate([
+            'charge_applied' => 'nullable|boolean',
+        ]);
+
         DB::beginTransaction();
         try {
-            $transfer->update([
+            $updateData = [
                 'sender_approved_at' => now(),
                 'sender_approved_by_user_id' => $request->user()->id,
-            ]);
+            ];
+
+            // Update charge_applied if provided
+            if (isset($validated['charge_applied'])) {
+                $updateData['charge_applied'] = $validated['charge_applied'];
+            }
+
+            $transfer->update($updateData);
 
             // Check if both parties have now approved
             if ($transfer->receiver_approved_at) {

@@ -2,16 +2,24 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
+import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
 import SearchableSelect from '@/Components/SearchableSelect.vue';
 import type { SearchableOption } from '@/Components/SearchableSelect.vue';
+import Modal from '@/Components/Modal.vue';
 import { ref, watch, computed } from 'vue';
 
 interface Location {
     id: number;
     name: string;
+}
+
+interface TrustedLocation {
+    id: number;
+    name: string;
+    charge_setting: 'always' | 'ask' | 'never'; // How this location charges when they send items
 }
 
 interface VendorPivot {
@@ -51,7 +59,8 @@ interface SelectedItem {
 const props = defineProps<{
     location: Location;
     items: Item[];
-    trustedLocations: Location[];
+    trustedLocations: TrustedLocation[];
+    currentLocationChargeSetting: 'always' | 'ask' | 'never'; // How current location charges when sending
     preselectedItemId?: number | null;
 }>();
 
@@ -126,6 +135,48 @@ const selectedItem = computed(() => {
     return availableItems.value.find(item => item.id === Number(form.item_id));
 });
 
+// Check if the "Add an item" form is filled out and valid (will be auto-added on submit)
+const hasValidPendingItem = computed(() => {
+    return currentItemId.value &&
+           currentQuantity.value > 0 &&
+           !quantityError.value &&
+           (currentTransferType.value !== 'loan' || currentExpectedReturnAt.value);
+});
+
+// Check if we have items to transfer (either already added or pending to be auto-added)
+const hasItemsToTransfer = computed(() => {
+    return selectedItems.value.length > 0 || hasValidPendingItem.value;
+});
+
+// Charge preference modal
+const showChargeModal = ref(false);
+const selectedTrustedLocation = computed(() => {
+    if (!form.other_location_id) return null;
+    return props.trustedLocations.find(loc => loc.id === Number(form.other_location_id));
+});
+
+// Get the sender's charge setting based on transfer direction
+// The sender always controls whether to charge, regardless of who initiated
+const senderChargeSetting = computed(() => {
+    if (form.use_pairing_code) return null;
+
+    if (form.direction === 'outgoing') {
+        // Current location is sending, use current location's charge setting
+        return props.currentLocationChargeSetting;
+    } else {
+        // Other location is sending, use their charge setting
+        return selectedTrustedLocation.value?.charge_setting ?? null;
+    }
+});
+
+const shouldPromptForCharge = computed(() => {
+    // Only prompt when current location is the sender (outgoing transfers)
+    // For incoming requests, the sender will be prompted when they process the transfer
+    return !form.use_pairing_code &&
+           form.direction === 'outgoing' &&
+           senderChargeSetting.value === 'ask';
+});
+
 // Add item to the selection
 const addItem = () => {
     if (!currentItemId.value || !currentQuantity.value || quantityError.value) return;
@@ -192,6 +243,7 @@ const form = useForm({
     transfer_type: 'permanent',
     expected_return_at: '',
     notes: '',
+    charge_applied: false, // Whether to charge the other party for this transfer
     // Receipt configuration (for incoming transfers - legacy single item)
     completion_option: 'create_new' as 'merge_suggested' | 'merge_manual' | 'create_new',
     merge_with_item_id: null as number | null,
@@ -328,6 +380,42 @@ const handleCompletionOptionChange = (option: 'merge_suggested' | 'merge_manual'
 };
 
 const submit = () => {
+    // Auto-add item if user filled out the "Add an item" section but forgot to click "Add"
+    const shouldAutoAdd = currentItemId.value &&
+                          currentQuantity.value > 0 &&
+                          !quantityError.value &&
+                          (currentTransferType.value !== 'loan' || currentExpectedReturnAt.value);
+
+    if (shouldAutoAdd) {
+        console.log('Auto-adding item before submission');
+        addItem();
+    }
+
+    // Check if we need to prompt for charge preference
+    if (shouldPromptForCharge.value) {
+        showChargeModal.value = true;
+        return; // Don't submit yet, wait for user's choice
+    }
+
+    // Set charge_applied based on sender's charge setting
+    if (!form.use_pairing_code && (form.direction === 'outgoing' || form.direction === 'incoming') && senderChargeSetting.value) {
+        if (senderChargeSetting.value === 'always') {
+            form.charge_applied = true;
+        } else if (senderChargeSetting.value === 'never') {
+            form.charge_applied = false;
+        } else if (senderChargeSetting.value === 'ask') {
+            // For outgoing transfers, charge_applied is already set by the modal
+            // For incoming requests, set to false (sender will be prompted when they process the transfer)
+            if (form.direction === 'incoming') {
+                form.charge_applied = false;
+            }
+        }
+    }
+
+    submitForm();
+};
+
+const submitForm = () => {
     // Convert selectedItems to items[] array for multi-item support
     if (selectedItems.value.length > 0) {
         form.items = selectedItems.value.map(si => ({
@@ -345,6 +433,7 @@ const submit = () => {
     console.log('Submitting form with data:', formData);
     console.log('Items array:', formData.items);
     console.log('Legacy item_id:', formData.item_id);
+    console.log('Charge applied:', formData.charge_applied);
 
     form.post(route('locations.transfers.store', props.location.id), {
         onError: (errors) => {
@@ -355,6 +444,12 @@ const submit = () => {
             console.log('Form submitted successfully');
         },
     });
+};
+
+const handleChargeChoice = (applyCharge: boolean) => {
+    form.charge_applied = applyCharge;
+    showChargeModal.value = false;
+    submitForm();
 };
 </script>
 
@@ -498,6 +593,30 @@ const submit = () => {
                                     </svg>
                                     Transfers to trusted locations are auto-approved.
                                 </p>
+                                <!-- Charge Setting Indicator -->
+                                <div v-if="senderChargeSetting && (form.direction === 'outgoing' || form.direction === 'incoming')" class="mt-2 text-sm">
+                                    <p v-if="senderChargeSetting === 'always'" class="text-amber-700 bg-amber-50 border border-amber-200 rounded-md p-2">
+                                        <svg class="inline-block h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                        </svg>
+                                        <span v-if="form.direction === 'outgoing'">You will charge <strong>{{ selectedTrustedLocation?.name }}</strong> for this transfer.</span>
+                                        <span v-else><strong>{{ selectedTrustedLocation?.name }}</strong> will charge you when they send the items.</span>
+                                    </p>
+                                    <p v-else-if="senderChargeSetting === 'ask'" class="text-blue-700 bg-blue-50 border border-blue-200 rounded-md p-2">
+                                        <svg class="inline-block h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                        </svg>
+                                        <span v-if="form.direction === 'outgoing'">You'll be asked whether to charge <strong>{{ selectedTrustedLocation?.name }}</strong> for this transfer.</span>
+                                        <span v-else><strong>{{ selectedTrustedLocation?.name }}</strong> will decide whether to charge you when they send the items.</span>
+                                    </p>
+                                    <p v-else-if="senderChargeSetting === 'never'" class="text-gray-600 bg-gray-50 border border-gray-200 rounded-md p-2">
+                                        <svg class="inline-block h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 715.636 5.636m12.728 12.728L5.636 5.636" />
+                                        </svg>
+                                        <span v-if="form.direction === 'outgoing'">You will not charge <strong>{{ selectedTrustedLocation?.name }}</strong> for this transfer.</span>
+                                        <span v-else><strong>{{ selectedTrustedLocation?.name }}</strong> will not charge you when they send the items.</span>
+                                    </p>
+                                </div>
                             </div>
 
                             <!-- Pairing Code Info (when using pairing code) -->
@@ -845,7 +964,7 @@ const submit = () => {
                             </div>
 
                             <div class="flex items-center justify-end gap-4">
-                                <PrimaryButton :disabled="form.processing || loadingItems || (form.direction === 'outgoing' && selectedItems.length === 0 && !form.use_pairing_code) || (!form.use_pairing_code && form.other_location_id && selectedItems.length === 0)">
+                                <PrimaryButton :disabled="form.processing || loadingItems || (form.direction === 'outgoing' && !hasItemsToTransfer && !form.use_pairing_code) || (!form.use_pairing_code && form.other_location_id && !hasItemsToTransfer)">
                                     <template v-if="form.use_pairing_code">
                                         {{ form.direction === 'incoming' ? 'Create Request & Get Pairing Code' : 'Create Transfer & Get Pairing Code' }}
                                     </template>
@@ -860,6 +979,27 @@ const submit = () => {
                 </div>
             </div>
         </div>
+
+        <!-- Charge Preference Modal -->
+        <Modal :show="showChargeModal" @close="showChargeModal = false" max-width="md">
+            <div class="p-6">
+                <h2 class="text-lg font-medium text-gray-900 mb-4">
+                    Charge for Transfer?
+                </h2>
+                <p class="text-sm text-gray-600 mb-6">
+                    Would you like to charge <strong>{{ selectedTrustedLocation?.name }}</strong> for this transfer?
+                    This will add the transfer value to your trust relationship balance.
+                </p>
+                <div class="flex justify-end gap-3">
+                    <SecondaryButton @click="handleChargeChoice(false)">
+                        Don't Charge
+                    </SecondaryButton>
+                    <PrimaryButton @click="handleChargeChoice(true)">
+                        Charge for Transfer
+                    </PrimaryButton>
+                </div>
+            </div>
+        </Modal>
     </AuthenticatedLayout>
 </template>
 

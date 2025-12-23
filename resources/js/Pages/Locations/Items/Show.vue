@@ -108,7 +108,7 @@ const checkoutForm = useForm({
 });
 
 const adjustForm = useForm({
-    amount: 0,
+    amount: '0',
     reason: '',
     confirm_negative: false,
 });

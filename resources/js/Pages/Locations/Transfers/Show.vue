@@ -8,6 +8,7 @@ import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
+import Modal from '@/Components/Modal.vue';
 import QrcodeVue from 'qrcode.vue';
 
 interface Location {
@@ -97,6 +98,7 @@ const props = defineProps<{
     trustAccountBalance: number | null;
     otherLocationName: string;
     transferValue: number;
+    senderChargeSetting: 'always' | 'ask' | 'never' | null;
     canApprove: boolean;
     canSenderApprove: boolean;
     canReceiverApprove: boolean;
@@ -249,14 +251,45 @@ const receiverApprovalForm = useForm({
 // Track whether to show receipt configuration in receiver approval
 const showReceiptConfigInApproval = ref<boolean>(false);
 
+// Charge preference modal for sender approval
+const showChargeModal = ref(false);
+const senderApprovalForm = useForm({
+    charge_applied: false,
+});
+
 const approve = () => {
     approveForm.post(route('locations.transfers.approve', [props.location.id, props.transfer.id]));
 };
 
 const senderApprove = () => {
-    if (confirm('Approve this transfer as the sender?')) {
-        useForm({}).post(route('locations.transfers.sender-approve', [props.location.id, props.transfer.id]));
+    // Debug logging
+    console.log('=== Sender Approve Debug ===');
+    console.log('transfer.is_trusted_transfer:', props.transfer.is_trusted_transfer);
+    console.log('senderChargeSetting:', props.senderChargeSetting);
+    console.log('transfer.source_location_id:', props.transfer.source_location_id);
+    console.log('transfer.destination_location_id:', props.transfer.destination_location_id);
+    console.log('Should show modal?', props.transfer.is_trusted_transfer && props.senderChargeSetting === 'ask');
+
+    // Check if we need to prompt for charge preference
+    if (props.transfer.is_trusted_transfer && props.senderChargeSetting === 'ask') {
+        // Show modal to ask about charging
+        console.log('Showing charge modal');
+        showChargeModal.value = true;
+    } else {
+        // For 'always' or 'never', proceed with approval
+        console.log('Proceeding with approval, charge setting:', props.senderChargeSetting);
+        if (confirm('Approve this transfer as the sender?')) {
+            const chargeApplied = props.senderChargeSetting === 'always';
+            console.log('Submitting with charge_applied:', chargeApplied);
+            useForm({ charge_applied: chargeApplied }).post(route('locations.transfers.sender-approve', [props.location.id, props.transfer.id]));
+        }
     }
+};
+
+const handleChargeChoice = (shouldCharge: boolean) => {
+    senderApprovalForm.charge_applied = shouldCharge;
+    showChargeModal.value = false;
+    senderApprovalForm.post(route('locations.transfers.sender-approve', [props.location.id, props.transfer.id]));
 };
 
 const receiverApprove = () => {
@@ -1252,6 +1285,27 @@ const getStatusColor = (status: string) => {
                 </div>
             </div>
         </div>
+
+        <!-- Charge Preference Modal for Sender Approval -->
+        <Modal :show="showChargeModal" @close="showChargeModal = false" max-width="md">
+            <div class="p-6">
+                <h2 class="text-lg font-medium text-gray-900 mb-4">
+                    Charge for Transfer?
+                </h2>
+                <p class="text-sm text-gray-600 mb-6">
+                    Would you like to charge <strong>{{ props.otherLocationName }}</strong> for this transfer?
+                    This will add the transfer value ({{ formatCurrency(props.transferValue) }}) to your trust relationship balance.
+                </p>
+                <div class="flex justify-end gap-3">
+                    <SecondaryButton @click="handleChargeChoice(false)">
+                        Don't Charge
+                    </SecondaryButton>
+                    <PrimaryButton @click="handleChargeChoice(true)">
+                        Charge for Transfer
+                    </PrimaryButton>
+                </div>
+            </div>
+        </Modal>
     </AuthenticatedLayout>
 </template>
 
