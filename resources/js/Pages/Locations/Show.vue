@@ -4,7 +4,7 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import DangerButton from '@/Components/DangerButton.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import { formatPhoneForDisplay, formatPhoneForTel } from '@/Utils/phoneUtils';
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 
 interface Location {
     id: number;
@@ -70,6 +70,16 @@ const deleteLocation = (locationId: number) => {
 };
 
 const isDetailsExpanded = ref(false);
+
+// Check if Location Details section should be displayed
+const hasLocationDetails = computed(() => {
+    return !!(
+        (props.location.description && props.location.description.trim() !== '') ||
+        (props.location.contact_email && props.location.contact_email.trim() !== '') ||
+        (props.location.contact_phone && props.location.contact_phone.trim() !== '') ||
+        (props.contacts && props.contacts.length > 0)
+    );
+});
 </script>
 
 <template>
@@ -117,7 +127,7 @@ const isDetailsExpanded = ref(false);
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8 space-y-6">
                 <!-- Location Details -->
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="hasLocationDetails" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <div class="flex items-center justify-between cursor-pointer w-full" @click="isDetailsExpanded = !isDetailsExpanded">
                             <h3 class="text-lg font-medium text-gray-900">Location Details</h3>
