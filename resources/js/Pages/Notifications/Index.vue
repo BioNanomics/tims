@@ -20,9 +20,16 @@ const markAllAsRead = () => {
     <Head title="Notifications" />
     <AuthenticatedLayout>
         <template #header>
-            <div class="flex items-center justify-between">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <h2 class="text-xl font-semibold leading-tight text-gray-800">Notifications</h2>
-                <PrimaryButton @click="markAllAsRead" type="button">Mark All as Read</PrimaryButton>
+                <!-- Desktop button -->
+                <PrimaryButton @click="markAllAsRead" type="button" class="hidden sm:inline-flex min-h-[44px]">
+                    Mark All as Read
+                </PrimaryButton>
+                <!-- Mobile button -->
+                <PrimaryButton @click="markAllAsRead" type="button" class="sm:hidden w-full justify-center min-h-[44px]">
+                    Mark All as Read
+                </PrimaryButton>
             </div>
         </template>
         <div class="py-12">
@@ -33,16 +40,45 @@ const markAllAsRead = () => {
                             <p class="text-gray-500">No notifications</p>
                         </div>
                         <div v-else class="space-y-4">
-                            <div v-for="notification in notifications.data" :key="notification.id" class="border rounded-lg p-4">
-                                <div class="flex items-start justify-between">
-                                    <div>
+                            <div
+                                v-for="notification in notifications.data"
+                                :key="notification.id"
+                                class="border rounded-lg p-4"
+                                :class="notification.read_at ? 'bg-white' : 'bg-blue-50 border-blue-200'"
+                            >
+                                <!-- Desktop Layout -->
+                                <div class="hidden sm:flex items-start justify-between">
+                                    <div class="flex-1">
                                         <p class="font-medium">{{ notification.data.title || 'Notification' }}</p>
                                         <p class="text-sm text-gray-600 mt-1">{{ notification.data.message || JSON.stringify(notification.data) }}</p>
                                         <p class="text-xs text-gray-400 mt-2">{{ new Date(notification.created_at).toLocaleString() }}</p>
                                     </div>
-                                    <button v-if="!notification.read_at" @click="markAsRead(notification.id)" class="text-sm text-indigo-600 hover:text-indigo-900">
+                                    <button
+                                        v-if="!notification.read_at"
+                                        @click="markAsRead(notification.id)"
+                                        class="text-sm text-indigo-600 hover:text-indigo-900 ml-4 min-h-[44px] px-3"
+                                    >
                                         Mark as Read
                                     </button>
+                                </div>
+
+                                <!-- Mobile Layout -->
+                                <div class="sm:hidden">
+                                    <div class="mb-3">
+                                        <p class="font-medium">{{ notification.data.title || 'Notification' }}</p>
+                                        <p class="text-sm text-gray-600 mt-1">{{ notification.data.message || JSON.stringify(notification.data) }}</p>
+                                        <p class="text-xs text-gray-400 mt-2">{{ new Date(notification.created_at).toLocaleString() }}</p>
+                                    </div>
+                                    <button
+                                        v-if="!notification.read_at"
+                                        @click="markAsRead(notification.id)"
+                                        class="w-full min-h-[44px] px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 active:bg-indigo-800 font-medium"
+                                    >
+                                        Mark as Read
+                                    </button>
+                                    <div v-else class="text-center text-sm text-gray-500 py-2">
+                                        Read
+                                    </div>
                                 </div>
                             </div>
                         </div>

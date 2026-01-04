@@ -171,135 +171,139 @@ const isSelected = (categoryId: number) => {
             No categories available.
         </div>
         
-        <div v-else class="mt-2 border border-gray-200 rounded-lg p-3 max-h-64 overflow-y-auto bg-white">
+        <div v-else class="mt-2 border border-gray-200 rounded-lg p-3 md:p-4 max-h-64 overflow-y-auto bg-white">
             <template v-for="category in categoryTree" :key="category.id">
                 <div class="category-node">
                     <!-- Root category -->
-                    <div class="flex items-center py-1 hover:bg-gray-50 rounded px-1">
+                    <div class="flex items-center py-2 md:py-1 hover:bg-gray-50 rounded px-2 md:px-1 min-h-[44px]">
                         <button
                             v-if="hasChildren(category)"
                             type="button"
                             @click="toggleExpand(category.id)"
-                            class="mr-1 p-0.5 text-gray-400 hover:text-gray-600 focus:outline-none"
+                            class="mr-2 md:mr-1 p-2 md:p-0.5 text-gray-400 hover:text-gray-600 focus:outline-none min-h-[44px] md:min-h-0 min-w-[44px] md:min-w-0 flex items-center justify-center"
+                            :aria-label="`${isExpanded(category.id) ? 'Collapse' : 'Expand'} ${category.name}`"
                         >
-                            <svg class="w-4 h-4 transition-transform" :class="{ 'rotate-90': isExpanded(category.id) }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg class="w-5 h-5 md:w-4 md:h-4 transition-transform" :class="{ 'rotate-90': isExpanded(category.id) }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                             </svg>
                         </button>
-                        <span v-else class="w-5 mr-1"></span>
-                        <label class="flex items-center cursor-pointer flex-1">
+                        <span v-else class="w-12 md:w-5 mr-2 md:mr-1"></span>
+                        <label class="flex items-center cursor-pointer flex-1 min-h-[44px] md:min-h-0">
                             <input
                                 type="checkbox"
                                 :checked="isSelected(category.id)"
                                 @change="toggleCategory(category.id)"
-                                class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
+                                class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500 h-5 w-5 md:h-4 md:w-4"
                             />
-                            <span class="ml-2 text-sm text-gray-700 font-medium">{{ category.name }}</span>
-                            <span v-if="hasChildren(category)" class="ml-1 text-xs text-gray-400">
+                            <span class="ml-3 md:ml-2 text-base md:text-sm text-gray-700 font-medium">{{ category.name }}</span>
+                            <span v-if="hasChildren(category)" class="ml-2 md:ml-1 text-sm md:text-xs text-gray-400">
                                 ({{ category.children.length }})
                             </span>
                         </label>
                     </div>
 
                     <!-- First level children -->
-                    <div v-if="hasChildren(category) && isExpanded(category.id)" class="ml-5 border-l border-gray-200 pl-3">
+                    <div v-if="hasChildren(category) && isExpanded(category.id)" class="ml-6 md:ml-5 border-l border-gray-200 pl-3 md:pl-3">
                         <template v-for="child in category.children" :key="child.id">
-                            <div class="flex items-center py-1 hover:bg-gray-50 rounded px-1">
+                            <div class="flex items-center py-2 md:py-1 hover:bg-gray-50 rounded px-2 md:px-1 min-h-[44px]">
                                 <button
                                     v-if="hasChildren(child)"
                                     type="button"
                                     @click="toggleExpand(child.id)"
-                                    class="mr-1 p-0.5 text-gray-400 hover:text-gray-600 focus:outline-none"
+                                    class="mr-2 md:mr-1 p-2 md:p-0.5 text-gray-400 hover:text-gray-600 focus:outline-none min-h-[44px] md:min-h-0 min-w-[44px] md:min-w-0 flex items-center justify-center"
+                                    :aria-label="`${isExpanded(child.id) ? 'Collapse' : 'Expand'} ${child.name}`"
                                 >
-                                    <svg class="w-4 h-4 transition-transform" :class="{ 'rotate-90': isExpanded(child.id) }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <svg class="w-5 h-5 md:w-4 md:h-4 transition-transform" :class="{ 'rotate-90': isExpanded(child.id) }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                                     </svg>
                                 </button>
-                                <span v-else class="w-5 mr-1"></span>
-                                <label class="flex items-center cursor-pointer flex-1">
+                                <span v-else class="w-12 md:w-5 mr-2 md:mr-1"></span>
+                                <label class="flex items-center cursor-pointer flex-1 min-h-[44px] md:min-h-0">
                                     <input
                                         type="checkbox"
                                         :checked="isSelected(child.id)"
                                         @change="toggleCategory(child.id)"
-                                        class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
+                                        class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500 h-5 w-5 md:h-4 md:w-4"
                                     />
-                                    <span class="ml-2 text-sm text-gray-600">{{ child.name }}</span>
-                                    <span v-if="hasChildren(child)" class="ml-1 text-xs text-gray-400">
+                                    <span class="ml-3 md:ml-2 text-base md:text-sm text-gray-600">{{ child.name }}</span>
+                                    <span v-if="hasChildren(child)" class="ml-2 md:ml-1 text-sm md:text-xs text-gray-400">
                                         ({{ child.children.length }})
                                     </span>
                                 </label>
                             </div>
 
                             <!-- Second level children (grandchildren) -->
-                            <div v-if="hasChildren(child) && isExpanded(child.id)" class="ml-5 border-l border-gray-200 pl-3">
+                            <div v-if="hasChildren(child) && isExpanded(child.id)" class="ml-6 md:ml-5 border-l border-gray-200 pl-3 md:pl-3">
                                 <template v-for="grandchild in child.children" :key="grandchild.id">
-                                    <div class="flex items-center py-1 hover:bg-gray-50 rounded px-1">
+                                    <div class="flex items-center py-2 md:py-1 hover:bg-gray-50 rounded px-2 md:px-1 min-h-[44px]">
                                         <button
                                             v-if="hasChildren(grandchild)"
                                             type="button"
                                             @click="toggleExpand(grandchild.id)"
-                                            class="mr-1 p-0.5 text-gray-400 hover:text-gray-600 focus:outline-none"
+                                            class="mr-2 md:mr-1 p-2 md:p-0.5 text-gray-400 hover:text-gray-600 focus:outline-none min-h-[44px] md:min-h-0 min-w-[44px] md:min-w-0 flex items-center justify-center"
+                                            :aria-label="`${isExpanded(grandchild.id) ? 'Collapse' : 'Expand'} ${grandchild.name}`"
                                         >
-                                            <svg class="w-4 h-4 transition-transform" :class="{ 'rotate-90': isExpanded(grandchild.id) }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <svg class="w-5 h-5 md:w-4 md:h-4 transition-transform" :class="{ 'rotate-90': isExpanded(grandchild.id) }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                                             </svg>
                                         </button>
-                                        <span v-else class="w-5 mr-1"></span>
-                                        <label class="flex items-center cursor-pointer flex-1">
+                                        <span v-else class="w-12 md:w-5 mr-2 md:mr-1"></span>
+                                        <label class="flex items-center cursor-pointer flex-1 min-h-[44px] md:min-h-0">
                                             <input
                                                 type="checkbox"
                                                 :checked="isSelected(grandchild.id)"
                                                 @change="toggleCategory(grandchild.id)"
-                                                class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
+                                                class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500 h-5 w-5 md:h-4 md:w-4"
                                             />
-                                            <span class="ml-2 text-sm text-gray-500">{{ grandchild.name }}</span>
-                                            <span v-if="hasChildren(grandchild)" class="ml-1 text-xs text-gray-400">
+                                            <span class="ml-3 md:ml-2 text-base md:text-sm text-gray-500">{{ grandchild.name }}</span>
+                                            <span v-if="hasChildren(grandchild)" class="ml-2 md:ml-1 text-sm md:text-xs text-gray-400">
                                                 ({{ grandchild.children.length }})
                                             </span>
                                         </label>
                                     </div>
 
                                     <!-- Third level (great-grandchildren) -->
-                                    <div v-if="hasChildren(grandchild) && isExpanded(grandchild.id)" class="ml-5 border-l border-gray-200 pl-3">
+                                    <div v-if="hasChildren(grandchild) && isExpanded(grandchild.id)" class="ml-6 md:ml-5 border-l border-gray-200 pl-3 md:pl-3">
                                         <template v-for="ggc in grandchild.children" :key="ggc.id">
-                                            <div class="flex items-center py-1 hover:bg-gray-50 rounded px-1">
+                                            <div class="flex items-center py-2 md:py-1 hover:bg-gray-50 rounded px-2 md:px-1 min-h-[44px]">
                                                 <button
                                                     v-if="hasChildren(ggc)"
                                                     type="button"
                                                     @click="toggleExpand(ggc.id)"
-                                                    class="mr-1 p-0.5 text-gray-400 hover:text-gray-600 focus:outline-none"
+                                                    class="mr-2 md:mr-1 p-2 md:p-0.5 text-gray-400 hover:text-gray-600 focus:outline-none min-h-[44px] md:min-h-0 min-w-[44px] md:min-w-0 flex items-center justify-center"
+                                                    :aria-label="`${isExpanded(ggc.id) ? 'Collapse' : 'Expand'} ${ggc.name}`"
                                                 >
-                                                    <svg class="w-4 h-4 transition-transform" :class="{ 'rotate-90': isExpanded(ggc.id) }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <svg class="w-5 h-5 md:w-4 md:h-4 transition-transform" :class="{ 'rotate-90': isExpanded(ggc.id) }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                                                     </svg>
                                                 </button>
-                                                <span v-else class="w-5 mr-1"></span>
-                                                <label class="flex items-center cursor-pointer flex-1">
+                                                <span v-else class="w-12 md:w-5 mr-2 md:mr-1"></span>
+                                                <label class="flex items-center cursor-pointer flex-1 min-h-[44px] md:min-h-0">
                                                     <input
                                                         type="checkbox"
                                                         :checked="isSelected(ggc.id)"
                                                         @change="toggleCategory(ggc.id)"
-                                                        class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
+                                                        class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500 h-5 w-5 md:h-4 md:w-4"
                                                     />
-                                                    <span class="ml-2 text-sm text-gray-400">{{ ggc.name }}</span>
-                                                    <span v-if="hasChildren(ggc)" class="ml-1 text-xs text-gray-400">
+                                                    <span class="ml-3 md:ml-2 text-base md:text-sm text-gray-400">{{ ggc.name }}</span>
+                                                    <span v-if="hasChildren(ggc)" class="ml-2 md:ml-1 text-sm md:text-xs text-gray-400">
                                                         ({{ ggc.children.length }})
                                                     </span>
                                                 </label>
                                             </div>
 
                                             <!-- Fourth level (great-great-grandchildren) - leaf nodes -->
-                                            <div v-if="hasChildren(ggc) && isExpanded(ggc.id)" class="ml-5 border-l border-gray-200 pl-3">
-                                                <div v-for="gggc in ggc.children" :key="gggc.id" class="flex items-center py-1 hover:bg-gray-50 rounded px-1">
-                                                    <span class="w-5 mr-1"></span>
-                                                    <label class="flex items-center cursor-pointer flex-1">
+                                            <div v-if="hasChildren(ggc) && isExpanded(ggc.id)" class="ml-6 md:ml-5 border-l border-gray-200 pl-3 md:pl-3">
+                                                <div v-for="gggc in ggc.children" :key="gggc.id" class="flex items-center py-2 md:py-1 hover:bg-gray-50 rounded px-2 md:px-1 min-h-[44px]">
+                                                    <span class="w-12 md:w-5 mr-2 md:mr-1"></span>
+                                                    <label class="flex items-center cursor-pointer flex-1 min-h-[44px] md:min-h-0">
                                                         <input
                                                             type="checkbox"
                                                             :checked="isSelected(gggc.id)"
                                                             @change="toggleCategory(gggc.id)"
-                                                            class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
+                                                            class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500 h-5 w-5 md:h-4 md:w-4"
                                                         />
-                                                        <span class="ml-2 text-sm text-gray-300">{{ gggc.name }}</span>
+                                                        <span class="ml-3 md:ml-2 text-base md:text-sm text-gray-300">{{ gggc.name }}</span>
                                                     </label>
                                                 </div>
                                             </div>
@@ -314,19 +318,20 @@ const isSelected = (categoryId: number) => {
         </div>
         
         <!-- Selected categories summary -->
-        <div v-if="modelValue.length > 0" class="mt-2 flex flex-wrap gap-1">
+        <div v-if="modelValue.length > 0" class="mt-2 flex flex-wrap gap-2">
             <span
                 v-for="catId in modelValue"
                 :key="catId"
-                class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-indigo-100 text-indigo-800"
+                class="inline-flex items-center px-3 py-2 md:px-2 md:py-0.5 rounded text-sm md:text-xs font-medium bg-indigo-100 text-indigo-800"
             >
                 {{ categories.find(c => c.id === catId)?.full_path || 'Unknown' }}
                 <button
                     type="button"
                     @click="toggleCategory(catId)"
-                    class="ml-1 text-indigo-600 hover:text-indigo-900"
+                    class="ml-2 md:ml-1 text-indigo-600 hover:text-indigo-900 min-h-[24px] min-w-[24px] flex items-center justify-center"
+                    :aria-label="`Remove ${categories.find(c => c.id === catId)?.full_path || 'category'}`"
                 >
-                    ×
+                    <span class="text-lg md:text-base">×</span>
                 </button>
             </span>
         </div>

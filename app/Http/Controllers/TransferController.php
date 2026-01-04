@@ -80,7 +80,9 @@ class TransferController extends Controller
             ->get();
 
         // Build trusted locations array with their charge settings
-        // Each location's charge_setting represents how THEY charge when THEY send items
+        // Each location needs TWO charge settings:
+        // 1. How THEY charge when THEY send items (used for incoming requests)
+        // 2. How the CURRENT location charges when sending TO them (used for outgoing transfers)
         $trustedLocationsData = [];
 
         foreach ($outgoingTrustRelationships as $rel) {
@@ -90,6 +92,8 @@ class TransferController extends Controller
                 'name' => $rel->requestedLocation->name,
                 // How the other location charges when they send (used for incoming requests)
                 'charge_setting' => $rel->getChargeSettingForSender($otherLocationId),
+                // How the current location charges when sending to them (used for outgoing transfers)
+                'current_location_charge_setting' => $rel->getChargeSettingForSender($location->id),
             ];
         }
 
@@ -101,20 +105,17 @@ class TransferController extends Controller
                     'name' => $rel->requesterLocation->name,
                     // How the other location charges when they send (used for incoming requests)
                     'charge_setting' => $rel->getChargeSettingForSender($otherLocationId),
+                    // How the current location charges when sending to them (used for outgoing transfers)
+                    'current_location_charge_setting' => $rel->getChargeSettingForSender($location->id),
                 ];
             }
         }
 
         $trustedLocations = array_values($trustedLocationsData);
 
-        // Get current location's charge settings for outgoing transfers
-        // We need to get this from any trust relationship where current location is involved
-        $currentLocationChargeSetting = 'ask'; // Default
-        if ($outgoingTrustRelationships->isNotEmpty()) {
-            $currentLocationChargeSetting = $outgoingTrustRelationships->first()->getChargeSettingForSender($location->id);
-        } elseif ($incomingTrustRelationships->isNotEmpty()) {
-            $currentLocationChargeSetting = $incomingTrustRelationships->first()->getChargeSettingForSender($location->id);
-        }
+        // Note: We no longer pass a single currentLocationChargeSetting
+        // Instead, each trusted location has its own current_location_charge_setting
+        // This allows different charge settings for different destination locations
 
         // Check for pre-selected item (when coming from item show page)
         $preselectedItemId = null;
@@ -130,7 +131,6 @@ class TransferController extends Controller
             'location' => $location,
             'items' => $items,
             'trustedLocations' => $trustedLocations,
-            'currentLocationChargeSetting' => $currentLocationChargeSetting,
             'preselectedItemId' => $preselectedItemId,
         ]);
     }
@@ -980,31 +980,7 @@ class TransferController extends Controller
 
             if ($trustRelationship) {
                 $senderChargeSetting = $trustRelationship->getChargeSettingForSender($transfer->source_location_id);
-                \Log::info("Transfer #{$transfer->id} - Sender charge setting", [
-                    'transfer_id' => $transfer->id,
-                    'source_location_id' => $transfer->source_location_id,
-                    'destination_location_id' => $transfer->destination_location_id,
-                    'is_trusted_transfer' => $transfer->is_trusted_transfer,
-                    'trust_relationship_id' => $trustRelationship->id,
-                    'sender_charge_setting' => $senderChargeSetting,
-                    'requester_charge_setting' => $trustRelationship->requester_charge_setting,
-                    'requested_charge_setting' => $trustRelationship->requested_charge_setting,
-                ]);
-            } else {
-                \Log::warning("Transfer #{$transfer->id} - No trust relationship found", [
-                    'transfer_id' => $transfer->id,
-                    'source_location_id' => $transfer->source_location_id,
-                    'destination_location_id' => $transfer->destination_location_id,
-                    'is_trusted_transfer' => $transfer->is_trusted_transfer,
-                ]);
             }
-        } else {
-            \Log::info("Transfer #{$transfer->id} - Not checking charge setting", [
-                'transfer_id' => $transfer->id,
-                'is_trusted_transfer' => $transfer->is_trusted_transfer,
-                'source_location_id' => $transfer->source_location_id,
-                'destination_location_id' => $transfer->destination_location_id,
-            ]);
         }
 
         return Inertia::render('Locations/Transfers/Show', [

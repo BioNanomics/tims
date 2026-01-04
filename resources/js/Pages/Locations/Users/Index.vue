@@ -310,7 +310,8 @@ const formatDate = (dateString: string) => {
                         {{ location.name }} - Members
                     </h2>
                 </div>
-                <div class="flex gap-2">
+                <!-- Desktop buttons (hidden on mobile) -->
+                <div class="hidden md:flex gap-2">
                     <DangerButton v-if="can.transferOwnership" @click="showTransferOwnershipModal = true">
                         Transfer Ownership
                     </DangerButton>
@@ -329,8 +330,46 @@ const formatDate = (dateString: string) => {
 
         <div class="py-12">
             <div class="mx-auto max-w-6xl sm:px-6 lg:px-8">
+                <!-- Mobile Action Buttons (visible only on mobile) -->
+                <div class="md:hidden mb-4 px-4 space-y-2">
+                    <Link v-if="can.manageUsers" :href="route('locations.users.create', location.id)" class="block">
+                        <PrimaryButton class="w-full justify-center min-h-[44px]">Add Member</PrimaryButton>
+                    </Link>
+                    <SecondaryButton v-if="can.inviteMembers" @click="showInviteModal = true" class="w-full justify-center min-h-[44px]">
+                        Invite by Email
+                    </SecondaryButton>
+                    <SecondaryButton v-if="can.manageJoinLinks" @click="showJoinLinkModal = true" class="w-full justify-center min-h-[44px]">
+                        Create Join Link
+                    </SecondaryButton>
+                    <DangerButton v-if="can.transferOwnership" @click="showTransferOwnershipModal = true" class="w-full justify-center min-h-[44px]">
+                        Transfer Ownership
+                    </DangerButton>
+                </div>
+
                 <!-- Tabs -->
-                <div class="mb-6 border-b border-gray-200">
+                <!-- Mobile Dropdown (visible only on mobile) -->
+                <div class="md:hidden mb-6 px-4">
+                    <label for="tab-select" class="sr-only">Select a tab</label>
+                    <select
+                        id="tab-select"
+                        v-model="activeTab"
+                        class="block w-full rounded-md border-gray-300 py-3 pl-3 pr-10 text-base focus:border-indigo-500 focus:outline-none focus:ring-indigo-500 min-h-[44px]"
+                    >
+                        <option value="members">Members ({{ users.length }})</option>
+                        <option v-if="can.inviteMembers" value="pending-joins">
+                            Pending Joins ({{ pendingInvitations.length + pendingJoinRequests.length }})
+                        </option>
+                        <option v-if="can.manageJoinLinks" value="join-links">
+                            Join Links ({{ joinLinks.length }})
+                        </option>
+                        <option v-if="can.viewMemberAuditLog" value="audit-log">
+                            Audit Log
+                        </option>
+                    </select>
+                </div>
+
+                <!-- Desktop Tabs (hidden on mobile) -->
+                <div class="hidden md:block mb-6 border-b border-gray-200">
                     <nav class="-mb-px flex space-x-8">
                         <button
                             @click="activeTab = 'members'"
@@ -389,7 +428,9 @@ const formatDate = (dateString: string) => {
                         <div class="px-4 py-3 border-b border-gray-200 bg-gray-50">
                             <h3 class="text-sm font-medium text-gray-900">Active Members</h3>
                         </div>
-                        <ul class="divide-y divide-gray-200">
+
+                        <!-- Desktop List View (hidden on mobile) -->
+                        <ul class="hidden md:block divide-y divide-gray-200">
                             <li v-for="user in activeUsers" :key="user.id" class="p-4 flex items-center justify-between">
                                 <div class="flex items-center">
                                     <img :src="user.avatar_url" :alt="user.name" class="h-10 w-10 rounded-full" />
@@ -433,6 +474,63 @@ const formatDate = (dateString: string) => {
                                 No active members.
                             </li>
                         </ul>
+
+                        <!-- Mobile Card View (visible only on mobile) -->
+                        <div class="md:hidden">
+                            <div v-if="activeUsers.length === 0" class="p-4 text-center text-gray-500">
+                                No active members.
+                            </div>
+                            <div v-else class="divide-y divide-gray-200">
+                                <div v-for="user in activeUsers" :key="user.id" class="p-4">
+                                    <!-- User Info -->
+                                    <div class="flex items-center mb-3">
+                                        <img :src="user.avatar_url" :alt="user.name" class="h-12 w-12 rounded-full" />
+                                        <div class="ml-3 flex-1">
+                                            <p class="text-sm font-semibold text-gray-900">{{ user.name }}</p>
+                                            <p class="text-sm text-gray-500">{{ user.email }}</p>
+                                        </div>
+                                    </div>
+
+                                    <!-- Role -->
+                                    <div class="mb-3">
+                                        <span class="text-gray-500 text-xs">Role</span>
+                                        <div class="mt-1">
+                                            <select
+                                                v-if="can.manageUsers && user.role !== 'owner'"
+                                                :value="user.role"
+                                                @change="updateRole(user.id, ($event.target as HTMLSelectElement).value)"
+                                                class="w-full text-sm border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                                            >
+                                                <option v-for="(label, value) in availableRoles" :key="value" :value="value">
+                                                    {{ label }}
+                                                </option>
+                                            </select>
+                                            <span v-else :class="['inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium', roleColors[user.role]]">
+                                                {{ roleLabels[user.role] }}
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    <!-- Actions -->
+                                    <div v-if="(can.suspendMembers || can.manageUsers) && user.role !== 'owner'" class="flex flex-col gap-2">
+                                        <button
+                                            v-if="can.suspendMembers"
+                                            @click="suspendUser(user.id)"
+                                            class="w-full inline-flex items-center justify-center rounded-md bg-yellow-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-yellow-500 min-h-[44px]"
+                                        >
+                                            Suspend
+                                        </button>
+                                        <DangerButton
+                                            v-if="can.manageUsers"
+                                            @click="removeUser(user.id)"
+                                            class="w-full justify-center min-h-[44px]"
+                                        >
+                                            Remove
+                                        </DangerButton>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Suspended Members -->
@@ -440,7 +538,9 @@ const formatDate = (dateString: string) => {
                         <div class="px-4 py-3 border-b border-gray-200 bg-red-50">
                             <h3 class="text-sm font-medium text-red-800">Suspended Members</h3>
                         </div>
-                        <ul class="divide-y divide-gray-200">
+
+                        <!-- Desktop List View (hidden on mobile) -->
+                        <ul class="hidden md:block divide-y divide-gray-200">
                             <li v-for="user in suspendedUsers" :key="user.id" class="p-4 flex items-center justify-between bg-red-50/30">
                                 <div class="flex items-center">
                                     <img :src="user.avatar_url" :alt="user.name" class="h-10 w-10 rounded-full opacity-50" />
@@ -471,6 +571,49 @@ const formatDate = (dateString: string) => {
                                 </div>
                             </li>
                         </ul>
+
+                        <!-- Mobile Card View (visible only on mobile) -->
+                        <div class="md:hidden divide-y divide-gray-200">
+                            <div v-for="user in suspendedUsers" :key="user.id" class="p-4 bg-red-50/30">
+                                <!-- User Info -->
+                                <div class="flex items-center mb-3">
+                                    <img :src="user.avatar_url" :alt="user.name" class="h-12 w-12 rounded-full opacity-50" />
+                                    <div class="ml-3 flex-1">
+                                        <p class="text-sm font-semibold text-gray-900">{{ user.name }}</p>
+                                        <p class="text-sm text-gray-500">{{ user.email }}</p>
+                                        <p class="text-xs text-red-600 mt-1">Suspended {{ formatDate(user.suspended_at!) }}</p>
+                                    </div>
+                                </div>
+
+                                <!-- Role -->
+                                <div class="mb-3">
+                                    <span class="text-gray-500 text-xs">Role</span>
+                                    <div class="mt-1">
+                                        <span :class="['inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium', roleColors[user.role]]">
+                                            {{ roleLabels[user.role] }}
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <!-- Actions -->
+                                <div class="flex flex-col gap-2">
+                                    <button
+                                        v-if="can.suspendMembers"
+                                        @click="unsuspendUser(user.id)"
+                                        class="w-full inline-flex items-center justify-center rounded-md bg-green-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-green-500 min-h-[44px]"
+                                    >
+                                        Unsuspend
+                                    </button>
+                                    <DangerButton
+                                        v-if="can.manageUsers"
+                                        @click="removeUser(user.id)"
+                                        class="w-full justify-center min-h-[44px]"
+                                    >
+                                        Remove
+                                    </DangerButton>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -481,7 +624,9 @@ const formatDate = (dateString: string) => {
                         <div class="px-4 py-3 border-b border-gray-200 bg-gray-50">
                             <h3 class="text-sm font-medium text-gray-900">Pending Join Requests</h3>
                         </div>
-                        <ul class="divide-y divide-gray-200">
+
+                        <!-- Desktop List View (hidden on mobile) -->
+                        <ul class="hidden md:block divide-y divide-gray-200">
                             <li v-for="request in pendingJoinRequests" :key="request.id" class="p-4">
                                 <div class="flex items-center justify-between">
                                     <div class="flex items-center gap-3">
@@ -508,6 +653,50 @@ const formatDate = (dateString: string) => {
                                 </div>
                             </li>
                         </ul>
+
+                        <!-- Mobile Card View (visible only on mobile) -->
+                        <div class="md:hidden divide-y divide-gray-200">
+                            <div v-for="request in pendingJoinRequests" :key="request.id" class="p-4">
+                                <!-- User Info -->
+                                <div class="flex items-center mb-3">
+                                    <img :src="request.user.avatar_url" :alt="request.user.name" class="h-12 w-12 rounded-full" />
+                                    <div class="ml-3 flex-1">
+                                        <p class="text-sm font-semibold text-gray-900">{{ request.user.name }}</p>
+                                        <p class="text-sm text-gray-500">{{ request.user.email }}</p>
+                                    </div>
+                                </div>
+
+                                <!-- Request Details -->
+                                <div class="mb-3 space-y-1">
+                                    <p class="text-xs text-gray-500">
+                                        <span class="font-medium">Requested:</span> {{ formatDate(request.created_at) }}
+                                    </p>
+                                    <p class="text-xs text-gray-500">
+                                        <span class="font-medium">Expires:</span> {{ formatDate(request.expires_at) }}
+                                    </p>
+                                </div>
+
+                                <!-- Role -->
+                                <div class="mb-3">
+                                    <span class="text-gray-500 text-xs">Role</span>
+                                    <div class="mt-1">
+                                        <span :class="['inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium', roleColors[request.role]]">
+                                            {{ roleLabels[request.role] }}
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <!-- Actions -->
+                                <div class="flex flex-col gap-2">
+                                    <PrimaryButton @click="approveJoinRequest(request.id)" class="w-full justify-center min-h-[44px]">
+                                        Approve
+                                    </PrimaryButton>
+                                    <DangerButton @click="rejectJoinRequest(request.id)" class="w-full justify-center min-h-[44px]">
+                                        Reject
+                                    </DangerButton>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Pending Email Invitations -->
@@ -515,7 +704,9 @@ const formatDate = (dateString: string) => {
                         <div class="px-4 py-3 border-b border-gray-200 bg-gray-50">
                             <h3 class="text-sm font-medium text-gray-900">Pending Email Invitations</h3>
                         </div>
-                        <ul class="divide-y divide-gray-200">
+
+                        <!-- Desktop List View (hidden on mobile) -->
+                        <ul class="hidden md:block divide-y divide-gray-200">
                             <li v-for="invitation in pendingInvitations" :key="invitation.id" class="p-4 flex items-center justify-between">
                                 <div>
                                     <p class="text-sm font-medium text-gray-900">{{ invitation.email }}</p>
@@ -533,6 +724,41 @@ const formatDate = (dateString: string) => {
                                 </div>
                             </li>
                         </ul>
+
+                        <!-- Mobile Card View (visible only on mobile) -->
+                        <div class="md:hidden divide-y divide-gray-200">
+                            <div v-for="invitation in pendingInvitations" :key="invitation.id" class="p-4">
+                                <!-- Email -->
+                                <div class="mb-3">
+                                    <p class="text-sm font-semibold text-gray-900">{{ invitation.email }}</p>
+                                </div>
+
+                                <!-- Invitation Details -->
+                                <div class="mb-3 space-y-1">
+                                    <p class="text-xs text-gray-500">
+                                        <span class="font-medium">Invited by:</span> {{ invitation.invited_by }}
+                                    </p>
+                                    <p class="text-xs text-gray-500">
+                                        <span class="font-medium">Expires:</span> {{ formatDate(invitation.expires_at) }}
+                                    </p>
+                                </div>
+
+                                <!-- Role -->
+                                <div class="mb-3">
+                                    <span class="text-gray-500 text-xs">Role</span>
+                                    <div class="mt-1">
+                                        <span :class="['inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium', roleColors[invitation.role]]">
+                                            {{ roleLabels[invitation.role] }}
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <!-- Actions -->
+                                <DangerButton @click="cancelInvitation(invitation.id)" class="w-full justify-center min-h-[44px]">
+                                    Cancel
+                                </DangerButton>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Empty state -->
@@ -545,7 +771,8 @@ const formatDate = (dateString: string) => {
 
                 <!-- Join Links Tab -->
                 <div v-if="activeTab === 'join-links'" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
-                    <ul class="divide-y divide-gray-200">
+                    <!-- Desktop List View (hidden on mobile) -->
+                    <ul class="hidden md:block divide-y divide-gray-200">
                         <li v-for="link in joinLinks" :key="link.id" class="p-4">
                             <div class="flex items-center justify-between mb-2">
                                 <div>
@@ -577,11 +804,59 @@ const formatDate = (dateString: string) => {
                             No active join links.
                         </li>
                     </ul>
+
+                    <!-- Mobile Card View (visible only on mobile) -->
+                    <div class="md:hidden">
+                        <div v-if="joinLinks.length === 0" class="p-8 text-center text-gray-500">
+                            No active join links.
+                        </div>
+                        <div v-else class="divide-y divide-gray-200">
+                            <div v-for="link in joinLinks" :key="link.id" class="p-4">
+                                <!-- Link Details -->
+                                <div class="mb-3 space-y-1">
+                                    <p class="text-xs text-gray-500">
+                                        <span class="font-medium">Created by:</span> {{ link.created_by }}
+                                    </p>
+                                    <p class="text-xs text-gray-500">
+                                        <span class="font-medium">Expires:</span> {{ formatDate(link.expires_at) }}
+                                    </p>
+                                    <p class="text-xs text-gray-500">
+                                        <span class="font-medium">Uses:</span> {{ link.uses_count }}{{ link.max_uses ? ` / ${link.max_uses}` : ' (unlimited)' }}
+                                    </p>
+                                    <p class="text-xs text-gray-500">
+                                        <span class="font-medium">Default role:</span> {{ roleLabels[link.default_role] }}
+                                    </p>
+                                </div>
+
+                                <!-- URL Input -->
+                                <div class="mb-3">
+                                    <input
+                                        type="text"
+                                        :value="link.url"
+                                        readonly
+                                        class="w-full text-sm bg-gray-50 border-gray-300 rounded-md min-h-[44px]"
+                                        @click="($event.target as HTMLInputElement).select()"
+                                    />
+                                </div>
+
+                                <!-- Actions -->
+                                <div class="flex flex-col gap-2">
+                                    <SecondaryButton @click="copyToClipboard(link.url, link.id)" class="w-full justify-center min-h-[44px]">
+                                        {{ copiedLinkId === link.id ? 'Copied!' : 'Copy Link' }}
+                                    </SecondaryButton>
+                                    <DangerButton @click="revokeJoinLink(link.id)" class="w-full justify-center min-h-[44px]">
+                                        Revoke
+                                    </DangerButton>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- Audit Log Tab -->
                 <div v-if="activeTab === 'audit-log'" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
-                    <ul class="divide-y divide-gray-200">
+                    <!-- Desktop List View (hidden on mobile) -->
+                    <ul class="hidden md:block divide-y divide-gray-200">
                         <li v-for="log in auditLogs" :key="log.id" class="p-4">
                             <div class="flex items-start justify-between">
                                 <div>
@@ -601,6 +876,37 @@ const formatDate = (dateString: string) => {
                             No audit log entries.
                         </li>
                     </ul>
+
+                    <!-- Mobile Card View (visible only on mobile) -->
+                    <div class="md:hidden">
+                        <div v-if="auditLogs.length === 0" class="p-8 text-center text-gray-500">
+                            No audit log entries.
+                        </div>
+                        <div v-else class="divide-y divide-gray-200">
+                            <div v-for="log in auditLogs" :key="log.id" class="p-4">
+                                <!-- Action Description -->
+                                <div class="mb-2">
+                                    <p class="text-sm font-medium text-gray-900">
+                                        {{ log.actor_user }}
+                                        <span class="font-normal text-gray-600"> {{ log.action_description.toLowerCase() }}</span>
+                                        <span v-if="log.target_user" class="font-medium"> {{ log.target_user }}</span>
+                                    </p>
+                                </div>
+
+                                <!-- Role Change (if applicable) -->
+                                <div v-if="log.old_value?.role && log.new_value?.role" class="mb-2">
+                                    <p class="text-sm text-gray-500">
+                                        {{ roleLabels[log.old_value.role as string] }} → {{ roleLabels[log.new_value.role as string] }}
+                                    </p>
+                                </div>
+
+                                <!-- Timestamp -->
+                                <div>
+                                    <p class="text-xs text-gray-400">{{ formatDate(log.created_at) }}</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -609,18 +915,18 @@ const formatDate = (dateString: string) => {
         <div v-if="showInviteModal" class="fixed inset-0 z-50 overflow-y-auto">
             <div class="flex min-h-screen items-center justify-center p-4">
                 <div class="fixed inset-0 bg-gray-500 bg-opacity-75" @click="showInviteModal = false"></div>
-                <div class="relative bg-white rounded-lg shadow-xl max-w-md w-full p-6">
+                <div class="relative bg-white rounded-lg shadow-xl max-w-md w-full p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
                     <h3 class="text-lg font-medium text-gray-900 mb-4">Invite Member by Email</h3>
                     <form @submit.prevent="sendInvitation">
                         <div class="space-y-4">
                             <div>
                                 <InputLabel for="email" value="Email Address" />
-                                <TextInput id="email" v-model="inviteForm.email" type="email" class="mt-1 block w-full" required />
+                                <TextInput id="email" v-model="inviteForm.email" type="email" class="mt-1 block w-full min-h-[44px]" required />
                                 <InputError :message="inviteForm.errors.email" class="mt-2" />
                             </div>
                             <div>
                                 <InputLabel for="role" value="Role" />
-                                <select id="role" v-model="inviteForm.role" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm">
+                                <select id="role" v-model="inviteForm.role" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm min-h-[44px]">
                                     <option value="admin">Admin</option>
                                     <option value="inventory_manager">Inventory Manager</option>
                                     <option value="member">Member</option>
@@ -633,13 +939,13 @@ const formatDate = (dateString: string) => {
                                     id="message"
                                     v-model="inviteForm.custom_message"
                                     rows="3"
-                                    class="mt-1 block w-full border-gray-300 rounded-md shadow-sm"
+                                    class="mt-1 block w-full border-gray-300 rounded-md shadow-sm min-h-[88px]"
                                 ></textarea>
                             </div>
                         </div>
-                        <div class="mt-6 flex justify-end gap-3">
-                            <SecondaryButton @click="showInviteModal = false">Cancel</SecondaryButton>
-                            <PrimaryButton :disabled="inviteForm.processing">Send Invitation</PrimaryButton>
+                        <div class="mt-6 flex flex-col sm:flex-row justify-end gap-2 sm:gap-3">
+                            <SecondaryButton @click="showInviteModal = false" class="w-full sm:w-auto justify-center min-h-[44px]">Cancel</SecondaryButton>
+                            <PrimaryButton :disabled="inviteForm.processing" class="w-full sm:w-auto justify-center min-h-[44px]">Send Invitation</PrimaryButton>
                         </div>
                     </form>
                 </div>
@@ -650,7 +956,7 @@ const formatDate = (dateString: string) => {
         <div v-if="showJoinLinkModal" class="fixed inset-0 z-50 overflow-y-auto">
             <div class="flex min-h-screen items-center justify-center p-4">
                 <div class="fixed inset-0 bg-gray-500 bg-opacity-75" @click="showJoinLinkModal = false"></div>
-                <div class="relative bg-white rounded-lg shadow-xl max-w-md w-full p-6">
+                <div class="relative bg-white rounded-lg shadow-xl max-w-md w-full p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
                     <h3 class="text-lg font-medium text-gray-900 mb-4">Create Join Link</h3>
                     <form @submit.prevent="createJoinLink">
                         <div class="space-y-4">
@@ -662,7 +968,7 @@ const formatDate = (dateString: string) => {
                                     type="number"
                                     min="1"
                                     max="365"
-                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
                                     required
                                 />
                                 <InputError :message="joinLinkForm.errors.expires_in_days" class="mt-2" />
@@ -674,13 +980,13 @@ const formatDate = (dateString: string) => {
                                     v-model.number="joinLinkForm.max_uses"
                                     type="number"
                                     min="1"
-                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
                                 />
                                 <InputError :message="joinLinkForm.errors.max_uses" class="mt-2" />
                             </div>
                             <div>
                                 <InputLabel for="default_role" value="Default Role" />
-                                <select id="default_role" v-model="joinLinkForm.default_role" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm">
+                                <select id="default_role" v-model="joinLinkForm.default_role" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm min-h-[44px]">
                                     <option value="admin">Admin</option>
                                     <option value="inventory_manager">Inventory Manager</option>
                                     <option value="member">Member</option>
@@ -688,9 +994,9 @@ const formatDate = (dateString: string) => {
                                 <InputError :message="joinLinkForm.errors.default_role" class="mt-2" />
                             </div>
                         </div>
-                        <div class="mt-6 flex justify-end gap-3">
-                            <SecondaryButton @click="showJoinLinkModal = false">Cancel</SecondaryButton>
-                            <PrimaryButton :disabled="joinLinkForm.processing">Create Link</PrimaryButton>
+                        <div class="mt-6 flex flex-col sm:flex-row justify-end gap-2 sm:gap-3">
+                            <SecondaryButton @click="showJoinLinkModal = false" class="w-full sm:w-auto justify-center min-h-[44px]">Cancel</SecondaryButton>
+                            <PrimaryButton :disabled="joinLinkForm.processing" class="w-full sm:w-auto justify-center min-h-[44px]">Create Link</PrimaryButton>
                         </div>
                     </form>
                 </div>
@@ -701,10 +1007,10 @@ const formatDate = (dateString: string) => {
         <div v-if="showGeneratedLinkModal" class="fixed inset-0 z-50 overflow-y-auto">
             <div class="flex min-h-screen items-center justify-center p-4">
                 <div class="fixed inset-0 bg-gray-500 bg-opacity-75" @click="showGeneratedLinkModal = false"></div>
-                <div class="relative bg-white rounded-lg shadow-xl max-w-3xl w-full p-6">
+                <div class="relative bg-white rounded-lg shadow-xl max-w-3xl w-full p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
                     <div class="flex items-center justify-between mb-4">
                         <h3 class="text-lg font-medium text-gray-900">Join Link Created!</h3>
-                        <button @click="showGeneratedLinkModal = false" class="text-gray-400 hover:text-gray-500">
+                        <button @click="showGeneratedLinkModal = false" class="text-gray-400 hover:text-gray-500 min-h-[44px] min-w-[44px] flex items-center justify-center">
                             <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                             </svg>
@@ -726,10 +1032,10 @@ const formatDate = (dateString: string) => {
                                         type="text"
                                         :value="generatedLinkUrl"
                                         readonly
-                                        class="w-full text-sm bg-white border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                        class="w-full text-sm bg-white border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
                                         @click="($event.target as HTMLInputElement).select()"
                                     />
-                                    <PrimaryButton @click="copyGeneratedLink" class="w-full justify-center">
+                                    <PrimaryButton @click="copyGeneratedLink" class="w-full justify-center min-h-[44px]">
                                         <svg v-if="generatedLinkCopied" class="h-4 w-4 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
                                         </svg>
@@ -751,11 +1057,11 @@ const formatDate = (dateString: string) => {
                                             :size="200"
                                             level="H"
                                             render-as="canvas"
-                                            class="qr-code-canvas"
+                                            class="qr-code-canvas max-w-full h-auto"
                                             ref="qrCodeRef"
                                         />
                                     </div>
-                                    <PrimaryButton @click="copyQRCode" class="w-full justify-center">
+                                    <PrimaryButton @click="copyQRCode" class="w-full justify-center min-h-[44px]">
                                         <svg v-if="qrCodeCopied" class="h-4 w-4 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
                                         </svg>
@@ -770,7 +1076,7 @@ const formatDate = (dateString: string) => {
 
                         <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
                             <div class="flex">
-                                <svg class="h-5 w-5 text-blue-400 mr-2 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                                <svg class="h-5 w-5 text-blue-400 mr-2 flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
                                     <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd" />
                                 </svg>
                                 <div class="text-sm text-blue-700">
@@ -786,7 +1092,7 @@ const formatDate = (dateString: string) => {
                     </div>
 
                     <div class="mt-6 flex justify-end">
-                        <PrimaryButton @click="showGeneratedLinkModal = false">Done</PrimaryButton>
+                        <PrimaryButton @click="showGeneratedLinkModal = false" class="w-full sm:w-auto justify-center min-h-[44px]">Done</PrimaryButton>
                     </div>
                 </div>
             </div>
@@ -796,10 +1102,10 @@ const formatDate = (dateString: string) => {
         <div v-if="showTransferOwnershipModal" class="fixed inset-0 z-50 overflow-y-auto">
             <div class="flex min-h-screen items-center justify-center p-4">
                 <div class="fixed inset-0 bg-gray-500 bg-opacity-75" @click="showTransferOwnershipModal = false"></div>
-                <div class="relative bg-white rounded-lg shadow-xl max-w-md w-full p-6">
+                <div class="relative bg-white rounded-lg shadow-xl max-w-md w-full p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
                     <div class="flex items-center justify-between mb-4">
                         <h3 class="text-lg font-medium text-gray-900">Transfer Ownership</h3>
-                        <button @click="showTransferOwnershipModal = false" class="text-gray-400 hover:text-gray-500">
+                        <button @click="showTransferOwnershipModal = false" class="text-gray-400 hover:text-gray-500 min-h-[44px] min-w-[44px] flex items-center justify-center">
                             <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                             </svg>
@@ -810,7 +1116,7 @@ const formatDate = (dateString: string) => {
                         <div class="space-y-4">
                             <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
                                 <div class="flex">
-                                    <svg class="h-5 w-5 text-yellow-400 mr-2 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                                    <svg class="h-5 w-5 text-yellow-400 mr-2 flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
                                         <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd" />
                                     </svg>
                                     <div class="text-sm text-yellow-700">
@@ -825,7 +1131,7 @@ const formatDate = (dateString: string) => {
                                 <select
                                     id="new_owner"
                                     v-model="transferOwnershipForm.user_id"
-                                    class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                    class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
                                     required
                                 >
                                     <option :value="null">Select a member...</option>
@@ -837,11 +1143,11 @@ const formatDate = (dateString: string) => {
                             </div>
                         </div>
 
-                        <div class="mt-6 flex justify-end gap-3">
-                            <SecondaryButton type="button" @click="showTransferOwnershipModal = false">
+                        <div class="mt-6 flex flex-col sm:flex-row justify-end gap-2 sm:gap-3">
+                            <SecondaryButton type="button" @click="showTransferOwnershipModal = false" class="w-full sm:w-auto justify-center min-h-[44px]">
                                 Cancel
                             </SecondaryButton>
-                            <DangerButton type="submit" :disabled="transferOwnershipForm.processing || !transferOwnershipForm.user_id">
+                            <DangerButton type="submit" :disabled="transferOwnershipForm.processing || !transferOwnershipForm.user_id" class="w-full sm:w-auto justify-center min-h-[44px]">
                                 Transfer Ownership
                             </DangerButton>
                         </div>

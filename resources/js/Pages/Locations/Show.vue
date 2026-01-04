@@ -2,6 +2,7 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import DangerButton from '@/Components/DangerButton.vue';
+import PrimaryButton from '@/Components/PrimaryButton.vue';
 import { formatPhoneForDisplay, formatPhoneForTel } from '@/Utils/phoneUtils';
 import { ref } from 'vue';
 
@@ -76,26 +77,38 @@ const isDetailsExpanded = ref(false);
 
     <AuthenticatedLayout>
         <template #header>
-            <div class="flex items-center justify-between">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div class="flex items-center gap-4">
-                    <Link :href="route('locations.index')" class="text-gray-500 hover:text-gray-700">
+                    <Link :href="route('locations.index')" class="text-gray-500 hover:text-gray-700 min-h-[44px] min-w-[44px] flex items-center justify-center">
                         <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
                         </svg>
                     </Link>
-                    <h2 class="text-xl font-semibold leading-tight text-gray-800">
-                        {{ location.name }}
-                    </h2>
-                    <span :class="['inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium', roleColors[userRole]]">
-                        {{ roleLabels[userRole] }}
-                    </span>
+                    <div>
+                        <h2 class="text-xl font-semibold leading-tight text-gray-800">
+                            {{ location.name }}
+                        </h2>
+                        <span :class="['inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium mt-1', roleColors[userRole]]">
+                            {{ roleLabels[userRole] }}
+                        </span>
+                    </div>
                 </div>
-                <div class="flex items-center gap-2">
+                <!-- Desktop buttons -->
+                <div class="hidden sm:flex items-center gap-2">
                     <Link v-if="can.update" :href="route('locations.edit', location.id)">
-                        <PrimaryButton>Edit</PrimaryButton>
+                        <PrimaryButton class="min-h-[44px]">Edit</PrimaryButton>
                     </Link>
-                    <DangerButton v-if="can.delete" @click="deleteLocation(location.id)">
+                    <DangerButton v-if="can.delete" @click="deleteLocation(location.id)" class="min-h-[44px]">
                         Delete
+                    </DangerButton>
+                </div>
+                <!-- Mobile buttons (stacked) -->
+                <div class="flex sm:hidden flex-col gap-2">
+                    <Link v-if="can.update" :href="route('locations.edit', location.id)" class="w-full">
+                        <PrimaryButton class="w-full justify-center min-h-[44px]">Edit Location</PrimaryButton>
+                    </Link>
+                    <DangerButton v-if="can.delete" @click="deleteLocation(location.id)" class="w-full justify-center min-h-[44px]">
+                        Delete Location
                     </DangerButton>
                 </div>
             </div>
@@ -184,25 +197,25 @@ const isDetailsExpanded = ref(false);
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Quick Actions</h3>
                         <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                            <Link :href="route('locations.items.index', location.id)" class="flex flex-col items-center p-4 rounded-lg border border-gray-200 hover:border-indigo-500 hover:bg-indigo-50 transition-colors">
+                            <Link :href="route('locations.items.index', location.id)" class="flex flex-col items-center p-4 min-h-[100px] rounded-lg border border-gray-200 hover:border-indigo-500 hover:bg-indigo-50 active:bg-indigo-100 transition-colors">
                                 <svg class="h-8 w-8 text-indigo-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
                                 </svg>
                                 <span class="text-sm font-medium text-gray-900">Items</span>
                             </Link>
-                            <Link :href="route('locations.transfers.index', location.id)" class="flex flex-col items-center p-4 rounded-lg border border-gray-200 hover:border-indigo-500 hover:bg-indigo-50 transition-colors">
+                            <Link :href="route('locations.transfers.index', location.id)" class="flex flex-col items-center p-4 min-h-[100px] rounded-lg border border-gray-200 hover:border-indigo-500 hover:bg-indigo-50 active:bg-indigo-100 transition-colors">
                                 <svg class="h-8 w-8 text-indigo-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
                                 </svg>
                                 <span class="text-sm font-medium text-gray-900">Transfers</span>
                             </Link>
-                            <Link :href="route('locations.checkouts.index', location.id)" class="flex flex-col items-center p-4 rounded-lg border border-gray-200 hover:border-indigo-500 hover:bg-indigo-50 transition-colors">
+                            <Link :href="route('locations.checkouts.index', location.id)" class="flex flex-col items-center p-4 min-h-[100px] rounded-lg border border-gray-200 hover:border-indigo-500 hover:bg-indigo-50 active:bg-indigo-100 transition-colors">
                                 <svg class="h-8 w-8 text-indigo-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
                                 </svg>
                                 <span class="text-sm font-medium text-gray-900">Checkouts</span>
                             </Link>
-                            <Link :href="route('locations.vendors.index', location.id)" class="flex flex-col items-center p-4 rounded-lg border border-gray-200 hover:border-indigo-500 hover:bg-indigo-50 transition-colors">
+                            <Link :href="route('locations.vendors.index', location.id)" class="flex flex-col items-center p-4 min-h-[100px] rounded-lg border border-gray-200 hover:border-indigo-500 hover:bg-indigo-50 active:bg-indigo-100 transition-colors">
                                 <svg class="h-8 w-8 text-indigo-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
                                 </svg>

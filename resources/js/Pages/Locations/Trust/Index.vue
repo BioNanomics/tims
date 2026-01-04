@@ -196,16 +196,15 @@ const rejectTrustRequest = (relationshipId: number) => {
 
     <AuthenticatedLayout>
         <template #header>
-            <div class="flex items-center justify-between">
+            <div class="flex items-center gap-4">
+                <Link :href="route('locations.show', location.id)">
+                    <svg class="h-6 w-6 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+                    </svg>
+                </Link>
                 <h2 class="text-xl font-semibold leading-tight text-gray-800">
                     Trust Relationships - {{ location.name }}
                 </h2>
-                <Link
-                    :href="route('locations.show', location.id)"
-                    class="rounded-md bg-gray-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-gray-500"
-                >
-                    Back to Location
-                </Link>
             </div>
         </template>
 
@@ -214,22 +213,24 @@ const rejectTrustRequest = (relationshipId: number) => {
                 <!-- Invitation Links Section -->
                 <div v-if="can.manageTrustRelationshipLifecycle" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
-                        <div class="mb-4 flex items-center justify-between">
-                            <div>
-                                <h3 class="text-lg font-semibold text-gray-900">Invite Locations to Trust</h3>
-                                <p class="mt-1 text-sm text-gray-500">
-                                    Generate a shareable link or QR code to invite other locations to establish a trust relationship.
-                                </p>
+                        <div class="mb-4">
+                            <h3 class="text-lg font-semibold text-gray-900">Invite Locations to Trust</h3>
+                            <p class="mt-1 text-sm text-gray-500">
+                                Generate a shareable link or QR code to invite other locations to establish a trust relationship.
+                            </p>
+                            <div class="mt-3">
+                                <PrimaryButton @click="showCreateLinkModal = true">
+                                    Generate Invitation Link
+                                </PrimaryButton>
                             </div>
-                            <PrimaryButton @click="showCreateLinkModal = true">
-                                Generate Invitation Link
-                            </PrimaryButton>
                         </div>
 
                         <!-- Active Invitation Links -->
                         <div v-if="invitationTokens.length > 0" class="mt-6">
                             <h4 class="text-sm font-medium text-gray-700 mb-3">Active Invitation Links</h4>
-                            <div class="overflow-x-auto">
+
+                            <!-- Desktop Table View (hidden on mobile) -->
+                            <div class="hidden md:block overflow-x-auto">
                                 <table class="min-w-full divide-y divide-gray-200">
                                     <thead class="bg-gray-50">
                                         <tr>
@@ -271,6 +272,50 @@ const rejectTrustRequest = (relationshipId: number) => {
                                     </tbody>
                                 </table>
                             </div>
+
+                            <!-- Mobile Card View (visible only on mobile) -->
+                            <div class="md:hidden space-y-3">
+                                <div
+                                    v-for="token in invitationTokens"
+                                    :key="token.id"
+                                    class="bg-white border border-gray-200 rounded-lg p-4"
+                                >
+                                    <!-- Details Grid -->
+                                    <div class="grid grid-cols-2 gap-3 text-sm mb-4">
+                                        <div>
+                                            <span class="text-gray-500 text-xs">Created</span>
+                                            <p class="font-medium text-gray-900">
+                                                {{ new Date(token.created_at).toLocaleDateString() }}
+                                            </p>
+                                            <p v-if="token.created_by" class="text-xs text-gray-500">by {{ token.created_by }}</p>
+                                        </div>
+                                        <div>
+                                            <span class="text-gray-500 text-xs">Expires</span>
+                                            <p class="font-medium text-gray-900">{{ new Date(token.expires_at).toLocaleDateString() }}</p>
+                                        </div>
+                                        <div class="col-span-2">
+                                            <span class="text-gray-500 text-xs">Uses</span>
+                                            <p class="font-medium text-gray-900">{{ token.uses_count }} / {{ token.max_uses ?? '∞' }}</p>
+                                        </div>
+                                    </div>
+
+                                    <!-- Action Buttons -->
+                                    <div class="flex flex-col gap-2">
+                                        <button
+                                            @click="showExistingLinkQR(token)"
+                                            class="w-full min-h-[44px] px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 active:bg-indigo-800 font-medium"
+                                        >
+                                            View Link/QR
+                                        </button>
+                                        <button
+                                            @click="revokeInvitationLink(token.id)"
+                                            class="w-full min-h-[44px] px-4 py-2 bg-white border border-red-300 text-red-700 rounded-md hover:bg-red-50 active:bg-red-100 font-medium"
+                                        >
+                                            Revoke
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -284,7 +329,8 @@ const rejectTrustRequest = (relationshipId: number) => {
                             No trust relationships yet.
                         </div>
 
-                        <div v-else class="overflow-x-auto">
+                        <!-- Desktop Table View (hidden on mobile) -->
+                        <div v-if="relationships.length > 0" class="hidden md:block overflow-x-auto">
                             <table class="min-w-full divide-y divide-gray-200">
                                 <thead class="bg-gray-50">
                                     <tr>
@@ -393,6 +439,104 @@ const rejectTrustRequest = (relationshipId: number) => {
                                     </tr>
                                 </tbody>
                             </table>
+                        </div>
+
+                        <!-- Mobile Card View (visible only on mobile) -->
+                        <div v-if="relationships.length > 0" class="md:hidden space-y-4">
+                            <div
+                                v-for="relationship in relationships"
+                                :key="relationship.id"
+                                class="bg-white border border-gray-200 rounded-lg p-4"
+                                :class="relationship.status === 'approved' ? 'cursor-pointer active:bg-gray-50' : ''"
+                                @click="relationship.status === 'approved' ? router.visit(route('locations.trust-relationships.show', { location: location.id, trustRelationship: relationship.id })) : null"
+                            >
+                                <!-- Partner Location -->
+                                <div class="mb-3">
+                                    <span class="text-gray-500 text-xs">Partner Location</span>
+                                    <p class="font-semibold text-gray-900">{{ relationship.partner_location.name }}</p>
+                                </div>
+
+                                <!-- Details Grid -->
+                                <div class="grid grid-cols-2 gap-3 text-sm mb-3">
+                                    <div>
+                                        <span class="text-gray-500 text-xs">Date</span>
+                                        <p class="font-medium text-gray-900">{{ new Date(relationship.date).toLocaleDateString() }}</p>
+                                    </div>
+                                    <div>
+                                        <span class="text-gray-500 text-xs">Items Transferred</span>
+                                        <p class="font-medium text-gray-900">{{ relationship.transfer_count }}</p>
+                                    </div>
+                                </div>
+
+                                <!-- Balance -->
+                                <div class="mb-3">
+                                    <span class="text-gray-500 text-xs">Balance</span>
+                                    <div v-if="relationship.balance !== null">
+                                        <p :class="formatBalance(relationship.balance).color" class="font-semibold">
+                                            {{ formatBalance(relationship.balance).text }}
+                                        </p>
+                                    </div>
+                                    <p v-else class="text-gray-400">—</p>
+                                </div>
+
+                                <!-- Status/Actions -->
+                                <div>
+                                    <span class="text-gray-500 text-xs">Status</span>
+                                    <div class="mt-1">
+                                        <!-- Approved status -->
+                                        <span
+                                            v-if="relationship.status === 'approved'"
+                                            :class="getStatusBadgeClass(relationship.status)"
+                                            class="inline-flex rounded-full px-3 py-1 text-xs font-semibold"
+                                        >
+                                            Approved
+                                        </span>
+
+                                        <!-- Pending - awaiting other party -->
+                                        <span
+                                            v-else-if="relationship.status === 'pending' && !relationship.awaiting_approval"
+                                            :class="getStatusBadgeClass(relationship.status)"
+                                            class="inline-flex rounded-full px-3 py-1 text-xs font-semibold"
+                                        >
+                                            Pending
+                                        </span>
+
+                                        <!-- Pending - awaiting current user's approval -->
+                                        <div v-else-if="relationship.status === 'pending' && relationship.awaiting_approval" class="flex flex-col gap-2">
+                                            <button
+                                                v-if="can.manageTrustRelationshipLifecycle"
+                                                @click.stop="openApprovalModal(relationship)"
+                                                class="inline-flex items-center justify-center rounded-md bg-green-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-green-500 min-h-[44px]"
+                                            >
+                                                Approve
+                                            </button>
+                                            <button
+                                                v-if="can.manageTrustRelationshipLifecycle"
+                                                @click.stop="rejectTrustRequest(relationship.id)"
+                                                class="inline-flex items-center justify-center rounded-md bg-red-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-500 min-h-[44px]"
+                                            >
+                                                Reject
+                                            </button>
+                                            <span
+                                                v-if="!can.manageTrustRelationshipLifecycle"
+                                                :class="getStatusBadgeClass(relationship.status)"
+                                                class="inline-flex rounded-full px-3 py-1 text-xs font-semibold"
+                                            >
+                                                Pending Approval
+                                            </span>
+                                        </div>
+
+                                        <!-- Other statuses -->
+                                        <span
+                                            v-else
+                                            :class="getStatusBadgeClass(relationship.status)"
+                                            class="inline-flex rounded-full px-3 py-1 text-xs font-semibold capitalize"
+                                        >
+                                            {{ relationship.status }}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>

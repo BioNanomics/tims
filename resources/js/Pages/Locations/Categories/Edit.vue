@@ -93,7 +93,7 @@ const deleteCategory = () => {
                                 id="name"
                                 v-model="form.name"
                                 type="text"
-                                class="mt-1 block w-full"
+                                class="mt-1 block w-full min-h-[44px]"
                                 required
                                 autofocus
                             />
@@ -106,7 +106,7 @@ const deleteCategory = () => {
                                 id="description"
                                 v-model="form.description"
                                 type="text"
-                                class="mt-1 block w-full"
+                                class="mt-1 block w-full min-h-[44px]"
                             />
                             <InputError :message="form.errors.description" class="mt-2" />
                         </div>
@@ -116,7 +116,7 @@ const deleteCategory = () => {
                             <select
                                 id="parent_id"
                                 v-model="form.parent_id"
-                                class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                                class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm min-h-[44px]"
                             >
                                 <option :value="null">None (Root Category)</option>
                                 <option v-for="cat in categories" :key="cat.id" :value="cat.id">
@@ -134,14 +134,26 @@ const deleteCategory = () => {
                             />
                         </div>
 
-                        <div class="flex items-center justify-between">
+                        <!-- Desktop Button Layout (hidden on mobile) -->
+                        <div class="hidden md:flex items-center justify-between">
                             <div class="flex items-center gap-4">
                                 <Link :href="route('locations.categories.index', location.id)">
-                                    <SecondaryButton type="button">Cancel</SecondaryButton>
+                                    <SecondaryButton type="button" class="min-h-[44px]">Cancel</SecondaryButton>
                                 </Link>
-                                <PrimaryButton :disabled="form.processing">Update Category</PrimaryButton>
+                                <PrimaryButton :disabled="form.processing" class="min-h-[44px]">Update Category</PrimaryButton>
                             </div>
-                            <DangerButton type="button" @click="deleteCategory">Delete</DangerButton>
+                            <DangerButton type="button" @click="deleteCategory" class="min-h-[44px]">Delete</DangerButton>
+                        </div>
+
+                        <!-- Mobile Button Layout (visible only on mobile) -->
+                        <div class="md:hidden flex flex-col gap-3">
+                            <div class="flex flex-col gap-3">
+                                <Link :href="route('locations.categories.index', location.id)" class="w-full">
+                                    <SecondaryButton type="button" class="w-full justify-center min-h-[44px]">Cancel</SecondaryButton>
+                                </Link>
+                                <PrimaryButton :disabled="form.processing" class="w-full justify-center min-h-[44px]">Update Category</PrimaryButton>
+                            </div>
+                            <DangerButton type="button" @click="deleteCategory" class="w-full justify-center min-h-[44px]">Delete Category</DangerButton>
                         </div>
                     </form>
                 </div>

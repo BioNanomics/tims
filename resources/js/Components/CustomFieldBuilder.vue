@@ -131,13 +131,40 @@ const onDragEnd = () => {
     draggedIndex.value = null;
     dragOverIndex.value = null;
 };
+
+// Mobile-friendly reordering functions (alternative to drag-and-drop)
+const moveFieldUp = (index: number) => {
+    if (index === 0) return; // Already at top
+
+    const newFields = [...props.modelValue];
+    const temp = newFields[index];
+    newFields[index] = newFields[index - 1];
+    newFields[index - 1] = temp;
+
+    // Recalculate sort_order based on new positions
+    const reorderedFields = newFields.map((f, i) => ({ ...f, sort_order: i * 10 }));
+    emit('update:modelValue', reorderedFields);
+};
+
+const moveFieldDown = (index: number) => {
+    if (index === props.modelValue.length - 1) return; // Already at bottom
+
+    const newFields = [...props.modelValue];
+    const temp = newFields[index];
+    newFields[index] = newFields[index + 1];
+    newFields[index + 1] = temp;
+
+    // Recalculate sort_order based on new positions
+    const reorderedFields = newFields.map((f, i) => ({ ...f, sort_order: i * 10 }));
+    emit('update:modelValue', reorderedFields);
+};
 </script>
 
 <template>
     <div class="space-y-4">
-        <div class="flex items-center justify-between">
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
             <InputLabel value="Custom Fields" class="text-base font-medium" />
-            <SecondaryButton type="button" @click="addField">
+            <SecondaryButton type="button" @click="addField" class="w-full sm:w-auto justify-center min-h-[44px]">
                 + Add Custom Field
             </SecondaryButton>
         </div>
@@ -147,7 +174,8 @@ const onDragEnd = () => {
         </div>
 
         <div v-if="modelValue.length > 1" class="text-xs text-gray-500">
-            Drag fields to reorder them.
+            <span class="hidden md:inline">Drag fields to reorder them.</span>
+            <span class="md:hidden">Use arrow buttons to reorder fields.</span>
         </div>
 
         <div
@@ -166,22 +194,49 @@ const onDragEnd = () => {
                 'cursor-grab': modelValue.length > 1
             }"
         >
-            <div class="flex items-start justify-between">
+            <div class="flex items-start justify-between gap-2">
                 <div class="flex items-center gap-2">
-                    <!-- Drag handle -->
-                    <div v-if="modelValue.length > 1" class="cursor-grab text-gray-400 hover:text-gray-600">
+                    <!-- Desktop: Drag handle -->
+                    <div v-if="modelValue.length > 1" class="hidden md:flex cursor-grab text-gray-400 hover:text-gray-600 min-h-[44px] min-w-[44px] items-center justify-center">
                         <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8h16M4 16h16" />
                         </svg>
                     </div>
+
+                    <!-- Mobile: Up/Down buttons -->
+                    <div v-if="modelValue.length > 1" class="flex md:hidden flex-col gap-1">
+                        <button
+                            type="button"
+                            @click="moveFieldUp(index)"
+                            :disabled="index === 0"
+                            class="p-1 text-gray-400 hover:text-gray-600 disabled:opacity-30 disabled:cursor-not-allowed min-h-[22px] min-w-[22px] flex items-center justify-center"
+                            :aria-label="`Move field ${index + 1} up`"
+                        >
+                            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
+                            </svg>
+                        </button>
+                        <button
+                            type="button"
+                            @click="moveFieldDown(index)"
+                            :disabled="index === modelValue.length - 1"
+                            class="p-1 text-gray-400 hover:text-gray-600 disabled:opacity-30 disabled:cursor-not-allowed min-h-[22px] min-w-[22px] flex items-center justify-center"
+                            :aria-label="`Move field ${index + 1} down`"
+                        >
+                            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                            </svg>
+                        </button>
+                    </div>
+
                     <span class="text-sm font-medium text-gray-700">Field {{ index + 1 }}</span>
                 </div>
-                <DangerButton type="button" @click="removeField(index)" class="text-xs py-1 px-2">
+                <DangerButton type="button" @click="removeField(index)" class="text-xs py-2 px-3 min-h-[44px] flex items-center">
                     Remove
                 </DangerButton>
             </div>
 
-            <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <div>
                     <InputLabel :for="`field_name_${index}`" value="Field Name" />
                     <TextInput
@@ -189,7 +244,7 @@ const onDragEnd = () => {
                         :model-value="field.name"
                         @update:model-value="updateField(index, 'name', $event)"
                         type="text"
-                        class="mt-1 block w-full"
+                        class="mt-1 block w-full min-h-[44px]"
                         placeholder="e.g., Serial Number"
                         required
                     />
@@ -202,7 +257,7 @@ const onDragEnd = () => {
                         :id="`field_type_${index}`"
                         :value="field.type"
                         @change="updateField(index, 'type', ($event.target as HTMLSelectElement).value)"
-                        class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                        class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm min-h-[44px]"
                     >
                         <option v-for="ft in fieldTypes" :key="ft.value" :value="ft.value">
                             {{ ft.label }}
@@ -211,11 +266,12 @@ const onDragEnd = () => {
                     <InputError :message="errors?.[`custom_fields.${index}.type`]" class="mt-2" />
                 </div>
 
-                <div class="flex items-center pt-6">
+                <div class="flex items-center md:pt-6">
                     <Checkbox
                         :id="`field_required_${index}`"
                         :checked="field.required"
                         @update:checked="updateField(index, 'required', $event)"
+                        class="min-h-[44px] min-w-[44px]"
                     />
                     <InputLabel :for="`field_required_${index}`" value="Required" class="ml-2" />
                 </div>
@@ -223,9 +279,9 @@ const onDragEnd = () => {
 
             <!-- Options for select/multiselect fields -->
             <div v-if="needsOptions(field.type)" class="mt-4 pl-4 border-l-2 border-indigo-200">
-                <div class="flex items-center justify-between mb-2">
+                <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 mb-2">
                     <InputLabel value="Options" class="text-sm" />
-                    <button type="button" @click="addOption(index)" class="text-sm text-indigo-600 hover:text-indigo-800">
+                    <button type="button" @click="addOption(index)" class="text-sm text-indigo-600 hover:text-indigo-800 min-h-[44px] px-3 border border-indigo-300 rounded-md hover:bg-indigo-50">
                         + Add Option
                     </button>
                 </div>
@@ -237,10 +293,10 @@ const onDragEnd = () => {
                         :model-value="option"
                         @update:model-value="updateOption(index, optIndex, $event as string)"
                         type="text"
-                        class="block w-full"
+                        class="block w-full min-h-[44px]"
                         :placeholder="`Option ${optIndex + 1}`"
                     />
-                    <button type="button" @click="removeOption(index, optIndex)" class="text-red-600 hover:text-red-800">
+                    <button type="button" @click="removeOption(index, optIndex)" class="text-red-600 hover:text-red-800 min-h-[44px] min-w-[44px] flex items-center justify-center">
                         <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                         </svg>

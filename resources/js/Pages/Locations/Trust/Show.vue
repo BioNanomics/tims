@@ -249,16 +249,15 @@ const balanceInfo = computed(() => formatBalance(props.balance));
 
     <AuthenticatedLayout>
         <template #header>
-            <div class="flex items-center justify-between">
+            <div class="flex items-center gap-4">
+                <Link :href="route('locations.trust-relationships.index', location.id)" class="text-gray-500 hover:text-gray-700">
+                    <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+                    </svg>
+                </Link>
                 <h2 class="text-xl font-semibold leading-tight text-gray-800">
                     Trust Relationship: {{ location.name }} ↔ {{ partnerLocation.name }}
                 </h2>
-                <Link
-                    :href="route('locations.trust-relationships.index', location.id)"
-                    class="rounded-md bg-gray-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-gray-500"
-                >
-                    Back to Trust Relationships
-                </Link>
             </div>
         </template>
 
@@ -268,14 +267,15 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                     <!-- Header Section with Balance -->
                     <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                         <div class="p-6">
-                            <div class="flex items-center justify-between">
+                            <div class="md:flex md:items-center md:justify-between">
                                 <div>
                                     <h3 class="text-lg font-medium text-gray-900">Current Balance</h3>
                                     <p :class="['mt-2 text-2xl font-bold', balanceInfo.color]">
                                         {{ balanceInfo.icon }} {{ balanceInfo.text }}
                                     </p>
                                 </div>
-                                <div v-if="can.manageTrustRelationshipLifecycle" class="flex gap-3">
+                                <!-- Desktop Revoke Button (hidden on mobile) -->
+                                <div v-if="can.manageTrustRelationshipLifecycle" class="hidden md:flex gap-3">
                                     <button
                                         @click="revokeTrust"
                                         class="rounded-md bg-red-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-500"
@@ -283,6 +283,15 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                         Revoke Trust Relationship
                                     </button>
                                 </div>
+                            </div>
+                            <!-- Mobile Revoke Button (visible only on mobile) -->
+                            <div v-if="can.manageTrustRelationshipLifecycle" class="md:hidden mt-4">
+                                <button
+                                    @click="revokeTrust"
+                                    class="w-full rounded-md bg-red-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-500 min-h-[44px]"
+                                >
+                                    Revoke Trust Relationship
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -361,7 +370,7 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                 <div>
                                     <button
                                         @click="showSettingsForm = true"
-                                        class="rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500"
+                                        class="rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 min-h-[44px]"
                                     >
                                         Edit Settings
                                     </button>
@@ -396,14 +405,14 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                     <InputError :message="settingsForm.errors.notes" class="mt-2" />
                                 </div>
 
-                                <div class="flex gap-3">
-                                    <PrimaryButton :disabled="settingsForm.processing">
+                                <div class="flex flex-col sm:flex-row gap-3">
+                                    <PrimaryButton :disabled="settingsForm.processing" class="min-h-[44px]">
                                         Save Settings
                                     </PrimaryButton>
                                     <button
                                         type="button"
                                         @click="showSettingsForm = false; settingsForm.reset()"
-                                        class="rounded-md bg-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 shadow-sm hover:bg-gray-400"
+                                        class="rounded-md bg-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 shadow-sm hover:bg-gray-400 min-h-[44px]"
                                     >
                                         Cancel
                                     </button>
@@ -423,21 +432,30 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                         <div class="p-6 space-y-6">
                             <!-- Credit Form -->
                             <div class="border-b border-gray-200 pb-6">
-                                <div class="flex items-center justify-between">
+                                <div class="md:flex md:items-center md:justify-between">
                                     <div>
                                         <h4 class="text-base font-medium text-gray-900">Request Credit Adjustment</h4>
                                         <p class="mt-1 text-sm text-gray-600">
                                             Increase your balance (they owe you more). Requires approval from {{ partnerLocation.name }}.
                                         </p>
                                     </div>
+                                    <!-- Desktop Show Form Button (hidden on mobile) -->
                                     <button
                                         v-if="!showCreditForm"
                                         @click="showCreditForm = true"
-                                        class="rounded-md bg-green-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-green-500"
+                                        class="hidden md:inline-flex rounded-md bg-green-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-green-500"
                                     >
                                         Show Form
                                     </button>
                                 </div>
+                                <!-- Mobile Show Form Button (visible only on mobile) -->
+                                <button
+                                    v-if="!showCreditForm"
+                                    @click="showCreditForm = true"
+                                    class="md:hidden mt-3 w-full rounded-md bg-green-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-green-500 min-h-[44px]"
+                                >
+                                    Show Form
+                                </button>
 
                                 <form v-if="showCreditForm" @submit.prevent="submitCredit" class="mt-4 space-y-4">
                                     <div>
@@ -467,14 +485,14 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                         <InputError :message="creditForm.errors.description" class="mt-2" />
                                     </div>
 
-                                    <div class="flex gap-3">
-                                        <PrimaryButton :disabled="creditForm.processing">
+                                    <div class="flex flex-col sm:flex-row gap-3">
+                                        <PrimaryButton :disabled="creditForm.processing" class="min-h-[44px]">
                                             Request Credit
                                         </PrimaryButton>
                                         <button
                                             type="button"
                                             @click="showCreditForm = false; creditForm.reset()"
-                                            class="rounded-md bg-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 shadow-sm hover:bg-gray-400"
+                                            class="rounded-md bg-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 shadow-sm hover:bg-gray-400 min-h-[44px]"
                                         >
                                             Cancel
                                         </button>
@@ -484,21 +502,30 @@ const balanceInfo = computed(() => formatBalance(props.balance));
 
                             <!-- Debit Form -->
                             <div>
-                                <div class="flex items-center justify-between">
+                                <div class="md:flex md:items-center md:justify-between">
                                     <div>
                                         <h4 class="text-base font-medium text-gray-900">Request Debit Adjustment</h4>
                                         <p class="mt-1 text-sm text-gray-600">
                                             Decrease your balance (reduce what they owe you). Requires approval from {{ partnerLocation.name }}.
                                         </p>
                                     </div>
+                                    <!-- Desktop Show Form Button (hidden on mobile) -->
                                     <button
                                         v-if="!showDebitForm"
                                         @click="showDebitForm = true"
-                                        class="rounded-md bg-red-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-500"
+                                        class="hidden md:inline-flex rounded-md bg-red-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-500"
                                     >
                                         Show Form
                                     </button>
                                 </div>
+                                <!-- Mobile Show Form Button (visible only on mobile) -->
+                                <button
+                                    v-if="!showDebitForm"
+                                    @click="showDebitForm = true"
+                                    class="md:hidden mt-3 w-full rounded-md bg-red-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-500 min-h-[44px]"
+                                >
+                                    Show Form
+                                </button>
 
                                 <form v-if="showDebitForm" @submit.prevent="submitDebit" class="mt-4 space-y-4">
                                     <div>
@@ -528,14 +555,14 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                         <InputError :message="debitForm.errors.description" class="mt-2" />
                                     </div>
 
-                                    <div class="flex gap-3">
-                                        <PrimaryButton :disabled="debitForm.processing">
+                                    <div class="flex flex-col sm:flex-row gap-3">
+                                        <PrimaryButton :disabled="debitForm.processing" class="min-h-[44px]">
                                             Request Debit
                                         </PrimaryButton>
                                         <button
                                             type="button"
                                             @click="showDebitForm = false; debitForm.reset()"
-                                            class="rounded-md bg-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 shadow-sm hover:bg-gray-400"
+                                            class="rounded-md bg-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 shadow-sm hover:bg-gray-400 min-h-[44px]"
                                         >
                                             Cancel
                                         </button>
@@ -560,7 +587,7 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                         :key="request.id"
                                         class="border border-gray-200 rounded-lg p-4"
                                     >
-                                        <div class="flex items-start justify-between">
+                                        <div class="md:flex md:items-start md:justify-between">
                                             <div class="flex-1">
                                                 <div class="flex items-center gap-2">
                                                     <span :class="['px-2 py-1 text-xs font-semibold rounded-full', request.type === 'credit' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800']">
@@ -573,7 +600,8 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                                     Requested by {{ request.requested_by_user?.name }} on {{ new Date(request.created_at).toLocaleDateString() }}
                                                 </p>
                                             </div>
-                                            <div class="flex gap-2 ml-4">
+                                            <!-- Desktop buttons -->
+                                            <div class="hidden md:flex gap-2 ml-4">
                                                 <button
                                                     @click="approveRequest(request.id)"
                                                     class="rounded-md bg-green-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-green-500"
@@ -587,6 +615,21 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                                     Reject
                                                 </button>
                                             </div>
+                                        </div>
+                                        <!-- Mobile buttons -->
+                                        <div class="md:hidden mt-4 flex flex-col gap-2">
+                                            <button
+                                                @click="approveRequest(request.id)"
+                                                class="w-full rounded-md bg-green-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-green-500 min-h-[44px]"
+                                            >
+                                                Approve
+                                            </button>
+                                            <button
+                                                @click="rejectRequest(request.id)"
+                                                class="w-full rounded-md bg-red-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-500 min-h-[44px]"
+                                            >
+                                                Reject
+                                            </button>
                                         </div>
                                     </div>
                                 </div>
@@ -629,7 +672,9 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                         <div class="border-b border-gray-200 bg-gray-50 px-6 py-4">
                             <h3 class="text-lg font-medium text-gray-900">Transaction History</h3>
                         </div>
-                        <div class="overflow-x-auto">
+
+                        <!-- Desktop Table View (hidden on mobile) -->
+                        <div class="hidden md:block overflow-x-auto">
                             <table v-if="transactions.data.length > 0" class="min-w-full divide-y divide-gray-200">
                                 <thead class="bg-gray-50">
                                     <tr>
@@ -691,13 +736,69 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                             </div>
                         </div>
 
+                        <!-- Mobile Card View (visible only on mobile) -->
+                        <div class="md:hidden">
+                            <div v-if="transactions.data.length === 0" class="p-6 text-center text-gray-500">
+                                No transactions yet
+                            </div>
+                            <div v-else class="divide-y divide-gray-200">
+                                <div v-for="transaction in transactions.data" :key="transaction.id" class="p-4">
+                                    <!-- Date and Type -->
+                                    <div class="flex items-center justify-between mb-3">
+                                        <span class="text-sm text-gray-500">
+                                            {{ new Date(transaction.created_at).toLocaleDateString() }}
+                                        </span>
+                                        <span :class="[
+                                            'px-2 py-1 text-xs font-semibold rounded-full',
+                                            transaction.type === 'credit' ? 'bg-green-100 text-green-800' :
+                                            transaction.type === 'debit' ? 'bg-red-100 text-red-800' :
+                                            'bg-blue-100 text-blue-800'
+                                        ]">
+                                            {{ formatTransactionType(transaction.type) }}
+                                        </span>
+                                    </div>
+
+                                    <!-- Amount -->
+                                    <div class="mb-3">
+                                        <span class="text-gray-500 text-xs">Amount</span>
+                                        <p class="text-lg font-semibold text-gray-900">
+                                            ${{ Number(transaction.amount).toFixed(2) }}
+                                        </p>
+                                    </div>
+
+                                    <!-- Description -->
+                                    <div class="mb-3">
+                                        <span class="text-gray-500 text-xs">Description</span>
+                                        <p class="text-sm text-gray-900">{{ transaction.description }}</p>
+                                    </div>
+
+                                    <!-- Balance After -->
+                                    <div class="mb-3">
+                                        <span class="text-gray-500 text-xs">Balance After</span>
+                                        <p class="text-sm font-medium text-gray-900">
+                                            ${{ Number(transaction.balance_after).toFixed(2) }}
+                                        </p>
+                                    </div>
+
+                                    <!-- Performed By -->
+                                    <div>
+                                        <span class="text-gray-500 text-xs">Performed By</span>
+                                        <p class="text-sm text-gray-900">{{ transaction.performed_by?.name || 'System' }}</p>
+                                        <p v-if="transaction.performed_by_location" class="text-xs text-gray-500">
+                                            {{ transaction.performed_by_location.name }}
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
                         <!-- Pagination -->
                         <div v-if="transactions.last_page > 1" class="border-t border-gray-200 bg-gray-50 px-6 py-4">
-                            <div class="flex items-center justify-between">
+                            <div class="flex flex-col sm:flex-row items-center justify-between gap-3">
                                 <div class="text-sm text-gray-700">
                                     Showing page {{ transactions.current_page }} of {{ transactions.last_page }}
                                 </div>
-                                <div class="flex gap-2">
+                                <div class="flex gap-2 w-full sm:w-auto">
                                     <Link
                                         v-if="transactions.current_page > 1"
                                         :href="route('locations.trust-relationships.show', {
@@ -705,7 +806,7 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                             trustRelationship: trustRelationship.id,
                                             page: transactions.current_page - 1
                                         })"
-                                        class="rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50"
+                                        class="flex-1 sm:flex-none rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50 min-h-[44px] flex items-center justify-center"
                                     >
                                         Previous
                                     </Link>
@@ -716,7 +817,7 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                             trustRelationship: trustRelationship.id,
                                             page: transactions.current_page + 1
                                         })"
-                                        class="rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50"
+                                        class="flex-1 sm:flex-none rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50 min-h-[44px] flex items-center justify-center"
                                     >
                                         Next
                                     </Link>

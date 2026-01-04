@@ -61,7 +61,7 @@ const submit = () => {
                                 id="email"
                                 v-model="form.email"
                                 type="email"
-                                class="mt-1 block w-full"
+                                class="mt-1 block w-full min-h-[44px]"
                                 required
                                 autofocus
                                 placeholder="Enter the user's email address"
@@ -77,7 +77,7 @@ const submit = () => {
                             <select
                                 id="role"
                                 v-model="form.role"
-                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
                             >
                                 <option v-for="role in roles" :key="role" :value="role">
                                     {{ roleLabels[role] }}
@@ -86,14 +86,16 @@ const submit = () => {
                             <InputError :message="form.errors.role" class="mt-2" />
                         </div>
 
-                        <div class="flex items-center justify-end gap-4">
+                        <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-3">
                             <Link
                                 :href="route('locations.users.index', location.id)"
-                                class="text-sm text-gray-600 hover:text-gray-900"
+                                class="w-full sm:w-auto"
                             >
-                                Cancel
+                                <button type="button" class="w-full sm:w-auto inline-flex items-center justify-center px-4 py-2 bg-white border border-gray-300 rounded-md font-semibold text-xs text-gray-700 uppercase tracking-widest shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-25 transition ease-in-out duration-150 min-h-[44px]">
+                                    Cancel
+                                </button>
                             </Link>
-                            <PrimaryButton :disabled="form.processing">
+                            <PrimaryButton :disabled="form.processing" class="w-full sm:w-auto justify-center min-h-[44px]">
                                 Add Member
                             </PrimaryButton>
                         </div>

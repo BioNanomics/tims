@@ -274,18 +274,19 @@ function getQuantityChangeClass(change: number | null): string {
 
     <AuthenticatedLayout>
         <template #header>
-            <div class="flex items-center justify-between">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div class="flex items-center gap-4">
-                    <Link :href="route('locations.items.index', location.id)" class="text-gray-500 hover:text-gray-700">
+                    <Link :href="route('locations.items.index', location.id)" class="text-gray-500 hover:text-gray-700 min-h-[44px] min-w-[44px] flex items-center justify-center">
                         <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
                         </svg>
                     </Link>
                     <h2 class="text-xl font-semibold leading-tight text-gray-800">{{ item.name }}</h2>
                 </div>
-                <div v-if="canManageInventory" class="flex items-center gap-2">
+                <!-- Desktop buttons -->
+                <div v-if="canManageInventory" class="hidden sm:flex items-center gap-2">
                     <Link :href="route('locations.transfers.create', { location: location.id, item_id: item.id })">
-                        <SecondaryButton class="flex items-center gap-2">
+                        <SecondaryButton class="flex items-center gap-2 min-h-[44px]">
                             <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
                             </svg>
@@ -293,7 +294,21 @@ function getQuantityChangeClass(change: number | null): string {
                         </SecondaryButton>
                     </Link>
                     <Link :href="route('locations.items.edit', [location.id, item.id])">
-                        <PrimaryButton>Edit</PrimaryButton>
+                        <PrimaryButton class="min-h-[44px]">Edit</PrimaryButton>
+                    </Link>
+                </div>
+                <!-- Mobile buttons (stacked) -->
+                <div v-if="canManageInventory" class="flex sm:hidden flex-col gap-2">
+                    <Link :href="route('locations.items.edit', [location.id, item.id])" class="w-full">
+                        <PrimaryButton class="w-full justify-center min-h-[44px]">Edit Item</PrimaryButton>
+                    </Link>
+                    <Link :href="route('locations.transfers.create', { location: location.id, item_id: item.id })" class="w-full">
+                        <SecondaryButton class="w-full justify-center min-h-[44px]">
+                            <svg class="h-4 w-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                            </svg>
+                            Transfer Item
+                        </SecondaryButton>
                     </Link>
                 </div>
             </div>
@@ -405,7 +420,9 @@ function getQuantityChangeClass(change: number | null): string {
                 <div v-if="item.vendors && item.vendors.length > 0" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Vendors</h3>
-                        <div class="overflow-x-auto">
+
+                        <!-- Desktop Table View (hidden on mobile) -->
+                        <div class="hidden md:block overflow-x-auto">
                             <table class="min-w-full divide-y divide-gray-200">
                                 <thead class="bg-gray-50">
                                     <tr>
@@ -449,6 +466,55 @@ function getQuantityChangeClass(change: number | null): string {
                                 </tbody>
                             </table>
                         </div>
+
+                        <!-- Mobile Card View (visible only on mobile) -->
+                        <div class="md:hidden space-y-4">
+                            <div
+                                v-for="vendor in sortedVendors"
+                                :key="vendor.id"
+                                class="bg-white border border-gray-200 rounded-lg p-4"
+                            >
+                                <!-- Vendor Name and Global Badge -->
+                                <div class="mb-3">
+                                    <h4 class="text-sm font-semibold text-gray-900">
+                                        {{ vendor.name }}
+                                        <span v-if="vendor.is_global" class="ml-1 text-xs text-gray-500">(Global)</span>
+                                    </h4>
+                                </div>
+
+                                <!-- Preference Badge -->
+                                <div v-if="vendor.pivot?.preference" class="mb-3">
+                                    <span v-if="vendor.pivot.preference === 'preferred'" class="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-full bg-green-100 text-green-800">
+                                        <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
+                                            <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                                        </svg>
+                                        Preferred
+                                    </span>
+                                    <span v-else-if="vendor.pivot.preference === 'discouraged'" class="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-full bg-red-100 text-red-800">
+                                        <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
+                                            <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd" />
+                                        </svg>
+                                        Discouraged
+                                    </span>
+                                </div>
+
+                                <!-- Details Grid -->
+                                <div class="space-y-2 text-sm">
+                                    <div v-if="vendor.pivot?.item_number">
+                                        <span class="text-gray-500 text-xs">Item Number</span>
+                                        <p class="font-medium text-gray-900">{{ vendor.pivot.item_number }}</p>
+                                    </div>
+                                    <div v-if="vendor.pivot?.product_link">
+                                        <span class="text-gray-500 text-xs">Product Link</span>
+                                        <p>
+                                            <a :href="vendor.pivot.product_link" target="_blank" class="text-indigo-600 hover:text-indigo-900 text-sm">
+                                                View Product →
+                                            </a>
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -489,18 +555,18 @@ function getQuantityChangeClass(change: number | null): string {
                             <form v-if="!checkoutForm.errors.overbook_warning" @submit.prevent="checkout" class="space-y-4">
                                 <div>
                                     <InputLabel for="checkout_quantity" value="Quantity" />
-                                    <TextInput id="checkout_quantity" v-model="checkoutForm.quantity" type="number" min="1" class="mt-1 block w-full" required />
+                                    <TextInput id="checkout_quantity" v-model="checkoutForm.quantity" type="number" min="1" class="mt-1 block w-full min-h-[44px]" required />
                                     <InputError :message="checkoutForm.errors.quantity" class="mt-2" />
                                 </div>
                                 <div>
                                     <InputLabel for="expected_return_at" value="Expected Return Date (Optional)" />
-                                    <TextInput id="expected_return_at" v-model="checkoutForm.expected_return_at" type="date" class="mt-1 block w-full" />
+                                    <TextInput id="expected_return_at" v-model="checkoutForm.expected_return_at" type="date" class="mt-1 block w-full min-h-[44px]" />
                                 </div>
                                 <div>
                                     <InputLabel for="checkout_notes" value="Notes (Optional)" />
-                                    <TextInput id="checkout_notes" v-model="checkoutForm.notes" type="text" class="mt-1 block w-full" />
+                                    <TextInput id="checkout_notes" v-model="checkoutForm.notes" type="text" class="mt-1 block w-full min-h-[44px]" />
                                 </div>
-                                <PrimaryButton :disabled="checkoutForm.processing">Checkout</PrimaryButton>
+                                <PrimaryButton :disabled="checkoutForm.processing" class="min-h-[44px]">Checkout</PrimaryButton>
                             </form>
                         </div>
                     </div>
@@ -537,7 +603,7 @@ function getQuantityChangeClass(change: number | null): string {
                             <form v-if="!adjustForm.errors.negative_warning" @submit.prevent="adjust" class="space-y-4">
                                 <div>
                                     <InputLabel for="adjust_amount" value="Adjustment (+ or -)" />
-                                    <TextInput id="adjust_amount" v-model="adjustForm.amount" type="number" class="mt-1 block w-full" required />
+                                    <TextInput id="adjust_amount" v-model="adjustForm.amount" type="number" class="mt-1 block w-full min-h-[44px]" required />
                                     <InputError :message="adjustForm.errors.amount" class="mt-2" />
                                     <p class="mt-1 text-xs text-gray-500">
                                         Use positive numbers to add stock, negative to reduce.
@@ -545,9 +611,9 @@ function getQuantityChangeClass(change: number | null): string {
                                 </div>
                                 <div>
                                     <InputLabel for="reason" value="Reason" />
-                                    <TextInput id="reason" v-model="adjustForm.reason" type="text" class="mt-1 block w-full" required />
+                                    <TextInput id="reason" v-model="adjustForm.reason" type="text" class="mt-1 block w-full min-h-[44px]" required />
                                 </div>
-                                <PrimaryButton :disabled="adjustForm.processing">Adjust</PrimaryButton>
+                                <PrimaryButton :disabled="adjustForm.processing" class="min-h-[44px]">Adjust</PrimaryButton>
                             </form>
                         </div>
                     </div>
@@ -557,7 +623,9 @@ function getQuantityChangeClass(change: number | null): string {
                 <div v-if="item.active_checkouts && item.active_checkouts.length > 0" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Active Checkouts</h3>
-                        <div class="overflow-x-auto">
+
+                        <!-- Desktop Table View (hidden on mobile) -->
+                        <div class="hidden md:block overflow-x-auto">
                             <table class="min-w-full divide-y divide-gray-200">
                                 <thead class="bg-gray-50">
                                     <tr>
@@ -583,6 +651,45 @@ function getQuantityChangeClass(change: number | null): string {
                                 </tbody>
                             </table>
                         </div>
+
+                        <!-- Mobile Card View (visible only on mobile) -->
+                        <div class="md:hidden space-y-4">
+                            <div
+                                v-for="checkout in item.active_checkouts"
+                                :key="checkout.id"
+                                class="bg-white border border-gray-200 rounded-lg p-4"
+                            >
+                                <!-- Header with User -->
+                                <div class="mb-3">
+                                    <h4 class="text-sm font-semibold text-gray-900">
+                                        {{ checkout.user.name }}
+                                    </h4>
+                                </div>
+
+                                <!-- Details Grid -->
+                                <div class="grid grid-cols-2 gap-3 text-sm mb-4">
+                                    <div>
+                                        <span class="text-gray-500 text-xs">Quantity</span>
+                                        <p class="font-medium text-gray-900">{{ checkout.quantity }}</p>
+                                    </div>
+                                    <div>
+                                        <span class="text-gray-500 text-xs">Checked Out</span>
+                                        <p class="font-medium text-gray-900">{{ formatDate(checkout.checked_out_at) }}</p>
+                                    </div>
+                                    <div class="col-span-2">
+                                        <span class="text-gray-500 text-xs">Expected Return</span>
+                                        <p class="font-medium text-gray-900">
+                                            {{ checkout.expected_return_at ? formatDate(checkout.expected_return_at) : '—' }}
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <!-- Action Button -->
+                                <DangerButton @click="returnCheckout(checkout.id)" class="w-full justify-center min-h-[44px]">
+                                    Return Item
+                                </DangerButton>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -596,7 +703,8 @@ function getQuantityChangeClass(change: number | null): string {
                         </div>
 
                         <div v-else>
-                            <div class="overflow-x-auto">
+                            <!-- Desktop Table View (hidden on mobile) -->
+                            <div class="hidden md:block overflow-x-auto">
                                 <table class="min-w-full divide-y divide-gray-200">
                                     <thead class="bg-gray-50">
                                         <tr>
@@ -632,6 +740,46 @@ function getQuantityChangeClass(change: number | null): string {
                                         </tr>
                                     </tbody>
                                 </table>
+                            </div>
+
+                            <!-- Mobile Card View (visible only on mobile) -->
+                            <div class="md:hidden space-y-4">
+                                <div
+                                    v-for="entry in history.data"
+                                    :key="entry.id"
+                                    class="bg-white border border-gray-200 rounded-lg p-4"
+                                >
+                                    <!-- Date and Event Type -->
+                                    <div class="flex items-start justify-between mb-3">
+                                        <div>
+                                            <p class="text-xs text-gray-500">{{ formatDate(entry.created_at) }}</p>
+                                            <span
+                                                class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium mt-1"
+                                                :class="getEventTypeClass(entry.event_type)"
+                                            >
+                                                {{ formatEventType(entry.event_type) }}
+                                            </span>
+                                        </div>
+                                        <div class="text-right">
+                                            <span class="text-xs text-gray-500">Quantity</span>
+                                            <p class="text-sm font-medium" :class="getQuantityChangeClass(entry.quantity_change)">
+                                                {{ formatQuantityChange(entry.quantity_change) }}
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    <!-- User -->
+                                    <div class="mb-2">
+                                        <span class="text-xs text-gray-500">User</span>
+                                        <p class="text-sm font-medium text-gray-900">{{ entry.user?.name || '—' }}</p>
+                                    </div>
+
+                                    <!-- Notes -->
+                                    <div v-if="entry.notes">
+                                        <span class="text-xs text-gray-500">Notes</span>
+                                        <p class="text-sm text-gray-700 mt-1">{{ entry.notes }}</p>
+                                    </div>
+                                </div>
                             </div>
 
                             <!-- Pagination -->

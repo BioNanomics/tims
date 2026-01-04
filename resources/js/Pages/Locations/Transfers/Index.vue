@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 
 interface TransferItem {
@@ -76,6 +76,10 @@ function formatDate(dateString: string): string {
         year: 'numeric',
     });
 }
+
+function navigateToTransfer(transfer: Transfer): void {
+    router.visit(route('locations.transfers.show', [props.location.id, transfer.id]));
+}
 </script>
 
 <template>
@@ -91,13 +95,21 @@ function formatDate(dateString: string): string {
                     </Link>
                     <h2 class="text-xl font-semibold leading-tight text-gray-800">Transfers - {{ location.name }}</h2>
                 </div>
-                <Link :href="route('locations.transfers.create', location.id)">
+                <!-- Desktop button (hidden on mobile) -->
+                <Link :href="route('locations.transfers.create', location.id)" class="hidden md:block">
                     <PrimaryButton>Create Transfer</PrimaryButton>
                 </Link>
             </div>
         </template>
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
+                <!-- Mobile Action Button (visible only on mobile) -->
+                <div class="md:hidden mb-4 px-4">
+                    <Link :href="route('locations.transfers.create', location.id)" class="block">
+                        <PrimaryButton class="w-full justify-center">Create Transfer</PrimaryButton>
+                    </Link>
+                </div>
+
                 <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <div v-if="transfers.data.length === 0" class="text-center py-12">
@@ -112,7 +124,8 @@ function formatDate(dateString: string): string {
                                 </Link>
                             </div>
                         </div>
-                        <div v-else class="overflow-x-auto">
+                        <!-- Desktop Table View (hidden on mobile) -->
+                        <div v-else class="hidden md:block overflow-x-auto">
                             <table class="min-w-full divide-y divide-gray-200">
                                 <thead class="bg-gray-50">
                                     <tr>
@@ -123,11 +136,15 @@ function formatDate(dateString: string): string {
                                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Type</th>
                                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
                                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
-                                        <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody class="bg-white divide-y divide-gray-200">
-                                    <tr v-for="transfer in transfers.data" :key="transfer.id">
+                                    <tr
+                                        v-for="transfer in transfers.data"
+                                        :key="transfer.id"
+                                        @click="navigateToTransfer(transfer)"
+                                        class="cursor-pointer hover:bg-gray-50 transition-colors"
+                                    >
                                         <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{{ getItemName(transfer) }}</td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                                             {{ transfer.source_location?.name ?? 'Awaiting pairing' }} → {{ transfer.destination_location?.name ?? 'Awaiting pairing' }}
@@ -145,14 +162,65 @@ function formatDate(dateString: string): string {
                                             </span>
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ formatDate(transfer.created_at) }}</td>
-                                        <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                                            <Link :href="route('locations.transfers.show', [location.id, transfer.id])" class="text-indigo-600 hover:text-indigo-900">
-                                                View
-                                            </Link>
-                                        </td>
                                     </tr>
                                 </tbody>
                             </table>
+                        </div>
+
+                        <!-- Mobile Card View (visible only on mobile) -->
+                        <div v-if="transfers.data.length > 0" class="md:hidden space-y-4">
+                            <div
+                                v-for="transfer in transfers.data"
+                                :key="transfer.id"
+                                @click="navigateToTransfer(transfer)"
+                                class="bg-white border border-gray-200 rounded-lg p-4 cursor-pointer hover:shadow-md transition-shadow active:bg-gray-50"
+                            >
+                                <!-- Header with Item and Status -->
+                                <div class="flex items-start justify-between mb-3">
+                                    <div class="flex-1 min-w-0">
+                                        <h3 class="text-sm font-semibold text-gray-900 truncate">
+                                            {{ getItemName(transfer) }}
+                                        </h3>
+                                        <p class="text-xs text-gray-500 mt-1">
+                                            {{ transfer.source_location?.name ?? 'Awaiting pairing' }} → {{ transfer.destination_location?.name ?? 'Awaiting pairing' }}
+                                        </p>
+                                    </div>
+                                    <span :class="['inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium capitalize ml-2 flex-shrink-0', statusColors[transfer.status]]">
+                                        {{ transfer.status }}
+                                    </span>
+                                </div>
+
+                                <!-- Details Grid -->
+                                <div class="grid grid-cols-2 gap-3 text-sm">
+                                    <div>
+                                        <span class="text-gray-500 text-xs">Quantity</span>
+                                        <p class="font-medium text-gray-900">{{ getTotalQuantity(transfer) }}</p>
+                                    </div>
+                                    <div class="text-right">
+                                        <span class="text-gray-500 text-xs">Value</span>
+                                        <p class="font-medium" :class="transfer.source_location?.id === location.id ? 'text-green-600' : 'text-red-600'">
+                                            <span v-if="transfer.source_location?.id === location.id">+</span>
+                                            <span v-else>-</span>
+                                            {{ formatCurrency(getTransferValue(transfer)) }}
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <span class="text-gray-500 text-xs">Type</span>
+                                        <p class="font-medium text-gray-900 capitalize">{{ transfer.transfer_type }}</p>
+                                    </div>
+                                    <div class="text-right">
+                                        <span class="text-gray-500 text-xs">Date</span>
+                                        <p class="font-medium text-gray-900">{{ formatDate(transfer.created_at) }}</p>
+                                    </div>
+                                </div>
+
+                                <!-- Chevron indicator -->
+                                <div class="flex justify-end mt-2">
+                                    <svg class="h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                                    </svg>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>

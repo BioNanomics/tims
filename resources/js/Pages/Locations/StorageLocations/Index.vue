@@ -184,7 +184,8 @@ const onChildDragEnd = async (parentId: number) => {
                         <Link :href="route('locations.show', location.id)" class="hover:underline">{{ location.name }}</Link>
                     </p>
                 </div>
-                <PrimaryButton @click="startAdd(null)" type="button">
+                <!-- Desktop button (hidden on mobile) -->
+                <PrimaryButton @click="startAdd(null)" type="button" class="hidden md:block min-h-[44px]">
                     Add Root Location
                 </PrimaryButton>
             </div>
@@ -192,26 +193,33 @@ const onChildDragEnd = async (parentId: number) => {
 
         <div class="py-12">
             <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-6">
+                <!-- Mobile Action Button (visible only on mobile) -->
+                <div class="md:hidden px-4">
+                    <PrimaryButton @click="startAdd(null)" type="button" class="w-full justify-center min-h-[44px]">
+                        Add Root Location
+                    </PrimaryButton>
+                </div>
+
                 <!-- Mode Selection -->
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
+                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-4 sm:p-6">
                     <h3 class="text-lg font-medium text-gray-900 mb-4">Storage Location Mode</h3>
                     <p class="text-sm text-gray-600 mb-4">
                         Choose how users can specify storage locations for items in this location.
                     </p>
-                    <div class="flex items-center gap-4">
+                    <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
                         <select
                             v-model="modeForm.storage_location_mode"
-                            class="border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                            class="border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm min-h-[44px] flex-1"
                         >
                             <option value="freeform">Freeform Text Only</option>
                             <option value="hierarchy">Hierarchical Selection Only</option>
                             <option value="both">Both (Freeform + Hierarchy)</option>
                         </select>
-                        <PrimaryButton @click="updateMode" :disabled="modeForm.processing" type="button">
+                        <PrimaryButton @click="updateMode" :disabled="modeForm.processing" type="button" class="w-full sm:w-auto justify-center min-h-[44px]">
                             Save Mode
                         </PrimaryButton>
                     </div>
-                    <p class="text-xs text-gray-500 mt-2">
+                    <p class="text-xs text-gray-500 mt-3">
                         <strong>Freeform:</strong> Users type any text (e.g., "Shelf 3, Row B") |
                         <strong>Hierarchy:</strong> Users select from predefined locations below |
                         <strong>Both:</strong> Users can do either
@@ -219,7 +227,7 @@ const onChildDragEnd = async (parentId: number) => {
                 </div>
 
                 <!-- Add Form -->
-                <div v-if="showAddForm" class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
+                <div v-if="showAddForm" class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-4 sm:p-6">
                     <h3 class="text-lg font-medium text-gray-900 mb-4">
                         Add New Storage Location
                         <span v-if="selectedParentId" class="text-sm font-normal text-gray-500">
@@ -229,7 +237,7 @@ const onChildDragEnd = async (parentId: number) => {
                     <form @submit.prevent="submitAdd" class="space-y-4">
                         <div>
                             <InputLabel for="add-name" value="Name" />
-                            <TextInput id="add-name" v-model="addForm.name" type="text" class="mt-1 block w-full max-w-md" required />
+                            <TextInput id="add-name" v-model="addForm.name" type="text" class="mt-1 block w-full max-w-md min-h-[44px]" required />
                             <InputError :message="addForm.errors.name" class="mt-2" />
                         </div>
                         <div>
@@ -237,7 +245,7 @@ const onChildDragEnd = async (parentId: number) => {
                             <select
                                 id="add-parent"
                                 v-model="addForm.parent_id"
-                                class="mt-1 block w-full max-w-md border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                                class="mt-1 block w-full max-w-md border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm min-h-[44px]"
                             >
                                 <option :value="null">-- None (Root Level) --</option>
                                 <option v-for="loc in allLocations" :key="loc.id" :value="loc.id">
@@ -246,15 +254,15 @@ const onChildDragEnd = async (parentId: number) => {
                             </select>
                             <InputError :message="addForm.errors.parent_id" class="mt-2" />
                         </div>
-                        <div class="flex gap-2">
-                            <PrimaryButton type="submit" :disabled="addForm.processing">Add</PrimaryButton>
-                            <SecondaryButton @click="cancelAdd">Cancel</SecondaryButton>
+                        <div class="flex flex-col sm:flex-row gap-3">
+                            <PrimaryButton type="submit" :disabled="addForm.processing" class="w-full sm:w-auto justify-center min-h-[44px]">Add</PrimaryButton>
+                            <SecondaryButton @click="cancelAdd" class="w-full sm:w-auto justify-center min-h-[44px]">Cancel</SecondaryButton>
                         </div>
                     </form>
                 </div>
 
                 <!-- Storage Locations Tree -->
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
+                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-4 sm:p-6">
                     <div class="flex items-center justify-between mb-4">
                         <h3 class="text-lg font-medium text-gray-900">Storage Location Hierarchy</h3>
                         <span v-if="isSaving" class="text-sm text-gray-500">
@@ -291,40 +299,65 @@ const onChildDragEnd = async (parentId: number) => {
                             <div>
                                 <!-- Location Item -->
                                 <div
-                                    class="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-transparent hover:border-gray-200"
+                                    class="p-3 bg-gray-50 rounded-lg border border-transparent hover:border-gray-200"
                                 >
-                                    <div class="flex items-center flex-1">
-                                        <span class="drag-handle cursor-grab mr-3 text-gray-400 hover:text-gray-600">
-                                            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8h16M4 16h16" />
-                                            </svg>
-                                        </span>
-                                        <div v-if="editingId !== loc.id">
-                                            <span class="font-medium">{{ loc.name }}</span>
+                                    <div class="md:flex md:items-center md:justify-between">
+                                        <div class="flex items-center flex-1">
+                                            <span class="drag-handle cursor-grab mr-2 text-gray-400 hover:text-gray-600 min-h-[44px] min-w-[44px] flex items-center justify-center flex-shrink-0">
+                                                <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8h16M4 16h16" />
+                                                </svg>
+                                            </span>
+                                            <div v-if="editingId !== loc.id" class="flex-1">
+                                                <span class="font-medium">{{ loc.name }}</span>
+                                            </div>
+                                            <form v-else @submit.prevent="submitEdit(loc.id)" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-1">
+                                                <TextInput v-model="editForm.name" type="text" class="w-full sm:w-48 min-h-[44px]" required />
+                                                <PrimaryButton type="submit" :disabled="editForm.processing" class="w-full sm:w-auto justify-center min-h-[44px]">Save</PrimaryButton>
+                                                <SecondaryButton @click="cancelEdit" class="w-full sm:w-auto justify-center min-h-[44px]">Cancel</SecondaryButton>
+                                            </form>
                                         </div>
-                                        <form v-else @submit.prevent="submitEdit(loc.id)" class="flex items-center gap-2">
-                                            <TextInput v-model="editForm.name" type="text" class="w-48" required />
-                                            <PrimaryButton type="submit" :disabled="editForm.processing">Save</PrimaryButton>
-                                            <SecondaryButton @click="cancelEdit">Cancel</SecondaryButton>
-                                        </form>
+                                        <!-- Desktop buttons (hidden on mobile) -->
+                                        <div v-if="editingId !== loc.id" class="hidden md:flex items-center gap-2">
+                                            <button
+                                                @click="startAdd(loc.id)"
+                                                class="text-sm text-indigo-600 hover:text-indigo-800"
+                                                title="Add child location"
+                                            >
+                                                + Add Child
+                                            </button>
+                                            <button
+                                                @click="startEdit(loc)"
+                                                class="text-sm text-gray-600 hover:text-gray-800"
+                                            >
+                                                Edit
+                                            </button>
+                                            <button
+                                                @click="deleteLocation(loc.id)"
+                                                class="text-sm text-red-600 hover:text-red-800"
+                                            >
+                                                Delete
+                                            </button>
+                                        </div>
                                     </div>
-                                    <div v-if="editingId !== loc.id" class="flex items-center gap-2">
+                                    <!-- Mobile buttons (visible only on mobile) -->
+                                    <div v-if="editingId !== loc.id" class="md:hidden mt-3 grid grid-cols-3 gap-2">
                                         <button
                                             @click="startAdd(loc.id)"
-                                            class="text-sm text-indigo-600 hover:text-indigo-800"
+                                            class="text-sm text-indigo-600 hover:text-indigo-800 border border-indigo-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
                                             title="Add child location"
                                         >
                                             + Add Child
                                         </button>
                                         <button
                                             @click="startEdit(loc)"
-                                            class="text-sm text-gray-600 hover:text-gray-800"
+                                            class="text-sm text-gray-600 hover:text-gray-800 border border-gray-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
                                         >
                                             Edit
                                         </button>
                                         <button
                                             @click="deleteLocation(loc.id)"
-                                            class="text-sm text-red-600 hover:text-red-800"
+                                            class="text-sm text-red-600 hover:text-red-800 border border-red-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
                                         >
                                             Delete
                                         </button>
@@ -332,7 +365,7 @@ const onChildDragEnd = async (parentId: number) => {
                                 </div>
 
                                 <!-- Children (nested draggable) -->
-                                <div v-if="loc.children && loc.children.length > 0" class="ml-6 mt-2">
+                                <div v-if="loc.children && loc.children.length > 0" class="ml-4 sm:ml-6 mt-2">
                                     <draggable
                                         v-model="loc.children"
                                         item-key="id"
@@ -344,41 +377,66 @@ const onChildDragEnd = async (parentId: number) => {
                                         <template #item="{ element: child }">
                                             <div>
                                                 <div
-                                                    class="flex items-center justify-between p-3 bg-gray-100 rounded-lg border border-transparent hover:border-gray-200"
+                                                    class="p-3 bg-gray-100 rounded-lg border border-transparent hover:border-gray-200"
                                                 >
-                                                    <div class="flex items-center flex-1">
-                                                        <span class="drag-handle cursor-grab mr-3 text-gray-400 hover:text-gray-600">
-                                                            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8h16M4 16h16" />
-                                                            </svg>
-                                                        </span>
-                                                        <div v-if="editingId !== child.id">
-                                                            <span class="font-medium">{{ child.name }}</span>
-                                                            <span class="text-sm text-gray-500 ml-2">({{ child.path }})</span>
+                                                    <div class="md:flex md:items-center md:justify-between">
+                                                        <div class="flex items-center flex-1">
+                                                            <span class="drag-handle cursor-grab mr-2 text-gray-400 hover:text-gray-600 min-h-[44px] min-w-[44px] flex items-center justify-center flex-shrink-0">
+                                                                <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8h16M4 16h16" />
+                                                                </svg>
+                                                            </span>
+                                                            <div v-if="editingId !== child.id" class="flex-1">
+                                                                <span class="font-medium">{{ child.name }}</span>
+                                                                <span class="text-sm text-gray-500 ml-2 hidden sm:inline">({{ child.path }})</span>
+                                                            </div>
+                                                            <form v-else @submit.prevent="submitEdit(child.id)" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-1">
+                                                                <TextInput v-model="editForm.name" type="text" class="w-full sm:w-48 min-h-[44px]" required />
+                                                                <PrimaryButton type="submit" :disabled="editForm.processing" class="w-full sm:w-auto justify-center min-h-[44px]">Save</PrimaryButton>
+                                                                <SecondaryButton @click="cancelEdit" class="w-full sm:w-auto justify-center min-h-[44px]">Cancel</SecondaryButton>
+                                                            </form>
                                                         </div>
-                                                        <form v-else @submit.prevent="submitEdit(child.id)" class="flex items-center gap-2">
-                                                            <TextInput v-model="editForm.name" type="text" class="w-48" required />
-                                                            <PrimaryButton type="submit" :disabled="editForm.processing">Save</PrimaryButton>
-                                                            <SecondaryButton @click="cancelEdit">Cancel</SecondaryButton>
-                                                        </form>
+                                                        <!-- Desktop buttons (hidden on mobile) -->
+                                                        <div v-if="editingId !== child.id" class="hidden md:flex items-center gap-2">
+                                                            <button
+                                                                @click="startAdd(child.id)"
+                                                                class="text-sm text-indigo-600 hover:text-indigo-800"
+                                                                title="Add child location"
+                                                            >
+                                                                + Add Child
+                                                            </button>
+                                                            <button
+                                                                @click="startEdit(child)"
+                                                                class="text-sm text-gray-600 hover:text-gray-800"
+                                                            >
+                                                                Edit
+                                                            </button>
+                                                            <button
+                                                                @click="deleteLocation(child.id)"
+                                                                class="text-sm text-red-600 hover:text-red-800"
+                                                            >
+                                                                Delete
+                                                            </button>
+                                                        </div>
                                                     </div>
-                                                    <div v-if="editingId !== child.id" class="flex items-center gap-2">
+                                                    <!-- Mobile buttons (visible only on mobile) -->
+                                                    <div v-if="editingId !== child.id" class="md:hidden mt-3 grid grid-cols-3 gap-2">
                                                         <button
                                                             @click="startAdd(child.id)"
-                                                            class="text-sm text-indigo-600 hover:text-indigo-800"
+                                                            class="text-sm text-indigo-600 hover:text-indigo-800 border border-indigo-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
                                                             title="Add child location"
                                                         >
                                                             + Add Child
                                                         </button>
                                                         <button
                                                             @click="startEdit(child)"
-                                                            class="text-sm text-gray-600 hover:text-gray-800"
+                                                            class="text-sm text-gray-600 hover:text-gray-800 border border-gray-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
                                                         >
                                                             Edit
                                                         </button>
                                                         <button
                                                             @click="deleteLocation(child.id)"
-                                                            class="text-sm text-red-600 hover:text-red-800"
+                                                            class="text-sm text-red-600 hover:text-red-800 border border-red-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
                                                         >
                                                             Delete
                                                         </button>
@@ -386,7 +444,7 @@ const onChildDragEnd = async (parentId: number) => {
                                                 </div>
 
                                                 <!-- Grandchildren (3rd level) -->
-                                                <div v-if="child.children && child.children.length > 0" class="ml-6 mt-2">
+                                                <div v-if="child.children && child.children.length > 0" class="ml-4 sm:ml-6 mt-2">
                                                     <draggable
                                                         v-model="child.children"
                                                         item-key="id"
@@ -397,34 +455,52 @@ const onChildDragEnd = async (parentId: number) => {
                                                     >
                                                         <template #item="{ element: grandchild }">
                                                             <div
-                                                                class="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-transparent hover:border-gray-200"
+                                                                class="p-3 bg-gray-50 rounded-lg border border-transparent hover:border-gray-200"
                                                             >
-                                                                <div class="flex items-center flex-1">
-                                                                    <span class="drag-handle cursor-grab mr-3 text-gray-400 hover:text-gray-600">
-                                                                        <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8h16M4 16h16" />
-                                                                        </svg>
-                                                                    </span>
-                                                                    <div v-if="editingId !== grandchild.id">
-                                                                        <span class="font-medium">{{ grandchild.name }}</span>
-                                                                        <span class="text-sm text-gray-500 ml-2">({{ grandchild.path }})</span>
+                                                                <div class="md:flex md:items-center md:justify-between">
+                                                                    <div class="flex items-center flex-1">
+                                                                        <span class="drag-handle cursor-grab mr-2 text-gray-400 hover:text-gray-600 min-h-[44px] min-w-[44px] flex items-center justify-center flex-shrink-0">
+                                                                            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8h16M4 16h16" />
+                                                                            </svg>
+                                                                        </span>
+                                                                        <div v-if="editingId !== grandchild.id" class="flex-1">
+                                                                            <span class="font-medium">{{ grandchild.name }}</span>
+                                                                            <span class="text-sm text-gray-500 ml-2 hidden sm:inline">({{ grandchild.path }})</span>
+                                                                        </div>
+                                                                        <form v-else @submit.prevent="submitEdit(grandchild.id)" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-1">
+                                                                            <TextInput v-model="editForm.name" type="text" class="w-full sm:w-48 min-h-[44px]" required />
+                                                                            <PrimaryButton type="submit" :disabled="editForm.processing" class="w-full sm:w-auto justify-center min-h-[44px]">Save</PrimaryButton>
+                                                                            <SecondaryButton @click="cancelEdit" class="w-full sm:w-auto justify-center min-h-[44px]">Cancel</SecondaryButton>
+                                                                        </form>
                                                                     </div>
-                                                                    <form v-else @submit.prevent="submitEdit(grandchild.id)" class="flex items-center gap-2">
-                                                                        <TextInput v-model="editForm.name" type="text" class="w-48" required />
-                                                                        <PrimaryButton type="submit" :disabled="editForm.processing">Save</PrimaryButton>
-                                                                        <SecondaryButton @click="cancelEdit">Cancel</SecondaryButton>
-                                                                    </form>
+                                                                    <!-- Desktop buttons (hidden on mobile) -->
+                                                                    <div v-if="editingId !== grandchild.id" class="hidden md:flex items-center gap-2">
+                                                                        <button
+                                                                            @click="startEdit(grandchild)"
+                                                                            class="text-sm text-gray-600 hover:text-gray-800"
+                                                                        >
+                                                                            Edit
+                                                                        </button>
+                                                                        <button
+                                                                            @click="deleteLocation(grandchild.id)"
+                                                                            class="text-sm text-red-600 hover:text-red-800"
+                                                                        >
+                                                                            Delete
+                                                                        </button>
+                                                                    </div>
                                                                 </div>
-                                                                <div v-if="editingId !== grandchild.id" class="flex items-center gap-2">
+                                                                <!-- Mobile buttons (visible only on mobile) -->
+                                                                <div v-if="editingId !== grandchild.id" class="md:hidden mt-3 grid grid-cols-2 gap-2">
                                                                     <button
                                                                         @click="startEdit(grandchild)"
-                                                                        class="text-sm text-gray-600 hover:text-gray-800"
+                                                                        class="text-sm text-gray-600 hover:text-gray-800 border border-gray-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
                                                                     >
                                                                         Edit
                                                                     </button>
                                                                     <button
                                                                         @click="deleteLocation(grandchild.id)"
-                                                                        class="text-sm text-red-600 hover:text-red-800"
+                                                                        class="text-sm text-red-600 hover:text-red-800 border border-red-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
                                                                     >
                                                                         Delete
                                                                     </button>

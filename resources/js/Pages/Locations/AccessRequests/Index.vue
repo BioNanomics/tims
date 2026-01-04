@@ -70,29 +70,62 @@ const reject = (requestId: number) => {
                         :key="request.id"
                         class="overflow-hidden bg-white shadow-sm sm:rounded-lg"
                     >
-                        <div class="p-6">
-                            <div class="flex items-start justify-between">
-                                <div class="flex items-center">
+                        <div class="p-4 sm:p-6">
+                            <!-- Desktop Layout (hidden on mobile) -->
+                            <div class="hidden md:block">
+                                <div class="flex items-start justify-between">
+                                    <div class="flex items-center">
+                                        <img :src="request.user.avatar_url" :alt="request.user.name" class="h-12 w-12 rounded-full" />
+                                        <div class="ml-4">
+                                            <h3 class="text-lg font-medium text-gray-900">{{ request.user.name }}</h3>
+                                            <p class="text-sm text-gray-500">{{ request.user.email }}</p>
+                                            <p class="mt-1 text-xs text-gray-400">
+                                                Requested {{ new Date(request.created_at).toLocaleDateString() }}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div class="flex gap-2">
+                                        <PrimaryButton @click="approve(request.id)" type="button" class="min-h-[44px]">
+                                            Approve
+                                        </PrimaryButton>
+                                        <DangerButton @click="reject(request.id)" type="button" class="min-h-[44px]">
+                                            Reject
+                                        </DangerButton>
+                                    </div>
+                                </div>
+                                <div v-if="request.message" class="mt-4 rounded-md bg-gray-50 p-4">
+                                    <p class="text-sm text-gray-700">{{ request.message }}</p>
+                                </div>
+                            </div>
+
+                            <!-- Mobile Layout (visible only on mobile) -->
+                            <div class="md:hidden">
+                                <!-- User Info -->
+                                <div class="flex items-center mb-4">
                                     <img :src="request.user.avatar_url" :alt="request.user.name" class="h-12 w-12 rounded-full" />
-                                    <div class="ml-4">
-                                        <h3 class="text-lg font-medium text-gray-900">{{ request.user.name }}</h3>
+                                    <div class="ml-3 flex-1">
+                                        <h3 class="text-base font-semibold text-gray-900">{{ request.user.name }}</h3>
                                         <p class="text-sm text-gray-500">{{ request.user.email }}</p>
                                         <p class="mt-1 text-xs text-gray-400">
                                             Requested {{ new Date(request.created_at).toLocaleDateString() }}
                                         </p>
                                     </div>
                                 </div>
-                                <div class="flex gap-2">
-                                    <PrimaryButton @click="approve(request.id)" type="button">
+
+                                <!-- Message (if present) -->
+                                <div v-if="request.message" class="mb-4 rounded-md bg-gray-50 p-3">
+                                    <p class="text-sm text-gray-700">{{ request.message }}</p>
+                                </div>
+
+                                <!-- Action Buttons -->
+                                <div class="flex flex-col gap-2">
+                                    <PrimaryButton @click="approve(request.id)" type="button" class="w-full justify-center min-h-[44px]">
                                         Approve
                                     </PrimaryButton>
-                                    <DangerButton @click="reject(request.id)" type="button">
+                                    <DangerButton @click="reject(request.id)" type="button" class="w-full justify-center min-h-[44px]">
                                         Reject
                                     </DangerButton>
                                 </div>
-                            </div>
-                            <div v-if="request.message" class="mt-4 rounded-md bg-gray-50 p-4">
-                                <p class="text-sm text-gray-700">{{ request.message }}</p>
                             </div>
                         </div>
                     </div>

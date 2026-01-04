@@ -20,6 +20,7 @@ interface TrustedLocation {
     id: number;
     name: string;
     charge_setting: 'always' | 'ask' | 'never'; // How this location charges when they send items
+    current_location_charge_setting: 'always' | 'ask' | 'never'; // How current location charges when sending to this location
 }
 
 interface VendorPivot {
@@ -60,7 +61,6 @@ const props = defineProps<{
     location: Location;
     items: Item[];
     trustedLocations: TrustedLocation[];
-    currentLocationChargeSetting: 'always' | 'ask' | 'never'; // How current location charges when sending
     preselectedItemId?: number | null;
 }>();
 
@@ -150,6 +150,7 @@ const hasItemsToTransfer = computed(() => {
 
 // Charge preference modal
 const showChargeModal = ref(false);
+
 const selectedTrustedLocation = computed(() => {
     if (!form.other_location_id) return null;
     return props.trustedLocations.find(loc => loc.id === Number(form.other_location_id));
@@ -161,8 +162,8 @@ const senderChargeSetting = computed(() => {
     if (form.use_pairing_code) return null;
 
     if (form.direction === 'outgoing') {
-        // Current location is sending, use current location's charge setting
-        return props.currentLocationChargeSetting;
+        // Current location is sending, use current location's charge setting for this specific destination
+        return selectedTrustedLocation.value?.current_location_charge_setting ?? null;
     } else {
         // Other location is sending, use their charge setting
         return selectedTrustedLocation.value?.charge_setting ?? null;
@@ -494,7 +495,7 @@ const handleChargeChoice = (applyCharge: boolean) => {
                                         type="button"
                                         @click="form.direction = 'incoming'"
                                         :class="[
-                                            'flex items-center justify-center gap-2 p-4 rounded-lg border-2 transition-colors',
+                                            'flex items-center justify-center gap-2 p-4 rounded-lg border-2 transition-colors min-h-[80px]',
                                             form.direction === 'incoming'
                                                 ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
                                                 : 'border-gray-200 hover:border-gray-300'
@@ -510,7 +511,7 @@ const handleChargeChoice = (applyCharge: boolean) => {
                                         type="button"
                                         @click="form.direction = 'outgoing'"
                                         :class="[
-                                            'flex items-center justify-center gap-2 p-4 rounded-lg border-2 transition-colors',
+                                            'flex items-center justify-center gap-2 p-4 rounded-lg border-2 transition-colors min-h-[80px]',
                                             form.direction === 'outgoing'
                                                 ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
                                                 : 'border-gray-200 hover:border-gray-300'
@@ -534,7 +535,7 @@ const handleChargeChoice = (applyCharge: boolean) => {
                                         type="button"
                                         @click="form.use_pairing_code = false"
                                         :class="[
-                                            'flex flex-col items-center justify-center gap-1 p-4 rounded-lg border-2 transition-colors',
+                                            'flex flex-col items-center justify-center gap-1 p-4 rounded-lg border-2 transition-colors min-h-[100px]',
                                             !form.use_pairing_code
                                                 ? 'border-green-500 bg-green-50 text-green-700'
                                                 : 'border-gray-200 hover:border-gray-300'
@@ -551,7 +552,7 @@ const handleChargeChoice = (applyCharge: boolean) => {
                                         type="button"
                                         @click="form.use_pairing_code = true"
                                         :class="[
-                                            'flex flex-col items-center justify-center gap-1 p-4 rounded-lg border-2 transition-colors',
+                                            'flex flex-col items-center justify-center gap-1 p-4 rounded-lg border-2 transition-colors min-h-[100px]',
                                             form.use_pairing_code
                                                 ? 'border-amber-500 bg-amber-50 text-amber-700'
                                                 : 'border-gray-200 hover:border-gray-300'
@@ -611,7 +612,7 @@ const handleChargeChoice = (applyCharge: boolean) => {
                                     </p>
                                     <p v-else-if="senderChargeSetting === 'never'" class="text-gray-600 bg-gray-50 border border-gray-200 rounded-md p-2">
                                         <svg class="inline-block h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 715.636 5.636m12.728 12.728L5.636 5.636" />
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
                                         </svg>
                                         <span v-if="form.direction === 'outgoing'">You will not charge <strong>{{ selectedTrustedLocation?.name }}</strong> for this transfer.</span>
                                         <span v-else><strong>{{ selectedTrustedLocation?.name }}</strong> will not charge you when they send the items.</span>
@@ -693,11 +694,11 @@ const handleChargeChoice = (applyCharge: boolean) => {
                                                     empty-message="No items available"
                                                 />
                                             </div>
-                                            <div class="w-24">
+                                            <div class="w-full sm:w-24">
                                                 <input type="number" v-model.number="currentQuantity" min="1"
                                                        :max="maxAvailableQuantity ?? undefined"
                                                        placeholder="Qty"
-                                                       class="block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                                       class="block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
                                                        :class="{ 'border-red-300': quantityError }" />
                                             </div>
                                         </div>
@@ -719,7 +720,7 @@ const handleChargeChoice = (applyCharge: boolean) => {
                                             </div>
                                             <button type="button" @click="addItem"
                                                     :disabled="!currentItemId || !currentQuantity || !!quantityError || (currentTransferType === 'loan' && !currentExpectedReturnAt)"
-                                                    class="inline-flex items-center px-4 py-2 bg-indigo-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-indigo-700 focus:bg-indigo-700 active:bg-indigo-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 transition ease-in-out duration-150 disabled:opacity-50 disabled:cursor-not-allowed">
+                                                    class="inline-flex items-center justify-center px-4 py-2 bg-indigo-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-indigo-700 focus:bg-indigo-700 active:bg-indigo-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 transition ease-in-out duration-150 disabled:opacity-50 disabled:cursor-not-allowed min-h-[44px] w-full sm:w-auto">
                                                 <svg class="h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
                                                 </svg>
@@ -964,7 +965,7 @@ const handleChargeChoice = (applyCharge: boolean) => {
                             </div>
 
                             <div class="flex items-center justify-end gap-4">
-                                <PrimaryButton :disabled="form.processing || loadingItems || (form.direction === 'outgoing' && !hasItemsToTransfer && !form.use_pairing_code) || (!form.use_pairing_code && form.other_location_id && !hasItemsToTransfer)">
+                                <PrimaryButton :disabled="form.processing || loadingItems || (form.direction === 'outgoing' && !hasItemsToTransfer && !form.use_pairing_code) || (!form.use_pairing_code && form.other_location_id && !hasItemsToTransfer)" class="min-h-[44px] w-full sm:w-auto justify-center">
                                     <template v-if="form.use_pairing_code">
                                         {{ form.direction === 'incoming' ? 'Create Request & Get Pairing Code' : 'Create Transfer & Get Pairing Code' }}
                                     </template>
@@ -990,11 +991,11 @@ const handleChargeChoice = (applyCharge: boolean) => {
                     Would you like to charge <strong>{{ selectedTrustedLocation?.name }}</strong> for this transfer?
                     This will add the transfer value to your trust relationship balance.
                 </p>
-                <div class="flex justify-end gap-3">
-                    <SecondaryButton @click="handleChargeChoice(false)">
+                <div class="flex flex-col sm:flex-row justify-end gap-3">
+                    <SecondaryButton @click="handleChargeChoice(false)" class="min-h-[44px] justify-center">
                         Don't Charge
                     </SecondaryButton>
-                    <PrimaryButton @click="handleChargeChoice(true)">
+                    <PrimaryButton @click="handleChargeChoice(true)" class="min-h-[44px] justify-center">
                         Charge for Transfer
                     </PrimaryButton>
                 </div>

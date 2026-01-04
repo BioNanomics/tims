@@ -65,9 +65,9 @@ const reject = (trustRelationshipId: number) => {
                             <div
                                 v-for="request in pendingRequests"
                                 :key="request.id"
-                                class="flex items-center justify-between rounded-lg border border-gray-200 p-4"
+                                class="rounded-lg border border-gray-200 p-4"
                             >
-                                <div>
+                                <div class="mb-4">
                                     <h4 class="font-semibold text-gray-900">
                                         {{ request.requester_location?.name }}
                                     </h4>
@@ -78,16 +78,34 @@ const reject = (trustRelationshipId: number) => {
                                         Requested: {{ new Date(request.requested_at).toLocaleDateString() }}
                                     </p>
                                 </div>
-                                <div v-if="can.manageTrustRelationshipLifecycle" class="flex gap-2">
+
+                                <!-- Desktop Action Buttons (hidden on mobile) -->
+                                <div v-if="can.manageTrustRelationshipLifecycle" class="hidden md:flex gap-2">
                                     <button
                                         @click="approve(request.id)"
-                                        class="rounded-md bg-green-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-green-500"
+                                        class="rounded-md bg-green-600 px-4 py-2 min-h-[44px] text-sm font-semibold text-white shadow-sm hover:bg-green-500 active:bg-green-600"
                                     >
                                         Approve
                                     </button>
                                     <button
                                         @click="reject(request.id)"
-                                        class="rounded-md bg-red-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-500"
+                                        class="rounded-md bg-red-600 px-4 py-2 min-h-[44px] text-sm font-semibold text-white shadow-sm hover:bg-red-500 active:bg-red-600"
+                                    >
+                                        Reject
+                                    </button>
+                                </div>
+
+                                <!-- Mobile Action Buttons (visible only on mobile) -->
+                                <div v-if="can.manageTrustRelationshipLifecycle" class="md:hidden flex flex-col gap-2">
+                                    <button
+                                        @click="approve(request.id)"
+                                        class="w-full rounded-md bg-green-600 px-4 py-2 min-h-[44px] text-sm font-semibold text-white shadow-sm hover:bg-green-500 active:bg-green-600"
+                                    >
+                                        Approve
+                                    </button>
+                                    <button
+                                        @click="reject(request.id)"
+                                        class="w-full rounded-md bg-red-600 px-4 py-2 min-h-[44px] text-sm font-semibold text-white shadow-sm hover:bg-red-500 active:bg-red-600"
                                     >
                                         Reject
                                     </button>

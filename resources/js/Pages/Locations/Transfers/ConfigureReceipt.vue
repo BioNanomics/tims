@@ -196,31 +196,31 @@ const allItemsConfigured = computed(() => {
       <div class="mx-auto max-w-4xl sm:px-6 lg:px-8">
         <!-- Step Indicator -->
         <div class="mb-8">
-          <div class="flex items-center justify-center">
-            <div class="flex items-center">
+          <div class="flex items-center justify-center px-4">
+            <div class="flex items-center flex-wrap justify-center gap-2 sm:gap-0">
               <div class="flex items-center text-indigo-600">
-                <div class="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-600 text-white font-semibold">
+                <div class="flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-full bg-indigo-600 text-white font-semibold text-sm sm:text-base">
                   1
                 </div>
-                <span class="ml-3 text-sm font-medium">Review Transfer</span>
+                <span class="ml-2 sm:ml-3 text-xs sm:text-sm font-medium">Review</span>
               </div>
-              <svg class="mx-4 h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg class="mx-2 sm:mx-4 h-4 w-4 sm:h-5 sm:w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
               </svg>
               <div class="flex items-center text-indigo-600">
-                <div class="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-600 text-white font-semibold">
+                <div class="flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-full bg-indigo-600 text-white font-semibold text-sm sm:text-base">
                   2
                 </div>
-                <span class="ml-3 text-sm font-medium">Configure Receipt</span>
+                <span class="ml-2 sm:ml-3 text-xs sm:text-sm font-medium">Configure</span>
               </div>
-              <svg class="mx-4 h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg class="mx-2 sm:mx-4 h-4 w-4 sm:h-5 sm:w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
               </svg>
               <div class="flex items-center text-gray-400">
-                <div class="flex h-10 w-10 items-center justify-center rounded-full border-2 border-gray-300 bg-white font-semibold">
+                <div class="flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-full border-2 border-gray-300 bg-white font-semibold text-sm sm:text-base">
                   3
                 </div>
-                <span class="ml-3 text-sm font-medium">Approve</span>
+                <span class="ml-2 sm:ml-3 text-xs sm:text-sm font-medium">Approve</span>
               </div>
             </div>
           </div>
@@ -351,7 +351,7 @@ const allItemsConfigured = computed(() => {
                             <TextInput :id="`new_item_name_${index}`" v-model="itemForm.new_item_name"
                                        class="mt-1 block w-full" placeholder="Enter item name" />
                           </div>
-                          <div class="grid grid-cols-2 gap-3">
+                          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
                               <InputLabel :for="`new_item_sku_${index}`" value="SKU" class="text-sm font-medium text-gray-700" />
                               <TextInput :id="`new_item_sku_${index}`" v-model="itemForm.new_item_sku"
@@ -372,16 +372,16 @@ const allItemsConfigured = computed(() => {
               </div>
 
               <!-- Action Buttons -->
-              <div class="flex items-center justify-between pt-6 border-t border-gray-200">
-                <Link :href="route('locations.transfers.show', [location.id, transfer.id])">
-                  <SecondaryButton type="button">
+              <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-6 border-t border-gray-200">
+                <Link :href="route('locations.transfers.show', [location.id, transfer.id])" class="w-full sm:w-auto">
+                  <SecondaryButton type="button" class="w-full min-h-[44px] justify-center">
                     <svg class="h-4 w-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
                     </svg>
                     Back to Transfer
                   </SecondaryButton>
                 </Link>
-                <PrimaryButton :disabled="form.processing || !allItemsConfigured" :class="[willAutoCompleteOnSave ? 'bg-green-600 hover:bg-green-700' : '', 'px-8 py-3 text-base']">
+                <PrimaryButton :disabled="form.processing || !allItemsConfigured" :class="[willAutoCompleteOnSave ? 'bg-green-600 hover:bg-green-700' : '', 'px-8 py-3 text-base min-h-[44px] w-full sm:w-auto justify-center']">
                   <svg v-if="!form.processing" class="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
                   </svg>

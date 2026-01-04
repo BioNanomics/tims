@@ -70,6 +70,9 @@ const maxWidthClass = computed(() => {
         '2xl': 'sm:max-w-2xl',
     }[props.maxWidth];
 });
+
+// Add mobile-specific padding class
+const mobileOptimizedClass = 'mx-4 sm:mx-0';
 </script>
 
 <template>
@@ -78,7 +81,7 @@ const maxWidthClass = computed(() => {
         ref="dialog"
     >
         <div
-            class="fixed inset-0 z-50 overflow-y-auto px-4 py-6 sm:px-0"
+            class="fixed inset-0 z-50 overflow-y-auto px-0 py-0 sm:px-4 sm:py-6 flex items-end sm:items-center justify-center"
             scroll-region
         >
             <Transition
@@ -102,15 +105,15 @@ const maxWidthClass = computed(() => {
 
             <Transition
                 enter-active-class="ease-out duration-300"
-                enter-from-class="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
+                enter-from-class="opacity-0 translate-y-full sm:translate-y-4 sm:scale-95"
                 enter-to-class="opacity-100 translate-y-0 sm:scale-100"
                 leave-active-class="ease-in duration-200"
                 leave-from-class="opacity-100 translate-y-0 sm:scale-100"
-                leave-to-class="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
+                leave-to-class="opacity-0 translate-y-full sm:translate-y-4 sm:scale-95"
             >
                 <div
                     v-show="show"
-                    class="mb-6 transform overflow-hidden rounded-lg bg-white shadow-xl transition-all sm:mx-auto sm:w-full"
+                    class="relative w-full transform overflow-hidden rounded-t-2xl sm:rounded-lg bg-white shadow-xl transition-all sm:mx-auto sm:my-8 sm:w-full max-h-[90vh] sm:max-h-[85vh] overflow-y-auto"
                     :class="maxWidthClass"
                 >
                     <slot v-if="showSlot" />

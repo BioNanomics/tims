@@ -66,6 +66,9 @@ interface Transfer {
     sender_approved_by: User | null;
     receiver_approved_at: string | null;
     receiver_approved_by: User | null;
+    // Charge fields
+    charge_applied: boolean;
+    charge_amount: number | null;
     // Receipt configuration fields
     completion_option: string | null;
     merge_with_item_id: number | null;
@@ -117,6 +120,62 @@ const formatCurrency = (amount: number | null) => {
 const capitalizeTransferType = (type: string) => {
     return type.charAt(0).toUpperCase() + type.slice(1);
 };
+
+// Determine if a charge will be applied based on charge settings and transfer status
+const willChargeBeApplied = computed(() => {
+    if (!props.transfer.is_trusted_transfer) return false;
+    if (!props.senderChargeSetting) return false;
+
+    // For completed transfers, check if charge was actually applied
+    if (props.transfer.status === 'completed') {
+        return props.transfer.charge_applied;
+    }
+
+    // For pending transfers, predict based on charge setting
+    if (props.senderChargeSetting === 'always') {
+        return true;
+    } else if (props.senderChargeSetting === 'never') {
+        return false;
+    } else if (props.senderChargeSetting === 'ask') {
+        // If sender has already approved, check charge_applied
+        if (props.transfer.sender_approved_at) {
+            return props.transfer.charge_applied;
+        }
+        // Otherwise, charge is pending user decision
+        return null; // null means "to be determined"
+    }
+
+    return false;
+});
+
+// Get the transfer impact message
+const transferImpactMessage = computed(() => {
+    if (willChargeBeApplied.value === null) {
+        return {
+            text: 'Charge pending sender decision',
+            class: 'text-gray-600',
+            show: true
+        };
+    } else if (willChargeBeApplied.value === false) {
+        return {
+            text: 'No charge will be applied',
+            class: 'text-gray-600',
+            show: true
+        };
+    } else if (props.isSource) {
+        return {
+            text: `+${formatCurrency(props.transferValue)} (they will owe you)`,
+            class: 'text-green-600',
+            show: true
+        };
+    } else {
+        return {
+            text: `-${formatCurrency(props.transferValue)} (you will owe them)`,
+            class: 'text-red-600',
+            show: true
+        };
+    }
+});
 
 const formatDate = (dateString: string | null) => {
     if (!dateString) return 'Not specified';
@@ -262,25 +321,14 @@ const approve = () => {
 };
 
 const senderApprove = () => {
-    // Debug logging
-    console.log('=== Sender Approve Debug ===');
-    console.log('transfer.is_trusted_transfer:', props.transfer.is_trusted_transfer);
-    console.log('senderChargeSetting:', props.senderChargeSetting);
-    console.log('transfer.source_location_id:', props.transfer.source_location_id);
-    console.log('transfer.destination_location_id:', props.transfer.destination_location_id);
-    console.log('Should show modal?', props.transfer.is_trusted_transfer && props.senderChargeSetting === 'ask');
-
     // Check if we need to prompt for charge preference
     if (props.transfer.is_trusted_transfer && props.senderChargeSetting === 'ask') {
         // Show modal to ask about charging
-        console.log('Showing charge modal');
         showChargeModal.value = true;
     } else {
         // For 'always' or 'never', proceed with approval
-        console.log('Proceeding with approval, charge setting:', props.senderChargeSetting);
         if (confirm('Approve this transfer as the sender?')) {
             const chargeApplied = props.senderChargeSetting === 'always';
-            console.log('Submitting with charge_applied:', chargeApplied);
             useForm({ charge_applied: chargeApplied }).post(route('locations.transfers.sender-approve', [props.location.id, props.transfer.id]));
         }
     }
@@ -476,7 +524,7 @@ const getStatusColor = (status: string) => {
                 <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Transfer Details</h3>
-                        <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
                                 <dt class="text-sm font-medium text-gray-500">From</dt>
                                 <dd class="mt-1 text-sm text-gray-900">{{ transfer.source_location?.name || 'Awaiting pairing' }}</dd>
@@ -526,7 +574,9 @@ const getStatusColor = (status: string) => {
                 <div v-if="transfer.transfer_items && transfer.transfer_items.length > 0" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Items Being Transferred</h3>
-                        <div class="overflow-x-auto">
+
+                        <!-- Desktop Table View (hidden on mobile) -->
+                        <div class="hidden md:block overflow-x-auto">
                             <table class="min-w-full divide-y divide-gray-200">
                                 <thead class="bg-gray-50">
                                     <tr>
@@ -606,6 +656,73 @@ const getStatusColor = (status: string) => {
                                 </tbody>
                             </table>
                         </div>
+
+                        <!-- Mobile Card View (visible only on mobile) -->
+                        <div class="md:hidden space-y-4">
+                            <div
+                                v-for="item in transfer.transfer_items"
+                                :key="item.id"
+                                class="bg-white border border-gray-200 rounded-lg p-4"
+                            >
+                                <!-- Source Item -->
+                                <div class="mb-3">
+                                    <span class="text-gray-500 text-xs">Source Item</span>
+                                    <p class="font-semibold text-gray-900">
+                                        {{ item.source_item_name || item.source_item?.name || 'N/A' }}
+                                    </p>
+                                    <p v-if="transfer.status === 'completed' && item.source_item_name" class="text-xs text-gray-500 mt-1">
+                                        (at time of transfer)
+                                    </p>
+                                </div>
+
+                                <!-- Destination Item (if completed) -->
+                                <div v-if="transfer.status === 'completed'" class="mb-3">
+                                    <span class="text-gray-500 text-xs">Destination Item</span>
+                                    <div v-if="item.merged && item.destination_item_name">
+                                        <p class="font-medium text-gray-900">{{ item.destination_item_name }}</p>
+                                        <span class="inline-flex items-center rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800 mt-1">
+                                            Merged
+                                        </span>
+                                        <p class="text-xs text-gray-500 mt-1">(at time of transfer)</p>
+                                    </div>
+                                    <div v-else-if="!item.merged">
+                                        <p class="font-medium text-gray-900">{{ item.destination_item?.name || 'N/A' }}</p>
+                                        <span class="inline-flex items-center rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800 mt-1">
+                                            New
+                                        </span>
+                                    </div>
+                                    <p v-else class="font-medium text-gray-900">N/A</p>
+                                </div>
+
+                                <!-- Details Grid -->
+                                <div class="grid grid-cols-2 gap-3 text-sm">
+                                    <div>
+                                        <span class="text-gray-500 text-xs">Quantity</span>
+                                        <p class="font-medium text-gray-900">{{ item.quantity }}</p>
+                                    </div>
+                                    <div>
+                                        <span class="text-gray-500 text-xs">Type</span>
+                                        <div>
+                                            <span :class="item.transfer_type === 'loan' ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800'"
+                                                  class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium">
+                                                {{ item.transfer_type === 'loan' ? 'Loan' : 'Permanent' }}
+                                            </span>
+                                            <p v-if="item.transfer_type === 'loan' && item.expected_return_at" class="text-xs text-gray-500 mt-1">
+                                                Return: {{ new Date(item.expected_return_at).toLocaleDateString() }}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <span class="text-gray-500 text-xs">Unit Price</span>
+                                        <p class="font-medium text-gray-900">{{ formatCurrency(item.source_item?.price || null) }}</p>
+                                    </div>
+                                    <div>
+                                        <span class="text-gray-500 text-xs">Total</span>
+                                        <p class="font-medium text-gray-900">{{ formatCurrency(item.source_item?.price ? item.source_item.price * item.quantity : null) }}</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -659,7 +776,7 @@ const getStatusColor = (status: string) => {
                 <div v-if="transfer.status === 'pending'" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Approval Status</h3>
-                        <div class="grid grid-cols-2 gap-4">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div class="p-4 rounded-lg" :class="transfer.sender_approved_at ? 'bg-green-50 border border-green-200' : 'bg-gray-50 border border-gray-200'">
                                 <div class="flex items-center gap-2">
                                     <svg v-if="transfer.sender_approved_at" class="h-5 w-5 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -744,19 +861,19 @@ const getStatusColor = (status: string) => {
                                 <p class="text-sm text-gray-600 mb-2" v-else-if="canReceiverApprove && !transfer.is_trusted_transfer">
                                     As the receiver, you can approve now. You'll be prompted to configure how to receive the items.
                                 </p>
-                                <div class="flex gap-3">
-                                    <PrimaryButton v-if="canSenderApprove" @click="senderApprove" type="button">
+                                <div class="flex flex-col sm:flex-row gap-3">
+                                    <PrimaryButton v-if="canSenderApprove" @click="senderApprove" type="button" class="min-h-[44px] justify-center">
                                         Approve Transfer
                                     </PrimaryButton>
                                     <template v-if="canReceiverApprove">
-                                        <Link v-if="needsReceiptConfig" :href="route('locations.transfers.configure-receipt', [location.id, transfer.id])">
-                                            <PrimaryButton type="button">Configure receipt</PrimaryButton>
+                                        <Link v-if="needsReceiptConfig" :href="route('locations.transfers.configure-receipt', [location.id, transfer.id])" class="w-full sm:w-auto">
+                                            <PrimaryButton type="button" class="w-full min-h-[44px] justify-center">Configure receipt</PrimaryButton>
                                         </Link>
-                                        <PrimaryButton v-else @click="receiverApprove" type="button">
+                                        <PrimaryButton v-else @click="receiverApprove" type="button" class="min-h-[44px] justify-center">
                                             Approve Transfer
                                         </PrimaryButton>
                                     </template>
-                                    <DangerButton @click="reject" type="button">
+                                    <DangerButton @click="reject" type="button" class="min-h-[44px] justify-center">
                                         Reject Transfer
                                     </DangerButton>
                                 </div>
@@ -967,10 +1084,9 @@ const getStatusColor = (status: string) => {
                                     </template>
                                 </p>
                             </div>
-                            <div v-if="transfer.status === 'pending' && transferValue > 0" class="text-right text-sm text-gray-500">
-                                <p class="font-medium">Transfer Impact:</p>
-                                <p v-if="isSource" class="text-green-600">+{{ formatCurrency(transferValue) }} (they will owe you)</p>
-                                <p v-else class="text-red-600">-{{ formatCurrency(transferValue) }} (you will owe them)</p>
+                            <div v-if="transferValue > 0 && transferImpactMessage.show" class="text-right text-sm">
+                                <p class="font-medium text-gray-500">Transfer Impact:</p>
+                                <p :class="transferImpactMessage.class">{{ transferImpactMessage.text }}</p>
                             </div>
                         </div>
                     </div>
@@ -996,9 +1112,9 @@ const getStatusColor = (status: string) => {
                                 />
                                 <InputError :message="approveForm.errors.quantity_approved" class="mt-2" />
                             </div>
-                            <div class="flex gap-3">
-                                <PrimaryButton :disabled="approveForm.processing">Approve</PrimaryButton>
-                                <DangerButton @click="reject" type="button">Reject</DangerButton>
+                            <div class="flex flex-col sm:flex-row gap-3">
+                                <PrimaryButton :disabled="approveForm.processing" class="min-h-[44px] justify-center">Approve</PrimaryButton>
+                                <DangerButton @click="reject" type="button" class="min-h-[44px] justify-center">Reject</DangerButton>
                             </div>
                         </form>
                     </div>
@@ -1009,7 +1125,7 @@ const getStatusColor = (status: string) => {
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Cancel Request</h3>
                         <p class="text-sm text-gray-600 mb-4">You can cancel this transfer request if it's no longer needed.</p>
-                        <SecondaryButton @click="cancel">Cancel Request</SecondaryButton>
+                        <SecondaryButton @click="cancel" class="min-h-[44px]">Cancel Request</SecondaryButton>
                     </div>
                 </div>
 
@@ -1061,7 +1177,7 @@ const getStatusColor = (status: string) => {
                             <!-- Source Item Details -->
                             <div class="bg-gray-50 p-4 rounded-md border border-gray-200">
                                 <h4 class="text-sm font-medium text-gray-700 mb-2">Source Item Details</h4>
-                                <div class="grid grid-cols-2 gap-3 text-sm">
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                                     <div>
                                         <span class="text-gray-500">Name:</span>
                                         <span class="ml-2 font-medium">{{ transfer.transfer_items?.[0]?.source_item?.name }}</span>
@@ -1249,7 +1365,7 @@ const getStatusColor = (status: string) => {
                                     :disabled="completeForm.processing ||
                                         (completeForm.completion_option === 'merge_manual' && !completeForm.merge_with_item_id) ||
                                         (completeForm.completion_option === 'create_new' && !completeForm.new_item_name)"
-                                    class="px-6"
+                                    class="px-6 min-h-[44px] w-full sm:w-auto justify-center"
                                 >
                                     {{ transfer.status === 'approved' ? 'Complete Transfer' : 'Save Receipt Settings' }}
                                 </PrimaryButton>
@@ -1263,7 +1379,7 @@ const getStatusColor = (status: string) => {
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Transfer Status</h3>
                         <p class="text-sm text-gray-600 mb-4">This transfer has been approved and is waiting to be completed by the destination.</p>
-                        <SecondaryButton @click="cancel">Cancel Transfer</SecondaryButton>
+                        <SecondaryButton @click="cancel" class="min-h-[44px]">Cancel Transfer</SecondaryButton>
                     </div>
                 </div>
 
@@ -1272,7 +1388,7 @@ const getStatusColor = (status: string) => {
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Loan Return</h3>
                         <p class="text-sm text-gray-600 mb-4">Mark this loan as returned when items are received back.</p>
-                        <PrimaryButton @click="returnLoan" type="button">Mark as Returned</PrimaryButton>
+                        <PrimaryButton @click="returnLoan" type="button" class="min-h-[44px]">Mark as Returned</PrimaryButton>
                     </div>
                 </div>
 
@@ -1296,11 +1412,11 @@ const getStatusColor = (status: string) => {
                     Would you like to charge <strong>{{ props.otherLocationName }}</strong> for this transfer?
                     This will add the transfer value ({{ formatCurrency(props.transferValue) }}) to your trust relationship balance.
                 </p>
-                <div class="flex justify-end gap-3">
-                    <SecondaryButton @click="handleChargeChoice(false)">
+                <div class="flex flex-col sm:flex-row justify-end gap-3">
+                    <SecondaryButton @click="handleChargeChoice(false)" class="min-h-[44px] justify-center">
                         Don't Charge
                     </SecondaryButton>
-                    <PrimaryButton @click="handleChargeChoice(true)">
+                    <PrimaryButton @click="handleChargeChoice(true)" class="min-h-[44px] justify-center">
                         Charge for Transfer
                     </PrimaryButton>
                 </div>

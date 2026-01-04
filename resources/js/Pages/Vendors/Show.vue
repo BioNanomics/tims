@@ -328,10 +328,13 @@ const cancelContactEdit = () => {
                 <div v-if="locationId" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <div class="flex items-center justify-between mb-4">
-                            <h3 class="text-lg font-medium text-gray-900">
-                                Location Contacts (Private)
-                                <span class="ml-2 text-sm font-normal text-gray-500">({{ locationContacts?.length || 0 }} contacts)</span>
-                            </h3>
+                            <div>
+                                <h3 class="text-lg font-medium text-gray-900">
+                                    Location Contacts (Private)
+                                    <span class="hidden md:inline ml-2 text-sm font-normal text-gray-500">({{ locationContacts?.length || 0 }} {{ (locationContacts?.length || 0) === 1 ? 'contact' : 'contacts' }})</span>
+                                </h3>
+                                <p class="md:hidden text-sm font-normal text-gray-500 mt-1">({{ locationContacts?.length || 0 }} {{ (locationContacts?.length || 0) === 1 ? 'contact' : 'contacts' }})</p>
+                            </div>
                             <PrimaryButton v-if="!addingContact && !editingContact" @click="startAddContact">
                                 Add Contact
                             </PrimaryButton>
@@ -472,9 +475,9 @@ const cancelContactEdit = () => {
                                     <tr>
                                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Item</th>
                                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Item #</th>
-                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Location</th>
-                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Price</th>
-                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Qty</th>
+                                        <th class="hidden md:table-cell px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Location</th>
+                                        <th class="hidden md:table-cell px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Price</th>
+                                        <th class="hidden md:table-cell px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Qty</th>
                                     </tr>
                                 </thead>
                                 <tbody class="bg-white divide-y divide-gray-200">
@@ -485,13 +488,13 @@ const cancelContactEdit = () => {
                                             </Link>
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ item.pivot?.item_number || '—' }}</td>
-                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                        <td class="hidden md:table-cell px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                                             <Link :href="route('locations.show', item.location.id)" class="text-indigo-600 hover:text-indigo-900">
                                                 {{ item.location.name }}
                                             </Link>
                                         </td>
-                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${{ Number(item.price).toFixed(2) }}</td>
-                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ item.quantity_on_hand }}</td>
+                                        <td class="hidden md:table-cell px-6 py-4 whitespace-nowrap text-sm text-gray-500">${{ Number(item.price).toFixed(2) }}</td>
+                                        <td class="hidden md:table-cell px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ item.quantity_on_hand }}</td>
                                     </tr>
                                 </tbody>
                             </table>

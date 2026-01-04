@@ -89,14 +89,21 @@ const formatFieldType = (type: string): string => {
                         {{ category.name }}
                     </h2>
                 </div>
-                <Link v-if="can.manageCategories" :href="route('locations.categories.edit', [location.id, category.id])">
-                    <PrimaryButton>Edit</PrimaryButton>
+                <Link v-if="can.manageCategories" :href="route('locations.categories.edit', [location.id, category.id])" class="hidden md:block">
+                    <PrimaryButton class="min-h-[44px]">Edit</PrimaryButton>
                 </Link>
             </div>
         </template>
 
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8 space-y-6">
+                <!-- Mobile Action Button (visible only on mobile) -->
+                <div v-if="can.manageCategories" class="md:hidden px-4">
+                    <Link :href="route('locations.categories.edit', [location.id, category.id])" class="block">
+                        <PrimaryButton class="w-full justify-center min-h-[44px]">Edit Category</PrimaryButton>
+                    </Link>
+                </div>
+
                 <!-- Category Details -->
                 <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
@@ -131,44 +138,83 @@ const formatFieldType = (type: string): string => {
                             No custom fields defined for this category.
                         </div>
 
-                        <div v-else class="overflow-x-auto">
-                            <table class="min-w-full divide-y divide-gray-200">
-                                <thead class="bg-gray-50">
-                                    <tr>
-                                        <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Field Name</th>
-                                        <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Type</th>
-                                        <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Required</th>
-                                        <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Options</th>
-                                    </tr>
-                                </thead>
-                                <tbody class="bg-white divide-y divide-gray-200">
-                                    <tr v-for="(field, index) in sortedCustomFields" :key="index">
-                                        <td class="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900">
-                                            {{ field.name }}
-                                        </td>
-                                        <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-500">
-                                            {{ formatFieldType(field.type) }}
-                                        </td>
-                                        <td class="px-4 py-3 whitespace-nowrap text-sm">
-                                            <span v-if="field.required" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                                                Yes
-                                            </span>
-                                            <span v-else class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
-                                                No
-                                            </span>
-                                        </td>
-                                        <td class="px-4 py-3 text-sm text-gray-500">
-                                            <template v-if="field.type === 'select' || field.type === 'multiselect'">
-                                                <span v-if="field.options && field.options.length > 0" class="text-xs">
+                        <div v-else>
+                            <!-- Desktop Table (hidden on mobile) -->
+                            <div class="hidden md:block overflow-x-auto">
+                                <table class="min-w-full divide-y divide-gray-200">
+                                    <thead class="bg-gray-50">
+                                        <tr>
+                                            <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Field Name</th>
+                                            <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Type</th>
+                                            <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Required</th>
+                                            <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Options</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="bg-white divide-y divide-gray-200">
+                                        <tr v-for="(field, index) in sortedCustomFields" :key="index">
+                                            <td class="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900">
+                                                {{ field.name }}
+                                            </td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-500">
+                                                {{ formatFieldType(field.type) }}
+                                            </td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-sm">
+                                                <span v-if="field.required" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                                    Yes
+                                                </span>
+                                                <span v-else class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
+                                                    No
+                                                </span>
+                                            </td>
+                                            <td class="px-4 py-3 text-sm text-gray-500">
+                                                <template v-if="field.type === 'select' || field.type === 'multiselect'">
+                                                    <span v-if="field.options && field.options.length > 0" class="text-xs">
+                                                        {{ field.options.join(', ') }}
+                                                    </span>
+                                                    <span v-else class="text-gray-400 italic">No options defined</span>
+                                                </template>
+                                                <span v-else class="text-gray-400">—</span>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <!-- Mobile Cards (visible only on mobile) -->
+                            <div class="md:hidden space-y-4">
+                                <div v-for="(field, index) in sortedCustomFields" :key="index" class="border border-gray-200 rounded-lg p-4">
+                                    <div class="space-y-3">
+                                        <div>
+                                            <dt class="text-xs font-medium text-gray-500 uppercase">Field Name</dt>
+                                            <dd class="mt-1 text-sm font-semibold text-gray-900">{{ field.name }}</dd>
+                                        </div>
+                                        <div>
+                                            <dt class="text-xs font-medium text-gray-500 uppercase">Type</dt>
+                                            <dd class="mt-1 text-sm text-gray-900">{{ formatFieldType(field.type) }}</dd>
+                                        </div>
+                                        <div>
+                                            <dt class="text-xs font-medium text-gray-500 uppercase">Required</dt>
+                                            <dd class="mt-1">
+                                                <span v-if="field.required" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                                    Yes
+                                                </span>
+                                                <span v-else class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
+                                                    No
+                                                </span>
+                                            </dd>
+                                        </div>
+                                        <div v-if="field.type === 'select' || field.type === 'multiselect'">
+                                            <dt class="text-xs font-medium text-gray-500 uppercase">Options</dt>
+                                            <dd class="mt-1 text-sm text-gray-900">
+                                                <span v-if="field.options && field.options.length > 0">
                                                     {{ field.options.join(', ') }}
                                                 </span>
                                                 <span v-else class="text-gray-400 italic">No options defined</span>
-                                            </template>
-                                            <span v-else class="text-gray-400">—</span>
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </table>
+                                            </dd>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -179,7 +225,7 @@ const formatFieldType = (type: string): string => {
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Subcategories ({{ category.children.length }})</h3>
                         <ul class="divide-y divide-gray-200">
                             <li v-for="child in category.children" :key="child.id" class="py-4">
-                                <Link :href="route('locations.categories.show', [location.id, child.id])" class="text-indigo-600 hover:text-indigo-900 font-medium">
+                                <Link :href="route('locations.categories.show', [location.id, child.id])" class="text-indigo-600 hover:text-indigo-900 font-medium block min-h-[44px] flex items-center">
                                     {{ child.name }}
                                 </Link>
                                 <p v-if="child.description" class="mt-1 text-sm text-gray-500">{{ child.description }}</p>

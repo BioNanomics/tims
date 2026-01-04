@@ -260,14 +260,15 @@ onMounted(() => {
 
                                 <InputError :message="form.errors.token" class="mt-2" />
 
-                                <div class="flex items-center justify-center gap-4">
-                                    <Link :href="route('locations.transfers.index', props.location.id)">
-                                        <SecondaryButton type="button">
+                                <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-4">
+                                    <Link :href="route('locations.transfers.index', props.location.id)" class="w-full sm:w-auto">
+                                        <SecondaryButton type="button" class="w-full min-h-[44px] justify-center">
                                             Cancel
                                         </SecondaryButton>
                                     </Link>
                                     <PrimaryButton
                                         :disabled="form.processing || (transferInfo.needs_source && !form.item_id)"
+                                        class="w-full sm:w-auto min-h-[44px] justify-center"
                                     >
                                         {{ transferInfo.needs_source ? 'Send Items' : 'Accept Transfer' }}
                                     </PrimaryButton>
