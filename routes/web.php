@@ -337,6 +337,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('locations.transfers.complete');
     Route::post('/locations/{location}/transfers/{transfer}/return', [TransferController::class, 'returnLoan'])
         ->name('locations.transfers.return');
+    // Price override approval routes
+    Route::post('/locations/{location}/transfers/{transfer}/approve-price-override', [TransferController::class, 'approvePriceOverride'])
+        ->name('locations.transfers.approve-price-override');
+    Route::post('/locations/{location}/transfers/{transfer}/reject-price-override', [TransferController::class, 'rejectPriceOverride'])
+        ->name('locations.transfers.reject-price-override');
 
     // Notification routes
     Route::get('/notifications', [NotificationController::class, 'index'])

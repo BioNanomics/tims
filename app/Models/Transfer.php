@@ -43,6 +43,16 @@ class Transfer extends Model
         'new_item_notes',
         'receipt_configured_at',
         'receipt_configured_by_user_id',
+        // Price override fields
+        'calculated_charge_amount',
+        'override_charge_amount',
+        'price_overridden',
+        'price_overridden_by_user_id',
+        'price_overridden_at',
+        'price_override_approved',
+        'price_override_approved_by_user_id',
+        'price_override_approved_at',
+        'awaiting_price_override_approval',
     ];
 
     protected $casts = [
@@ -57,6 +67,14 @@ class Transfer extends Model
         'new_item_price' => 'decimal:2',
         'charge_applied' => 'boolean',
         'charge_amount' => 'decimal:2',
+        // Price override casts
+        'calculated_charge_amount' => 'decimal:2',
+        'override_charge_amount' => 'decimal:2',
+        'price_overridden' => 'boolean',
+        'price_overridden_at' => 'datetime',
+        'price_override_approved' => 'boolean',
+        'price_override_approved_at' => 'datetime',
+        'awaiting_price_override_approval' => 'boolean',
     ];
 
     protected $appends = [
@@ -531,5 +549,153 @@ class Transfer extends Model
             ->where('transfer_type', 'loan')
             ->whereNotNull('expected_return_at')
             ->min('expected_return_at');
+    }
+
+    /**
+     * Get the user who overrode the price.
+     */
+    public function priceOverriddenBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'price_overridden_by_user_id');
+    }
+
+    /**
+     * Get the user who approved the price override.
+     */
+    public function priceOverrideApprovedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'price_override_approved_by_user_id');
+    }
+
+    /**
+     * Check if this transfer was initiated by the receiver (destination location).
+     * Returns true if the receiver requested items from the sender.
+     *
+     * Detection logic:
+     * 1. For ad-hoc transfers where source is null but destination is set, it's receiver-initiated
+     * 2. For trusted transfers, we can tell by looking at which approval was set at creation:
+     *    - Receiver-initiated: receiver_approved_at is set initially, sender_approved_at is null
+     *    - Sender-initiated: sender_approved_at is set initially, receiver_approved_at is null
+     * 3. As a fallback, check if the requesting user belongs to the destination location
+     */
+    public function isReceiverInitiated(): bool
+    {
+        // If source is null but destination is set, it's definitely receiver-initiated (ad-hoc)
+        if ($this->destination_location_id && !$this->source_location_id) {
+            return true;
+        }
+
+        // If source is set but destination is null, it's definitely sender-initiated (ad-hoc)
+        if ($this->source_location_id && !$this->destination_location_id) {
+            return false;
+        }
+
+        // For trusted transfers with both locations set, check the approval pattern
+        // At creation time:
+        // - Receiver-initiated: receiver auto-approves (receiver_approved_at set), sender must approve later
+        // - Sender-initiated: sender auto-approves (sender_approved_at set), receiver must approve later
+        //
+        // We need to check the original creation state. The pattern is:
+        // - If this is a trusted transfer and receiver was approved at the same time as the transfer creation
+        //   (before sender approved), then it's receiver-initiated
+        // - We can infer this from: receiver_approved_at is set AND sender_approved_at is null OR
+        //   was set AFTER receiver_approved_at
+
+        // If receiver approved but sender hasn't yet, it's receiver-initiated
+        if ($this->receiver_approved_at && !$this->sender_approved_at) {
+            return true;
+        }
+
+        // If sender approved but receiver hasn't yet, it's sender-initiated
+        if ($this->sender_approved_at && !$this->receiver_approved_at) {
+            return false;
+        }
+
+        // Both approved - need to check which came first
+        // If receiver_approved_at is earlier, it's receiver-initiated
+        if ($this->receiver_approved_at && $this->sender_approved_at) {
+            return $this->receiver_approved_at < $this->sender_approved_at;
+        }
+
+        // Fallback: try to determine from user's location membership
+        if (!$this->relationLoaded('requestedBy')) {
+            $this->load('requestedBy.locations');
+        }
+
+        $requestedBy = $this->requestedBy;
+        if ($requestedBy && $requestedBy->locations && $this->destination_location_id) {
+            return $requestedBy->locations->contains('id', $this->destination_location_id);
+        }
+
+        return false;
+    }
+
+    /**
+     * Check if the price has been overridden from the calculated amount.
+     */
+    public function isPriceOverridden(): bool
+    {
+        return $this->price_overridden === true;
+    }
+
+    /**
+     * Check if this transfer needs price override approval from the receiver.
+     */
+    public function needsPriceOverrideApproval(): bool
+    {
+        return $this->awaiting_price_override_approval === true;
+    }
+
+    /**
+     * Get the effective charge amount (final charge_amount if set, then override if set, otherwise calculated).
+     */
+    public function getEffectiveChargeAmount(): float
+    {
+        // First priority: final charge_amount (set after price approval or confirmation)
+        if ($this->charge_amount !== null) {
+            return (float) $this->charge_amount;
+        }
+
+        // Second priority: override amount if price was overridden (even if pending approval)
+        if ($this->isPriceOverridden() && $this->override_charge_amount !== null) {
+            return (float) $this->override_charge_amount;
+        }
+
+        // Third priority: calculated amount
+        if ($this->calculated_charge_amount !== null) {
+            return (float) $this->calculated_charge_amount;
+        }
+
+        return $this->calculateTotalValue();
+    }
+
+    /**
+     * Get the price difference between override and calculated amounts.
+     * Positive means override is higher, negative means lower.
+     */
+    public function getPriceDifference(): ?float
+    {
+        if (!$this->isPriceOverridden() || $this->override_charge_amount === null) {
+            return null;
+        }
+
+        $calculated = $this->calculated_charge_amount ?? $this->calculateTotalValue();
+        return (float) $this->override_charge_amount - $calculated;
+    }
+
+    /**
+     * Check if the price override has been approved by the receiver.
+     */
+    public function isPriceOverrideApproved(): bool
+    {
+        return $this->price_override_approved === true;
+    }
+
+    /**
+     * Check if the price override was rejected by the receiver.
+     */
+    public function isPriceOverrideRejected(): bool
+    {
+        return $this->price_override_approved === false && $this->price_override_approved_at !== null;
     }
 }

@@ -1585,4 +1585,547 @@ class TransferTest extends TestCase
             ->where('transfer', null)
         );
     }
+
+    // ==========================================
+    // Price Confirmation Workflow Tests
+    // ==========================================
+
+    public function test_transfer_calculates_total_value(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Location A', 'require_transfer_approval' => true]);
+        $locationB = Location::factory()->create(['name' => 'Location B']);
+        $locationA->addUser($user, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item = $locationA->items()->create([
+            'name' => 'Priced Item',
+            'quantity_on_hand' => 10,
+            'price' => 25.50,
+            'consumable' => false,
+        ]);
+
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'pending',
+            'quantity_requested' => 4,
+            'requested_by_user_id' => $user->id,
+            'is_trusted_transfer' => true,
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 4,
+            'transfer_type' => 'permanent',
+        ]);
+
+        $this->assertEquals(102.00, $transfer->calculateTotalValue()); // 4 * 25.50
+    }
+
+    public function test_sender_approve_confirms_calculated_price(): void
+    {
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Sender', 'require_transfer_approval' => true]);
+        $locationB = Location::factory()->create(['name' => 'Receiver', 'require_transfer_approval' => true]);
+        $locationA->addUser($userA, 'admin');
+        $locationB->addUser($userB, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item = $locationA->items()->create([
+            'name' => 'Priced Item',
+            'quantity_on_hand' => 10,
+            'price' => 50.00,
+            'consumable' => false,
+        ]);
+
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'pending',
+            'quantity_requested' => 2,
+            'requested_by_user_id' => $userB->id, // Receiver initiated
+            'is_trusted_transfer' => true,
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 2,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Sender approves with default price
+        $response = $this->actingAs($userA)->post(
+            route('locations.transfers.sender-approve', [$locationA, $transfer]),
+            ['confirm_calculated_price' => true]
+        );
+
+        $response->assertRedirect();
+
+        $transfer->refresh();
+        $this->assertNotNull($transfer->sender_approved_at);
+        $this->assertEquals(100.00, $transfer->calculated_charge_amount);
+        $this->assertEquals(100.00, $transfer->charge_amount);
+        $this->assertFalse($transfer->price_overridden);
+    }
+
+    public function test_sender_can_override_price_on_receiver_initiated_transfer(): void
+    {
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Sender', 'require_transfer_approval' => true]);
+        $locationB = Location::factory()->create(['name' => 'Receiver', 'require_transfer_approval' => true]);
+        $locationA->addUser($userA, 'admin');
+        $locationB->addUser($userB, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item = $locationA->items()->create([
+            'name' => 'Priced Item',
+            'quantity_on_hand' => 10,
+            'price' => 50.00,
+            'consumable' => false,
+        ]);
+
+        // Receiver-initiated: receiver has already approved, waiting for sender
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'pending',
+            'quantity_requested' => 2,
+            'requested_by_user_id' => $userB->id, // Receiver initiated
+            'is_trusted_transfer' => true,
+            'receiver_approved_at' => now(), // Receiver already approved
+            'receiver_approved_by_user_id' => $userB->id,
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 2,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Sender overrides price
+        $response = $this->actingAs($userA)->post(
+            route('locations.transfers.sender-approve', [$locationA, $transfer]),
+            ['override_price' => 150.00]
+        );
+
+        $response->assertRedirect();
+
+        $transfer->refresh();
+        $this->assertTrue($transfer->price_overridden);
+        $this->assertEquals(150.00, $transfer->override_charge_amount);
+        $this->assertTrue($transfer->awaiting_price_override_approval);
+        $this->assertEquals($userA->id, $transfer->price_overridden_by_user_id);
+        // Transfer should stay pending, NOT auto-complete!
+        $this->assertEquals('pending', $transfer->status);
+    }
+
+    public function test_receiver_can_approve_price_override(): void
+    {
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Sender', 'require_transfer_approval' => true]);
+        $locationB = Location::factory()->create(['name' => 'Receiver', 'require_transfer_approval' => true]);
+        $locationA->addUser($userA, 'admin');
+        $locationB->addUser($userB, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item = $locationA->items()->create([
+            'name' => 'Priced Item',
+            'quantity_on_hand' => 10,
+            'price' => 50.00,
+            'consumable' => false,
+        ]);
+
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'pending',
+            'quantity_requested' => 2,
+            'requested_by_user_id' => $userB->id,
+            'is_trusted_transfer' => true,
+            'sender_approved_at' => now(),
+            'sender_approved_by_user_id' => $userA->id,
+            'receiver_approved_at' => now(),
+            'receiver_approved_by_user_id' => $userB->id,
+            'calculated_charge_amount' => 100.00,
+            'override_charge_amount' => 150.00,
+            'price_overridden' => true,
+            'price_overridden_by_user_id' => $userA->id,
+            'awaiting_price_override_approval' => true,
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 2,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Receiver approves the price override
+        $response = $this->actingAs($userB)->post(
+            route('locations.transfers.approve-price-override', [$locationB, $transfer])
+        );
+
+        $response->assertRedirect();
+
+        $transfer->refresh();
+        $this->assertTrue($transfer->price_override_approved);
+        $this->assertFalse($transfer->awaiting_price_override_approval);
+        $this->assertEquals(150.00, $transfer->charge_amount);
+        $this->assertEquals($userB->id, $transfer->price_override_approved_by_user_id);
+    }
+
+    public function test_receiver_can_reject_price_override(): void
+    {
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Sender', 'require_transfer_approval' => true]);
+        $locationB = Location::factory()->create(['name' => 'Receiver', 'require_transfer_approval' => true]);
+        $locationA->addUser($userA, 'admin');
+        $locationB->addUser($userB, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item = $locationA->items()->create([
+            'name' => 'Priced Item',
+            'quantity_on_hand' => 10,
+            'price' => 50.00,
+            'consumable' => false,
+        ]);
+
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'pending',
+            'quantity_requested' => 2,
+            'requested_by_user_id' => $userB->id,
+            'is_trusted_transfer' => true,
+            'calculated_charge_amount' => 100.00,
+            'override_charge_amount' => 200.00,
+            'price_overridden' => true,
+            'awaiting_price_override_approval' => true,
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 2,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Receiver rejects the price override
+        $response = $this->actingAs($userB)->post(
+            route('locations.transfers.reject-price-override', [$locationB, $transfer])
+        );
+
+        $response->assertRedirect();
+
+        $transfer->refresh();
+        $this->assertFalse($transfer->price_override_approved);
+        $this->assertFalse($transfer->awaiting_price_override_approval);
+        $this->assertEquals('cancelled', $transfer->status);
+    }
+
+    public function test_source_location_cannot_approve_price_override(): void
+    {
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Sender']);
+        $locationB = Location::factory()->create(['name' => 'Receiver']);
+        $locationA->addUser($userA, 'admin');
+        $locationB->addUser($userB, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item = $locationA->items()->create([
+            'name' => 'Priced Item',
+            'quantity_on_hand' => 10,
+            'price' => 50.00,
+        ]);
+
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'pending',
+            'quantity_requested' => 2,
+            'requested_by_user_id' => $userB->id,
+            'is_trusted_transfer' => true,
+            'awaiting_price_override_approval' => true,
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 2,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Source location tries to approve (should fail)
+        $response = $this->actingAs($userA)->post(
+            route('locations.transfers.approve-price-override', [$locationA, $transfer])
+        );
+
+        $response->assertRedirect();
+        $response->assertSessionHasErrors('error');
+    }
+
+    public function test_price_override_logs_item_history(): void
+    {
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Sender', 'require_transfer_approval' => true]);
+        $locationB = Location::factory()->create(['name' => 'Receiver', 'require_transfer_approval' => true]);
+        $locationA->addUser($userA, 'admin');
+        $locationB->addUser($userB, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item = $locationA->items()->create([
+            'name' => 'Priced Item',
+            'quantity_on_hand' => 10,
+            'price' => 50.00,
+            'consumable' => false,
+        ]);
+
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'pending',
+            'quantity_requested' => 2,
+            'requested_by_user_id' => $userB->id,
+            'is_trusted_transfer' => true,
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 2,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Sender overrides price
+        $this->actingAs($userA)->post(
+            route('locations.transfers.sender-approve', [$locationA, $transfer]),
+            ['override_price' => 175.00]
+        );
+
+        // Verify ItemHistory was logged
+        $this->assertDatabaseHas('item_history', [
+            'item_id' => $item->id,
+            'event_type' => 'transfer_price_overridden',
+            'user_id' => $userA->id,
+        ]);
+    }
+
+    public function test_is_receiver_initiated_detects_correctly(): void
+    {
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Sender']);
+        $locationB = Location::factory()->create(['name' => 'Receiver']);
+        $locationA->addUser($userA, 'admin');
+        $locationB->addUser($userB, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        // Case 1: Receiver initiates (requesting_location = destination)
+        $transfer1 = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'requesting_location_id' => $locationB->id,
+            'status' => 'pending',
+            'quantity_requested' => 5,
+            'requested_by_user_id' => $userB->id,
+            'is_trusted_transfer' => true,
+        ]);
+
+        $this->assertTrue($transfer1->isReceiverInitiated());
+
+        // Case 2: Sender initiates (requesting_location = source)
+        $transfer2 = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'requesting_location_id' => $locationA->id,
+            'status' => 'pending',
+            'quantity_requested' => 5,
+            'requested_by_user_id' => $userA->id,
+            'is_trusted_transfer' => true,
+        ]);
+
+        $this->assertFalse($transfer2->isReceiverInitiated());
+    }
+
+    public function test_sender_can_set_price_override_at_transfer_creation(): void
+    {
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Sender', 'require_transfer_approval' => true]);
+        $locationB = Location::factory()->create(['name' => 'Receiver', 'require_transfer_approval' => true]);
+        $locationA->addUser($userA, 'admin');
+        $locationB->addUser($userB, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item = $locationA->items()->create([
+            'name' => 'Priced Item',
+            'quantity_on_hand' => 10,
+            'price' => 50.00,
+            'consumable' => false,
+        ]);
+
+        // Sender creates transfer with price override
+        $response = $this->actingAs($userA)->post(
+            route('locations.transfers.store', $locationA),
+            [
+                'direction' => 'outgoing',
+                'other_location_id' => $locationB->id,
+                'items' => [
+                    ['item_id' => $item->id, 'quantity' => 2, 'transfer_type' => 'permanent'],
+                ],
+                'charge_applied' => true,
+                'calculated_charge_amount' => 100.00, // 50 * 2
+                'override_charge_amount' => 150.00, // Override price
+                'price_confirmed' => true,
+            ]
+        );
+
+        $response->assertRedirect();
+
+        $transfer = Transfer::latest()->first();
+
+        // Price override should be recorded but NOT auto-approved
+        // Receiver must approve the override price
+        $this->assertEquals(100.00, $transfer->calculated_charge_amount);
+        $this->assertEquals(150.00, $transfer->override_charge_amount);
+        $this->assertTrue($transfer->price_overridden);
+        $this->assertFalse($transfer->price_override_approved); // NOT auto-approved
+        $this->assertTrue($transfer->awaiting_price_override_approval); // Waiting for receiver
+        $this->assertEquals($userA->id, $transfer->price_overridden_by_user_id);
+        $this->assertTrue($transfer->charge_applied);
+    }
+
+    public function test_sender_can_confirm_calculated_price_at_transfer_creation(): void
+    {
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Sender', 'require_transfer_approval' => true]);
+        $locationB = Location::factory()->create(['name' => 'Receiver', 'require_transfer_approval' => true]);
+        $locationA->addUser($userA, 'admin');
+        $locationB->addUser($userB, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item = $locationA->items()->create([
+            'name' => 'Priced Item',
+            'quantity_on_hand' => 10,
+            'price' => 50.00,
+            'consumable' => false,
+        ]);
+
+        // Sender creates transfer with calculated price (no override)
+        $response = $this->actingAs($userA)->post(
+            route('locations.transfers.store', $locationA),
+            [
+                'direction' => 'outgoing',
+                'other_location_id' => $locationB->id,
+                'items' => [
+                    ['item_id' => $item->id, 'quantity' => 2, 'transfer_type' => 'permanent'],
+                ],
+                'charge_applied' => true,
+                'calculated_charge_amount' => 100.00, // 50 * 2
+                'price_confirmed' => true,
+            ]
+        );
+
+        $response->assertRedirect();
+
+        $transfer = Transfer::latest()->first();
+
+        // Calculated price should be set, no override
+        $this->assertEquals(100.00, $transfer->calculated_charge_amount);
+        $this->assertNull($transfer->override_charge_amount);
+        $this->assertFalse((bool) $transfer->price_overridden);
+        $this->assertTrue($transfer->charge_applied);
+    }
+
+    public function test_approving_price_override_also_approves_transfer_for_receiver(): void
+    {
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Sender', 'require_transfer_approval' => true]);
+        $locationB = Location::factory()->create(['name' => 'Receiver', 'require_transfer_approval' => true]);
+        $locationA->addUser($userA, 'admin');
+        $locationB->addUser($userB, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item = $locationA->items()->create([
+            'name' => 'Priced Item',
+            'quantity_on_hand' => 10,
+            'price' => 50.00,
+            'consumable' => false,
+        ]);
+
+        // Sender-initiated transfer with price override
+        // Sender has approved, receiver has NOT approved yet
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'pending',
+            'quantity_requested' => 2,
+            'requested_by_user_id' => $userA->id, // Sender initiated
+            'is_trusted_transfer' => true,
+            'sender_approved_at' => now(),
+            'sender_approved_by_user_id' => $userA->id,
+            'receiver_approved_at' => null, // Receiver has NOT approved
+            'receiver_approved_by_user_id' => null,
+            'calculated_charge_amount' => 100.00,
+            'override_charge_amount' => 150.00,
+            'price_overridden' => true,
+            'price_overridden_by_user_id' => $userA->id,
+            'awaiting_price_override_approval' => true,
+            'charge_applied' => true,
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 2,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Verify receiver has NOT approved yet
+        $this->assertNull($transfer->receiver_approved_at);
+
+        // Receiver approves the price override
+        $response = $this->actingAs($userB)->post(
+            route('locations.transfers.approve-price-override', [$locationB, $transfer])
+        );
+
+        $response->assertRedirect();
+
+        $transfer->refresh();
+
+        // Price override should be approved
+        $this->assertTrue($transfer->price_override_approved);
+        $this->assertFalse($transfer->awaiting_price_override_approval);
+        $this->assertEquals(150.00, $transfer->charge_amount);
+
+        // Receiver should now also be approved on the transfer
+        $this->assertNotNull($transfer->receiver_approved_at);
+        $this->assertEquals($userB->id, $transfer->receiver_approved_by_user_id);
+
+        // Since both parties are now approved, transfer should be approved
+        $this->assertEquals('approved', $transfer->status);
+    }
 }

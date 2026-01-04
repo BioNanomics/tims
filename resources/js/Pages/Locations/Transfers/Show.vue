@@ -67,6 +67,14 @@ interface Transfer {
     // Charge fields
     charge_applied: boolean;
     charge_amount: number | null;
+    // Price override fields
+    calculated_charge_amount: number | null;
+    override_charge_amount: number | null;
+    price_overridden: boolean;
+    price_overridden_at: string | null;
+    price_override_approved: boolean | null;
+    price_override_approved_at: string | null;
+    awaiting_price_override_approval: boolean;
     // Receipt configuration fields
     completion_option: string | null;
     merge_with_item_id: number | null;
@@ -108,6 +116,13 @@ const props = defineProps<{
     isSource: boolean;
     isDestination: boolean;
     isGlobalAdmin: boolean;
+    // Pricing confirmation props
+    calculatedPrice: number;
+    effectivePrice: number;
+    priceDifference: number | null;
+    isReceiverInitiated: boolean;
+    canApprovePriceOverride: boolean;
+    pricingEnabled: boolean;
 }>();
 
 const formatCurrency = (amount: number | null) => {
@@ -314,6 +329,71 @@ const senderApprovalForm = useForm({
     charge_applied: false,
 });
 
+// Price confirmation form for sender
+const showPriceConfirmation = ref(false);
+const priceConfirmationForm = useForm({
+    override_charge_amount: null as number | null,
+});
+
+// Computed: Should show price confirmation section
+const shouldShowPriceConfirmation = computed(() => {
+    // Only for trusted transfers with pricing enabled
+    if (!props.transfer.is_trusted_transfer) return false;
+    if (!props.pricingEnabled) return false;
+    // Only for pending transfers
+    if (props.transfer.status !== 'pending') return false;
+    // Only for sender (source location)
+    if (!props.isSource) return false;
+    // Only if sender hasn't approved yet
+    if (props.transfer.sender_approved_at) return false;
+    // Only if both locations are paired
+    if (!props.transfer.source_location_id || !props.transfer.destination_location_id) return false;
+    return true;
+});
+
+// Computed: Is there a pending price override that needs receiver approval
+const hasPendingPriceOverride = computed(() => {
+    return props.transfer.awaiting_price_override_approval;
+});
+
+// Submit price confirmation (sender confirms calculated price)
+const confirmPrice = () => {
+    useForm({
+        confirm_calculated_price: true,
+        charge_applied: props.senderChargeSetting === 'always',
+    }).post(route('locations.transfers.sender-approve', [props.location.id, props.transfer.id]), {
+        preserveScroll: true,
+    });
+};
+
+// Submit price override (sender proposes different price)
+const submitPriceOverride = () => {
+    useForm({
+        override_price: priceConfirmationForm.override_charge_amount,
+        charge_applied: props.senderChargeSetting === 'always',
+    }).post(route('locations.transfers.sender-approve', [props.location.id, props.transfer.id]), {
+        preserveScroll: true,
+    });
+};
+
+// Approve price override (receiver approves sender's proposed price)
+const approvePriceOverride = () => {
+    if (confirm('Accept the sender\'s proposed price?')) {
+        useForm({}).post(route('locations.transfers.approve-price-override', [props.location.id, props.transfer.id]), {
+            preserveScroll: true,
+        });
+    }
+};
+
+// Reject price override (receiver rejects sender's proposed price)
+const rejectPriceOverride = () => {
+    if (confirm('Reject the sender\'s proposed price? The transfer will be cancelled.')) {
+        useForm({}).post(route('locations.transfers.reject-price-override', [props.location.id, props.transfer.id]), {
+            preserveScroll: true,
+        });
+    }
+};
+
 const approve = () => {
     approveForm.post(route('locations.transfers.approve', [props.location.id, props.transfer.id]));
 };
@@ -513,6 +593,226 @@ const getStatusColor = (status: string) => {
                                         {{ willAutoCompleteOnConfig ? 'Configure & Complete' : 'Configure Now' }}
                                     </button>
                                 </Link>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Price Confirmation Section (for sender on trusted transfers with pricing enabled) -->
+                <div v-if="shouldShowPriceConfirmation" class="overflow-hidden bg-gradient-to-r from-amber-500 to-amber-600 shadow-xl sm:rounded-xl border-2 border-amber-400">
+                    <div class="p-8">
+                        <div class="flex items-start gap-6">
+                            <div class="flex h-12 w-12 items-center justify-center rounded-full bg-white/20 flex-shrink-0">
+                                <svg class="h-7 w-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                            </div>
+                            <div class="flex-1">
+                                <h3 class="text-2xl font-bold text-white mb-2">Action Required: Confirm Transfer Price</h3>
+                                <p class="text-lg text-amber-100 leading-relaxed mb-4">
+                                    <template v-if="isReceiverInitiated">
+                                        {{ transfer.destination_location?.name }} has requested items from your inventory.
+                                    </template>
+                                    <template v-else>
+                                        You are transferring items to {{ transfer.destination_location?.name }}.
+                                    </template>
+                                    Please review and confirm the pricing before approving.
+                                </p>
+
+                                <!-- Price Summary -->
+                                <div class="bg-white/10 rounded-lg p-4 mb-4">
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                        <div>
+                                            <p class="text-amber-200 text-sm">Calculated Price (based on your item prices)</p>
+                                            <p class="text-white text-2xl font-bold">{{ formatCurrency(calculatedPrice) }}</p>
+                                        </div>
+                                        <div v-if="transfer.price_overridden">
+                                            <p class="text-amber-200 text-sm">Your Proposed Price</p>
+                                            <p class="text-white text-2xl font-bold">{{ formatCurrency(transfer.override_charge_amount) }}</p>
+                                            <p v-if="transfer.awaiting_price_override_approval" class="text-amber-200 text-xs mt-1">
+                                                Awaiting receiver approval
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Price Confirmation Options -->
+                                <div v-if="!transfer.price_overridden" class="space-y-4">
+                                    <div class="flex flex-col sm:flex-row gap-3">
+                                        <button
+                                            @click="confirmPrice"
+                                            :disabled="priceConfirmationForm.processing"
+                                            class="inline-flex items-center justify-center px-6 py-3 bg-white border border-transparent rounded-lg font-bold text-amber-600 hover:bg-amber-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white transition-all shadow-lg disabled:opacity-50"
+                                        >
+                                            <svg class="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                                            </svg>
+                                            Confirm Price & Approve
+                                        </button>
+                                        <button
+                                            @click="showPriceConfirmation = !showPriceConfirmation"
+                                            class="inline-flex items-center justify-center px-6 py-3 bg-white/20 border border-white/30 rounded-lg font-medium text-white hover:bg-white/30 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white transition-all"
+                                        >
+                                            <svg class="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                            </svg>
+                                            Propose Different Price
+                                        </button>
+                                    </div>
+
+                                    <!-- Price Override Form -->
+                                    <div v-if="showPriceConfirmation" class="bg-white/10 rounded-lg p-4 mt-4">
+                                        <h4 class="text-white font-medium mb-3">Propose a Different Price</h4>
+                                        <p class="text-amber-100 text-sm mb-3">
+                                            If you believe the calculated price is incorrect, you can propose a different amount.
+                                            <template v-if="isReceiverInitiated">
+                                                The receiver will need to approve your proposed price.
+                                            </template>
+                                        </p>
+                                        <div class="flex flex-col sm:flex-row gap-3">
+                                            <div class="flex-1">
+                                                <InputLabel for="override_price" value="Proposed Price" class="text-white" />
+                                                <TextInput
+                                                    id="override_price"
+                                                    type="number"
+                                                    step="0.01"
+                                                    min="0"
+                                                    v-model="priceConfirmationForm.override_charge_amount"
+                                                    class="mt-1 block w-full"
+                                                    placeholder="Enter proposed price"
+                                                />
+                                                <InputError :message="priceConfirmationForm.errors.override_charge_amount" class="mt-2" />
+                                            </div>
+                                            <div class="flex items-end">
+                                                <button
+                                                    @click="submitPriceOverride"
+                                                    :disabled="priceConfirmationForm.processing || !priceConfirmationForm.override_charge_amount"
+                                                    class="inline-flex items-center justify-center px-6 py-2 bg-white border border-transparent rounded-lg font-bold text-amber-600 hover:bg-amber-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white transition-all shadow-lg disabled:opacity-50"
+                                                >
+                                                    Submit Proposal
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Waiting for approval message -->
+                                <div v-else-if="transfer.awaiting_price_override_approval" class="bg-white/10 rounded-lg p-4">
+                                    <div class="flex items-center gap-3">
+                                        <svg class="h-5 w-5 text-amber-200 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                        </svg>
+                                        <p class="text-white">
+                                            Waiting for {{ transfer.destination_location?.name }} to approve your proposed price of {{ formatCurrency(transfer.override_charge_amount) }}.
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Waiting for Price Override Approval Section (for sender after proposing different price) -->
+                <div v-if="hasPendingPriceOverride && isSource && transfer.status === 'pending'" class="overflow-hidden bg-gradient-to-r from-amber-500 to-amber-600 shadow-xl sm:rounded-xl border-2 border-amber-400">
+                    <div class="p-8">
+                        <div class="flex items-start gap-6">
+                            <div class="flex h-12 w-12 items-center justify-center rounded-full bg-white/20 flex-shrink-0">
+                                <svg class="h-7 w-7 text-white animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                            </div>
+                            <div class="flex-1">
+                                <h3 class="text-2xl font-bold text-white mb-2">Awaiting Price Approval</h3>
+                                <p class="text-lg text-amber-100 leading-relaxed mb-4">
+                                    You have proposed a different price for this transfer. Waiting for {{ transfer.destination_location?.name }} to review and approve your proposal.
+                                </p>
+
+                                <!-- Price Summary -->
+                                <div class="bg-white/10 rounded-lg p-4">
+                                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                        <div>
+                                            <p class="text-amber-200 text-sm">Original Calculated Price</p>
+                                            <p class="text-white text-xl font-bold">{{ formatCurrency(transfer.calculated_charge_amount) }}</p>
+                                        </div>
+                                        <div>
+                                            <p class="text-amber-200 text-sm">Your Proposed Price</p>
+                                            <p class="text-white text-xl font-bold">{{ formatCurrency(transfer.override_charge_amount) }}</p>
+                                        </div>
+                                        <div>
+                                            <p class="text-amber-200 text-sm">Difference</p>
+                                            <p :class="[
+                                                'text-xl font-bold',
+                                                priceDifference && priceDifference > 0 ? 'text-red-300' : 'text-green-300'
+                                            ]">
+                                                {{ priceDifference && priceDifference > 0 ? '+' : '' }}{{ formatCurrency(priceDifference) }}
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Price Override Approval Section (for receiver when sender proposed different price) -->
+                <div v-if="hasPendingPriceOverride && isDestination && canApprovePriceOverride" class="overflow-hidden bg-gradient-to-r from-blue-500 to-blue-600 shadow-xl sm:rounded-xl border-2 border-blue-400">
+                    <div class="p-8">
+                        <div class="flex items-start gap-6">
+                            <div class="flex h-12 w-12 items-center justify-center rounded-full bg-white/20 flex-shrink-0">
+                                <svg class="h-7 w-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                            </div>
+                            <div class="flex-1">
+                                <h3 class="text-2xl font-bold text-white mb-2">Action Required: Review Price Proposal</h3>
+                                <p class="text-lg text-blue-100 leading-relaxed mb-4">
+                                    {{ transfer.source_location?.name }} has proposed a different price for this transfer. Please review and decide whether to accept or reject.
+                                </p>
+
+                                <!-- Price Comparison -->
+                                <div class="bg-white/10 rounded-lg p-4 mb-4">
+                                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                        <div>
+                                            <p class="text-blue-200 text-sm">Original Calculated Price</p>
+                                            <p class="text-white text-xl font-bold">{{ formatCurrency(transfer.calculated_charge_amount) }}</p>
+                                        </div>
+                                        <div>
+                                            <p class="text-blue-200 text-sm">Sender's Proposed Price</p>
+                                            <p class="text-white text-xl font-bold">{{ formatCurrency(transfer.override_charge_amount) }}</p>
+                                        </div>
+                                        <div>
+                                            <p class="text-blue-200 text-sm">Difference</p>
+                                            <p :class="[
+                                                'text-xl font-bold',
+                                                priceDifference && priceDifference > 0 ? 'text-red-300' : 'text-green-300'
+                                            ]">
+                                                {{ priceDifference && priceDifference > 0 ? '+' : '' }}{{ formatCurrency(priceDifference) }}
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Approval Buttons -->
+                                <div class="flex flex-col sm:flex-row gap-3">
+                                    <button
+                                        @click="approvePriceOverride"
+                                        class="inline-flex items-center justify-center px-6 py-3 bg-white border border-transparent rounded-lg font-bold text-blue-600 hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white transition-all shadow-lg"
+                                    >
+                                        <svg class="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                                        </svg>
+                                        Accept Proposed Price
+                                    </button>
+                                    <button
+                                        @click="rejectPriceOverride"
+                                        class="inline-flex items-center justify-center px-6 py-3 bg-red-500 border border-transparent rounded-lg font-bold text-white hover:bg-red-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 transition-all shadow-lg"
+                                    >
+                                        <svg class="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                                        </svg>
+                                        Reject & Cancel Transfer
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -802,6 +1102,35 @@ const getStatusColor = (status: string) => {
                                 <p v-else class="text-sm text-gray-500 mt-1">Awaiting approval</p>
                             </div>
                         </div>
+
+                        <!-- Price Override Status (for trusted transfers with pricing) -->
+                        <div v-if="pricingEnabled && transfer.price_overridden" class="mt-4 p-4 rounded-lg" :class="transfer.price_override_approved ? 'bg-green-50 border border-green-200' : (transfer.awaiting_price_override_approval ? 'bg-amber-50 border border-amber-200' : 'bg-gray-50 border border-gray-200')">
+                            <div class="flex items-center gap-2">
+                                <svg v-if="transfer.price_override_approved" class="h-5 w-5 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                                </svg>
+                                <svg v-else-if="transfer.awaiting_price_override_approval" class="h-5 w-5 text-amber-500 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                                <svg v-else class="h-5 w-5 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                                <span class="font-medium" :class="transfer.price_override_approved ? 'text-green-700' : (transfer.awaiting_price_override_approval ? 'text-amber-700' : 'text-red-700')">
+                                    Price Override
+                                </span>
+                            </div>
+                            <div class="mt-2 text-sm">
+                                <p v-if="transfer.price_override_approved" class="text-green-600">
+                                    Receiver approved the proposed price of {{ formatCurrency(transfer.override_charge_amount) }}
+                                </p>
+                                <p v-else-if="transfer.awaiting_price_override_approval" class="text-amber-600">
+                                    Sender proposed {{ formatCurrency(transfer.override_charge_amount) }} (originally {{ formatCurrency(transfer.calculated_charge_amount) }}). Awaiting receiver approval.
+                                </p>
+                                <p v-else class="text-red-600">
+                                    Price override was rejected
+                                </p>
+                            </div>
+                        </div>
                         <!-- Waiting for other party to join message -->
                         <div v-if="!transfer.is_trusted_transfer && transfer.status === 'pending' && ((isSource && !transfer.destination_location_id) || (isDestination && !transfer.source_location_id))" class="mt-4 rounded-md bg-blue-50 border border-blue-200 p-4">
                             <div class="flex">
@@ -820,7 +1149,7 @@ const getStatusColor = (status: string) => {
                                 </div>
                             </div>
                         </div>
-                        <div v-else-if="transfer.status === 'pending' && !canSenderApprove && !canReceiverApprove" class="mt-4 rounded-md bg-blue-50 border border-blue-200 p-4">
+                        <div v-else-if="transfer.status === 'pending' && !canSenderApprove && !canReceiverApprove && !transfer.awaiting_price_override_approval && (!transfer.sender_approved_at || !transfer.receiver_approved_at)" class="mt-4 rounded-md bg-blue-50 border border-blue-200 p-4">
                             <div class="flex">
                                 <svg class="h-5 w-5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -842,17 +1171,18 @@ const getStatusColor = (status: string) => {
                         </div>
 
                         <!-- Approval buttons -->
-                        <div v-if="canSenderApprove || canReceiverApprove" class="mt-4">
+                        <!-- Hide sender approval button if price confirmation UI is shown (sender should use that instead) -->
+                        <div v-if="(canSenderApprove && !shouldShowPriceConfirmation) || canReceiverApprove" class="mt-4">
                             <!-- Simple approval for sender or trusted receiver -->
                             <div v-if="!showReceiptConfigInApproval">
-                                <p class="text-sm text-gray-600 mb-2" v-if="canSenderApprove">
+                                <p class="text-sm text-gray-600 mb-2" v-if="canSenderApprove && !shouldShowPriceConfirmation">
                                     As the sender, review and approve the requested quantity.
                                 </p>
                                 <p class="text-sm text-gray-600 mb-2" v-else-if="canReceiverApprove && !transfer.is_trusted_transfer">
                                     As the receiver, you can approve now. You'll be prompted to configure how to receive the items.
                                 </p>
                                 <div class="flex flex-col sm:flex-row gap-3">
-                                    <PrimaryButton v-if="canSenderApprove" @click="senderApprove" type="button" class="min-h-[44px] justify-center">
+                                    <PrimaryButton v-if="canSenderApprove && !shouldShowPriceConfirmation" @click="senderApprove" type="button" class="min-h-[44px] justify-center">
                                         Approve Transfer
                                     </PrimaryButton>
                                     <template v-if="canReceiverApprove">
@@ -1055,7 +1385,17 @@ const getStatusColor = (status: string) => {
                 <!-- Trust Account Balance (only for trusted transfers) -->
                 <div v-if="transfer.is_trusted_transfer" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
-                        <h3 class="text-lg font-medium text-gray-900 mb-4">Trust Account Balance</h3>
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="text-lg font-medium text-gray-900">Trust Account Balance</h3>
+                            <!-- Price Override Applied Badge (for completed transfers with price override) -->
+                            <span v-if="transfer.status === 'completed' && transfer.price_overridden && transfer.price_override_approved"
+                                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-800 border border-amber-200">
+                                <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                                Price Override Applied
+                            </span>
+                        </div>
                         <div class="flex items-center justify-between">
                             <div>
                                 <p class="text-sm text-gray-600">Your balance with {{ otherLocationName }}</p>
@@ -1077,6 +1417,38 @@ const getStatusColor = (status: string) => {
                             <div v-if="transferValue > 0 && transferImpactMessage.show" class="text-right text-sm">
                                 <p class="font-medium text-gray-500">Transfer Impact:</p>
                                 <p :class="transferImpactMessage.class">{{ transferImpactMessage.text }}</p>
+                            </div>
+                        </div>
+
+                        <!-- Price Override Details (for completed transfers with approved price override) -->
+                        <div v-if="transfer.status === 'completed' && transfer.price_overridden && transfer.price_override_approved"
+                             class="mt-4 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+                            <div class="flex items-start gap-2">
+                                <svg class="h-5 w-5 text-amber-600 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                                <div class="text-sm">
+                                    <p class="font-medium text-amber-800">Price Override Details</p>
+                                    <p class="text-amber-700 mt-1">
+                                        The sender proposed a different price for this transfer, which was approved by the receiver.
+                                    </p>
+                                    <div class="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-amber-800">
+                                        <span>
+                                            <span class="text-amber-600">Original:</span>
+                                            <span class="line-through">{{ formatCurrency(transfer.calculated_charge_amount) }}</span>
+                                        </span>
+                                        <span>
+                                            <span class="text-amber-600">Final:</span>
+                                            <span class="font-semibold">{{ formatCurrency(transfer.override_charge_amount) }}</span>
+                                        </span>
+                                        <span v-if="priceDifference !== null">
+                                            <span class="text-amber-600">Difference:</span>
+                                            <span :class="priceDifference > 0 ? 'text-red-600' : 'text-green-600'">
+                                                {{ priceDifference > 0 ? '+' : '' }}{{ formatCurrency(priceDifference) }}
+                                            </span>
+                                        </span>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>

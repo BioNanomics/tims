@@ -289,6 +289,10 @@ class TransferController extends Controller
                     'notes' => 'nullable|string',
                     // Charge preference (for trusted transfers)
                     'charge_applied' => 'nullable|boolean',
+                    // Price confirmation fields (for sender-initiated transfers with pricing)
+                    'calculated_charge_amount' => 'nullable|numeric|min:0',
+                    'override_charge_amount' => 'nullable|numeric|min:0',
+                    'price_confirmed' => 'nullable|boolean',
                 ];
             } else {
                 $rules = [
@@ -309,6 +313,10 @@ class TransferController extends Controller
                     'new_item_notes' => 'nullable|string',
                     // Charge preference (for trusted transfers)
                     'charge_applied' => 'nullable|boolean',
+                    // Price confirmation fields (for sender-initiated transfers with pricing)
+                    'calculated_charge_amount' => 'nullable|numeric|min:0',
+                    'override_charge_amount' => 'nullable|numeric|min:0',
+                    'price_confirmed' => 'nullable|boolean',
                 ];
             }
 
@@ -517,6 +525,34 @@ class TransferController extends Controller
                     ];
                 }
 
+                // Prepare pricing data for sender-initiated transfers with pricing enabled
+                $pricingConfig = [];
+                if ($initiatorIsSender && ($validated['charge_applied'] ?? false)) {
+                    // Calculate total from items
+                    $calculatedAmount = isset($validated['calculated_charge_amount'])
+                        ? (float) $validated['calculated_charge_amount']
+                        : collect($validatedItems)->sum(function ($item) {
+                            return ($item['item']->price ?? 0) * $item['quantity'];
+                        });
+
+                    $pricingConfig['calculated_charge_amount'] = $calculatedAmount;
+
+                    // Check if sender provided an override price
+                    if (isset($validated['override_charge_amount']) && $validated['override_charge_amount'] !== null) {
+                        $overrideAmount = (float) $validated['override_charge_amount'];
+                        if (abs($overrideAmount - $calculatedAmount) > 0.01) {
+                            // Price was overridden - receiver must approve the new price
+                            $pricingConfig['override_charge_amount'] = $overrideAmount;
+                            $pricingConfig['price_overridden'] = true;
+                            $pricingConfig['price_overridden_by_user_id'] = $request->user()->id;
+                            $pricingConfig['price_overridden_at'] = now();
+                            // Receiver must approve the price override - do NOT auto-approve
+                            $pricingConfig['awaiting_price_override_approval'] = true;
+                            $pricingConfig['price_override_approved'] = false;
+                        }
+                    }
+                }
+
                 if ($requireApproval) {
                     // Require approval from the other party
                     $transfer = Transfer::create(array_merge([
@@ -533,7 +569,7 @@ class TransferController extends Controller
                         'sender_approved_by_user_id' => $initiatorIsSender ? $request->user()->id : null,
                         'receiver_approved_at' => $initiatorIsSender ? null : now(),
                         'receiver_approved_by_user_id' => $initiatorIsSender ? null : $request->user()->id,
-                    ], $receiptConfig));
+                    ], $receiptConfig, $pricingConfig));
 
                     $successMessage = $initiatorIsSender
                         ? 'Transfer created! Waiting for the receiver to approve.'
@@ -555,7 +591,7 @@ class TransferController extends Controller
                         'sender_approved_by_user_id' => $request->user()->id,
                         'receiver_approved_at' => now(),
                         'receiver_approved_by_user_id' => $request->user()->id,
-                    ], $receiptConfig));
+                    ], $receiptConfig, $pricingConfig));
 
                     $successMessage = 'Transfer auto-approved! The destination can now receive the items.';
                 }
@@ -920,12 +956,25 @@ class TransferController extends Controller
             }
         }
 
-        // Calculate total transfer value from all transfer items
-        $transferValue = 0;
-        foreach ($transfer->transferItems as $transferItem) {
-            $itemPrice = $transferItem->sourceItem?->price ?? 0;
-            $quantity = $transfer->quantity_approved ?? $transfer->quantity_requested;
-            $transferValue += $itemPrice * $quantity;
+        // Calculate total transfer value - use effective charge amount if set, otherwise calculate from items
+        // This ensures the UI shows the correct price (including any price overrides)
+        if ($transfer->charge_amount !== null) {
+            // Use the final charge_amount if set (includes approved overrides)
+            $transferValue = (float) $transfer->charge_amount;
+        } elseif ($transfer->price_overridden && $transfer->override_charge_amount !== null) {
+            // Use override if set (even if not yet approved)
+            $transferValue = (float) $transfer->override_charge_amount;
+        } elseif ($transfer->calculated_charge_amount !== null) {
+            // Use pre-calculated amount if available
+            $transferValue = (float) $transfer->calculated_charge_amount;
+        } else {
+            // Fall back to calculating from items
+            $transferValue = 0;
+            foreach ($transfer->transferItems as $transferItem) {
+                $itemPrice = $transferItem->sourceItem?->price ?? 0;
+                $quantity = $transfer->quantity_approved ?? $transfer->quantity_requested;
+                $transferValue += $itemPrice * $quantity;
+            }
         }
 
         // Determine approval permissions based on transfer status
@@ -1009,6 +1058,23 @@ class TransferController extends Controller
             }
         }
 
+        // Pricing confirmation data
+        $calculatedPrice = $transfer->calculateTotalValue();
+        $effectivePrice = $transfer->getEffectiveChargeAmount();
+        $priceDifference = $transfer->getPriceDifference();
+        $isReceiverInitiated = $transfer->isReceiverInitiated();
+
+        // Can the receiver approve/reject a price override?
+        $canApprovePriceOverride = $isDestination && $canManageInventory &&
+            $transfer->awaiting_price_override_approval &&
+            $transfer->status === 'pending';
+
+        // Should pricing be enabled for this transfer?
+        // Pricing is enabled if: trusted transfer AND charge setting is 'always' or 'ask'
+        $pricingEnabled = $transfer->is_trusted_transfer &&
+            $senderChargeSetting &&
+            in_array($senderChargeSetting, ['always', 'ask']);
+
         return Inertia::render('Locations/Transfers/Show', [
             'location' => $location,
             'transfer' => $transferData,
@@ -1027,6 +1093,13 @@ class TransferController extends Controller
             'isSource' => $isSource,
             'isDestination' => $isDestination,
             'isGlobalAdmin' => $isGlobalAdmin,
+            // Pricing confirmation data
+            'calculatedPrice' => $calculatedPrice,
+            'effectivePrice' => $effectivePrice,
+            'priceDifference' => $priceDifference,
+            'isReceiverInitiated' => $isReceiverInitiated,
+            'canApprovePriceOverride' => $canApprovePriceOverride,
+            'pricingEnabled' => $pricingEnabled,
         ]);
     }
 
@@ -1235,7 +1308,10 @@ class TransferController extends Controller
         ]);
 
         // Handle trust relationship balance and charging
-        if ($totalTransferValue > 0) {
+        // Use the confirmed/overridden charge_amount if set, otherwise fall back to calculated value
+        $effectiveChargeAmount = $transfer->charge_amount ?? $transfer->getEffectiveChargeAmount();
+
+        if ($effectiveChargeAmount > 0 || $totalTransferValue > 0) {
             $trustRelationship = \App\Models\TrustRelationship::where(function ($query) use ($transfer) {
                 $query->where('requester_location_id', $transfer->source_location_id)
                     ->where('requested_location_id', $transfer->destination_location_id);
@@ -1262,13 +1338,17 @@ class TransferController extends Controller
                 }
                 // If 'never', shouldCharge remains false
 
-                if ($shouldCharge && $totalTransferValue > 0) {
+                // Use the effective charge amount (overridden or calculated from pricing workflow)
+                // Only fall back to item-calculated totalTransferValue if no pricing workflow was used
+                $chargeAmount = $effectiveChargeAmount > 0 ? $effectiveChargeAmount : $totalTransferValue;
+
+                if ($shouldCharge && $chargeAmount > 0) {
                     $itemText = $itemsProcessed > 1 ? "{$itemsProcessed} items" : "1 item";
 
                     try {
                         // Source location credits the relationship (destination owes them)
                         $transaction = $trustRelationship->credit(
-                            $totalTransferValue,
+                            $chargeAmount,
                             $user,
                             $transfer->sourceLocation,
                             "Transfer #{$transfer->id}: {$itemText} to {$destinationLocation->name}",
@@ -1276,11 +1356,15 @@ class TransferController extends Controller
                         );
 
                         // Link the transfer to the transaction
-                        $transfer->update([
+                        // Only update charge_amount if not already set by pricing workflow
+                        $updateData = [
                             'trust_relationship_transaction_id' => $transaction->id,
                             'charge_applied' => true,
-                            'charge_amount' => $totalTransferValue,
-                        ]);
+                        ];
+                        if (!$transfer->charge_amount) {
+                            $updateData['charge_amount'] = $chargeAmount;
+                        }
+                        $transfer->update($updateData);
                     } catch (\Exception $e) {
                         // Log error but don't fail the transfer
                         \Log::error("Failed to apply trust charge for transfer #{$transfer->id}: " . $e->getMessage());
@@ -1293,6 +1377,7 @@ class TransferController extends Controller
     /**
      * Sender approves their side of a transfer (dual approval workflow).
      * Used for both ad-hoc and trusted transfers that require dual approval.
+     * Now includes price confirmation workflow.
      */
     public function senderApprove(Request $request, Location $location, Transfer $transfer)
     {
@@ -1323,9 +1408,11 @@ class TransferController extends Controller
             }
         }
 
-        // Validate charge_applied if provided (for trusted transfers with 'ask' charge setting)
+        // Validate charge_applied and price confirmation fields
         $validated = $request->validate([
             'charge_applied' => 'nullable|boolean',
+            'confirm_calculated_price' => 'nullable|boolean',
+            'override_price' => 'nullable|numeric|min:0',
         ]);
 
         DB::beginTransaction();
@@ -1340,10 +1427,88 @@ class TransferController extends Controller
                 $updateData['charge_applied'] = $validated['charge_applied'];
             }
 
-            $transfer->update($updateData);
+            // Handle price confirmation workflow
+            $calculatedPrice = $transfer->calculateTotalValue();
+            $updateData['calculated_charge_amount'] = $calculatedPrice;
 
-            // Check if both parties have now approved
-            if ($transfer->receiver_approved_at) {
+            // Check if price was overridden
+            $overridePrice = isset($validated['override_price']) ? (float) $validated['override_price'] : null;
+            $priceWasOverridden = $overridePrice !== null && abs($overridePrice - $calculatedPrice) > 0.01;
+
+            // Debug logging for price override workflow
+            \Log::info('Sender approve - price workflow', [
+                'transfer_id' => $transfer->id,
+                'override_price' => $overridePrice,
+                'calculated_price' => $calculatedPrice,
+                'price_was_overridden' => $priceWasOverridden,
+                'is_receiver_initiated' => $transfer->isReceiverInitiated(),
+                'requested_by_user_id' => $transfer->requested_by_user_id,
+                'source_location_id' => $transfer->source_location_id,
+                'destination_location_id' => $transfer->destination_location_id,
+            ]);
+
+            if ($priceWasOverridden) {
+                $updateData['override_charge_amount'] = $overridePrice;
+                $updateData['price_overridden'] = true;
+                $updateData['price_overridden_by_user_id'] = $request->user()->id;
+                $updateData['price_overridden_at'] = now();
+
+                // Check if receiver-initiated transfer - requires receiver approval for price override
+                $isReceiverInitiated = $transfer->isReceiverInitiated();
+                \Log::info('Sender approve - receiver initiated check', [
+                    'transfer_id' => $transfer->id,
+                    'is_receiver_initiated' => $isReceiverInitiated,
+                    'will_await_price_override_approval' => $isReceiverInitiated,
+                ]);
+
+                if ($isReceiverInitiated) {
+                    $updateData['awaiting_price_override_approval'] = true;
+                }
+
+                // Log price override event
+                $sourceItem = $transfer->transferItems->first()->sourceItem;
+                if ($sourceItem) {
+                    ItemHistory::log(
+                        $sourceItem,
+                        'transfer_price_overridden',
+                        $request->user(),
+                        null,
+                        "Transfer price overridden from \${$calculatedPrice} to \${$overridePrice}",
+                        [
+                            'transfer_id' => $transfer->id,
+                            'calculated_price' => $calculatedPrice,
+                            'override_price' => $overridePrice,
+                        ]
+                    );
+                }
+            } else {
+                // Price confirmed as calculated
+                $updateData['charge_amount'] = $calculatedPrice;
+
+                // Log price confirmation event
+                $sourceItem = $transfer->transferItems->first()->sourceItem;
+                if ($sourceItem) {
+                    ItemHistory::log(
+                        $sourceItem,
+                        'transfer_price_confirmed',
+                        $request->user(),
+                        null,
+                        "Transfer price confirmed at \${$calculatedPrice}",
+                        [
+                            'transfer_id' => $transfer->id,
+                            'confirmed_price' => $calculatedPrice,
+                        ]
+                    );
+                }
+            }
+
+            $transfer->update($updateData);
+            $transfer->refresh(); // Refresh to get updated values
+
+            // Check if both parties have now approved AND no price override approval is pending
+            $canProceedToApproved = $transfer->receiver_approved_at && !$transfer->awaiting_price_override_approval;
+
+            if ($canProceedToApproved) {
                 // Calculate total quantity from all items
                 $totalQuantity = $transfer->transferItems->sum('quantity');
                 $transfer->update([
@@ -1385,6 +1550,8 @@ class TransferController extends Controller
                 $message = 'Transfer fully approved and completed! Items have been transferred.';
             } elseif ($transfer->status === 'approved') {
                 $message = 'Transfer fully approved! The receiver can now complete the transfer to receive the items.';
+            } elseif ($transfer->awaiting_price_override_approval) {
+                $message = 'Sender approval recorded. The receiver must approve the price change before the transfer can proceed.';
             } else {
                 $message = 'Sender approval recorded. Waiting for receiver approval.';
             }
@@ -1512,6 +1679,168 @@ class TransferController extends Controller
         } catch (\Exception $e) {
             DB::rollBack();
             return back()->withErrors(['error' => 'Failed to approve transfer: ' . $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Receiver approves a price override on a receiver-initiated transfer.
+     * Required when sender overrides the price on a transfer the receiver initiated.
+     */
+    public function approvePriceOverride(Request $request, Location $location, Transfer $transfer)
+    {
+        Gate::authorize('manageInventory', $location);
+
+        if ($transfer->destination_location_id !== $location->id) {
+            return back()->withErrors(['error' => 'Only the destination location can approve price overrides.']);
+        }
+
+        if (!$transfer->awaiting_price_override_approval) {
+            return back()->withErrors(['error' => 'This transfer does not require price override approval.']);
+        }
+
+        if ($transfer->status !== 'pending') {
+            return back()->withErrors(['error' => 'Transfer is not pending.']);
+        }
+
+        DB::beginTransaction();
+        try {
+            // Set the effective charge amount to the override amount
+            // Also approve the transfer on the receiver's behalf (approving price = approving transfer)
+            $updateData = [
+                'price_override_approved' => true,
+                'price_override_approved_by_user_id' => $request->user()->id,
+                'price_override_approved_at' => now(),
+                'awaiting_price_override_approval' => false,
+                'charge_amount' => $transfer->override_charge_amount,
+            ];
+
+            // If receiver hasn't approved the transfer yet, do so now
+            if (!$transfer->receiver_approved_at) {
+                $updateData['receiver_approved_at'] = now();
+                $updateData['receiver_approved_by_user_id'] = $request->user()->id;
+            }
+
+            $transfer->update($updateData);
+
+            // Log the approval
+            $sourceItem = $transfer->transferItems->first()?->sourceItem;
+            if ($sourceItem) {
+                ItemHistory::log(
+                    $sourceItem,
+                    'transfer_price_override_approved',
+                    $request->user(),
+                    null,
+                    "Receiver approved price override of \${$transfer->override_charge_amount}",
+                    [
+                        'transfer_id' => $transfer->id,
+                        'calculated_price' => $transfer->calculated_charge_amount,
+                        'override_price' => $transfer->override_charge_amount,
+                    ]
+                );
+            }
+
+            // Refresh to get updated values
+            $transfer->refresh();
+
+            // Now check if both parties have approved and proceed
+            if ($transfer->sender_approved_at && $transfer->receiver_approved_at) {
+                // Calculate total quantity from all items
+                $totalQuantity = $transfer->transferItems->sum('quantity');
+                $transfer->update([
+                    'quantity_approved' => $totalQuantity,
+                    'approved_by_user_id' => $request->user()->id,
+                ]);
+
+                // Update transfer items with approved quantity
+                foreach ($transfer->transferItems as $transferItem) {
+                    $transferItem->update(['quantity_approved' => $transferItem->quantity]);
+                }
+
+                // Move to "approved" status
+                $transfer->update(['status' => 'approved']);
+                $transfer->refresh();
+
+                // If receipt is pre-configured, auto-complete the transfer
+                if ($transfer->hasReceiptConfiguration()) {
+                    $this->autoCompleteWithConfiguration($transfer, $request->user());
+                    $transfer->refresh();
+                }
+            }
+
+            DB::commit();
+
+            // Determine success message
+            if ($transfer->status === 'completed') {
+                $message = 'Price override approved and transfer completed! Items have been received.';
+            } elseif ($transfer->status === 'approved') {
+                $message = 'Price override approved! The transfer is now fully approved and ready to complete.';
+            } else {
+                $message = 'Price override approved. Waiting for remaining approvals.';
+            }
+
+            return redirect()->route('locations.transfers.show', [$location, $transfer])
+                ->with('success', $message);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return back()->withErrors(['error' => 'Failed to approve price override: ' . $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Receiver rejects a price override on a receiver-initiated transfer.
+     * This immediately cancels the transfer.
+     */
+    public function rejectPriceOverride(Request $request, Location $location, Transfer $transfer)
+    {
+        Gate::authorize('manageInventory', $location);
+
+        if ($transfer->destination_location_id !== $location->id) {
+            return back()->withErrors(['error' => 'Only the destination location can reject price overrides.']);
+        }
+
+        if (!$transfer->awaiting_price_override_approval) {
+            return back()->withErrors(['error' => 'This transfer does not require price override approval.']);
+        }
+
+        if ($transfer->status !== 'pending') {
+            return back()->withErrors(['error' => 'Transfer is not pending.']);
+        }
+
+        DB::beginTransaction();
+        try {
+            // Record the rejection
+            $transfer->update([
+                'price_override_approved' => false,
+                'price_override_approved_by_user_id' => $request->user()->id,
+                'price_override_approved_at' => now(),
+                'awaiting_price_override_approval' => false,
+                'status' => 'cancelled',
+            ]);
+
+            // Log the rejection
+            $sourceItem = $transfer->transferItems->first()?->sourceItem;
+            if ($sourceItem) {
+                ItemHistory::log(
+                    $sourceItem,
+                    'transfer_price_override_rejected',
+                    $request->user(),
+                    null,
+                    "Receiver rejected price override of \${$transfer->override_charge_amount}. Transfer cancelled.",
+                    [
+                        'transfer_id' => $transfer->id,
+                        'calculated_price' => $transfer->calculated_charge_amount,
+                        'override_price' => $transfer->override_charge_amount,
+                    ]
+                );
+            }
+
+            DB::commit();
+
+            return redirect()->route('locations.transfers.show', [$location, $transfer])
+                ->with('success', 'Price override rejected. Transfer has been cancelled.');
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return back()->withErrors(['error' => 'Failed to reject price override: ' . $e->getMessage()]);
         }
     }
 
@@ -2039,7 +2368,10 @@ class TransferController extends Controller
             $transfer->update(['status' => 'completed']);
 
             // Handle balance updates for total transfer value
-            if ($totalTransferValue > 0) {
+            // Use the confirmed/overridden charge_amount if set, otherwise fall back to calculated value
+            $effectiveChargeAmount = $transfer->charge_amount ?? $transfer->getEffectiveChargeAmount();
+
+            if ($effectiveChargeAmount > 0 || $totalTransferValue > 0) {
                 // Update trust relationship balance
                 $trustRelationship = \App\Models\TrustRelationship::where(function ($query) use ($transfer) {
                     $query->where('requester_location_id', $transfer->source_location_id)
@@ -2062,18 +2394,22 @@ class TransferController extends Controller
                     if ($chargeSetting === 'always') {
                         $shouldCharge = true;
                     } elseif ($chargeSetting === 'ask') {
-                        // TODO: This will be handled in the UI - for now, check if charge_applied was set
+                        // Check if charge_applied was explicitly set during sender approval
                         $shouldCharge = $transfer->charge_applied ?? false;
                     }
                     // If 'never', shouldCharge remains false
 
-                    if ($shouldCharge && $totalTransferValue > 0) {
+                    // Use the effective charge amount (overridden or calculated from pricing workflow)
+                    // Only fall back to item-calculated totalTransferValue if no pricing workflow was used
+                    $chargeAmount = $effectiveChargeAmount > 0 ? $effectiveChargeAmount : $totalTransferValue;
+
+                    if ($shouldCharge && $chargeAmount > 0) {
                         $itemText = $itemsProcessed > 1 ? "{$itemsProcessed} items" : "1 item";
 
                         try {
                             // Source location credits the relationship (destination owes them)
                             $transaction = $trustRelationship->credit(
-                                $totalTransferValue,
+                                $chargeAmount,
                                 $request->user(),
                                 $transfer->sourceLocation,
                                 "Transfer #{$transfer->id}: {$itemText} to {$destinationLocation->name}",
@@ -2081,11 +2417,15 @@ class TransferController extends Controller
                             );
 
                             // Link the transfer to the transaction
-                            $transfer->update([
+                            // Only update charge_amount if not already set by pricing workflow
+                            $updateData = [
                                 'trust_relationship_transaction_id' => $transaction->id,
                                 'charge_applied' => true,
-                                'charge_amount' => $totalTransferValue,
-                            ]);
+                            ];
+                            if (!$transfer->charge_amount) {
+                                $updateData['charge_amount'] = $chargeAmount;
+                            }
+                            $transfer->update($updateData);
                         } catch (\Exception $e) {
                             // Log error but don't fail the transfer
                             \Log::error("Failed to apply trust charge for transfer #{$transfer->id}: " . $e->getMessage());

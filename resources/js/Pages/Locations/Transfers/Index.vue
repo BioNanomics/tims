@@ -20,6 +20,10 @@ interface Transfer {
     created_at: string;
     quantity_requested: number;
     quantity_approved: number | null;
+    // Price override fields
+    awaiting_price_override_approval?: boolean;
+    price_overridden?: boolean;
+    price_override_approved?: boolean | null;
 }
 
 function getItemName(transfer: Transfer): string {
@@ -157,9 +161,17 @@ function navigateToTransfer(transfer: Transfer): void {
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 capitalize">{{ transfer.effective_transfer_type }}</td>
                                         <td class="px-6 py-4 whitespace-nowrap">
-                                            <span :class="['inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium capitalize', statusColors[transfer.status]]">
-                                                {{ transfer.status }}
-                                            </span>
+                                            <div class="flex flex-col gap-1">
+                                                <span :class="['inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium capitalize', statusColors[transfer.status]]">
+                                                    {{ transfer.status }}
+                                                </span>
+                                                <span v-if="transfer.awaiting_price_override_approval" class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-amber-100 text-amber-800">
+                                                    <svg class="h-3 w-3 mr-1 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                                    </svg>
+                                                    Price Review
+                                                </span>
+                                            </div>
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ formatDate(transfer.created_at) }}</td>
                                     </tr>
@@ -185,9 +197,17 @@ function navigateToTransfer(transfer: Transfer): void {
                                             {{ transfer.source_location?.name ?? 'Awaiting pairing' }} → {{ transfer.destination_location?.name ?? 'Awaiting pairing' }}
                                         </p>
                                     </div>
-                                    <span :class="['inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium capitalize ml-2 flex-shrink-0', statusColors[transfer.status]]">
-                                        {{ transfer.status }}
-                                    </span>
+                                    <div class="flex flex-col items-end gap-1 ml-2 flex-shrink-0">
+                                        <span :class="['inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium capitalize', statusColors[transfer.status]]">
+                                            {{ transfer.status }}
+                                        </span>
+                                        <span v-if="transfer.awaiting_price_override_approval" class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-amber-100 text-amber-800">
+                                            <svg class="h-3 w-3 mr-1 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                            </svg>
+                                            Price Review
+                                        </span>
+                                    </div>
                                 </div>
 
                                 <!-- Details Grid -->

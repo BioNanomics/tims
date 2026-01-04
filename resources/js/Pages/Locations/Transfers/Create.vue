@@ -157,6 +157,11 @@ const hasItemsToTransfer = computed(() => {
 // Charge preference modal
 const showChargeModal = ref(false);
 
+// Price confirmation modal state
+const showPriceConfirmModal = ref(false);
+const priceOverrideEnabled = ref(false);
+const priceOverrideValue = ref('');
+
 // Validation modal state
 const showValidationModal = ref(false);
 const validationRemovedItems = ref<string[]>([]);
@@ -187,6 +192,14 @@ const shouldPromptForCharge = computed(() => {
     return !form.use_pairing_code &&
            form.direction === 'outgoing' &&
            senderChargeSetting.value === 'ask';
+});
+
+// Check if price confirmation should be shown (sender-initiated with 'always' charge setting)
+const shouldShowPriceConfirmation = computed(() => {
+    return !form.use_pairing_code &&
+           form.direction === 'outgoing' &&
+           senderChargeSetting.value === 'always' &&
+           selectedItemsTotal.value > 0;
 });
 
 // Add item to the selection
@@ -289,6 +302,10 @@ const form = useForm({
     expected_return_at: '',
     notes: '',
     charge_applied: false, // Whether to charge the other party for this transfer
+    // Price confirmation fields (for sender-initiated transfers with pricing)
+    calculated_charge_amount: null as number | null,
+    override_charge_amount: null as number | null,
+    price_confirmed: false,
     // Receipt configuration (for incoming transfers - legacy single item)
     completion_option: 'create_new' as 'merge_suggested' | 'merge_manual' | 'create_new',
     merge_with_item_id: null as number | null,
@@ -506,6 +523,13 @@ const submit = () => {
     if (!form.use_pairing_code && (form.direction === 'outgoing' || form.direction === 'incoming') && senderChargeSetting.value) {
         if (senderChargeSetting.value === 'always') {
             form.charge_applied = true;
+            // Show price confirmation for always-charge scenario
+            if (selectedItemsTotal.value > 0) {
+                priceOverrideValue.value = '';
+                priceOverrideEnabled.value = false;
+                showPriceConfirmModal.value = true;
+                return; // Don't submit yet, wait for price confirmation
+            }
         } else if (senderChargeSetting.value === 'never') {
             form.charge_applied = false;
         } else if (senderChargeSetting.value === 'ask') {
@@ -554,7 +578,43 @@ const submitForm = () => {
 const handleChargeChoice = (applyCharge: boolean) => {
     form.charge_applied = applyCharge;
     showChargeModal.value = false;
+
+    // If user chose to charge and there's a price, show price confirmation
+    if (applyCharge && selectedItemsTotal.value > 0) {
+        priceOverrideValue.value = '';
+        priceOverrideEnabled.value = false;
+        showPriceConfirmModal.value = true;
+        return;
+    }
+
     submitForm();
+};
+
+// Handle price confirmation
+const handlePriceConfirm = () => {
+    // Set the calculated amount
+    form.calculated_charge_amount = selectedItemsTotal.value;
+
+    // Check if user provided an override price
+    if (priceOverrideEnabled.value && priceOverrideValue.value !== '') {
+        const overrideAmount = parseFloat(priceOverrideValue.value);
+        if (!isNaN(overrideAmount) && overrideAmount >= 0) {
+            form.override_charge_amount = overrideAmount;
+        }
+    } else {
+        form.override_charge_amount = null;
+    }
+
+    form.price_confirmed = true;
+    showPriceConfirmModal.value = false;
+    submitForm();
+};
+
+const handlePriceConfirmCancel = () => {
+    showPriceConfirmModal.value = false;
+    // Reset price confirmation state
+    priceOverrideEnabled.value = false;
+    priceOverrideValue.value = '';
 };
 
 // Handle validation modal actions
@@ -569,6 +629,10 @@ const handleValidationProceed = () => {
     // Continue with submission flow
     if (shouldPromptForCharge.value) {
         showChargeModal.value = true;
+    } else if (shouldShowPriceConfirmation.value) {
+        priceOverrideValue.value = '';
+        priceOverrideEnabled.value = false;
+        showPriceConfirmModal.value = true;
     } else {
         submitForm();
     }
@@ -1232,6 +1296,111 @@ const handleValidationCancel = () => {
                     </SecondaryButton>
                     <PrimaryButton @click="handleChargeChoice(true)" class="min-h-[44px] justify-center">
                         Charge for Transfer
+                    </PrimaryButton>
+                </div>
+            </div>
+        </Modal>
+
+        <!-- Price Confirmation Modal -->
+        <Modal :show="showPriceConfirmModal" @close="handlePriceConfirmCancel" max-width="lg">
+            <div class="p-6">
+                <h2 class="text-lg font-medium text-gray-900 mb-4">
+                    Confirm Transfer Price
+                </h2>
+
+                <div class="space-y-4">
+                    <!-- Items Summary -->
+                    <div class="bg-gray-50 rounded-lg p-4 border border-gray-200">
+                        <h3 class="text-sm font-medium text-gray-700 mb-3">Items to Transfer</h3>
+                        <div class="space-y-2">
+                            <div
+                                v-for="item in selectedItems"
+                                :key="item.item_id"
+                                class="flex justify-between text-sm"
+                            >
+                                <span class="text-gray-600">
+                                    {{ item.item.name }} × {{ item.quantity }}
+                                </span>
+                                <span class="font-medium text-gray-900">
+                                    {{ item.item.price ? formatCurrency(item.item.price * item.quantity) : '—' }}
+                                </span>
+                            </div>
+                        </div>
+                        <div class="mt-3 pt-3 border-t border-gray-200 flex justify-between">
+                            <span class="text-sm font-medium text-gray-700">Calculated Total:</span>
+                            <span class="text-lg font-bold text-indigo-600">{{ formatCurrency(selectedItemsTotal) }}</span>
+                        </div>
+                    </div>
+
+                    <!-- Price Override Option -->
+                    <div class="bg-amber-50 rounded-lg p-4 border border-amber-200">
+                        <div class="flex items-start gap-3">
+                            <input
+                                type="checkbox"
+                                id="enable-price-override"
+                                v-model="priceOverrideEnabled"
+                                class="mt-1 h-4 w-4 rounded border-gray-300 text-amber-600 focus:ring-amber-500"
+                            />
+                            <div class="flex-1">
+                                <label for="enable-price-override" class="text-sm font-medium text-amber-800 cursor-pointer">
+                                    Override the calculated price
+                                </label>
+                                <p class="text-xs text-amber-700 mt-1">
+                                    You can adjust the charge amount if needed. The final price will be visible to {{ selectedTrustedLocation?.name }}.
+                                </p>
+
+                                <div v-if="priceOverrideEnabled" class="mt-3">
+                                    <label for="override-price" class="block text-sm font-medium text-amber-800 mb-1">
+                                        Custom Price
+                                    </label>
+                                    <div class="relative">
+                                        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">$</span>
+                                        <input
+                                            id="override-price"
+                                            type="number"
+                                            step="0.01"
+                                            min="0"
+                                            v-model="priceOverrideValue"
+                                            :placeholder="selectedItemsTotal.toFixed(2)"
+                                            class="w-full pl-7 pr-4 py-2 border border-amber-300 rounded-md focus:ring-amber-500 focus:border-amber-500"
+                                        />
+                                    </div>
+                                    <div v-if="priceOverrideValue && parseFloat(priceOverrideValue) !== selectedItemsTotal" class="mt-2 text-sm">
+                                        <span v-if="parseFloat(priceOverrideValue) > selectedItemsTotal" class="text-red-600">
+                                            +{{ formatCurrency(parseFloat(priceOverrideValue) - selectedItemsTotal) }} more than calculated
+                                        </span>
+                                        <span v-else-if="parseFloat(priceOverrideValue) < selectedItemsTotal" class="text-green-600">
+                                            {{ formatCurrency(selectedItemsTotal - parseFloat(priceOverrideValue)) }} less than calculated
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Final Summary -->
+                    <div class="bg-indigo-50 rounded-lg p-4 border border-indigo-200">
+                        <div class="flex justify-between items-center">
+                            <span class="text-sm font-medium text-indigo-800">Final Charge Amount:</span>
+                            <span class="text-xl font-bold text-indigo-900">
+                                {{ priceOverrideEnabled && priceOverrideValue
+                                    ? formatCurrency(parseFloat(priceOverrideValue) || 0)
+                                    : formatCurrency(selectedItemsTotal)
+                                }}
+                            </span>
+                        </div>
+                        <p class="text-xs text-indigo-700 mt-2">
+                            This amount will be charged to <strong>{{ selectedTrustedLocation?.name }}</strong> and added to your trust relationship balance.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="mt-6 flex flex-col sm:flex-row justify-end gap-3">
+                    <SecondaryButton @click="handlePriceConfirmCancel" class="min-h-[44px] justify-center">
+                        Cancel
+                    </SecondaryButton>
+                    <PrimaryButton @click="handlePriceConfirm" class="min-h-[44px] justify-center">
+                        Confirm & Create Transfer
                     </PrimaryButton>
                 </div>
             </div>
