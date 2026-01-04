@@ -35,6 +35,11 @@ const selectedIndex = ref(0);
 const dropdownRef = ref<HTMLDivElement | null>(null);
 const searchInputRef = ref<HTMLInputElement | null>(null);
 
+// Format price as currency
+const formatPrice = (price: number): string => {
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(price);
+};
+
 // Filter options based on search query
 const filteredOptions = computed(() => {
     if (!searchQuery.value.trim()) {
@@ -217,6 +222,12 @@ watch(filteredOptions, () => {
                                     <span v-if="option.sku">SKU: {{ option.sku }}</span>
                                     <span v-if="option.vendor_item_numbers && option.vendor_item_numbers.length > 0">
                                         Vendor #: {{ option.vendor_item_numbers.join(', ') }}
+                                    </span>
+                                    <span v-if="option.price !== undefined && option.price !== null">
+                                        Price: {{ formatPrice(option.price) }}
+                                    </span>
+                                    <span v-else-if="option.price === null || option.price === undefined">
+                                        Price: N/A
                                     </span>
                                 </div>
                             </div>

@@ -70,24 +70,30 @@ const loadingItems = ref(false);
 
 // Convert items to SearchableOption format with all vendor item numbers
 const searchableItems = computed<SearchableOption[]>(() => {
-    return availableItems.value.map(item => {
-        // Collect all vendor item numbers from the pivot table for this item
-        const vendorItemNumbers = item.vendors
-            ?.map(v => v.pivot?.item_number)
-            .filter((num): num is string => num !== null && num !== undefined) || [];
+    return availableItems.value
+        // Filter out items with 0 available quantity
+        .filter(item => {
+            const availableQty = item.available_quantity ?? item.quantity_on_hand;
+            return availableQty > 0;
+        })
+        .map(item => {
+            // Collect all vendor item numbers from the pivot table for this item
+            const vendorItemNumbers = item.vendors
+                ?.map(v => v.pivot?.item_number)
+                .filter((num): num is string => num !== null && num !== undefined) || [];
 
-        return {
-            id: item.id,
-            name: item.name,
-            sku: item.sku,
-            vendor_item_numbers: vendorItemNumbers, // Array of all vendor item numbers
-            quantity_on_hand: item.quantity_on_hand,
-            available_quantity: item.available_quantity,
-            price: item.price,
-            notes: item.notes,
-            vendors: item.vendors
-        };
-    });
+            return {
+                id: item.id,
+                name: item.name,
+                sku: item.sku,
+                vendor_item_numbers: vendorItemNumbers, // Array of all vendor item numbers
+                quantity_on_hand: item.quantity_on_hand,
+                available_quantity: item.available_quantity,
+                price: item.price,
+                notes: item.notes,
+                vendors: item.vendors
+            };
+        });
 });
 
 // Track suggested matches and destination items for incoming transfers
@@ -150,6 +156,11 @@ const hasItemsToTransfer = computed(() => {
 
 // Charge preference modal
 const showChargeModal = ref(false);
+
+// Validation modal state
+const showValidationModal = ref(false);
+const validationRemovedItems = ref<string[]>([]);
+const validationAdjustedItems = ref<string[]>([]);
 
 const selectedTrustedLocation = computed(() => {
     if (!form.other_location_id) return null;
@@ -229,6 +240,39 @@ const updateItemQuantity = (index: number, qty: number) => {
 const totalSelectedQuantity = computed(() =>
     selectedItems.value.reduce((sum, si) => sum + si.quantity, 0)
 );
+
+// Format currency
+const formatCurrency = (amount: number | null): string => {
+    if (amount === null) return 'N/A';
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
+};
+
+// Calculate running total value of selected items
+const selectedItemsTotal = computed(() => {
+    let total = 0;
+
+    // Add value of items already in the selected list
+    for (const selected of selectedItems.value) {
+        if (selected.item.price !== null && selected.item.price !== undefined) {
+            total += selected.item.price * selected.quantity;
+        }
+    }
+
+    // Add value of pending item (if valid and has price)
+    if (hasValidPendingItem.value && currentItem.value?.price) {
+        total += currentItem.value.price * currentQuantity.value;
+    }
+
+    return total;
+});
+
+// Check if we should show the running total
+const shouldShowRunningTotal = computed(() => {
+    return !form.use_pairing_code &&
+           senderChargeSetting.value &&
+           (selectedItems.value.length > 0 || hasValidPendingItem.value) &&
+           selectedItemsTotal.value > 0;
+});
 
 // If we have a preselected item, default to outgoing direction
 const initialDirection = props.preselectedItemId ? 'outgoing' : 'incoming';
@@ -380,6 +424,48 @@ const handleCompletionOptionChange = (option: 'merge_suggested' | 'merge_manual'
     }
 };
 
+// Validate selected items against current source location
+const validateSelectedItems = (): { hasChanges: boolean; removedItems: string[]; adjustedItems: string[] } => {
+    const availableItemIds = new Set(availableItems.value.map(item => item.id));
+    const removedItems: string[] = [];
+    const adjustedItems: string[] = [];
+
+    // Validate and update selectedItems
+    selectedItems.value = selectedItems.value.filter(selected => {
+        if (!availableItemIds.has(selected.item_id)) {
+            removedItems.push(selected.item.name);
+            return false;
+        }
+
+        // Update item reference and validate quantity
+        const newItem = availableItems.value.find(item => item.id === selected.item_id)!;
+        const maxQty = newItem.available_quantity ?? newItem.quantity_on_hand;
+
+        if (selected.quantity > maxQty) {
+            adjustedItems.push(`${selected.item.name} (reduced from ${selected.quantity} to ${maxQty})`);
+            selected.quantity = maxQty;
+        }
+
+        selected.item = newItem;
+        return true;
+    });
+
+    // Validate legacy item_id (for backward compatibility)
+    if (form.item_id && !availableItemIds.has(Number(form.item_id))) {
+        const oldItem = props.items.find(item => item.id === Number(form.item_id));
+        if (oldItem && !props.preselectedItemId) {
+            removedItems.push(oldItem.name);
+            form.item_id = '';
+        }
+    }
+
+    return {
+        hasChanges: removedItems.length > 0 || adjustedItems.length > 0,
+        removedItems,
+        adjustedItems
+    };
+};
+
 const submit = () => {
     // Auto-add item if user filled out the "Add an item" section but forgot to click "Add"
     const shouldAutoAdd = currentItemId.value &&
@@ -390,6 +476,24 @@ const submit = () => {
     if (shouldAutoAdd) {
         console.log('Auto-adding item before submission');
         addItem();
+    }
+
+    // Validate selected items before submission
+    const validation = validateSelectedItems();
+    if (validation.hasChanges) {
+        // Check if all items were removed
+        if (selectedItems.value.length === 0 && !form.item_id) {
+            validationRemovedItems.value = validation.removedItems;
+            validationAdjustedItems.value = [];
+            showValidationModal.value = true;
+            return; // Don't proceed with submission
+        }
+
+        // Store validation results and show modal
+        validationRemovedItems.value = validation.removedItems;
+        validationAdjustedItems.value = validation.adjustedItems;
+        showValidationModal.value = true;
+        return; // Don't submit yet, wait for user's confirmation
     }
 
     // Check if we need to prompt for charge preference
@@ -451,6 +555,28 @@ const handleChargeChoice = (applyCharge: boolean) => {
     form.charge_applied = applyCharge;
     showChargeModal.value = false;
     submitForm();
+};
+
+// Handle validation modal actions
+const handleValidationProceed = () => {
+    showValidationModal.value = false;
+
+    // Check if all items were removed - don't proceed
+    if (selectedItems.value.length === 0 && !form.item_id) {
+        return;
+    }
+
+    // Continue with submission flow
+    if (shouldPromptForCharge.value) {
+        showChargeModal.value = true;
+    } else {
+        submitForm();
+    }
+};
+
+const handleValidationCancel = () => {
+    showValidationModal.value = false;
+    // User can manually adjust items
 };
 </script>
 
@@ -612,11 +738,26 @@ const handleChargeChoice = (applyCharge: boolean) => {
                                     </p>
                                     <p v-else-if="senderChargeSetting === 'never'" class="text-gray-600 bg-gray-50 border border-gray-200 rounded-md p-2">
                                         <svg class="inline-block h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 15.636 5.636m12.728 12.728L5.636 5.636" />
                                         </svg>
                                         <span v-if="form.direction === 'outgoing'">You will not charge <strong>{{ selectedTrustedLocation?.name }}</strong> for this transfer.</span>
                                         <span v-else><strong>{{ selectedTrustedLocation?.name }}</strong> will not charge you when they send the items.</span>
                                     </p>
+                                    <!-- Running Total Display -->
+                                    <div v-if="shouldShowRunningTotal" class="mt-2 p-3 bg-indigo-50 border border-indigo-200 rounded-md">
+                                        <div class="flex items-center justify-between">
+                                            <div class="flex items-center gap-2">
+                                                <svg class="h-5 w-5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                                                </svg>
+                                                <span class="text-sm font-medium text-indigo-900">Transfer Value:</span>
+                                            </div>
+                                            <span class="text-lg font-bold text-indigo-900">{{ formatCurrency(selectedItemsTotal) }}</span>
+                                        </div>
+                                        <p class="mt-1 text-xs text-indigo-700">
+                                            Based on {{ selectedItems.length + (hasValidPendingItem ? 1 : 0) }} item(s) with pricing information
+                                        </p>
+                                    </div>
                                 </div>
                             </div>
 
@@ -980,6 +1121,100 @@ const handleChargeChoice = (applyCharge: boolean) => {
                 </div>
             </div>
         </div>
+
+        <!-- Validation Modal -->
+        <Modal :show="showValidationModal" @close="handleValidationCancel" max-width="lg">
+            <div class="p-6">
+                <div class="flex items-start mb-4">
+                    <div class="flex-shrink-0">
+                        <svg class="h-6 w-6 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                        </svg>
+                    </div>
+                    <div class="ml-3 flex-1">
+                        <h2 class="text-lg font-medium text-gray-900">
+                            {{ selectedItems.length === 0 && !form.item_id ? 'Cannot Proceed with Transfer' : 'Items Updated' }}
+                        </h2>
+                    </div>
+                </div>
+
+                <div class="mb-6 space-y-4">
+                    <!-- All items removed - error state -->
+                    <div v-if="selectedItems.length === 0 && !form.item_id" class="rounded-md bg-red-50 border border-red-200 p-4">
+                        <p class="text-sm text-red-800 font-medium mb-2">
+                            All selected items have been removed because they are no longer available from the source location.
+                        </p>
+                        <p class="text-sm text-red-700">
+                            Please select different items or change your transfer configuration.
+                        </p>
+                        <div v-if="validationRemovedItems.length > 0" class="mt-3">
+                            <p class="text-sm font-medium text-red-800 mb-1">Removed items:</p>
+                            <ul class="list-disc list-inside text-sm text-red-700 space-y-1">
+                                <li v-for="item in validationRemovedItems" :key="item">{{ item }}</li>
+                            </ul>
+                        </div>
+                    </div>
+
+                    <!-- Some items removed or adjusted -->
+                    <div v-else>
+                        <p class="text-sm text-gray-700 mb-4">
+                            Some items in your transfer have been automatically updated to ensure they are available from the source location.
+                        </p>
+
+                        <!-- Removed items -->
+                        <div v-if="validationRemovedItems.length > 0" class="rounded-md bg-amber-50 border border-amber-200 p-4 mb-3">
+                            <p class="text-sm font-medium text-amber-900 mb-2">
+                                <svg class="inline-block h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                                Items Removed ({{ validationRemovedItems.length }}):
+                            </p>
+                            <ul class="list-disc list-inside text-sm text-amber-800 space-y-1 ml-5">
+                                <li v-for="item in validationRemovedItems" :key="item">{{ item }}</li>
+                            </ul>
+                            <p class="text-xs text-amber-700 mt-2">
+                                These items are not available from the current source location.
+                            </p>
+                        </div>
+
+                        <!-- Adjusted quantities -->
+                        <div v-if="validationAdjustedItems.length > 0" class="rounded-md bg-blue-50 border border-blue-200 p-4">
+                            <p class="text-sm font-medium text-blue-900 mb-2">
+                                <svg class="inline-block h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                                Quantities Adjusted ({{ validationAdjustedItems.length }}):
+                            </p>
+                            <ul class="list-disc list-inside text-sm text-blue-800 space-y-1 ml-5">
+                                <li v-for="item in validationAdjustedItems" :key="item">{{ item }}</li>
+                            </ul>
+                            <p class="text-xs text-blue-700 mt-2">
+                                Quantities reduced to match available stock at the source location.
+                            </p>
+                        </div>
+
+                        <div class="mt-4 p-3 bg-gray-50 rounded-md border border-gray-200">
+                            <p class="text-sm text-gray-700">
+                                <strong>Remaining items:</strong> {{ selectedItems.length }} item(s) will be included in the transfer.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex flex-col sm:flex-row justify-end gap-3">
+                    <SecondaryButton @click="handleValidationCancel" class="min-h-[44px] justify-center">
+                        {{ selectedItems.length === 0 && !form.item_id ? 'Close' : 'Cancel & Review' }}
+                    </SecondaryButton>
+                    <PrimaryButton
+                        v-if="selectedItems.length > 0 || form.item_id"
+                        @click="handleValidationProceed"
+                        class="min-h-[44px] justify-center"
+                    >
+                        Proceed with {{ selectedItems.length }} Item(s)
+                    </PrimaryButton>
+                </div>
+            </div>
+        </Modal>
 
         <!-- Charge Preference Modal -->
         <Modal :show="showChargeModal" @close="showChargeModal = false" max-width="md">

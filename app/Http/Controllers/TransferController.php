@@ -67,7 +67,27 @@ class TransferController extends Controller
         Gate::authorize('manageInventory', $location);
 
         // Get items from this location (for outgoing transfers) with vendor relationships
-        $items = $location->items()->with('vendors')->orderBy('name')->get();
+        // Eager load relationships needed for available_quantity calculation to prevent N+1 queries
+        $items = $location->items()
+            ->with([
+                'vendors',
+                'activeCheckouts',
+                'outgoingTransferItems' => function ($query) {
+                    $query->whereHas('transfer', function ($q) {
+                        $q->whereIn('status', ['pending', 'approved']);
+                    })
+                    ->where(function ($q) {
+                        $q->where('transfer_type', 'permanent')
+                          ->orWhere(function ($subQ) {
+                              $subQ->where('transfer_type', 'loan')
+                                   ->whereNull('actual_return_at');
+                          });
+                    })
+                    ->with('transfer:id,status');
+                }
+            ])
+            ->orderBy('name')
+            ->get();
 
         // Get trusted locations (where we can send/request transfers with auto-approval)
         // Include charge settings for each relationship
@@ -158,8 +178,25 @@ class TransferController extends Controller
         }
 
         // Get all items with appended attributes (available_quantity, checked_out_quantity) and vendor relationships
+        // Eager load relationships needed for available_quantity calculation to prevent N+1 queries
         $items = $sourceLocation->items()
-            ->with('vendors')
+            ->with([
+                'vendors',
+                'activeCheckouts',
+                'outgoingTransferItems' => function ($query) {
+                    $query->whereHas('transfer', function ($q) {
+                        $q->whereIn('status', ['pending', 'approved']);
+                    })
+                    ->where(function ($q) {
+                        $q->where('transfer_type', 'permanent')
+                          ->orWhere(function ($subQ) {
+                              $subQ->where('transfer_type', 'loan')
+                                   ->whereNull('actual_return_at');
+                          });
+                    })
+                    ->with('transfer:id,status');
+                }
+            ])
             ->orderBy('name')
             ->get()
             ->map(fn ($item) => [
@@ -169,6 +206,7 @@ class TransferController extends Controller
                 'quantity_on_hand' => $item->quantity_on_hand,
                 'available_quantity' => $item->available_quantity,
                 'checked_out_quantity' => $item->checked_out_quantity,
+                'price' => $item->price,
                 'vendors' => $item->vendors->map(fn ($vendor) => [
                     'id' => $vendor->id,
                     'name' => $vendor->name,

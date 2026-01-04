@@ -69,7 +69,25 @@ class ItemController extends Controller
     {
         Gate::authorize('view', $location);
 
-        $query = $location->items()->with(['categories', 'vendors']);
+        // Eager load relationships needed for available_quantity calculation to prevent N+1 queries
+        $query = $location->items()->with([
+            'categories',
+            'vendors',
+            'activeCheckouts',
+            'outgoingTransferItems' => function ($query) {
+                $query->whereHas('transfer', function ($q) {
+                    $q->whereIn('status', ['pending', 'approved']);
+                })
+                ->where(function ($q) {
+                    $q->where('transfer_type', 'permanent')
+                      ->orWhere(function ($subQ) {
+                          $subQ->where('transfer_type', 'loan')
+                               ->whereNull('actual_return_at');
+                      });
+                })
+                ->with('transfer:id,status');
+            }
+        ]);
 
         // Search across name, SKU, and description
         if ($request->filled('search')) {
@@ -511,7 +529,26 @@ class ItemController extends Controller
         abort_if($item->location_id !== $location->id, 404);
 
         // Load categories with custom_fields for proper ordering of custom field values
-        $item->load(['categories:id,name,custom_fields', 'activeCheckouts.user', 'vendors', 'storageLocations']);
+        // Also load relationships needed for available_quantity calculation
+        $item->load([
+            'categories:id,name,custom_fields',
+            'activeCheckouts.user',
+            'vendors',
+            'storageLocations',
+            'outgoingTransferItems' => function ($query) {
+                $query->whereHas('transfer', function ($q) {
+                    $q->whereIn('status', ['pending', 'approved']);
+                })
+                ->where(function ($q) {
+                    $q->where('transfer_type', 'permanent')
+                      ->orWhere(function ($subQ) {
+                          $subQ->where('transfer_type', 'loan')
+                               ->whereNull('actual_return_at');
+                      });
+                })
+                ->with('transfer:id,status');
+            }
+        ]);
 
         // Load transaction history with user information, paginated
         $history = $item->history()

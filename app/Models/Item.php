@@ -41,6 +41,7 @@ class Item extends Model
      */
     protected $appends = [
         'checked_out_quantity',
+        'pending_transfer_quantity',
         'available_quantity',
         'storage_location_display',
     ];
@@ -120,6 +121,14 @@ class Item extends Model
     }
 
     /**
+     * Get transfer items where this item is the source (outgoing transfers).
+     */
+    public function outgoingTransferItems(): HasMany
+    {
+        return $this->hasMany(TransferItem::class, 'source_item_id');
+    }
+
+    /**
      * Scope to get items with low stock.
      */
     public function scopeLowStock(Builder $query): Builder
@@ -174,11 +183,81 @@ class Item extends Model
     }
 
     /**
-     * Get the available quantity (on hand - checked out).
+     * Get the quantity committed to pending outgoing transfers.
+     * This is exposed as a public accessor for transparency.
+     */
+    public function getPendingTransferQuantityAttribute(): int
+    {
+        return $this->getPendingTransferQuantity();
+    }
+
+    /**
+     * Get the available quantity (on hand - checked out - pending transfers).
+     *
+     * This accounts for:
+     * - Items currently checked out
+     * - Items committed to pending/approved outgoing transfers
+     *
+     * This prevents inventory from being overdrawn when creating new transfers or checkouts.
      */
     public function getAvailableQuantityAttribute(): int
     {
-        return $this->quantity_on_hand - $this->checked_out_quantity;
+        $pendingTransferQuantity = $this->getPendingTransferQuantity();
+
+        return $this->quantity_on_hand - $this->checked_out_quantity - $pendingTransferQuantity;
+    }
+
+    /**
+     * Get the quantity committed to pending outgoing transfers.
+     *
+     * Counts items in transfers with status 'pending' or 'approved' where this item's
+     * location is the source location. Only counts permanent transfers and loans that
+     * haven't been returned yet.
+     */
+    protected function getPendingTransferQuantity(): int
+    {
+        // If the relationship is already loaded with the correct constraints, use it
+        if ($this->relationLoaded('outgoingTransferItems')) {
+            return $this->outgoingTransferItems
+                ->filter(function ($transferItem) {
+                    // Only count if transfer is pending or approved (not completed/cancelled/rejected)
+                    $transfer = $transferItem->transfer;
+                    if (!$transfer || !in_array($transfer->status, ['pending', 'approved'])) {
+                        return false;
+                    }
+
+                    // For loans, only count if not yet returned
+                    if ($transferItem->transfer_type === 'loan' && $transferItem->actual_return_at !== null) {
+                        return false;
+                    }
+
+                    return true;
+                })
+                ->sum(function ($transferItem) {
+                    // Use approved quantity if set, otherwise use requested quantity
+                    return $transferItem->quantity_approved ?? $transferItem->quantity;
+                });
+        }
+
+        // Otherwise, query the database
+        return TransferItem::where('source_item_id', $this->id)
+            ->whereHas('transfer', function ($query) {
+                $query->whereIn('status', ['pending', 'approved']);
+            })
+            ->where(function ($query) {
+                // Include permanent transfers
+                $query->where('transfer_type', 'permanent')
+                    // Or loans that haven't been returned
+                    ->orWhere(function ($q) {
+                        $q->where('transfer_type', 'loan')
+                          ->whereNull('actual_return_at');
+                    });
+            })
+            ->get()
+            ->sum(function ($transferItem) {
+                // Use approved quantity if set, otherwise use requested quantity
+                return $transferItem->quantity_approved ?? $transferItem->quantity;
+            });
     }
 
     /**
