@@ -45,12 +45,10 @@ interface Transfer {
     id: number;
     source_location_id: number | null;
     destination_location_id: number | null;
-    transfer_type: string;
+    effective_transfer_type: string;
     status: string;
     quantity_requested: number;
     quantity_approved: number | null;
-    expected_return_at: string | null;
-    actual_return_at: string | null;
     notes: string | null;
     source_location: Location | null;
     destination_location: Location | null;
@@ -534,20 +532,12 @@ const getStatusColor = (status: string) => {
                                 <dd class="mt-1 text-sm text-gray-900">{{ transfer.destination_location?.name || 'Awaiting pairing' }}</dd>
                             </div>
                             <div>
-                                <dt class="text-sm font-medium text-gray-500">Type</dt>
-                                <dd class="mt-1 text-sm text-gray-900">{{ capitalizeTransferType(transfer.transfer_type) }}</dd>
-                            </div>
-                            <div>
                                 <dt class="text-sm font-medium text-gray-500">Initiated By</dt>
                                 <dd class="mt-1 text-sm text-gray-900">{{ transfer.requested_by.name }}</dd>
                             </div>
                             <div v-if="transfer.notes">
                                 <dt class="text-sm font-medium text-gray-500">Notes</dt>
                                 <dd class="mt-1 text-sm text-gray-900">{{ transfer.notes }}</dd>
-                            </div>
-                            <div v-if="transfer.transfer_type === 'loan'">
-                                <dt class="text-sm font-medium text-gray-500">Expected Return Date</dt>
-                                <dd class="mt-1 text-sm text-gray-900">{{ formatDate(transfer.expected_return_at) }}</dd>
                             </div>
                             <div>
                                 <dt class="text-sm font-medium text-gray-500">Transfer Mode</dt>
@@ -1384,19 +1374,11 @@ const getStatusColor = (status: string) => {
                 </div>
 
                 <!-- Loan Return Actions (Source can mark as returned) -->
-                <div v-if="transfer.status === 'completed' && transfer.transfer_type === 'loan' && transfer.source_location_id === location.id && !transfer.actual_return_at" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="transfer.status === 'completed' && transfer.effective_transfer_type === 'loan' && transfer.source_location_id === location.id" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Loan Return</h3>
                         <p class="text-sm text-gray-600 mb-4">Mark this loan as returned when items are received back.</p>
                         <PrimaryButton @click="returnLoan" type="button" class="min-h-[44px]">Mark as Returned</PrimaryButton>
-                    </div>
-                </div>
-
-                <!-- Loan Already Returned -->
-                <div v-if="transfer.transfer_type === 'loan' && transfer.actual_return_at" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
-                    <div class="p-6">
-                        <h3 class="text-lg font-medium text-gray-900 mb-4">Loan Returned</h3>
-                        <p class="text-sm text-gray-600">This loan was returned on {{ new Date(transfer.actual_return_at).toLocaleDateString() }}.</p>
                     </div>
                 </div>
             </div>

@@ -15,7 +15,7 @@ interface Transfer {
     source_location: { id: number; name: string } | null;
     destination_location: { id: number; name: string } | null;
     status: string;
-    transfer_type: string;
+    effective_transfer_type: string;
     requested_by: { name: string };
     created_at: string;
     quantity_requested: number;
@@ -155,7 +155,7 @@ function navigateToTransfer(transfer: Transfer): void {
                                             <span v-else>-</span>
                                             {{ formatCurrency(getTransferValue(transfer)) }}
                                         </td>
-                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 capitalize">{{ transfer.transfer_type }}</td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 capitalize">{{ transfer.effective_transfer_type }}</td>
                                         <td class="px-6 py-4 whitespace-nowrap">
                                             <span :class="['inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium capitalize', statusColors[transfer.status]]">
                                                 {{ transfer.status }}
@@ -206,7 +206,7 @@ function navigateToTransfer(transfer: Transfer): void {
                                     </div>
                                     <div>
                                         <span class="text-gray-500 text-xs">Type</span>
-                                        <p class="font-medium text-gray-900 capitalize">{{ transfer.transfer_type }}</p>
+                                        <p class="font-medium text-gray-900 capitalize">{{ transfer.effective_transfer_type }}</p>
                                     </div>
                                     <div class="text-right">
                                         <span class="text-gray-500 text-xs">Date</span>

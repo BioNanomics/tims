@@ -34,9 +34,11 @@ class TransferController extends Controller
             $query->where('status', $request->input('status'));
         }
 
-        // Filter by type
+        // Filter by type (check transfer items)
         if ($request->filled('type')) {
-            $query->where('transfer_type', $request->input('type'));
+            $query->whereHas('transferItems', function ($q) use ($request) {
+                $q->where('transfer_type', $request->input('type'));
+            });
         }
 
         // Filter by direction
@@ -205,9 +207,6 @@ class TransferController extends Controller
                     // Per-item transfer type
                     'items.*.transfer_type' => 'required|in:permanent,loan',
                     'items.*.expected_return_at' => 'nullable|date|after:now',
-                    // Legacy transfer_type at transfer level for backward compatibility
-                    'transfer_type' => 'nullable|in:permanent,loan',
-                    'expected_return_at' => 'nullable|date|after:now',
                     'notes' => 'nullable|string',
                 ]);
             } else {
@@ -249,9 +248,6 @@ class TransferController extends Controller
                     'items.*.new_item_sku' => 'nullable|string|max:255',
                     'items.*.new_item_price' => 'nullable|numeric|min:0',
                     'items.*.new_item_notes' => 'nullable|string',
-                    // Legacy transfer_type at transfer level for backward compatibility
-                    'transfer_type' => 'nullable|in:permanent,loan',
-                    'expected_return_at' => 'nullable|date|after:now',
                     'notes' => 'nullable|string',
                     // Charge preference (for trusted transfers)
                     'charge_applied' => 'nullable|boolean',
@@ -325,9 +321,9 @@ class TransferController extends Controller
                             return back()->withErrors([$quantityKey => "Cannot transfer {$itemData['quantity']} units of '{$item->name}'. Only {$item->available_quantity} units available."]);
                         }
 
-                        // Get per-item transfer type, falling back to transfer-level or default
-                        $itemTransferType = $itemData['transfer_type'] ?? $validated['transfer_type'] ?? 'permanent';
-                        $itemExpectedReturn = $itemData['expected_return_at'] ?? ($itemTransferType === 'loan' ? ($validated['expected_return_at'] ?? null) : null);
+                        // Get per-item transfer type (required for each item)
+                        $itemTransferType = $itemData['transfer_type'] ?? 'permanent';
+                        $itemExpectedReturn = $itemData['expected_return_at'] ?? null;
 
                         $validatedItems[] = [
                             'item' => $item,
@@ -341,11 +337,9 @@ class TransferController extends Controller
                     $transfer = Transfer::create([
                         'source_location_id' => $location->id,
                         'destination_location_id' => null, // Will be set when receiver joins
-                        'transfer_type' => $validated['transfer_type'],
                         'status' => 'pending',
                         'quantity_requested' => $totalQuantity, // Total across all items (for backward compat)
                         'requested_by_user_id' => $request->user()->id,
-                        'expected_return_at' => $validated['expected_return_at'] ?? null,
                         'notes' => $validated['notes'] ?? null,
                         'is_trusted_transfer' => false,
                         'join_token' => $pairingCode,
@@ -386,11 +380,9 @@ class TransferController extends Controller
                     $transfer = Transfer::create([
                         'source_location_id' => null, // Will be set when sender joins
                         'destination_location_id' => $location->id,
-                        'transfer_type' => $validated['transfer_type'],
                         'status' => 'pending',
                         'quantity_requested' => 0, // Will be set when sender joins with items
                         'requested_by_user_id' => $request->user()->id,
-                        'expected_return_at' => $validated['expected_return_at'] ?? null,
                         'notes' => $validated['notes'] ?? null,
                         'is_trusted_transfer' => false,
                         'join_token' => $pairingCode,
@@ -435,9 +427,9 @@ class TransferController extends Controller
                         return back()->withErrors([$quantityKey => "Cannot transfer {$itemData['quantity']} units of '{$item->name}'. Only {$item->available_quantity} units available."]);
                     }
 
-                    // Get per-item transfer type, falling back to transfer-level or default
-                    $itemTransferType = $itemData['transfer_type'] ?? $validated['transfer_type'] ?? 'permanent';
-                    $itemExpectedReturn = $itemData['expected_return_at'] ?? ($itemTransferType === 'loan' ? ($validated['expected_return_at'] ?? null) : null);
+                    // Get per-item transfer type (required for each item)
+                    $itemTransferType = $itemData['transfer_type'] ?? 'permanent';
+                    $itemExpectedReturn = $itemData['expected_return_at'] ?? null;
 
                     $validatedItems[] = [
                         'item' => $item,
@@ -492,11 +484,9 @@ class TransferController extends Controller
                     $transfer = Transfer::create(array_merge([
                         'source_location_id' => $sourceLocationId,
                         'destination_location_id' => $destinationLocationId,
-                        'transfer_type' => $validated['transfer_type'],
                         'status' => 'pending',
                         'quantity_requested' => $totalQuantity,
                         'requested_by_user_id' => $request->user()->id,
-                        'expected_return_at' => $validated['expected_return_at'] ?? null,
                         'notes' => $validated['notes'] ?? null,
                         'is_trusted_transfer' => true,
                         'charge_applied' => $validated['charge_applied'] ?? false,
@@ -515,13 +505,11 @@ class TransferController extends Controller
                     $transfer = Transfer::create(array_merge([
                         'source_location_id' => $sourceLocationId,
                         'destination_location_id' => $destinationLocationId,
-                        'transfer_type' => $validated['transfer_type'],
                         'status' => 'approved',
                         'quantity_requested' => $totalQuantity,
                         'quantity_approved' => $totalQuantity,
                         'requested_by_user_id' => $request->user()->id,
                         'approved_by_user_id' => $request->user()->id,
-                        'expected_return_at' => $validated['expected_return_at'] ?? null,
                         'notes' => $validated['notes'] ?? null,
                         'is_trusted_transfer' => true,
                         'charge_applied' => $validated['charge_applied'] ?? false,
@@ -2086,8 +2074,8 @@ class TransferController extends Controller
     {
         Gate::authorize('manageInventory', $location);
 
-        // Verify this is a loan
-        if ($transfer->transfer_type !== 'loan') {
+        // Verify this transfer has loan items
+        if (!$transfer->hasLoanItems()) {
             return back()->withErrors(['error' => 'This is not a loan transfer.']);
         }
 
@@ -2246,7 +2234,7 @@ class TransferController extends Controller
         return response()->json([
             'transfer' => [
                 'id' => $transfer->id,
-                'transfer_type' => $transfer->transfer_type,
+                'transfer_type' => $transfer->effective_transfer_type,
                 'notes' => $transfer->notes,
                 'source_location' => $transfer->sourceLocation,
                 'destination_location' => $transfer->destinationLocation,
@@ -2292,7 +2280,7 @@ class TransferController extends Controller
                 'error' => null,
                 'transfer' => [
                     'id' => $transfer->id,
-                    'transfer_type' => $transfer->transfer_type,
+                    'transfer_type' => $transfer->effective_transfer_type,
                     'notes' => $transfer->notes,
                     'source_location' => $transfer->sourceLocation,
                     'destination_location' => $transfer->destinationLocation,
@@ -2377,7 +2365,7 @@ class TransferController extends Controller
             'error' => null,
             'transfer' => [
                 'id' => $transfer->id,
-                'transfer_type' => $transfer->transfer_type,
+                'transfer_type' => $transfer->effective_transfer_type,
                 'notes' => $transfer->notes,
                 'source_location' => $transfer->sourceLocation,
                 'destination_location' => $transfer->destinationLocation,
@@ -2411,6 +2399,9 @@ class TransferController extends Controller
             'pairing_code' => 'nullable|string|size:6',
             'item_id' => 'nullable|exists:items,id',
             'quantity' => 'nullable|integer|min:1',
+            // Per-item transfer type (for joining as sender)
+            'transfer_type' => 'nullable|in:permanent,loan',
+            'expected_return_at' => 'nullable|date|after:now',
             // Receipt configuration (for joining as receiver)
             'completion_option' => 'nullable|in:merge_suggested,merge_manual,create_new',
             'merge_with_item_id' => 'nullable|exists:items,id',
@@ -2470,13 +2461,13 @@ class TransferController extends Controller
                     'sender_approved_by_user_id' => $request->user()->id,
                 ]);
 
-                // Create transfer item with transfer type from transfer level (for backward compatibility)
+                // Create transfer item with per-item transfer type
                 TransferItem::create([
                     'transfer_id' => $transfer->id,
                     'source_item_id' => $item->id,
                     'quantity' => $validated['quantity'],
-                    'transfer_type' => $transfer->transfer_type ?? 'permanent',
-                    'expected_return_at' => $transfer->expected_return_at,
+                    'transfer_type' => $validated['transfer_type'] ?? 'permanent',
+                    'expected_return_at' => $validated['expected_return_at'] ?? null,
                 ]);
 
                 // Log history

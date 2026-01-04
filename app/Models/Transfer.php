@@ -15,14 +15,11 @@ class Transfer extends Model
     protected $fillable = [
         'source_location_id',
         'destination_location_id',
-        'transfer_type',
         'status',
         'quantity_requested',
         'quantity_approved',
         'requested_by_user_id',
         'approved_by_user_id',
-        'expected_return_at',
-        'actual_return_at',
         'trust_account_transaction_id',
         'trust_relationship_transaction_id',
         'charge_applied',
@@ -51,8 +48,6 @@ class Transfer extends Model
     protected $casts = [
         'quantity_requested' => 'integer',
         'quantity_approved' => 'integer',
-        'expected_return_at' => 'datetime',
-        'actual_return_at' => 'datetime',
         'is_trusted_transfer' => 'boolean',
         'sender_approved_at' => 'datetime',
         'receiver_approved_at' => 'datetime',
@@ -62,6 +57,10 @@ class Transfer extends Model
         'new_item_price' => 'decimal:2',
         'charge_applied' => 'boolean',
         'charge_amount' => 'decimal:2',
+    ];
+
+    protected $appends = [
+        'effective_transfer_type',
     ];
 
     /**
@@ -172,21 +171,25 @@ class Transfer extends Model
     }
 
     /**
-     * Scope to get loans.
+     * Scope to get loans (transfers with at least one loan item).
      */
     public function scopeLoans(Builder $query): Builder
     {
-        return $query->where('transfer_type', 'loan');
+        return $query->whereHas('transferItems', function ($q) {
+            $q->where('transfer_type', 'loan');
+        });
     }
 
     /**
-     * Scope to get overdue loans.
+     * Scope to get overdue loans (transfers with at least one overdue loan item).
      */
     public function scopeOverdueLoans(Builder $query): Builder
     {
-        return $query->where('transfer_type', 'loan')
-            ->whereNull('actual_return_at')
-            ->where('expected_return_at', '<', now());
+        return $query->whereHas('transferItems', function ($q) {
+            $q->where('transfer_type', 'loan')
+                ->whereNull('actual_return_at')
+                ->where('expected_return_at', '<', now());
+        });
     }
 
     /**
@@ -214,11 +217,11 @@ class Transfer extends Model
     }
 
     /**
-     * Check if transfer is a loan.
+     * Check if transfer has any loan items.
      */
     public function isLoan(): bool
     {
-        return $this->transfer_type === 'loan';
+        return $this->hasLoanItems();
     }
 
     /**
@@ -467,19 +470,16 @@ class Transfer extends Model
     /**
      * Get the effective transfer type for display.
      * Returns 'mixed' if items have different types, otherwise the common type.
-     * Falls back to the transfer-level transfer_type for backward compatibility.
      */
     public function getEffectiveTransferTypeAttribute(): string
     {
         if ($this->transferItems->isEmpty()) {
-            // Fall back to transfer-level type for backward compatibility
-            return $this->transfer_type ?? 'permanent';
+            return 'permanent';
         }
 
         $types = $this->transferItems->pluck('transfer_type')->unique()->filter();
         if ($types->isEmpty()) {
-            // Fall back to transfer-level type for backward compatibility
-            return $this->transfer_type ?? 'permanent';
+            return 'permanent';
         }
 
         return $types->count() > 1 ? 'mixed' : $types->first();

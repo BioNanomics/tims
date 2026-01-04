@@ -62,13 +62,13 @@ class TransferTest extends TestCase
             'destination_location_id' => $locationB->id,
             'quantity_requested' => 5,
             'status' => 'approved',
-            'transfer_type' => 'permanent',
             'is_trusted_transfer' => true,
         ]);
 
         $this->assertDatabaseHas('transfer_items', [
             'source_item_id' => $item->id,
             'quantity' => 5,
+            'transfer_type' => 'permanent',
         ]);
 
         $this->assertDatabaseHas('item_history', [
@@ -141,7 +141,6 @@ class TransferTest extends TestCase
         $transfer = Transfer::create([
             'source_location_id' => $locationA->id,
             'destination_location_id' => $locationB->id,
-            'transfer_type' => 'permanent',
             'status' => 'pending',
             'quantity_requested' => 5,
             'requested_by_user_id' => $userB->id,
@@ -151,6 +150,7 @@ class TransferTest extends TestCase
             'transfer_id' => $transfer->id,
             'source_item_id' => $item->id,
             'quantity' => 5,
+            'transfer_type' => 'permanent',
         ]);
 
         // Source (locationA) approves the request
@@ -187,7 +187,6 @@ class TransferTest extends TestCase
         $transfer = Transfer::create([
             'source_location_id' => $locationA->id,
             'destination_location_id' => $locationB->id,
-            'transfer_type' => 'permanent',
             'status' => 'pending',
             'quantity_requested' => 10,
             'requested_by_user_id' => $userB->id,
@@ -197,6 +196,7 @@ class TransferTest extends TestCase
             'transfer_id' => $transfer->id,
             'source_item_id' => $item->id,
             'quantity' => 10,
+            'transfer_type' => 'permanent',
         ]);
 
         // Source (locationA) partially approves
@@ -237,7 +237,6 @@ class TransferTest extends TestCase
         $transfer = Transfer::create([
             'source_location_id' => $locationA->id,
             'destination_location_id' => $locationB->id,
-            'transfer_type' => 'permanent',
             'status' => 'pending',
             'quantity_requested' => 5,
             'requested_by_user_id' => $userB->id,
@@ -247,6 +246,7 @@ class TransferTest extends TestCase
             'transfer_id' => $transfer->id,
             'source_item_id' => $item->id,
             'quantity' => 5,
+            'transfer_type' => 'permanent',
         ]);
 
         // Source (locationA) rejects the request
@@ -281,7 +281,6 @@ class TransferTest extends TestCase
         $transfer = Transfer::create([
             'source_location_id' => $locationA->id,
             'destination_location_id' => $locationB->id,
-            'transfer_type' => 'permanent',
             'status' => 'approved',
             'quantity_requested' => 5,
             'quantity_approved' => 5,
@@ -292,6 +291,7 @@ class TransferTest extends TestCase
             'transfer_id' => $transfer->id,
             'source_item_id' => $item->id,
             'quantity' => 5,
+            'transfer_type' => 'permanent',
         ]);
 
         $response = $this->actingAs($userA)->post(route('locations.transfers.cancel', [$locationA, $transfer]));
@@ -323,7 +323,6 @@ class TransferTest extends TestCase
         $transfer = Transfer::create([
             'source_location_id' => $locationA->id,
             'destination_location_id' => $locationB->id,
-            'transfer_type' => 'permanent',
             'status' => 'pending',
             'quantity_requested' => 5,
             'requested_by_user_id' => $userB->id,
@@ -333,6 +332,7 @@ class TransferTest extends TestCase
             'transfer_id' => $transfer->id,
             'source_item_id' => $item->id,
             'quantity' => 5,
+            'transfer_type' => 'permanent',
         ]);
 
         $response = $this->actingAs($userB)->post(route('locations.transfers.cancel', [$locationB, $transfer]));
@@ -363,7 +363,6 @@ class TransferTest extends TestCase
         $transfer = Transfer::create([
             'source_location_id' => $locationA->id,
             'destination_location_id' => $locationB->id,
-            'transfer_type' => 'permanent',
             'status' => 'approved',
             'quantity_requested' => 5,
             'quantity_approved' => 5,
@@ -375,6 +374,7 @@ class TransferTest extends TestCase
             'transfer_id' => $transfer->id,
             'source_item_id' => $item->id,
             'quantity' => 5,
+            'transfer_type' => 'permanent',
         ]);
 
         $response = $this->actingAs($userB)->post(route('locations.transfers.complete', [$locationB, $transfer]), [
@@ -424,7 +424,6 @@ class TransferTest extends TestCase
         $transfer = Transfer::create([
             'source_location_id' => $locationA->id,
             'destination_location_id' => $locationB->id,
-            'transfer_type' => 'permanent',
             'status' => 'approved',
             'quantity_requested' => 5,
             'quantity_approved' => 5,
@@ -436,6 +435,7 @@ class TransferTest extends TestCase
             'transfer_id' => $transfer->id,
             'source_item_id' => $sourceItem->id,
             'quantity' => 5,
+            'transfer_type' => 'permanent',
         ]);
 
         $response = $this->actingAs($userB)->post(route('locations.transfers.complete', [$locationB, $transfer]), [
@@ -472,21 +472,33 @@ class TransferTest extends TestCase
             'consumable' => false,
         ]);
 
+        $expectedReturnDate = now()->addDays(7)->toDateTimeString();
         $response = $this->actingAs($user)->post(route('locations.transfers.store', $locationA), [
             'direction' => 'outgoing',
             'other_location_id' => $locationB->id,
             'item_id' => $item->id,
             'quantity' => 2,
             'transfer_type' => 'loan',
-            'expected_return_at' => now()->addDays(7)->toDateTimeString(),
+            'expected_return_at' => $expectedReturnDate,
         ]);
 
         $this->assertDatabaseHas('transfers', [
             'source_location_id' => $locationA->id,
             'destination_location_id' => $locationB->id,
-            'transfer_type' => 'loan',
             'quantity_requested' => 2,
         ]);
+
+        // Verify per-item transfer type and expected return date
+        $this->assertDatabaseHas('transfer_items', [
+            'source_item_id' => $item->id,
+            'transfer_type' => 'loan',
+            'quantity' => 2,
+        ]);
+
+        // Verify the transfer's effective_transfer_type accessor
+        $transfer = Transfer::latest()->first();
+        $this->assertEquals('loan', $transfer->effective_transfer_type);
+        $this->assertTrue($transfer->hasLoanItems());
     }
 
     public function test_can_request_incoming_transfer(): void
@@ -523,13 +535,13 @@ class TransferTest extends TestCase
             'destination_location_id' => $locationA->id,
             'quantity_requested' => 3,
             'status' => 'approved',
-            'transfer_type' => 'permanent',
             'is_trusted_transfer' => true,
         ]);
 
         $this->assertDatabaseHas('transfer_items', [
             'source_item_id' => $item->id,
             'quantity' => 3,
+            'transfer_type' => 'permanent',
         ]);
     }
 
@@ -632,7 +644,6 @@ class TransferTest extends TestCase
         $transfer = \App\Models\Transfer::create([
             'source_location_id' => $locationA->id,
             'destination_location_id' => $locationB->id,
-            'transfer_type' => 'permanent',
             'status' => 'pending',
             'quantity_requested' => 5,
             'requested_by_user_id' => $userB->id,
@@ -647,6 +658,7 @@ class TransferTest extends TestCase
             'transfer_id' => $transfer->id,
             'source_item_id' => $item->id,
             'quantity' => 5,
+            'transfer_type' => 'permanent',
             'completion_option' => 'create_new', // Receipt configuration required for auto-complete
             'receipt_configured_at' => now(),
         ]);
@@ -685,7 +697,6 @@ class TransferTest extends TestCase
         $transfer = \App\Models\Transfer::create([
             'source_location_id' => $locationA->id,
             'destination_location_id' => $locationB->id,
-            'transfer_type' => 'permanent',
             'status' => 'pending',
             'quantity_requested' => 5,
             'requested_by_user_id' => $userA->id,
@@ -700,6 +711,7 @@ class TransferTest extends TestCase
             'transfer_id' => $transfer->id,
             'source_item_id' => $item->id,
             'quantity' => 5,
+            'transfer_type' => 'permanent',
             'completion_option' => 'create_new', // Receipt configuration required for auto-complete
             'receipt_configured_at' => now(),
         ]);
@@ -737,7 +749,6 @@ class TransferTest extends TestCase
         $transfer = \App\Models\Transfer::create([
             'source_location_id' => $locationA->id,
             'destination_location_id' => $locationB->id,
-            'transfer_type' => 'permanent',
             'status' => 'pending',
             'quantity_requested' => 5,
             'requested_by_user_id' => $userA->id,
@@ -752,6 +763,7 @@ class TransferTest extends TestCase
             'transfer_id' => $transfer->id,
             'source_item_id' => $item->id,
             'quantity' => 5,
+            'transfer_type' => 'permanent',
             'completion_option' => 'create_new', // Receipt config required for auto-complete
             'receipt_configured_at' => now(),
         ]);
@@ -791,7 +803,6 @@ class TransferTest extends TestCase
         $transfer = \App\Models\Transfer::create([
             'source_location_id' => $locationA->id,
             'destination_location_id' => $locationB->id,
-            'transfer_type' => 'permanent',
             'status' => 'pending',
             'quantity_requested' => 5,
             'requested_by_user_id' => $userA->id,
@@ -806,6 +817,7 @@ class TransferTest extends TestCase
             'transfer_id' => $transfer->id,
             'source_item_id' => $item->id,
             'quantity' => 5,
+            'transfer_type' => 'permanent',
         ]);
 
         // Try to join with expired token
@@ -881,7 +893,6 @@ class TransferTest extends TestCase
         $transfer = \App\Models\Transfer::create([
             'source_location_id' => null,
             'destination_location_id' => $locationB->id,
-            'transfer_type' => 'permanent',
             'status' => 'pending',
             'quantity_requested' => 0,
             'requested_by_user_id' => $userB->id,
@@ -897,6 +908,7 @@ class TransferTest extends TestCase
             'token' => $joinToken,
             'item_id' => $item->id,
             'quantity' => 5,
+            'transfer_type' => 'permanent',
         ]);
 
         $response->assertRedirect();
@@ -915,6 +927,7 @@ class TransferTest extends TestCase
             'transfer_id' => $transfer->id,
             'source_item_id' => $item->id,
             'quantity' => 5,
+            'transfer_type' => 'permanent',
         ]);
     }
 
@@ -937,7 +950,6 @@ class TransferTest extends TestCase
         $transfer = \App\Models\Transfer::create([
             'source_location_id' => $locationA->id,
             'destination_location_id' => null,
-            'transfer_type' => 'permanent',
             'status' => 'pending',
             'quantity_requested' => 5,
             'requested_by_user_id' => $userA->id,
@@ -953,6 +965,7 @@ class TransferTest extends TestCase
             'transfer_id' => $transfer->id,
             'source_item_id' => $item->id,
             'quantity' => 5,
+            'transfer_type' => 'permanent',
             'completion_option' => 'create_new', // Receipt config required for auto-complete
             'receipt_configured_at' => now(),
         ]);
@@ -1227,7 +1240,6 @@ class TransferTest extends TestCase
         $transfer = Transfer::create([
             'source_location_id' => $locationA->id,
             'destination_location_id' => $locationB->id,
-            'transfer_type' => 'permanent',
             'status' => 'pending',
             'quantity_requested' => 8,
             'requested_by_user_id' => $user->id,
@@ -1240,6 +1252,7 @@ class TransferTest extends TestCase
             'transfer_id' => $transfer->id,
             'source_item_id' => $item->id,
             'quantity' => 8,
+            'transfer_type' => 'permanent',
         ]);
 
         // Reduce available quantity to 5 (e.g., by checking out 5 units)
@@ -1282,7 +1295,6 @@ class TransferTest extends TestCase
         $transfer = Transfer::create([
             'source_location_id' => $locationA->id,
             'destination_location_id' => $locationB->id,
-            'transfer_type' => 'permanent',
             'status' => 'pending',
             'quantity_requested' => 8,
             'requested_by_user_id' => $user->id,
@@ -1295,6 +1307,7 @@ class TransferTest extends TestCase
             'transfer_id' => $transfer->id,
             'source_item_id' => $item->id,
             'quantity' => 8,
+            'transfer_type' => 'permanent',
         ]);
 
         // Reduce available quantity to 5 (e.g., by checking out 5 units)
@@ -1333,7 +1346,6 @@ class TransferTest extends TestCase
         $transfer = Transfer::create([
             'source_location_id' => $locationA->id,
             'destination_location_id' => null, // Receiver hasn't joined yet
-            'transfer_type' => 'permanent',
             'status' => 'pending',
             'quantity_requested' => 5,
             'requested_by_user_id' => $userA->id,
@@ -1346,6 +1358,7 @@ class TransferTest extends TestCase
             'transfer_id' => $transfer->id,
             'source_item_id' => $item->id,
             'quantity' => 5,
+            'transfer_type' => 'permanent',
         ]);
 
         // Try to approve as sender before receiver joins - should fail
@@ -1369,7 +1382,6 @@ class TransferTest extends TestCase
         $transfer = Transfer::create([
             'source_location_id' => null, // Sender hasn't joined yet
             'destination_location_id' => $locationB->id,
-            'transfer_type' => 'permanent',
             'status' => 'pending',
             'quantity_requested' => 5,
             'requested_by_user_id' => $userB->id,
@@ -1407,7 +1419,6 @@ class TransferTest extends TestCase
         $transfer = Transfer::create([
             'source_location_id' => $locationA->id,
             'destination_location_id' => null,
-            'transfer_type' => 'permanent',
             'status' => 'pending',
             'quantity_requested' => 5,
             'requested_by_user_id' => $userA->id,
@@ -1420,6 +1431,7 @@ class TransferTest extends TestCase
             'transfer_id' => $transfer->id,
             'source_item_id' => $item->id,
             'quantity' => 5,
+            'transfer_type' => 'permanent',
         ]);
 
         // Unauthenticated user accesses join link
@@ -1459,7 +1471,6 @@ class TransferTest extends TestCase
         $transfer = Transfer::create([
             'source_location_id' => $locationA->id,
             'destination_location_id' => null,
-            'transfer_type' => 'permanent',
             'status' => 'pending',
             'quantity_requested' => 5,
             'requested_by_user_id' => $userA->id,
@@ -1472,6 +1483,7 @@ class TransferTest extends TestCase
             'transfer_id' => $transfer->id,
             'source_item_id' => $item->id,
             'quantity' => 5,
+            'transfer_type' => 'permanent',
         ]);
 
         // Authenticated user with single location accesses join link
@@ -1504,7 +1516,6 @@ class TransferTest extends TestCase
         $transfer = Transfer::create([
             'source_location_id' => $locationA->id,
             'destination_location_id' => null,
-            'transfer_type' => 'permanent',
             'status' => 'pending',
             'quantity_requested' => 5,
             'requested_by_user_id' => $userA->id,
@@ -1517,6 +1528,7 @@ class TransferTest extends TestCase
             'transfer_id' => $transfer->id,
             'source_item_id' => $item->id,
             'quantity' => 5,
+            'transfer_type' => 'permanent',
         ]);
 
         // Authenticated user with multiple locations accesses join link
@@ -1548,7 +1560,6 @@ class TransferTest extends TestCase
         $transfer = Transfer::create([
             'source_location_id' => $locationA->id,
             'destination_location_id' => null,
-            'transfer_type' => 'permanent',
             'status' => 'pending',
             'quantity_requested' => 5,
             'requested_by_user_id' => $userA->id,
@@ -1561,6 +1572,7 @@ class TransferTest extends TestCase
             'transfer_id' => $transfer->id,
             'source_item_id' => $item->id,
             'quantity' => 5,
+            'transfer_type' => 'permanent',
         ]);
 
         // Unauthenticated user accesses expired join link

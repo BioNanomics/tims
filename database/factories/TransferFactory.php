@@ -24,9 +24,6 @@ class TransferFactory extends Factory
             'quantity_requested' => fake()->numberBetween(1, 50),
             'quantity_approved' => null,
             'status' => 'pending',
-            'transfer_type' => 'permanent',
-            'expected_return_at' => null,
-            'actual_return_at' => null,
             'notes' => fake()->optional()->sentence(),
             'trust_account_transaction_id' => null,
         ];
