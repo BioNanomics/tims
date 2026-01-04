@@ -625,9 +625,17 @@ class ItemImportService
     ): array {
         $errors = [];
 
-        // Check for duplicate SKU within the import file
+        // Check for duplicate SKU
         if (!empty($mappedRow['sku'])) {
             $skuLower = strtolower(trim($mappedRow['sku']));
+
+            // Check if SKU already exists in the database for this location
+            if (in_array($skuLower, $existingSkus, true)) {
+                $errors[] = [
+                    'field' => 'sku',
+                    'message' => "SKU '{$mappedRow['sku']}' already exists in this location.",
+                ];
+            }
 
             // Check if SKU already appeared earlier in import file
             if (isset($importSkus[$skuLower]) && $importSkus[$skuLower] !== $rowIndex) {

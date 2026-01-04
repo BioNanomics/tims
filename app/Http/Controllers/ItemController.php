@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -483,7 +484,14 @@ class ItemController extends Controller
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'sku' => 'nullable|string|max:255',
+            'sku' => [
+                'nullable',
+                'string',
+                'max:255',
+                Rule::unique('items')
+                    ->where('location_id', $location->id)
+                    ->whereNull('deleted_at'),
+            ],
             'price' => 'nullable|numeric|min:0',
             'cost' => 'nullable|numeric|min:0',
             'quantity_on_hand' => 'required|integer|min:0',
@@ -501,6 +509,8 @@ class ItemController extends Controller
             'vendors.*.item_number' => 'nullable|string|max:255',
             'vendors.*.product_link' => 'nullable|url',
             'vendors.*.preference' => 'nullable|in:preferred,discouraged',
+        ], [
+            'sku.unique' => 'This SKU is already used by another item in this location.',
         ]);
 
         // Validate storage_location_ids belong to this location
@@ -649,7 +659,15 @@ class ItemController extends Controller
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'sku' => 'nullable|string|max:255',
+            'sku' => [
+                'nullable',
+                'string',
+                'max:255',
+                Rule::unique('items')
+                    ->where('location_id', $location->id)
+                    ->whereNull('deleted_at')
+                    ->ignore($item->id),
+            ],
             'price' => 'nullable|numeric|min:0',
             'cost' => 'nullable|numeric|min:0',
             'quantity_on_hand' => 'required|integer|min:0',
@@ -667,6 +685,8 @@ class ItemController extends Controller
             'vendors.*.item_number' => 'nullable|string|max:255',
             'vendors.*.product_link' => 'nullable|url',
             'vendors.*.preference' => 'nullable|in:preferred,discouraged',
+        ], [
+            'sku.unique' => 'This SKU is already used by another item in this location.',
         ]);
 
         // Validate storage_location_ids belong to this location

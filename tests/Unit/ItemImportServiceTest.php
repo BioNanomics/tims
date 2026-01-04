@@ -413,6 +413,60 @@ class ItemImportServiceTest extends TestCase
         $this->assertStringContainsString('Duplicate SKU', $result['invalid_rows'][0]['errors'][0]['message']);
     }
 
+    public function test_validates_sku_against_existing_database_items(): void
+    {
+        // Create an existing item with a SKU in the location
+        $this->location->items()->create([
+            'name' => 'Existing Item',
+            'sku' => 'EXISTING-SKU-001',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $rows = [
+            ['Name' => 'New Item 1', 'Qty' => '10', 'SKU' => 'NEW-SKU-001'], // Valid - new SKU
+            ['Name' => 'New Item 2', 'Qty' => '5', 'SKU' => 'EXISTING-SKU-001'], // Invalid - exists in DB
+        ];
+        $mappings = [
+            'Name' => 'name',
+            'Qty' => 'quantity_on_hand',
+            'SKU' => 'sku',
+        ];
+
+        $result = $this->service->validateData($rows, $mappings, $this->location);
+
+        $this->assertEquals(1, $result['summary']['valid']); // First row valid
+        $this->assertEquals(1, $result['summary']['invalid']); // Second row invalid
+        $this->assertEquals('sku', $result['invalid_rows'][0]['errors'][0]['field']);
+        $this->assertStringContainsString('already exists', $result['invalid_rows'][0]['errors'][0]['message']);
+    }
+
+    public function test_sku_validation_against_database_is_case_insensitive(): void
+    {
+        // Create an existing item with a lowercase SKU
+        $this->location->items()->create([
+            'name' => 'Existing Item',
+            'sku' => 'my-sku-001',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $rows = [
+            ['Name' => 'New Item', 'Qty' => '10', 'SKU' => 'MY-SKU-001'], // Should fail - same SKU different case
+        ];
+        $mappings = [
+            'Name' => 'name',
+            'Qty' => 'quantity_on_hand',
+            'SKU' => 'sku',
+        ];
+
+        $result = $this->service->validateData($rows, $mappings, $this->location);
+
+        $this->assertEquals(0, $result['summary']['valid']);
+        $this->assertEquals(1, $result['summary']['invalid']);
+        $this->assertEquals('sku', $result['invalid_rows'][0]['errors'][0]['field']);
+    }
+
     public function test_validates_name_length(): void
     {
         $rows = [

@@ -1584,4 +1584,248 @@ class ItemTest extends TestCase
         $this->assertCount(1, $leafIds);
         $this->assertContains($grandchild->id, $leafIds);
     }
+
+    // ================== SKU Uniqueness Tests ==================
+
+    public function test_cannot_create_item_with_duplicate_sku_in_same_location(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        // Create first item with SKU
+        $location->items()->create([
+            'name' => 'First Item',
+            'sku' => 'DUPLICATE-SKU',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Try to create second item with same SKU
+        $response = $this->actingAs($user)->post(route('locations.items.store', $location), [
+            'name' => 'Second Item',
+            'sku' => 'DUPLICATE-SKU',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+        ]);
+
+        $response->assertSessionHasErrors(['sku']);
+        $this->assertDatabaseMissing('items', [
+            'name' => 'Second Item',
+        ]);
+    }
+
+    public function test_can_create_item_with_same_sku_in_different_location(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+        $location1->addUser($user, 'admin');
+        $location2->addUser($user, 'admin');
+
+        // Create first item with SKU in location 1
+        $location1->items()->create([
+            'name' => 'First Item',
+            'sku' => 'SAME-SKU',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Create second item with same SKU in location 2 - should work
+        $response = $this->actingAs($user)->post(route('locations.items.store', $location2), [
+            'name' => 'Second Item',
+            'sku' => 'SAME-SKU',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+        ]);
+
+        $response->assertRedirect(route('locations.items.index', $location2));
+
+        $this->assertDatabaseHas('items', [
+            'location_id' => $location2->id,
+            'name' => 'Second Item',
+            'sku' => 'SAME-SKU',
+        ]);
+    }
+
+    public function test_sku_uniqueness_is_case_insensitive(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        // Create item with lowercase SKU
+        $location->items()->create([
+            'name' => 'First Item',
+            'sku' => 'test-sku-123',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Try to create item with uppercase version of same SKU
+        $response = $this->actingAs($user)->post(route('locations.items.store', $location), [
+            'name' => 'Second Item',
+            'sku' => 'TEST-SKU-123',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+        ]);
+
+        // Note: Laravel's unique rule is case-insensitive by default on MySQL
+        // because MySQL string comparisons are case-insensitive by default
+        $response->assertSessionHasErrors(['sku']);
+    }
+
+    public function test_can_update_item_keeping_same_sku(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $item = $location->items()->create([
+            'name' => 'Original Name',
+            'sku' => 'MY-SKU',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Update item name but keep same SKU - should work
+        $response = $this->actingAs($user)->patch(route('locations.items.update', [$location, $item]), [
+            'name' => 'Updated Name',
+            'sku' => 'MY-SKU',
+            'quantity_on_hand' => 15,
+            'consumable' => false,
+        ]);
+
+        $response->assertRedirect(route('locations.items.show', [$location, $item]));
+
+        $this->assertDatabaseHas('items', [
+            'id' => $item->id,
+            'name' => 'Updated Name',
+            'sku' => 'MY-SKU',
+            'quantity_on_hand' => 15,
+        ]);
+    }
+
+    public function test_cannot_update_item_to_use_another_items_sku(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $item1 = $location->items()->create([
+            'name' => 'First Item',
+            'sku' => 'SKU-001',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $item2 = $location->items()->create([
+            'name' => 'Second Item',
+            'sku' => 'SKU-002',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+        ]);
+
+        // Try to update item2 to use item1's SKU
+        $response = $this->actingAs($user)->patch(route('locations.items.update', [$location, $item2]), [
+            'name' => 'Second Item Updated',
+            'sku' => 'SKU-001',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+        ]);
+
+        $response->assertSessionHasErrors(['sku']);
+
+        // SKU should remain unchanged
+        $this->assertDatabaseHas('items', [
+            'id' => $item2->id,
+            'sku' => 'SKU-002',
+        ]);
+    }
+
+    public function test_multiple_items_can_have_null_sku(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        // Create first item without SKU
+        $this->actingAs($user)->post(route('locations.items.store', $location), [
+            'name' => 'First Item',
+            'sku' => null,
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Create second item without SKU - should work
+        $response = $this->actingAs($user)->post(route('locations.items.store', $location), [
+            'name' => 'Second Item',
+            'sku' => null,
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+        ]);
+
+        $response->assertRedirect(route('locations.items.index', $location));
+
+        $this->assertDatabaseHas('items', ['name' => 'First Item', 'sku' => null]);
+        $this->assertDatabaseHas('items', ['name' => 'Second Item', 'sku' => null]);
+    }
+
+    public function test_deleted_item_sku_can_be_reused(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        // Create and delete an item
+        $deletedItem = $location->items()->create([
+            'name' => 'Deleted Item',
+            'sku' => 'REUSABLE-SKU',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+        $deletedItem->delete();
+
+        // Create new item with same SKU - should work because old item is soft-deleted
+        $response = $this->actingAs($user)->post(route('locations.items.store', $location), [
+            'name' => 'New Item',
+            'sku' => 'REUSABLE-SKU',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+        ]);
+
+        $response->assertRedirect(route('locations.items.index', $location));
+
+        $this->assertDatabaseHas('items', [
+            'name' => 'New Item',
+            'sku' => 'REUSABLE-SKU',
+            'deleted_at' => null,
+        ]);
+    }
+
+    public function test_sku_validation_returns_clear_error_message(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $location->items()->create([
+            'name' => 'Existing Item',
+            'sku' => 'EXISTING-SKU',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $response = $this->actingAs($user)->post(route('locations.items.store', $location), [
+            'name' => 'New Item',
+            'sku' => 'EXISTING-SKU',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+        ]);
+
+        $response->assertSessionHasErrors(['sku']);
+        $errors = session('errors')->get('sku');
+        $this->assertNotEmpty($errors);
+        $this->assertStringContainsString('SKU', $errors[0]);
+    }
 }
