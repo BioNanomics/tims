@@ -52,6 +52,7 @@ interface Item {
     name: string;
     sku: string | null;
     price: number | null;
+    cost: number | null;
     quantity_on_hand: number;
     restock_threshold: number | null;
     consumable: boolean;
@@ -93,6 +94,7 @@ const form = useForm({
     name: props.item.name,
     sku: props.item.sku || '',
     price: props.item.price ?? '',
+    cost: props.item.cost ?? '',
     quantity_on_hand: props.item.quantity_on_hand,
     restock_threshold: props.item.restock_threshold ?? '',
     consumable: props.item.consumable,
@@ -247,6 +249,14 @@ const deleteItem = () => {
                                 <InputLabel for="price" value="Price (Optional)" />
                                 <TextInput id="price" v-model="form.price" type="number" step="0.01" min="0" class="mt-1 block w-full" placeholder="0.00" />
                                 <InputError :message="form.errors.price" class="mt-2" />
+                                <p class="mt-1 text-xs text-gray-500">Transfer price charged to other locations</p>
+                            </div>
+
+                            <div>
+                                <InputLabel for="cost" value="Cost (Optional)" />
+                                <TextInput id="cost" v-model="form.cost" type="number" step="0.01" min="0" class="mt-1 block w-full" placeholder="0.00" />
+                                <InputError :message="form.errors.cost" class="mt-2" />
+                                <p class="mt-1 text-xs text-gray-500">Purchase cost from vendors</p>
                             </div>
 
                             <div>

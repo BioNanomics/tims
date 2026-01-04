@@ -53,6 +53,7 @@ interface Item {
     name: string;
     sku: string | null;
     price: number | null;
+    cost: number | null;
     quantity_on_hand: number;
     checked_out_quantity: number;
     available_quantity: number;
@@ -331,6 +332,15 @@ function getQuantityChangeClass(change: number | null): string {
                                     <template v-if="item.price !== null">${{ Number(item.price).toFixed(2) }}</template>
                                     <span v-else class="text-gray-400">—</span>
                                 </dd>
+                                <p class="mt-0.5 text-xs text-gray-500">Transfer price to other locations</p>
+                            </div>
+                            <div>
+                                <dt class="text-sm font-medium text-gray-500">Cost</dt>
+                                <dd class="mt-1 text-sm text-gray-900">
+                                    <template v-if="item.cost !== null">${{ Number(item.cost).toFixed(2) }}</template>
+                                    <span v-else class="text-gray-400">—</span>
+                                </dd>
+                                <p class="mt-0.5 text-xs text-gray-500">Purchase cost from vendors</p>
                             </div>
                             <div>
                                 <dt class="text-sm font-medium text-gray-500">Quantity on Hand</dt>

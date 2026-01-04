@@ -19,6 +19,7 @@ class Item extends Model
         'name',
         'sku',
         'price',
+        'cost',
         'quantity_on_hand',
         'restock_threshold',
         'consumable',
@@ -30,6 +31,7 @@ class Item extends Model
 
     protected $casts = [
         'price' => 'decimal:2',
+        'cost' => 'decimal:2',
         'quantity_on_hand' => 'integer',
         'restock_threshold' => 'integer',
         'consumable' => 'boolean',

@@ -162,7 +162,7 @@ class ItemImportServiceTest extends TestCase
 
         $this->assertEquals('name', $mappings['Product Name']);
         $this->assertEquals('quantity_on_hand', $mappings['Qty']);
-        $this->assertEquals('price', $mappings['Cost']);
+        $this->assertEquals('cost', $mappings['Cost']);
         $this->assertEquals('notes', $mappings['Description']);
     }
 

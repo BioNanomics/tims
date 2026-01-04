@@ -19,6 +19,7 @@ interface Item {
     quantity_on_hand: number;
     restock_threshold: number | null;
     price: number | null;
+    cost: number | null;
     consumable: boolean;
     categories: ItemCategory[];
 }

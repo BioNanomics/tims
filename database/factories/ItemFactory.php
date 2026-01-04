@@ -16,11 +16,16 @@ class ItemFactory extends Factory
      */
     public function definition(): array
     {
+        $price = fake()->randomFloat(2, 10, 1000);
+        // Cost is typically 50-80% of price
+        $cost = fake()->optional(0.7)->randomFloat(2, $price * 0.5, $price * 0.8);
+
         return [
             'location_id' => \App\Models\Location::factory(),
             'name' => fake()->words(3, true),
             'sku' => fake()->optional()->numerify('SKU-####'),
-            'price' => fake()->randomFloat(2, 10, 1000),
+            'price' => $price,
+            'cost' => $cost,
             'quantity_on_hand' => fake()->numberBetween(0, 100),
             'restock_threshold' => fake()->numberBetween(5, 20),
             'consumable' => fake()->boolean(),

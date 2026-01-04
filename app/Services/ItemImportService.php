@@ -36,6 +36,11 @@ class ItemImportService
             'required' => false,
             'type' => 'decimal',
         ],
+        'cost' => [
+            'label' => 'Cost',
+            'required' => false,
+            'type' => 'decimal',
+        ],
         'quantity_on_hand' => [
             'label' => 'Quantity',
             'required' => true,
@@ -192,6 +197,7 @@ class ItemImportService
             'Example Item Name', // name
             'SKU-001', // sku
             '19.99', // price
+            '15.00', // cost
             '100', // quantity_on_hand
             '10', // restock_threshold
             'false', // consumable
@@ -298,9 +304,12 @@ class ItemImportService
             'product name' => 'name',
             'description' => 'notes',
             'desc' => 'notes',
-            'cost' => 'price',
             'unit_price' => 'price',
             'unit price' => 'price',
+            'purchase_cost' => 'cost',
+            'purchase cost' => 'cost',
+            'unit_cost' => 'cost',
+            'unit cost' => 'cost',
             'reorder_point' => 'restock_threshold',
             'reorder point' => 'restock_threshold',
             'min_stock' => 'restock_threshold',
@@ -562,6 +571,16 @@ class ItemImportService
             $cleanPrice = preg_replace('/[^0-9.\-]/', '', $price);
             if (!is_numeric($cleanPrice) || (float) $cleanPrice < 0) {
                 $errors[] = ['field' => 'price', 'message' => 'Price must be a non-negative number.'];
+            }
+        }
+
+        // Cost must be a non-negative number
+        if (!empty($mappedRow['cost'])) {
+            $cost = $mappedRow['cost'];
+            // Handle currency symbols and commas
+            $cleanCost = preg_replace('/[^0-9.\-]/', '', $cost);
+            if (!is_numeric($cleanCost) || (float) $cleanCost < 0) {
+                $errors[] = ['field' => 'cost', 'message' => 'Cost must be a non-negative number.'];
             }
         }
 
@@ -1057,6 +1076,7 @@ class ItemImportService
             'name' => 'Name',
             'sku' => 'SKU',
             'price' => 'Price',
+            'cost' => 'Cost',
             'quantity_on_hand' => 'Quantity',
             'restock_threshold' => 'Restock Threshold',
             'consumable' => 'Consumable',
@@ -1318,6 +1338,10 @@ class ItemImportService
 
         if (isset($mappedRow['price']) && $mappedRow['price'] !== '') {
             $data['price'] = $this->parsePriceValue($mappedRow['price']);
+        }
+
+        if (isset($mappedRow['cost']) && $mappedRow['cost'] !== '') {
+            $data['cost'] = $this->parsePriceValue($mappedRow['cost']);
         }
 
         if (isset($mappedRow['restock_threshold']) && $mappedRow['restock_threshold'] !== '') {

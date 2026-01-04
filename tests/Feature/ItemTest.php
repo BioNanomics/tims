@@ -68,6 +68,66 @@ class ItemTest extends TestCase
         ]);
     }
 
+    public function test_admin_can_create_item_with_cost(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $response = $this->actingAs($user)->post(route('locations.items.store', $location), [
+            'name' => 'Test Item with Cost',
+            'sku' => 'SKU-002',
+            'price' => 99.99,
+            'cost' => 75.50,
+            'quantity_on_hand' => 10,
+            'restock_threshold' => 5,
+            'consumable' => false,
+            'storage_location' => 'Shelf A1',
+        ]);
+
+        $response->assertRedirect(route('locations.items.index', $location));
+
+        $this->assertDatabaseHas('items', [
+            'location_id' => $location->id,
+            'name' => 'Test Item with Cost',
+            'sku' => 'SKU-002',
+            'price' => '99.99',
+            'cost' => '75.50',
+            'quantity_on_hand' => 10,
+        ]);
+    }
+
+    public function test_admin_can_update_item_cost(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $item = $location->items()->create([
+            'name' => 'Test Item',
+            'price' => 100.00,
+            'cost' => 80.00,
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $response = $this->actingAs($user)->patch(route('locations.items.update', [$location, $item]), [
+            'name' => 'Test Item',
+            'price' => 110.00,
+            'cost' => 85.00,
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $response->assertRedirect(route('locations.items.show', [$location, $item]));
+
+        $this->assertDatabaseHas('items', [
+            'id' => $item->id,
+            'price' => '110.00',
+            'cost' => '85.00',
+        ]);
+    }
+
     public function test_admin_can_delete_item(): void
     {
         $user = User::factory()->create();
