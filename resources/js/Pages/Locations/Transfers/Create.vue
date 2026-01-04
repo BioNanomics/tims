@@ -97,7 +97,7 @@ const loadingMatches = ref(false);
 
 // Multi-item selection support
 const selectedItems = ref<SelectedItem[]>([]);
-const currentItemId = ref<number | string | null>(null);
+const currentItemId = ref<number | string | null>(props.preselectedItemId ?? null);
 const currentQuantity = ref<number>(1);
 const currentTransferType = ref<'permanent' | 'loan'>('permanent');
 const currentExpectedReturnAt = ref<string>('');
