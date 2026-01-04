@@ -6,10 +6,11 @@ import SecondaryButton from '@/Components/SecondaryButton.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
 import TextInput from '@/Components/TextInput.vue';
+import SearchableSelect from '@/Components/SearchableSelect.vue';
 import { computed, reactive } from 'vue';
 
 interface Location { id: number; name: string }
-interface Item { id: number; name: string; sku: string | null; quantity_on_hand: number; price?: number | null }
+interface Item { id: number; name: string; sku: string | null; quantity_on_hand: number; price?: number | null; vendor_item_numbers?: string[] }
 interface SuggestedMatch extends Item { confidence?: number }
 interface TransferItemData {
   id: number
@@ -318,13 +319,12 @@ const allItemsConfigured = computed(() => {
                           Merge with Existing Item
                         </label>
                         <div v-if="itemForm.completion_option === 'merge_manual'" class="mt-3" @click.stop>
-                          <select v-model="itemForm.merge_with_item_id"
-                                  class="block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm">
-                            <option :value="null">— Select an item —</option>
-                            <option v-for="item in destinationItems" :key="item.id" :value="item.id">
-                              {{ item.name }}<span v-if="item.sku"> ({{ item.sku }})</span> — {{ item.quantity_on_hand }} units
-                            </option>
-                          </select>
+                          <SearchableSelect
+                            v-model="itemForm.merge_with_item_id"
+                            :options="destinationItems"
+                            placeholder="Search by name, SKU, or vendor item #..."
+                            empty-message="No items available at this location"
+                          />
                         </div>
                       </div>
                     </div>

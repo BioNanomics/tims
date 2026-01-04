@@ -16,6 +16,37 @@ use Inertia\Response;
 class TransferController extends Controller
 {
     /**
+     * Get destination items with vendor item numbers for searchable dropdown.
+     * Returns items with id, name, sku, quantity_on_hand, price, and vendor_item_numbers.
+     *
+     * @param  int  $locationId
+     * @return array<int, array{id: int, name: string, sku: string|null, quantity_on_hand: int, price: string|null, vendor_item_numbers: array<string>}>
+     */
+    protected function getDestinationItemsWithVendors(int $locationId): array
+    {
+        return Item::where('location_id', $locationId)
+            ->with('vendors:id,name')
+            ->select(['id', 'name', 'sku', 'quantity_on_hand', 'price'])
+            ->orderBy('name')
+            ->get()
+            ->map(function ($item) {
+                return [
+                    'id' => $item->id,
+                    'name' => $item->name,
+                    'sku' => $item->sku,
+                    'quantity_on_hand' => $item->quantity_on_hand,
+                    'price' => $item->price,
+                    'vendor_item_numbers' => $item->vendors
+                        ->pluck('pivot.item_number')
+                        ->filter()
+                        ->values()
+                        ->toArray(),
+                ];
+            })
+            ->toArray();
+    }
+
+    /**
      * Display a listing of transfers for a location.
      */
     public function index(Request $request, Location $location): Response
@@ -738,12 +769,8 @@ class TransferController extends Controller
             }
         }
 
-        // Get all destination items for manual selection
-        $destinationItems = Item::where('location_id', $location->id)
-            ->select(['id', 'name', 'sku', 'quantity_on_hand', 'price'])
-            ->orderBy('name')
-            ->get()
-            ->toArray();
+        // Get all destination items for manual selection (with vendor item numbers for search)
+        $destinationItems = $this->getDestinationItemsWithVendors($location->id);
 
         // Build per-item data with suggested matches
         $itemsWithSuggestions = [];
@@ -867,12 +894,8 @@ class TransferController extends Controller
             in_array($transfer->status, ['pending', 'approved']);
 
         if ($canConfigureMergeSettings) {
-            // Get all destination items for manual selection
-            $destinationItems = Item::where('location_id', $location->id)
-                ->select(['id', 'name', 'sku', 'quantity_on_hand', 'price'])
-                ->orderBy('name')
-                ->get()
-                ->toArray();
+            // Get all destination items for manual selection (with vendor item numbers for search)
+            $destinationItems = $this->getDestinationItemsWithVendors($location->id);
 
             // Build per-item data with suggested matches
             foreach ($transfer->transferItems as $transferItem) {
@@ -1987,12 +2010,8 @@ class TransferController extends Controller
             }
         }
 
-        // Get all destination items for manual selection
-        $destinationItems = Item::where('location_id', $location->id)
-            ->select(['id', 'name', 'sku', 'quantity_on_hand', 'price'])
-            ->orderBy('name')
-            ->get()
-            ->toArray();
+        // Get all destination items for manual selection (with vendor item numbers for search)
+        $destinationItems = $this->getDestinationItemsWithVendors($location->id);
 
         return response()->json([
             'suggestedMatch' => $suggestedMatch,

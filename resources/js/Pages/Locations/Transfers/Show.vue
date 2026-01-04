@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import { ref, computed } from 'vue';
+import { ref, computed, reactive } from 'vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
@@ -9,6 +9,7 @@ import TextInput from '@/Components/TextInput.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
 import Modal from '@/Components/Modal.vue';
+import SearchableSelect from '@/Components/SearchableSelect.vue';
 import QrcodeVue from 'qrcode.vue';
 
 interface Location {
@@ -93,10 +94,33 @@ interface Item {
     sku: string;
     quantity_on_hand: number;
     price?: number | null;
+    vendor_item_numbers?: string[];
 }
 
 interface SuggestedMatch extends Item {
     confidence: number;
+}
+
+interface TransferItemData {
+    id: number;
+    source_item: {
+        id: number;
+        name: string;
+        sku: string | null;
+        price: number | null;
+        quantity_on_hand: number;
+        notes?: string | null;
+    } | null;
+    quantity: number;
+    quantity_approved: number | null;
+    completion_option: string | null;
+    merge_with_item_id: number | null;
+    new_item_name: string | null;
+    new_item_sku: string | null;
+    new_item_price: number | null;
+    new_item_notes: string | null;
+    receipt_configured_at: string | null;
+    suggested_match: SuggestedMatch | null;
 }
 
 const props = defineProps<{
@@ -104,6 +128,7 @@ const props = defineProps<{
     transfer: Transfer;
     destinationItems: Item[];
     suggestedMatch: SuggestedMatch | null;
+    transferItemsData?: TransferItemData[];
     trustAccountBalance: number | null;
     otherLocationName: string;
     transferValue: number;
@@ -310,7 +335,79 @@ const completeForm = useForm({
     create_new_item: getDefaultCompletionOption() === 'create_new',
     // Fields for creating new item - pre-filled from existing config or source item
     ...getInitialNewItemFields(),
+    // Multi-item support - items array will be populated on submit
+    items: [] as ItemFormState[],
 });
+
+// Per-item form state interface for multi-item transfers
+interface ItemFormState {
+    transfer_item_id: number;
+    completion_option: 'merge_suggested' | 'merge_manual' | 'create_new';
+    merge_with_item_id: number | null;
+    new_item_name: string;
+    new_item_sku: string;
+    new_item_price: number | null;
+    new_item_notes: string;
+}
+
+// Get default option for a specific transfer item
+const getDefaultItemOption = (item: TransferItemData): 'merge_suggested' | 'merge_manual' | 'create_new' => {
+    if (item.completion_option) {
+        return item.completion_option as 'merge_suggested' | 'merge_manual' | 'create_new';
+    }
+    if (item.suggested_match && item.suggested_match.confidence >= 70) {
+        return 'merge_suggested';
+    }
+    return 'create_new';
+};
+
+// Per-item form state for multi-item transfers
+const itemForms = reactive<ItemFormState[]>(
+    (props.transferItemsData ?? []).map(item => ({
+        transfer_item_id: item.id,
+        completion_option: getDefaultItemOption(item),
+        merge_with_item_id: item.merge_with_item_id ?? item.suggested_match?.id ?? null,
+        new_item_name: item.new_item_name ?? item.source_item?.name ?? '',
+        new_item_sku: item.new_item_sku ?? item.source_item?.sku ?? '',
+        new_item_price: item.new_item_price ?? item.source_item?.price ?? null,
+        new_item_notes: item.new_item_notes ?? '',
+    }))
+);
+
+// Multi-item detection computed properties
+const hasMultipleItems = computed(() => (props.transferItemsData?.length ?? 0) > 1);
+const itemCount = computed(() => props.transferItemsData?.length ?? (props.transfer.transfer_items?.length ?? 1));
+
+// Check if all items are configured for multi-item transfers
+const allItemsConfigured = computed(() => {
+    if (!props.transferItemsData || props.transferItemsData.length === 0) {
+        // Fallback to legacy single-item validation
+        if (completeForm.completion_option === 'create_new') {
+            return !!completeForm.new_item_name;
+        }
+        if (completeForm.completion_option === 'merge_suggested' || completeForm.completion_option === 'merge_manual') {
+            return !!completeForm.merge_with_item_id;
+        }
+        return false;
+    }
+    return itemForms.every(item => {
+        if (item.completion_option === 'create_new') {
+            return !!item.new_item_name;
+        }
+        if (item.completion_option === 'merge_suggested' || item.completion_option === 'merge_manual') {
+            return !!item.merge_with_item_id;
+        }
+        return false;
+    });
+});
+
+// Get confidence color for match percentage
+const getConfidenceColor = (confidence: number): string => {
+    if (confidence >= 90) return 'bg-green-100 text-green-800';
+    if (confidence >= 70) return 'bg-green-100 text-green-700';
+    if (confidence >= 50) return 'bg-yellow-100 text-yellow-800';
+    return 'bg-gray-100 text-gray-700';
+};
 
 // Form for receiver approval with receipt configuration
 const receiverApprovalForm = useForm({
@@ -355,6 +452,35 @@ const shouldShowPriceConfirmation = computed(() => {
 const hasPendingPriceOverride = computed(() => {
     return props.transfer.awaiting_price_override_approval;
 });
+
+// Computed: Should show unified receiver approval + price override section
+// This is true when receiver needs to approve BOTH the transfer AND a price override
+const needsUnifiedReceiverApproval = computed(() => {
+    return props.canReceiverApprove &&
+           hasPendingPriceOverride.value &&
+           props.isDestination &&
+           props.canApprovePriceOverride &&
+           props.transfer.status === 'pending';
+});
+
+// Combined approval: approve both transfer and price override in one action
+const approveTransferAndPriceOverride = () => {
+    if (confirm('Accept the transfer with the sender\'s proposed price?')) {
+        // First approve the price override, which will trigger the receiver approval flow
+        useForm({}).post(route('locations.transfers.approve-price-override', [props.location.id, props.transfer.id]), {
+            preserveScroll: true,
+        });
+    }
+};
+
+// Reject combined: reject the transfer (rejects price override which cancels transfer)
+const rejectTransferAndPriceOverride = () => {
+    if (confirm('Reject the sender\'s proposed price? The transfer will be cancelled.')) {
+        useForm({}).post(route('locations.transfers.reject-price-override', [props.location.id, props.transfer.id]), {
+            preserveScroll: true,
+        });
+    }
+};
 
 // Submit price confirmation (sender confirms calculated price)
 const confirmPrice = () => {
@@ -466,7 +592,7 @@ const cancel = () => {
     }
 };
 
-// Handle completion option change
+// Handle completion option change (legacy single-item)
 const handleCompletionOptionChange = (option: string) => {
     completeForm.completion_option = option;
 
@@ -490,9 +616,40 @@ const handleCompletionOptionChange = (option: string) => {
     }
 };
 
+// Handle per-item completion option change (multi-item)
+const handleItemCompletionOptionChange = (index: number, option: 'merge_suggested' | 'merge_manual' | 'create_new') => {
+    const itemForm = itemForms[index];
+    const transferItem = props.transferItemsData?.[index];
+    if (!itemForm || !transferItem) return;
+
+    itemForm.completion_option = option;
+
+    if (option === 'merge_suggested' && transferItem.suggested_match) {
+        itemForm.merge_with_item_id = transferItem.suggested_match.id;
+    } else if (option === 'merge_manual') {
+        itemForm.merge_with_item_id = null;
+    } else if (option === 'create_new') {
+        itemForm.merge_with_item_id = null;
+        if (transferItem.source_item) {
+            itemForm.new_item_name = transferItem.source_item.name;
+            itemForm.new_item_sku = transferItem.source_item.sku || '';
+            itemForm.new_item_price = transferItem.source_item.price ?? null;
+            itemForm.new_item_notes = '';
+        }
+    }
+};
+
 const complete = () => {
     console.log('Complete function called');
-    console.log('Form data:', completeForm.data());
+    // For multi-item transfers, populate the items array from itemForms
+    if (props.transferItemsData && props.transferItemsData.length > 0) {
+        completeForm.items = itemForms.map(item => ({ ...item }));
+        console.log('Multi-item form data:', completeForm.data());
+    } else {
+        // Legacy single-item
+        completeForm.create_new_item = completeForm.completion_option === 'create_new';
+        console.log('Single-item form data:', completeForm.data());
+    }
     completeForm.post(route('locations.transfers.complete', [props.location.id, props.transfer.id]), {
         onSuccess: () => {
             console.log('Transfer completed successfully');
@@ -552,6 +709,201 @@ const getStatusColor = (status: string) => {
         </template>
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8 space-y-6">
+                <!-- ============================================================ -->
+                <!-- PENDING ACTIONS SECTION - All actionable items at the top    -->
+                <!-- ============================================================ -->
+
+                <!-- Sender Approval Action (when canSenderApprove and not showing price confirmation) -->
+                <div v-if="canSenderApprove && !shouldShowPriceConfirmation && transfer.status === 'pending'" class="overflow-hidden bg-gradient-to-r from-emerald-500 to-emerald-600 shadow-xl sm:rounded-xl border-2 border-emerald-400">
+                    <div class="p-8">
+                        <div class="flex items-start gap-6">
+                            <div class="flex h-12 w-12 items-center justify-center rounded-full bg-white/20 flex-shrink-0">
+                                <svg class="h-7 w-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                            </div>
+                            <div class="flex-1">
+                                <h3 class="text-2xl font-bold text-white mb-2">Action Required: Approve as Sender</h3>
+                                <p class="text-lg text-emerald-100 leading-relaxed mb-4">
+                                    {{ transfer.destination_location?.name || 'The receiver' }} is requesting items from your inventory.
+                                    Review and approve this transfer to proceed.
+                                </p>
+                                <div class="flex flex-col sm:flex-row gap-3">
+                                    <button
+                                        @click="senderApprove"
+                                        class="inline-flex items-center justify-center px-6 py-3 bg-white border border-transparent rounded-lg font-bold text-emerald-600 hover:bg-emerald-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white transition-all shadow-lg"
+                                    >
+                                        <svg class="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                                        </svg>
+                                        Approve Transfer
+                                    </button>
+                                    <button
+                                        @click="reject"
+                                        class="inline-flex items-center justify-center px-6 py-3 bg-red-500 border border-transparent rounded-lg font-bold text-white hover:bg-red-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 transition-all shadow-lg"
+                                    >
+                                        <svg class="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                                        </svg>
+                                        Reject Transfer
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- UNIFIED: Receiver Approval + Price Override (when both needed) -->
+                <div v-if="needsUnifiedReceiverApproval" class="overflow-hidden bg-gradient-to-r from-violet-500 to-purple-600 shadow-xl sm:rounded-xl border-2 border-violet-400">
+                    <div class="p-8">
+                        <div class="flex items-start gap-6">
+                            <div class="flex h-12 w-12 items-center justify-center rounded-full bg-white/20 flex-shrink-0">
+                                <svg class="h-7 w-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                            </div>
+                            <div class="flex-1">
+                                <h3 class="text-2xl font-bold text-white mb-2">Action Required: Approve Transfer & Price</h3>
+                                <p class="text-lg text-violet-100 leading-relaxed mb-4">
+                                    {{ transfer.source_location?.name || 'The sender' }} is transferring items to your inventory and has proposed a custom price.
+                                    Review the details below and approve both the transfer and pricing in one step.
+                                </p>
+
+                                <!-- Approval Status Summary -->
+                                <div class="bg-white/10 rounded-lg p-4 mb-4">
+                                    <h4 class="text-white font-medium mb-3">Transfer Status</h4>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <!-- Sender Status -->
+                                        <div class="flex items-center gap-2">
+                                            <svg v-if="transfer.sender_approved_at" class="h-5 w-5 text-green-300 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                                            </svg>
+                                            <svg v-else class="h-5 w-5 text-violet-300 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                            </svg>
+                                            <div>
+                                                <p class="text-white text-sm font-medium">
+                                                    Sender: {{ transfer.source_location?.name || 'Awaiting pairing' }}
+                                                </p>
+                                                <p class="text-violet-200 text-xs">
+                                                    <template v-if="transfer.sender_approved_at">
+                                                        Approved{{ transfer.sender_approved_by ? ` by ${transfer.sender_approved_by.name}` : '' }}
+                                                    </template>
+                                                    <template v-else>Awaiting approval</template>
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <!-- Receiver Status (You) -->
+                                        <div class="flex items-center gap-2">
+                                            <svg class="h-5 w-5 text-amber-300 flex-shrink-0 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                            </svg>
+                                            <div>
+                                                <p class="text-white text-sm font-medium">
+                                                    Receiver: {{ transfer.destination_location?.name }} <span class="text-amber-300">(You)</span>
+                                                </p>
+                                                <p class="text-amber-200 text-xs">Your approval needed</p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <!-- Initiated By -->
+                                    <div class="mt-3 pt-3 border-t border-white/20">
+                                        <p class="text-violet-200 text-xs">
+                                            Initiated by {{ transfer.requested_by?.name || 'Unknown' }}
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <!-- Price Comparison -->
+                                <div class="bg-white/10 rounded-lg p-4 mb-4">
+                                    <h4 class="text-white font-medium mb-3">Price Details</h4>
+                                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                        <div>
+                                            <p class="text-violet-200 text-sm">Original Calculated Price</p>
+                                            <p class="text-white text-xl font-bold">{{ formatCurrency(transfer.calculated_charge_amount) }}</p>
+                                        </div>
+                                        <div>
+                                            <p class="text-violet-200 text-sm">Sender's Proposed Price</p>
+                                            <p class="text-white text-xl font-bold">{{ formatCurrency(transfer.override_charge_amount) }}</p>
+                                        </div>
+                                        <div>
+                                            <p class="text-violet-200 text-sm">Difference</p>
+                                            <p :class="[
+                                                'text-xl font-bold',
+                                                priceDifference && priceDifference > 0 ? 'text-red-300' : 'text-green-300'
+                                            ]">
+                                                {{ priceDifference && priceDifference > 0 ? '+' : '' }}{{ formatCurrency(priceDifference) }}
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Unified Action Buttons -->
+                                <div class="flex flex-col sm:flex-row gap-3">
+                                    <button
+                                        @click="approveTransferAndPriceOverride"
+                                        class="inline-flex items-center justify-center px-6 py-3 bg-white border border-transparent rounded-lg font-bold text-violet-600 hover:bg-violet-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white transition-all shadow-lg"
+                                    >
+                                        <svg class="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                                        </svg>
+                                        Accept Transfer & Price
+                                    </button>
+                                    <button
+                                        @click="rejectTransferAndPriceOverride"
+                                        class="inline-flex items-center justify-center px-6 py-3 bg-red-500 border border-transparent rounded-lg font-bold text-white hover:bg-red-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 transition-all shadow-lg"
+                                    >
+                                        <svg class="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                                        </svg>
+                                        Reject Transfer
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Receiver Approval Action (when canReceiverApprove and not needsReceiptConfig and NO price override pending - trusted transfers) -->
+                <div v-if="canReceiverApprove && !needsReceiptConfig && !needsUnifiedReceiverApproval && transfer.status === 'pending'" class="overflow-hidden bg-gradient-to-r from-emerald-500 to-emerald-600 shadow-xl sm:rounded-xl border-2 border-emerald-400">
+                    <div class="p-8">
+                        <div class="flex items-start gap-6">
+                            <div class="flex h-12 w-12 items-center justify-center rounded-full bg-white/20 flex-shrink-0">
+                                <svg class="h-7 w-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                            </div>
+                            <div class="flex-1">
+                                <h3 class="text-2xl font-bold text-white mb-2">Action Required: Approve as Receiver</h3>
+                                <p class="text-lg text-emerald-100 leading-relaxed mb-4">
+                                    {{ transfer.source_location?.name || 'The sender' }} is transferring items to your inventory.
+                                    Review and approve this transfer to proceed.
+                                </p>
+                                <div class="flex flex-col sm:flex-row gap-3">
+                                    <button
+                                        @click="receiverApprove"
+                                        class="inline-flex items-center justify-center px-6 py-3 bg-white border border-transparent rounded-lg font-bold text-emerald-600 hover:bg-emerald-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white transition-all shadow-lg"
+                                    >
+                                        <svg class="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                                        </svg>
+                                        Approve Transfer
+                                    </button>
+                                    <button
+                                        @click="reject"
+                                        class="inline-flex items-center justify-center px-6 py-3 bg-red-500 border border-transparent rounded-lg font-bold text-white hover:bg-red-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 transition-all shadow-lg"
+                                    >
+                                        <svg class="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                                        </svg>
+                                        Reject Transfer
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Receipt configuration CTA for ad-hoc destination -->
                 <div v-if="needsReceiptConfig" class="overflow-hidden bg-gradient-to-r from-indigo-500 to-indigo-600 shadow-xl sm:rounded-xl border-2 border-indigo-400">
                     <div class="p-8">
@@ -754,8 +1106,8 @@ const getStatusColor = (status: string) => {
                     </div>
                 </div>
 
-                <!-- Price Override Approval Section (for receiver when sender proposed different price) -->
-                <div v-if="hasPendingPriceOverride && isDestination && canApprovePriceOverride" class="overflow-hidden bg-gradient-to-r from-blue-500 to-blue-600 shadow-xl sm:rounded-xl border-2 border-blue-400">
+                <!-- Price Override Approval Section (for receiver when sender proposed different price, but NOT when unified approval is shown) -->
+                <div v-if="hasPendingPriceOverride && isDestination && canApprovePriceOverride && !needsUnifiedReceiverApproval" class="overflow-hidden bg-gradient-to-r from-blue-500 to-blue-600 shadow-xl sm:rounded-xl border-2 border-blue-400">
                     <div class="p-8">
                         <div class="flex items-start gap-6">
                             <div class="flex h-12 w-12 items-center justify-center rounded-full bg-white/20 flex-shrink-0">
@@ -815,6 +1167,385 @@ const getStatusColor = (status: string) => {
                                 </div>
                             </div>
                         </div>
+                    </div>
+                </div>
+
+                <!-- Approved Actions (Destination can complete/receive items) -->
+                <!-- Also shown for pending transfers where receiver has approved (to configure merge settings) -->
+                <!-- Only show if canComplete AND (user is at destination OR is global admin at destination) -->
+                <div v-if="canComplete && (isDestination || (isGlobalAdmin && !isSource))" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div class="p-6">
+                        <h3 class="text-lg font-medium text-gray-900 mb-4">
+                            {{ transfer.status === 'approved' ? 'Receive Items' : 'Configure Receipt Settings' }}
+                            <span v-if="isGlobalAdmin && !isDestination" class="text-sm font-normal text-indigo-600">(Admin Override)</span>
+                        </h3>
+
+                        <!-- Show indicator if receipt settings are already configured -->
+                        <div v-if="transfer.receipt_configured_at && transfer.status === 'pending'" class="mb-4 rounded-md bg-blue-50 border border-blue-200 p-3">
+                            <div class="flex items-start">
+                                <svg class="h-5 w-5 text-blue-400 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                                <div class="ml-3">
+                                    <p class="text-sm text-blue-800">
+                                        Receipt settings already configured. You can update them below if needed.
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <p class="text-sm text-gray-600 mb-6">
+                            <template v-if="transfer.status === 'approved'">
+                                Receive {{ transfer.quantity_approved }} units of
+                                <span class="font-semibold">{{ transfer.transfer_items?.[0]?.source_item?.name }}</span>
+                                from {{ transfer.source_location?.name || 'source location' }}.
+                            </template>
+                            <template v-else-if="transfer.receiver_approved_at">
+                                Configure how you want to receive {{ transfer.quantity_requested }} units of
+                                <span class="font-semibold">{{ transfer.transfer_items?.[0]?.source_item?.name }}</span>
+                                from {{ transfer.source_location?.name || 'source location' }}.
+                                The transfer will be completed automatically when the sender approves.
+                            </template>
+                            <template v-else>
+                                Configure how you want to receive {{ transfer.quantity_requested }} units of
+                                <span class="font-semibold">{{ transfer.transfer_items?.[0]?.source_item?.name }}</span>
+                                from {{ transfer.source_location?.name || 'source location' }}.
+                                You can approve the transfer after configuring these settings.
+                            </template>
+                        </p>
+
+                        <form @submit.prevent="complete" class="space-y-6">
+                            <!-- Multi-item header -->
+                            <div v-if="hasMultipleItems" class="bg-indigo-50 border border-indigo-200 rounded-lg p-4 mb-4">
+                                <div class="flex items-center gap-2">
+                                    <svg class="h-5 w-5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                                    </svg>
+                                    <span class="font-medium text-indigo-900">Multi-Item Transfer</span>
+                                    <span class="text-sm text-indigo-700">({{ itemCount }} items)</span>
+                                </div>
+                                <p class="mt-1 text-sm text-indigo-700">Configure how you want to receive each item below.</p>
+                            </div>
+
+                            <!-- Single-item Source Details (legacy) -->
+                            <div v-if="!hasMultipleItems" class="bg-gray-50 p-4 rounded-md border border-gray-200">
+                                <h4 class="text-sm font-medium text-gray-700 mb-2">Source Item Details</h4>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                                    <div>
+                                        <span class="text-gray-500">Name:</span>
+                                        <span class="ml-2 font-medium">{{ transfer.transfer_items?.[0]?.source_item?.name }}</span>
+                                    </div>
+                                    <div>
+                                        <span class="text-gray-500">SKU:</span>
+                                        <span class="ml-2 font-medium">{{ transfer.transfer_items?.[0]?.source_item?.sku || 'N/A' }}</span>
+                                    </div>
+                                    <div>
+                                        <span class="text-gray-500">Price:</span>
+                                        <span class="ml-2 font-medium">{{ formatCurrency(transfer.transfer_items?.[0]?.source_item?.price ?? null) }}</span>
+                                    </div>
+                                    <div>
+                                        <span class="text-gray-500">Quantity:</span>
+                                        <span class="ml-2 font-medium">{{ transfer.quantity_approved }}</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Multi-item Configuration -->
+                            <div v-if="hasMultipleItems" class="space-y-6">
+                                <div v-for="(itemForm, index) in itemForms" :key="itemForm.transfer_item_id" class="space-y-4">
+                                    <!-- Item Header -->
+                                    <div class="flex items-center gap-3 pb-2" :class="{ 'border-t pt-6': index > 0 }">
+                                        <div class="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-100 text-indigo-700 font-semibold text-sm">
+                                            {{ index + 1 }}
+                                        </div>
+                                        <div class="flex-1">
+                                            <h4 class="text-lg font-semibold text-gray-900">
+                                                {{ transferItemsData?.[index]?.source_item?.name ?? 'Unknown Item' }}
+                                            </h4>
+                                            <p class="text-sm text-gray-500">
+                                                Quantity: {{ transferItemsData?.[index]?.quantity ?? 0 }}
+                                                <span v-if="transferItemsData?.[index]?.source_item?.sku"> · SKU: {{ transferItemsData[index].source_item?.sku }}</span>
+                                                <span v-if="transferItemsData?.[index]?.source_item?.price"> · {{ formatCurrency(transferItemsData[index].source_item?.price ?? null) }}</span>
+                                            </p>
+                                        </div>
+                                        <span v-if="transferItemsData?.[index]?.receipt_configured_at" class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                            Configured
+                                        </span>
+                                    </div>
+
+                                    <!-- Receipt Options for this item -->
+                                    <div class="space-y-3 pl-11">
+                                        <!-- Option 1: Merge with Suggested Match (if available) -->
+                                        <div v-if="transferItemsData?.[index]?.suggested_match"
+                                             class="border rounded-lg p-4 cursor-pointer transition-all"
+                                             :class="itemForm.completion_option === 'merge_suggested'
+                                                 ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500'
+                                                 : 'border-gray-300 hover:border-indigo-300'"
+                                             @click="handleItemCompletionOptionChange(index, 'merge_suggested')">
+                                            <div class="flex items-start gap-3">
+                                                <input type="radio" :id="`merge_suggested_${index}`" value="merge_suggested"
+                                                       v-model="itemForm.completion_option"
+                                                       @change="handleItemCompletionOptionChange(index, 'merge_suggested')"
+                                                       class="mt-1 text-indigo-600 focus:ring-indigo-500" />
+                                                <div class="flex-1">
+                                                    <div class="flex items-center gap-2">
+                                                        <label :for="`merge_suggested_${index}`" class="font-medium text-gray-900 cursor-pointer">
+                                                            Merge with Suggested Match
+                                                        </label>
+                                                        <span :class="['inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold', getConfidenceColor(transferItemsData[index].suggested_match?.confidence ?? 0)]">
+                                                            {{ transferItemsData[index].suggested_match?.confidence ?? 0 }}% match
+                                                        </span>
+                                                    </div>
+                                                    <p class="mt-1 text-sm text-gray-600">
+                                                        {{ transferItemsData[index].suggested_match?.name }}
+                                                        <span v-if="transferItemsData[index].suggested_match?.sku" class="text-gray-500">({{ transferItemsData[index].suggested_match?.sku }})</span>
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <!-- Option 2: Manual Merge -->
+                                        <div v-if="destinationItems.length > 0"
+                                             class="border rounded-lg p-4 transition-all"
+                                             :class="itemForm.completion_option === 'merge_manual'
+                                                 ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500'
+                                                 : 'border-gray-300 hover:border-indigo-300'">
+                                            <div class="flex items-start gap-3">
+                                                <input type="radio" :id="`merge_manual_${index}`" value="merge_manual"
+                                                       v-model="itemForm.completion_option"
+                                                       @change="handleItemCompletionOptionChange(index, 'merge_manual')"
+                                                       class="mt-1 text-indigo-600 focus:ring-indigo-500" />
+                                                <div class="flex-1">
+                                                    <label :for="`merge_manual_${index}`" class="font-medium text-gray-900 cursor-pointer"
+                                                           @click="handleItemCompletionOptionChange(index, 'merge_manual')">
+                                                        Merge with Different Existing Item
+                                                    </label>
+                                                    <div v-if="itemForm.completion_option === 'merge_manual'" class="mt-3" @click.stop>
+                                                        <SearchableSelect
+                                                            v-model="itemForm.merge_with_item_id"
+                                                            :options="destinationItems"
+                                                            placeholder="Search by name, SKU, or vendor item #..."
+                                                            empty-message="No items available at this location"
+                                                        />
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <!-- Option 3: Create New Item -->
+                                        <div class="border rounded-lg p-4 transition-all"
+                                             :class="itemForm.completion_option === 'create_new'
+                                                 ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500'
+                                                 : 'border-gray-300 hover:border-indigo-300'">
+                                            <div class="flex items-start gap-3">
+                                                <input type="radio" :id="`create_new_${index}`" value="create_new"
+                                                       v-model="itemForm.completion_option"
+                                                       @change="handleItemCompletionOptionChange(index, 'create_new')"
+                                                       class="mt-1 text-indigo-600 focus:ring-indigo-500" />
+                                                <div class="flex-1">
+                                                    <label :for="`create_new_${index}`" class="font-medium text-gray-900 cursor-pointer"
+                                                           @click="handleItemCompletionOptionChange(index, 'create_new')">
+                                                        Create as New Item
+                                                    </label>
+                                                    <div v-if="itemForm.completion_option === 'create_new'" class="mt-4 space-y-3" @click.stop>
+                                                        <div>
+                                                            <InputLabel :for="`new_item_name_${index}`" value="Item Name *" />
+                                                            <TextInput :id="`new_item_name_${index}`" v-model="itemForm.new_item_name"
+                                                                        type="text" class="mt-1 block w-full" required />
+                                                        </div>
+                                                        <div class="grid grid-cols-2 gap-3">
+                                                            <div>
+                                                                <InputLabel :for="`new_item_sku_${index}`" value="SKU" />
+                                                                <TextInput :id="`new_item_sku_${index}`" v-model="itemForm.new_item_sku"
+                                                                            type="text" class="mt-1 block w-full" />
+                                                            </div>
+                                                            <div>
+                                                                <InputLabel :for="`new_item_price_${index}`" value="Price" />
+                                                                <TextInput :id="`new_item_price_${index}`" v-model="itemForm.new_item_price"
+                                                                            type="number" step="0.01" class="mt-1 block w-full" />
+                                                            </div>
+                                                        </div>
+                                                        <div>
+                                                            <InputLabel :for="`new_item_notes_${index}`" value="Notes" />
+                                                            <textarea :id="`new_item_notes_${index}`" v-model="itemForm.new_item_notes"
+                                                                      rows="2" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500"></textarea>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Single-item Completion Options (legacy) -->
+                            <div v-if="!hasMultipleItems" class="space-y-4">
+                                <h4 class="text-sm font-medium text-gray-900">How would you like to receive these items?</h4>
+
+                                <!-- Option 1: Merge with Suggested Match (if available) -->
+                                <div v-if="suggestedMatch"
+                                     class="border rounded-lg p-4 cursor-pointer transition-all"
+                                     :class="completeForm.completion_option === 'merge_suggested'
+                                         ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500'
+                                         : 'border-gray-300 hover:border-indigo-300'"
+                                     @click="handleCompletionOptionChange('merge_suggested')">
+                                    <div class="flex items-start gap-3">
+                                        <input
+                                            type="radio"
+                                            id="merge_suggested"
+                                            :value="'merge_suggested'"
+                                            v-model="completeForm.completion_option"
+                                            @change="handleCompletionOptionChange('merge_suggested')"
+                                            class="mt-1 text-indigo-600 focus:ring-indigo-500"
+                                        />
+                                        <div class="flex-1">
+                                            <label for="merge_suggested" class="block font-medium text-gray-900 cursor-pointer">
+                                                Merge with Suggested Match
+                                                <span class="ml-2 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                                    {{ suggestedMatch.confidence }}% match
+                                                </span>
+                                            </label>
+                                            <div class="mt-2 text-sm text-gray-600 space-y-1">
+                                                <div><span class="font-medium">Item:</span> {{ suggestedMatch.name }}</div>
+                                                <div><span class="font-medium">SKU:</span> {{ suggestedMatch.sku || 'N/A' }}</div>
+                                                <div><span class="font-medium">Current Quantity:</span> {{ suggestedMatch.quantity_on_hand }}</div>
+                                                <div><span class="font-medium">Price:</span> {{ formatCurrency(suggestedMatch.price ?? null) }}</div>
+                                                <div class="text-xs text-gray-500 mt-2">
+                                                    The transferred quantity will be added to this existing item.
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Option 2: Merge with Manual Selection -->
+                                <div v-if="destinationItems.length > 0"
+                                     class="border rounded-lg p-4 transition-all"
+                                     :class="completeForm.completion_option === 'merge_manual'
+                                         ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500'
+                                         : 'border-gray-300 hover:border-indigo-300'">
+                                    <div class="flex items-start gap-3">
+                                        <input
+                                            type="radio"
+                                            id="merge_manual"
+                                            :value="'merge_manual'"
+                                            v-model="completeForm.completion_option"
+                                            @change="handleCompletionOptionChange('merge_manual')"
+                                            class="mt-1 text-indigo-600 focus:ring-indigo-500"
+                                        />
+                                        <div class="flex-1">
+                                            <label for="merge_manual" class="block font-medium text-gray-900 cursor-pointer" @click="handleCompletionOptionChange('merge_manual')">
+                                                Merge with Different Existing Item
+                                            </label>
+                                            <p class="mt-1 text-sm text-gray-600">
+                                                Choose a different item from your inventory to merge with.
+                                            </p>
+
+                                            <!-- Manual item selection dropdown -->
+                                            <div v-if="completeForm.completion_option === 'merge_manual'" class="mt-3" @click.stop>
+                                                <SearchableSelect
+                                                    v-model="completeForm.merge_with_item_id"
+                                                    :options="destinationItems"
+                                                    placeholder="Search by name, SKU, or vendor item #..."
+                                                    empty-message="No items available at this location"
+                                                />
+                                                <InputError :message="completeForm.errors.merge_with_item_id" class="mt-2" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Option 3: Create New Item -->
+                                <div class="border rounded-lg p-4 transition-all"
+                                     :class="completeForm.completion_option === 'create_new'
+                                         ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500'
+                                         : 'border-gray-300 hover:border-indigo-300'">
+                                    <div class="flex items-start gap-3">
+                                        <input
+                                            type="radio"
+                                            id="create_new"
+                                            :value="'create_new'"
+                                            v-model="completeForm.completion_option"
+                                            @change="handleCompletionOptionChange('create_new')"
+                                            class="mt-1 text-indigo-600 focus:ring-indigo-500"
+                                        />
+                                        <div class="flex-1">
+                                            <label for="create_new" class="block font-medium text-gray-900 cursor-pointer" @click="handleCompletionOptionChange('create_new')">
+                                                Create as New Item
+                                            </label>
+                                            <p class="mt-1 text-sm text-gray-600">
+                                                Create a new item in your inventory with these details.
+                                            </p>
+
+                                            <!-- New item creation fields -->
+                                            <div v-if="completeForm.completion_option === 'create_new'" class="mt-4 space-y-3" @click.stop>
+                                                <div>
+                                                    <InputLabel for="new_item_name" value="Item Name *" />
+                                                    <TextInput
+                                                        id="new_item_name"
+                                                        v-model="completeForm.new_item_name"
+                                                        type="text"
+                                                        class="mt-1 block w-full"
+                                                        required
+                                                    />
+                                                    <InputError :message="completeForm.errors.new_item_name" class="mt-2" />
+                                                </div>
+
+                                                <div class="grid grid-cols-2 gap-3">
+                                                    <div>
+                                                        <InputLabel for="new_item_sku" value="SKU" />
+                                                        <TextInput
+                                                            id="new_item_sku"
+                                                            v-model="completeForm.new_item_sku"
+                                                            type="text"
+                                                            class="mt-1 block w-full"
+                                                        />
+                                                        <InputError :message="completeForm.errors.new_item_sku" class="mt-2" />
+                                                    </div>
+
+                                                    <div>
+                                                        <InputLabel for="new_item_price" value="Price" />
+                                                        <TextInput
+                                                            id="new_item_price"
+                                                            v-model="completeForm.new_item_price"
+                                                            type="number"
+                                                            step="0.01"
+                                                            class="mt-1 block w-full"
+                                                        />
+                                                        <InputError :message="completeForm.errors.new_item_price" class="mt-2" />
+                                                    </div>
+                                                </div>
+
+                                                <div>
+                                                    <InputLabel for="new_item_notes" value="Notes" />
+                                                    <textarea
+                                                        id="new_item_notes"
+                                                        v-model="completeForm.new_item_notes"
+                                                        rows="2"
+                                                        class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                                    ></textarea>
+                                                    <InputError :message="completeForm.errors.new_item_notes" class="mt-2" />
+                                                </div>
+
+                                                <p class="text-xs text-gray-500">
+                                                    Fields are pre-filled from the source item. You can modify them as needed.
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Submit Button -->
+                            <div class="flex justify-end pt-4 border-t">
+                                <PrimaryButton
+                                    :disabled="completeForm.processing || !allItemsConfigured"
+                                    class="px-6 min-h-[44px] w-full sm:w-auto justify-center"
+                                >
+                                    {{ transfer.status === 'approved' ? 'Complete Transfer' : 'Save Receipt Settings' }}
+                                </PrimaryButton>
+                            </div>
+                        </form>
                     </div>
                 </div>
 
@@ -1062,8 +1793,8 @@ const getStatusColor = (status: string) => {
                     </div>
                 </div>
 
-                <!-- Approval Status (for pending transfers requiring approval) -->
-                <div v-if="transfer.status === 'pending'" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <!-- Approval Status (for pending transfers requiring approval, hidden when unified section is shown) -->
+                <div v-if="transfer.status === 'pending' && !needsUnifiedReceiverApproval" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Approval Status</h3>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1265,18 +1996,12 @@ const getStatusColor = (status: string) => {
 
                                                 <!-- Manual item selection dropdown -->
                                                 <div v-if="receiverApprovalForm.completion_option === 'merge_manual'" class="mt-3" @click.stop>
-                                                    <select
+                                                    <SearchableSelect
                                                         v-model="receiverApprovalForm.merge_with_item_id"
-                                                        class="block w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm"
-                                                        required
-                                                    >
-                                                        <option :value="null">Select an item...</option>
-                                                        <option v-for="item in destinationItems" :key="item.id" :value="item.id">
-                                                            {{ item.name }}
-                                                            <template v-if="item.sku"> (SKU: {{ item.sku }})</template>
-                                                            - {{ item.quantity_on_hand }} units
-                                                        </option>
-                                                    </select>
+                                                        :options="destinationItems"
+                                                        placeholder="Search by name, SKU, or vendor item #..."
+                                                        empty-message="No items available at this location"
+                                                    />
                                                     <InputError :message="receiverApprovalForm.errors.merge_with_item_id" class="mt-2" />
                                                 </div>
                                             </div>
@@ -1490,252 +2215,6 @@ const getStatusColor = (status: string) => {
                         <SecondaryButton @click="cancel" class="min-h-[44px]">Cancel Request</SecondaryButton>
                     </div>
                 </div>
-
-                <!-- Approved Actions (Destination can complete/receive items) -->
-                <!-- Also shown for pending transfers where receiver has approved (to configure merge settings) -->
-                <!-- Only show if canComplete AND (user is at destination OR is global admin at destination) -->
-                <div v-if="canComplete && (isDestination || (isGlobalAdmin && !isSource))" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
-                    <div class="p-6">
-                        <h3 class="text-lg font-medium text-gray-900 mb-4">
-                            {{ transfer.status === 'approved' ? 'Receive Items' : 'Configure Receipt Settings' }}
-                            <span v-if="isGlobalAdmin && !isDestination" class="text-sm font-normal text-indigo-600">(Admin Override)</span>
-                        </h3>
-
-                        <!-- Show indicator if receipt settings are already configured -->
-                        <div v-if="transfer.receipt_configured_at && transfer.status === 'pending'" class="mb-4 rounded-md bg-blue-50 border border-blue-200 p-3">
-                            <div class="flex items-start">
-                                <svg class="h-5 w-5 text-blue-400 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                </svg>
-                                <div class="ml-3">
-                                    <p class="text-sm text-blue-800">
-                                        Receipt settings already configured. You can update them below if needed.
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <p class="text-sm text-gray-600 mb-6">
-                            <template v-if="transfer.status === 'approved'">
-                                Receive {{ transfer.quantity_approved }} units of
-                                <span class="font-semibold">{{ transfer.transfer_items?.[0]?.source_item?.name }}</span>
-                                from {{ transfer.source_location?.name || 'source location' }}.
-                            </template>
-                            <template v-else-if="transfer.receiver_approved_at">
-                                Configure how you want to receive {{ transfer.quantity_requested }} units of
-                                <span class="font-semibold">{{ transfer.transfer_items?.[0]?.source_item?.name }}</span>
-                                from {{ transfer.source_location?.name || 'source location' }}.
-                                The transfer will be completed automatically when the sender approves.
-                            </template>
-                            <template v-else>
-                                Configure how you want to receive {{ transfer.quantity_requested }} units of
-                                <span class="font-semibold">{{ transfer.transfer_items?.[0]?.source_item?.name }}</span>
-                                from {{ transfer.source_location?.name || 'source location' }}.
-                                You can approve the transfer after configuring these settings.
-                            </template>
-                        </p>
-
-                        <form @submit.prevent="complete" class="space-y-6">
-                            <!-- Source Item Details -->
-                            <div class="bg-gray-50 p-4 rounded-md border border-gray-200">
-                                <h4 class="text-sm font-medium text-gray-700 mb-2">Source Item Details</h4>
-                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-                                    <div>
-                                        <span class="text-gray-500">Name:</span>
-                                        <span class="ml-2 font-medium">{{ transfer.transfer_items?.[0]?.source_item?.name }}</span>
-                                    </div>
-                                    <div>
-                                        <span class="text-gray-500">SKU:</span>
-                                        <span class="ml-2 font-medium">{{ transfer.transfer_items?.[0]?.source_item?.sku || 'N/A' }}</span>
-                                    </div>
-                                    <div>
-                                        <span class="text-gray-500">Price:</span>
-                                        <span class="ml-2 font-medium">{{ formatCurrency(transfer.transfer_items?.[0]?.source_item?.price ?? null) }}</span>
-                                    </div>
-                                    <div>
-                                        <span class="text-gray-500">Quantity:</span>
-                                        <span class="ml-2 font-medium">{{ transfer.quantity_approved }}</span>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Completion Options -->
-                            <div class="space-y-4">
-                                <h4 class="text-sm font-medium text-gray-900">How would you like to receive these items?</h4>
-
-                                <!-- Option 1: Merge with Suggested Match (if available) -->
-                                <div v-if="suggestedMatch"
-                                     class="border rounded-lg p-4 cursor-pointer transition-all"
-                                     :class="completeForm.completion_option === 'merge_suggested'
-                                         ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500'
-                                         : 'border-gray-300 hover:border-indigo-300'"
-                                     @click="handleCompletionOptionChange('merge_suggested')">
-                                    <div class="flex items-start gap-3">
-                                        <input
-                                            type="radio"
-                                            id="merge_suggested"
-                                            :value="'merge_suggested'"
-                                            v-model="completeForm.completion_option"
-                                            @change="handleCompletionOptionChange('merge_suggested')"
-                                            class="mt-1 text-indigo-600 focus:ring-indigo-500"
-                                        />
-                                        <div class="flex-1">
-                                            <label for="merge_suggested" class="block font-medium text-gray-900 cursor-pointer">
-                                                Merge with Suggested Match
-                                                <span class="ml-2 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                                                    {{ suggestedMatch.confidence }}% match
-                                                </span>
-                                            </label>
-                                            <div class="mt-2 text-sm text-gray-600 space-y-1">
-                                                <div><span class="font-medium">Item:</span> {{ suggestedMatch.name }}</div>
-                                                <div><span class="font-medium">SKU:</span> {{ suggestedMatch.sku || 'N/A' }}</div>
-                                                <div><span class="font-medium">Current Quantity:</span> {{ suggestedMatch.quantity_on_hand }}</div>
-                                                <div><span class="font-medium">Price:</span> {{ formatCurrency(suggestedMatch.price ?? null) }}</div>
-                                                <div class="text-xs text-gray-500 mt-2">
-                                                    The transferred quantity will be added to this existing item.
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <!-- Option 2: Merge with Manual Selection -->
-                                <div v-if="destinationItems.length > 0"
-                                     class="border rounded-lg p-4 transition-all"
-                                     :class="completeForm.completion_option === 'merge_manual'
-                                         ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500'
-                                         : 'border-gray-300 hover:border-indigo-300'">
-                                    <div class="flex items-start gap-3">
-                                        <input
-                                            type="radio"
-                                            id="merge_manual"
-                                            :value="'merge_manual'"
-                                            v-model="completeForm.completion_option"
-                                            @change="handleCompletionOptionChange('merge_manual')"
-                                            class="mt-1 text-indigo-600 focus:ring-indigo-500"
-                                        />
-                                        <div class="flex-1">
-                                            <label for="merge_manual" class="block font-medium text-gray-900 cursor-pointer" @click="handleCompletionOptionChange('merge_manual')">
-                                                Merge with Different Existing Item
-                                            </label>
-                                            <p class="mt-1 text-sm text-gray-600">
-                                                Choose a different item from your inventory to merge with.
-                                            </p>
-
-                                            <!-- Manual item selection dropdown -->
-                                            <div v-if="completeForm.completion_option === 'merge_manual'" class="mt-3" @click.stop>
-                                                <select
-                                                    v-model="completeForm.merge_with_item_id"
-                                                    class="block w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm"
-                                                    required
-                                                >
-                                                    <option :value="null">Select an item to merge with...</option>
-                                                    <option v-for="item in destinationItems" :key="item.id" :value="item.id">
-                                                        {{ item.name }} {{ item.sku ? `(${item.sku})` : '' }} - Qty: {{ item.quantity_on_hand }}
-                                                    </option>
-                                                </select>
-                                                <InputError :message="completeForm.errors.merge_with_item_id" class="mt-2" />
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <!-- Option 3: Create New Item -->
-                                <div class="border rounded-lg p-4 transition-all"
-                                     :class="completeForm.completion_option === 'create_new'
-                                         ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500'
-                                         : 'border-gray-300 hover:border-indigo-300'">
-                                    <div class="flex items-start gap-3">
-                                        <input
-                                            type="radio"
-                                            id="create_new"
-                                            :value="'create_new'"
-                                            v-model="completeForm.completion_option"
-                                            @change="handleCompletionOptionChange('create_new')"
-                                            class="mt-1 text-indigo-600 focus:ring-indigo-500"
-                                        />
-                                        <div class="flex-1">
-                                            <label for="create_new" class="block font-medium text-gray-900 cursor-pointer" @click="handleCompletionOptionChange('create_new')">
-                                                Create as New Item
-                                            </label>
-                                            <p class="mt-1 text-sm text-gray-600">
-                                                Create a new item in your inventory with these details.
-                                            </p>
-
-                                            <!-- New item creation fields -->
-                                            <div v-if="completeForm.completion_option === 'create_new'" class="mt-4 space-y-3" @click.stop>
-                                                <div>
-                                                    <InputLabel for="new_item_name" value="Item Name *" />
-                                                    <TextInput
-                                                        id="new_item_name"
-                                                        v-model="completeForm.new_item_name"
-                                                        type="text"
-                                                        class="mt-1 block w-full"
-                                                        required
-                                                    />
-                                                    <InputError :message="completeForm.errors.new_item_name" class="mt-2" />
-                                                </div>
-
-                                                <div class="grid grid-cols-2 gap-3">
-                                                    <div>
-                                                        <InputLabel for="new_item_sku" value="SKU" />
-                                                        <TextInput
-                                                            id="new_item_sku"
-                                                            v-model="completeForm.new_item_sku"
-                                                            type="text"
-                                                            class="mt-1 block w-full"
-                                                        />
-                                                        <InputError :message="completeForm.errors.new_item_sku" class="mt-2" />
-                                                    </div>
-
-                                                    <div>
-                                                        <InputLabel for="new_item_price" value="Price" />
-                                                        <TextInput
-                                                            id="new_item_price"
-                                                            v-model="completeForm.new_item_price"
-                                                            type="number"
-                                                            step="0.01"
-                                                            class="mt-1 block w-full"
-                                                        />
-                                                        <InputError :message="completeForm.errors.new_item_price" class="mt-2" />
-                                                    </div>
-                                                </div>
-
-                                                <div>
-                                                    <InputLabel for="new_item_notes" value="Notes" />
-                                                    <textarea
-                                                        id="new_item_notes"
-                                                        v-model="completeForm.new_item_notes"
-                                                        rows="2"
-                                                        class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
-                                                    ></textarea>
-                                                    <InputError :message="completeForm.errors.new_item_notes" class="mt-2" />
-                                                </div>
-
-                                                <p class="text-xs text-gray-500">
-                                                    Fields are pre-filled from the source item. You can modify them as needed.
-                                                </p>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Submit Button -->
-                            <div class="flex justify-end pt-4 border-t">
-                                <PrimaryButton
-                                    :disabled="completeForm.processing ||
-                                        (completeForm.completion_option === 'merge_manual' && !completeForm.merge_with_item_id) ||
-                                        (completeForm.completion_option === 'create_new' && !completeForm.new_item_name)"
-                                    class="px-6 min-h-[44px] w-full sm:w-auto justify-center"
-                                >
-                                    {{ transfer.status === 'approved' ? 'Complete Transfer' : 'Save Receipt Settings' }}
-                                </PrimaryButton>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-
                 <!-- Source can cancel approved transfers -->
                 <div v-if="canCancel && transfer.status === 'approved'" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">

@@ -2128,4 +2128,450 @@ class TransferTest extends TestCase
         // Since both parties are now approved, transfer should be approved
         $this->assertEquals('approved', $transfer->status);
     }
+
+    // =====================================================
+    // Multi-Item Transfer Tests
+    // =====================================================
+
+    public function test_can_complete_multi_item_transfer_with_create_new(): void
+    {
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $locationA->addUser($userA, 'admin');
+        $locationB->addUser($userB, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        // Create multiple source items
+        $item1 = $locationA->items()->create([
+            'name' => 'Item One',
+            'sku' => 'SKU-001',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $item2 = $locationA->items()->create([
+            'name' => 'Item Two',
+            'sku' => 'SKU-002',
+            'quantity_on_hand' => 20,
+            'consumable' => false,
+        ]);
+
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'approved',
+            'quantity_requested' => 8, // Total of both items
+            'quantity_approved' => 8,
+            'requested_by_user_id' => $userA->id,
+            'approved_by_user_id' => $userB->id,
+        ]);
+
+        $transferItem1 = TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item1->id,
+            'quantity' => 3,
+            'transfer_type' => 'permanent',
+        ]);
+
+        $transferItem2 = TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item2->id,
+            'quantity' => 5,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Complete with multi-item format - both items create new
+        $response = $this->actingAs($userB)->post(route('locations.transfers.complete', [$locationB, $transfer]), [
+            'items' => [
+                [
+                    'transfer_item_id' => $transferItem1->id,
+                    'completion_option' => 'create_new',
+                    'merge_with_item_id' => null,
+                    'new_item_name' => 'Item One Received',
+                    'new_item_sku' => 'SKU-001-B',
+                    'new_item_price' => 10.00,
+                    'new_item_notes' => 'Received from Location A',
+                ],
+                [
+                    'transfer_item_id' => $transferItem2->id,
+                    'completion_option' => 'create_new',
+                    'merge_with_item_id' => null,
+                    'new_item_name' => 'Item Two Received',
+                    'new_item_sku' => 'SKU-002-B',
+                    'new_item_price' => 20.00,
+                    'new_item_notes' => 'Received from Location A',
+                ],
+            ],
+        ]);
+
+        // Check source items quantities reduced
+        $this->assertEquals(7, $item1->fresh()->quantity_on_hand); // 10 - 3 = 7
+        $this->assertEquals(15, $item2->fresh()->quantity_on_hand); // 20 - 5 = 15
+
+        // Check new items created at destination
+        $this->assertDatabaseHas('items', [
+            'location_id' => $locationB->id,
+            'name' => 'Item One Received',
+            'sku' => 'SKU-001-B',
+            'quantity_on_hand' => 3,
+        ]);
+
+        $this->assertDatabaseHas('items', [
+            'location_id' => $locationB->id,
+            'name' => 'Item Two Received',
+            'sku' => 'SKU-002-B',
+            'quantity_on_hand' => 5,
+        ]);
+
+        // Check transfer completed
+        $this->assertDatabaseHas('transfers', [
+            'id' => $transfer->id,
+            'status' => 'completed',
+        ]);
+    }
+
+    public function test_can_complete_multi_item_transfer_with_merge(): void
+    {
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $locationA->addUser($userA, 'admin');
+        $locationB->addUser($userB, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        // Create source items
+        $sourceItem1 = $locationA->items()->create([
+            'name' => 'Item One',
+            'sku' => 'SKU-001',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $sourceItem2 = $locationA->items()->create([
+            'name' => 'Item Two',
+            'sku' => 'SKU-002',
+            'quantity_on_hand' => 20,
+            'consumable' => false,
+        ]);
+
+        // Create existing destination items to merge with
+        $destItem1 = $locationB->items()->create([
+            'name' => 'Existing Item One',
+            'sku' => 'SKU-001',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+        ]);
+
+        $destItem2 = $locationB->items()->create([
+            'name' => 'Existing Item Two',
+            'sku' => 'SKU-002',
+            'quantity_on_hand' => 8,
+            'consumable' => false,
+        ]);
+
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'approved',
+            'quantity_requested' => 8,
+            'quantity_approved' => 8,
+            'requested_by_user_id' => $userA->id,
+            'approved_by_user_id' => $userB->id,
+        ]);
+
+        $transferItem1 = TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem1->id,
+            'quantity' => 3,
+            'transfer_type' => 'permanent',
+        ]);
+
+        $transferItem2 = TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem2->id,
+            'quantity' => 5,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Complete with multi-item format - both items merge
+        $response = $this->actingAs($userB)->post(route('locations.transfers.complete', [$locationB, $transfer]), [
+            'items' => [
+                [
+                    'transfer_item_id' => $transferItem1->id,
+                    'completion_option' => 'merge_manual',
+                    'merge_with_item_id' => $destItem1->id,
+                    'new_item_name' => null,
+                    'new_item_sku' => null,
+                    'new_item_price' => null,
+                    'new_item_notes' => null,
+                ],
+                [
+                    'transfer_item_id' => $transferItem2->id,
+                    'completion_option' => 'merge_manual',
+                    'merge_with_item_id' => $destItem2->id,
+                    'new_item_name' => null,
+                    'new_item_sku' => null,
+                    'new_item_price' => null,
+                    'new_item_notes' => null,
+                ],
+            ],
+        ]);
+
+        // Check source items quantities reduced
+        $this->assertEquals(7, $sourceItem1->fresh()->quantity_on_hand); // 10 - 3 = 7
+        $this->assertEquals(15, $sourceItem2->fresh()->quantity_on_hand); // 20 - 5 = 15
+
+        // Check destination items quantities increased
+        $this->assertEquals(8, $destItem1->fresh()->quantity_on_hand); // 5 + 3 = 8
+        $this->assertEquals(13, $destItem2->fresh()->quantity_on_hand); // 8 + 5 = 13
+
+        // Check transfer items marked as merged
+        $this->assertDatabaseHas('transfer_items', [
+            'id' => $transferItem1->id,
+            'destination_item_id' => $destItem1->id,
+            'merged' => true,
+        ]);
+
+        $this->assertDatabaseHas('transfer_items', [
+            'id' => $transferItem2->id,
+            'destination_item_id' => $destItem2->id,
+            'merged' => true,
+        ]);
+
+        // Check transfer completed
+        $this->assertDatabaseHas('transfers', [
+            'id' => $transfer->id,
+            'status' => 'completed',
+        ]);
+    }
+
+    public function test_can_complete_multi_item_transfer_with_mixed_options(): void
+    {
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $locationA->addUser($userA, 'admin');
+        $locationB->addUser($userB, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        // Create source items
+        $sourceItem1 = $locationA->items()->create([
+            'name' => 'Item One',
+            'sku' => 'SKU-001',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $sourceItem2 = $locationA->items()->create([
+            'name' => 'Item Two',
+            'sku' => 'SKU-002',
+            'quantity_on_hand' => 20,
+            'consumable' => false,
+        ]);
+
+        // Create existing destination item for merge (only one)
+        $destItem1 = $locationB->items()->create([
+            'name' => 'Existing Item One',
+            'sku' => 'SKU-001',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+        ]);
+
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'approved',
+            'quantity_requested' => 8,
+            'quantity_approved' => 8,
+            'requested_by_user_id' => $userA->id,
+            'approved_by_user_id' => $userB->id,
+        ]);
+
+        $transferItem1 = TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem1->id,
+            'quantity' => 3,
+            'transfer_type' => 'permanent',
+        ]);
+
+        $transferItem2 = TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem2->id,
+            'quantity' => 5,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Complete with mixed options - first item merges, second creates new
+        $response = $this->actingAs($userB)->post(route('locations.transfers.complete', [$locationB, $transfer]), [
+            'items' => [
+                [
+                    'transfer_item_id' => $transferItem1->id,
+                    'completion_option' => 'merge_manual',
+                    'merge_with_item_id' => $destItem1->id,
+                    'new_item_name' => null,
+                    'new_item_sku' => null,
+                    'new_item_price' => null,
+                    'new_item_notes' => null,
+                ],
+                [
+                    'transfer_item_id' => $transferItem2->id,
+                    'completion_option' => 'create_new',
+                    'merge_with_item_id' => null,
+                    'new_item_name' => 'New Item Two',
+                    'new_item_sku' => 'SKU-002-NEW',
+                    'new_item_price' => 15.00,
+                    'new_item_notes' => 'Created on receive',
+                ],
+            ],
+        ]);
+
+        // Check source items quantities reduced
+        $this->assertEquals(7, $sourceItem1->fresh()->quantity_on_hand);
+        $this->assertEquals(15, $sourceItem2->fresh()->quantity_on_hand);
+
+        // Check first item merged
+        $this->assertEquals(8, $destItem1->fresh()->quantity_on_hand); // 5 + 3 = 8
+        $this->assertDatabaseHas('transfer_items', [
+            'id' => $transferItem1->id,
+            'destination_item_id' => $destItem1->id,
+            'merged' => true,
+        ]);
+
+        // Check second item created new
+        $this->assertDatabaseHas('items', [
+            'location_id' => $locationB->id,
+            'name' => 'New Item Two',
+            'sku' => 'SKU-002-NEW',
+            'quantity_on_hand' => 5,
+        ]);
+
+        // Check transfer completed
+        $this->assertDatabaseHas('transfers', [
+            'id' => $transfer->id,
+            'status' => 'completed',
+        ]);
+    }
+
+    public function test_multi_item_transfer_validation_requires_merge_item_for_merge_options(): void
+    {
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $locationA->addUser($userA, 'admin');
+        $locationB->addUser($userB, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item = $locationA->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'approved',
+            'quantity_requested' => 5,
+            'quantity_approved' => 5,
+            'requested_by_user_id' => $userA->id,
+            'approved_by_user_id' => $userB->id,
+        ]);
+
+        $transferItem = TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 5,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Try to complete with merge option but no merge_with_item_id
+        $response = $this->actingAs($userB)->post(route('locations.transfers.complete', [$locationB, $transfer]), [
+            'items' => [
+                [
+                    'transfer_item_id' => $transferItem->id,
+                    'completion_option' => 'merge_manual',
+                    'merge_with_item_id' => null, // Missing!
+                    'new_item_name' => null,
+                    'new_item_sku' => null,
+                    'new_item_price' => null,
+                    'new_item_notes' => null,
+                ],
+            ],
+        ]);
+
+        $response->assertSessionHasErrors();
+
+        // Transfer should NOT be completed
+        $this->assertDatabaseHas('transfers', [
+            'id' => $transfer->id,
+            'status' => 'approved', // Still approved, not completed
+        ]);
+    }
+
+    public function test_multi_item_transfer_validation_requires_name_for_create_new(): void
+    {
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $locationA->addUser($userA, 'admin');
+        $locationB->addUser($userB, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item = $locationA->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'approved',
+            'quantity_requested' => 5,
+            'quantity_approved' => 5,
+            'requested_by_user_id' => $userA->id,
+            'approved_by_user_id' => $userB->id,
+        ]);
+
+        $transferItem = TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 5,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Try to complete with create_new but no new_item_name
+        $response = $this->actingAs($userB)->post(route('locations.transfers.complete', [$locationB, $transfer]), [
+            'items' => [
+                [
+                    'transfer_item_id' => $transferItem->id,
+                    'completion_option' => 'create_new',
+                    'merge_with_item_id' => null,
+                    'new_item_name' => '', // Empty name!
+                    'new_item_sku' => 'SKU-001',
+                    'new_item_price' => 10.00,
+                    'new_item_notes' => null,
+                ],
+            ],
+        ]);
+
+        $response->assertSessionHasErrors();
+
+        // Transfer should NOT be completed
+        $this->assertDatabaseHas('transfers', [
+            'id' => $transfer->id,
+            'status' => 'approved',
+        ]);
+    }
 }

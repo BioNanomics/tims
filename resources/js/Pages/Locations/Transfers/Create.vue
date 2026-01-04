@@ -47,6 +47,7 @@ interface Item {
     price?: number | null;
     notes?: string | null;
     vendors?: Vendor[];
+    vendor_item_numbers?: string[];
 }
 
 interface SelectedItem {
@@ -1074,18 +1075,12 @@ const handleValidationCancel = () => {
 
                                                 <!-- Manual item selection dropdown -->
                                                 <div v-else-if="form.completion_option === 'merge_manual'" class="mt-3" @click.stop>
-                                                    <select
+                                                    <SearchableSelect
                                                         v-model="form.merge_with_item_id"
-                                                        class="block w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm"
-                                                        required
-                                                    >
-                                                        <option :value="null">Select an item...</option>
-                                                        <option v-for="item in destinationItems" :key="item.id" :value="item.id">
-                                                            {{ item.name }}
-                                                            <template v-if="item.sku"> (SKU: {{ item.sku }})</template>
-                                                            - {{ item.quantity_on_hand }} units
-                                                        </option>
-                                                    </select>
+                                                        :options="destinationItems"
+                                                        placeholder="Search by name, SKU, or vendor item #..."
+                                                        empty-message="No items available at this location"
+                                                    />
                                                     <InputError :message="form.errors.merge_with_item_id" class="mt-2" />
                                                 </div>
                                             </div>
