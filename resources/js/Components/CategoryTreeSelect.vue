@@ -134,25 +134,13 @@ const toggleCategory = (categoryId: number) => {
         // Unchecking: only remove the selected node, don't cascade
         current.splice(index, 1);
     } else {
-        // Checking: add the node and cascade to ancestors
+        // Checking: add only the selected node (no cascading to ancestors)
         current.push(categoryId);
 
         // Auto-expand if the selected node has children
         const node = flattenedCategories.value.find(cat => cat.id === categoryId);
         if (node && hasChildren(node) && !isExpanded(categoryId)) {
             toggleExpand(categoryId);
-        }
-
-        // Cascade selection to all ancestors
-        const ancestorIds = getAncestorIds(categoryId);
-        for (const ancestorId of ancestorIds) {
-            if (!current.includes(ancestorId)) {
-                current.push(ancestorId);
-                // Auto-expand ancestor to show the hierarchy
-                if (!isExpanded(ancestorId)) {
-                    toggleExpand(ancestorId);
-                }
-            }
         }
     }
     emit('update:modelValue', current);

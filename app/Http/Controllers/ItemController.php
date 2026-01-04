@@ -143,6 +143,37 @@ class ItemController extends Controller
             $query->lowStock();
         }
 
+        // Filter to hide items with no available quantity
+        if ($request->boolean('hide_no_available')) {
+            $query->where(function ($q) {
+                $q->whereRaw('quantity_on_hand - (
+                    SELECT COALESCE(SUM(quantity), 0)
+                    FROM item_checkouts
+                    WHERE item_checkouts.item_id = items.id
+                    AND item_checkouts.returned_at IS NULL
+                ) - (
+                    SELECT COALESCE(SUM(
+                        CASE
+                            WHEN transfer_items.quantity_approved IS NOT NULL
+                            THEN transfer_items.quantity_approved
+                            ELSE transfer_items.quantity
+                        END
+                    ), 0)
+                    FROM transfer_items
+                    INNER JOIN transfers ON transfer_items.transfer_id = transfers.id
+                    WHERE transfer_items.source_item_id = items.id
+                    AND transfers.status IN (?, ?)
+                    AND (
+                        transfer_items.transfer_type = ?
+                        OR (
+                            transfer_items.transfer_type = ?
+                            AND transfer_items.actual_return_at IS NULL
+                        )
+                    )
+                ) > 0', ['pending', 'approved', 'permanent', 'loan']);
+            });
+        }
+
         // Get all categories for the location with their hierarchy (needed for field type lookup)
         $categories = $this->getCategoriesWithHierarchy($location);
 
@@ -395,7 +426,7 @@ class ItemController extends Controller
         return Inertia::render('Locations/Items/Index', [
             'location' => $location,
             'items' => $items,
-            'filters' => $request->only(['search', 'category_ids', 'vendor_ids', 'storage_location_ids', 'consumable', 'low_stock', 'custom_fields']),
+            'filters' => $request->only(['search', 'category_ids', 'vendor_ids', 'storage_location_ids', 'consumable', 'low_stock', 'hide_no_available', 'custom_fields']),
             'canManageInventory' => Gate::allows('manageInventory', $location),
             'categories' => $categories,
             'vendors' => $vendorsWithItems,

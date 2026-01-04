@@ -82,6 +82,7 @@ const props = defineProps<{
         storage_location_ids?: number[];
         consumable?: string;
         low_stock?: boolean;
+        hide_no_available?: boolean;
         custom_fields?: CustomFieldFilters;
     };
     canManageInventory: boolean;
@@ -96,6 +97,7 @@ const props = defineProps<{
 
 // Initialize filter values from props
 const lowStockOnly = ref(props.filters.low_stock || false);
+const hideNoAvailable = ref(props.filters.hide_no_available ?? true);
 const consumableFilter = ref(props.filters.consumable ?? 'all');
 const selectedCategoryIds = ref<number[]>(
     Array.isArray(props.filters.category_ids)
@@ -132,6 +134,7 @@ const buildFilterParams = () => {
     const params: Record<string, any> = {};
 
     if (lowStockOnly.value) params.low_stock = true;
+    if (hideNoAvailable.value) params.hide_no_available = true;
     if (consumableFilter.value !== 'all') params.consumable = consumableFilter.value;
     if (selectedCategoryIds.value.length > 0) params.category_ids = selectedCategoryIds.value;
     if (selectedVendorIds.value.length > 0) params.vendor_ids = selectedVendorIds.value;
@@ -178,7 +181,7 @@ const applyFilters = (immediate = false) => {
 };
 
 // Watch filters - apply immediately
-watch([lowStockOnly, consumableFilter, selectedCategoryIds, selectedVendorIds, selectedStorageLocationIds], () => {
+watch([lowStockOnly, hideNoAvailable, consumableFilter, selectedCategoryIds, selectedVendorIds, selectedStorageLocationIds], () => {
     applyFilters(true);
 }, { deep: true });
 
@@ -190,6 +193,7 @@ watch(customFieldFilters, () => {
 // Check if any filters are active
 const hasActiveFilters = computed(() => {
     return lowStockOnly.value ||
+        !hideNoAvailable.value ||
         consumableFilter.value !== 'all' ||
         selectedCategoryIds.value.length > 0 ||
         selectedVendorIds.value.length > 0 ||
@@ -209,6 +213,7 @@ const hasActiveFilters = computed(() => {
 // Clear all filters
 const clearAllFilters = () => {
     lowStockOnly.value = false;
+    hideNoAvailable.value = true;
     consumableFilter.value = 'all';
     selectedCategoryIds.value = [];
     selectedVendorIds.value = [];
@@ -222,6 +227,9 @@ const removeFilter = (type: string, value?: any) => {
     switch (type) {
         case 'low_stock':
             lowStockOnly.value = false;
+            break;
+        case 'hide_no_available':
+            hideNoAvailable.value = true;
             break;
         case 'consumable':
             consumableFilter.value = 'all';
@@ -607,6 +615,14 @@ const navigateToItem = (item: Item): void => {
                                 />
                                 <span class="text-sm text-gray-700">Low Stock Only</span>
                             </label>
+                            <label class="flex items-center gap-2 mt-2 cursor-pointer">
+                                <input
+                                    v-model="hideNoAvailable"
+                                    type="checkbox"
+                                    class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
+                                />
+                                <span class="text-sm text-gray-700">Hide items with no available quantity</span>
+                            </label>
                         </div>
 
                         <!-- Categories Filter -->
@@ -889,6 +905,11 @@ const navigateToItem = (item: Item): void => {
                     <span v-if="lowStockOnly" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">
                         Low Stock
                         <button @click="removeFilter('low_stock')" class="hover:text-red-600">×</button>
+                    </span>
+
+                    <span v-if="!hideNoAvailable" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-orange-100 text-orange-800">
+                        Showing items with no available quantity
+                        <button @click="removeFilter('hide_no_available')" class="hover:text-orange-600">×</button>
                     </span>
 
                     <span v-if="consumableFilter !== 'all'" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
