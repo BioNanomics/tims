@@ -15,9 +15,14 @@ class TransferRequestNotification extends Notification implements ShouldQueue
 
     /**
      * Create a new notification instance.
+     *
+     * @param Transfer $transfer The transfer that needs approval
+     * @param string $approvalType Either 'sender' or 'receiver' to indicate who needs to approve
      */
-    public function __construct(public Transfer $transfer)
-    {
+    public function __construct(
+        public Transfer $transfer,
+        public string $approvalType = 'receiver'
+    ) {
         //
     }
 
@@ -30,11 +35,16 @@ class TransferRequestNotification extends Notification implements ShouldQueue
     {
         $channels = [];
 
-        if (NotificationPreference::shouldNotify($notifiable, 'transfer_request', $this->transfer->destinationLocation, 'in_app')) {
+        // Determine which location to use for preference checking
+        $location = $this->approvalType === 'sender'
+            ? $this->transfer->sourceLocation
+            : $this->transfer->destinationLocation;
+
+        if (NotificationPreference::shouldNotify($notifiable, 'transfer_request', $location, 'in_app')) {
             $channels[] = 'database';
         }
 
-        if (NotificationPreference::shouldNotify($notifiable, 'transfer_request', $this->transfer->destinationLocation, 'email')) {
+        if (NotificationPreference::shouldNotify($notifiable, 'transfer_request', $location, 'email')) {
             $channels[] = 'mail';
         }
 
@@ -48,14 +58,33 @@ class TransferRequestNotification extends Notification implements ShouldQueue
     {
         $transferType = $this->transfer->transfer_type === 'loan' ? 'Loan' : 'Transfer';
 
-        return (new MailMessage)
-            ->subject("New {$transferType} Request from {$this->transfer->sourceLocation->name}")
-            ->line("You have received a new {$transferType} request.")
-            ->line("From: {$this->transfer->sourceLocation->name}")
-            ->line("Quantity: {$this->transfer->quantity_requested}")
-            ->line("Type: {$transferType}")
-            ->action('View Transfer', url('/locations/' . $this->transfer->destination_location_id . '/transfers/' . $this->transfer->id))
-            ->line('Please review and approve or reject this request.');
+        if ($this->approvalType === 'sender') {
+            // Notification to sender (source location) requesting their approval
+            $otherLocationName = $this->transfer->destinationLocation?->name ?? 'Unknown Location';
+            $locationId = $this->transfer->source_location_id;
+
+            return (new MailMessage)
+                ->subject("{$transferType} Approval Required - Request from {$otherLocationName}")
+                ->line("Your approval is required for a {$transferType} request.")
+                ->line("To: {$otherLocationName}")
+                ->line("Quantity: {$this->transfer->quantity_requested}")
+                ->line("Type: {$transferType}")
+                ->action('Review & Approve', url('/locations/' . $locationId . '/transfers/' . $this->transfer->id))
+                ->line('Please review and approve or reject this request.');
+        } else {
+            // Notification to receiver (destination location) requesting their approval
+            $otherLocationName = $this->transfer->sourceLocation?->name ?? 'Unknown Location';
+            $locationId = $this->transfer->destination_location_id;
+
+            return (new MailMessage)
+                ->subject("New {$transferType} Request from {$otherLocationName}")
+                ->line("You have received a new {$transferType} request.")
+                ->line("From: {$otherLocationName}")
+                ->line("Quantity: {$this->transfer->quantity_requested}")
+                ->line("Type: {$transferType}")
+                ->action('Review & Approve', url('/locations/' . $locationId . '/transfers/' . $this->transfer->id))
+                ->line('Please review and approve or reject this request.');
+        }
     }
 
     /**
@@ -67,17 +96,42 @@ class TransferRequestNotification extends Notification implements ShouldQueue
     {
         $transferType = $this->transfer->transfer_type === 'loan' ? 'Loan' : 'Transfer';
 
-        return [
-            'type' => 'transfer_request',
-            'title' => "New {$transferType} Request",
-            'transfer_id' => $this->transfer->id,
-            'transfer_type' => $this->transfer->transfer_type,
-            'source_location_id' => $this->transfer->source_location_id,
-            'source_location_name' => $this->transfer->sourceLocation->name,
-            'destination_location_id' => $this->transfer->destination_location_id,
-            'quantity_requested' => $this->transfer->quantity_requested,
-            'message' => "New {$this->transfer->transfer_type} request from {$this->transfer->sourceLocation->name}",
-            'url' => url('/locations/' . $this->transfer->destination_location_id . '/transfers/' . $this->transfer->id),
-        ];
+        if ($this->approvalType === 'sender') {
+            // Notification to sender (source location)
+            $otherLocationName = $this->transfer->destinationLocation?->name ?? 'Unknown Location';
+            $locationId = $this->transfer->source_location_id;
+
+            return [
+                'type' => 'transfer_request',
+                'approval_type' => 'sender',
+                'title' => "{$transferType} Approval Required",
+                'transfer_id' => $this->transfer->id,
+                'transfer_type' => $this->transfer->transfer_type,
+                'source_location_id' => $this->transfer->source_location_id,
+                'destination_location_id' => $this->transfer->destination_location_id,
+                'destination_location_name' => $otherLocationName,
+                'quantity_requested' => $this->transfer->quantity_requested,
+                'message' => "Approval required for {$transferType} to {$otherLocationName}",
+                'url' => url('/locations/' . $locationId . '/transfers/' . $this->transfer->id),
+            ];
+        } else {
+            // Notification to receiver (destination location)
+            $otherLocationName = $this->transfer->sourceLocation?->name ?? 'Unknown Location';
+            $locationId = $this->transfer->destination_location_id;
+
+            return [
+                'type' => 'transfer_request',
+                'approval_type' => 'receiver',
+                'title' => "New {$transferType} Request",
+                'transfer_id' => $this->transfer->id,
+                'transfer_type' => $this->transfer->transfer_type,
+                'source_location_id' => $this->transfer->source_location_id,
+                'source_location_name' => $otherLocationName,
+                'destination_location_id' => $this->transfer->destination_location_id,
+                'quantity_requested' => $this->transfer->quantity_requested,
+                'message' => "New {$transferType} request from {$otherLocationName}",
+                'url' => url('/locations/' . $locationId . '/transfers/' . $this->transfer->id),
+            ];
+        }
     }
 }

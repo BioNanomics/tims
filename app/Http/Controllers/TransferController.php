@@ -7,6 +7,7 @@ use App\Models\ItemHistory;
 use App\Models\Location;
 use App\Models\Transfer;
 use App\Models\TransferItem;
+use App\Notifications\TransferRequestNotification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -680,6 +681,19 @@ class TransferController extends Controller
                 if ($itemCount > 1) {
                     $successMessage = str_replace('Transfer', "Transfer with {$itemCount} items", $successMessage);
                 }
+
+                // Send approval notifications if required
+                if ($requireApproval) {
+                    // Determine who needs to approve
+                    // Initiator is auto-approved, so notify the other party
+                    if ($initiatorIsSender && !$transfer->receiver_approved_at) {
+                        // Sender initiated, notify receiver (destination)
+                        $this->sendApprovalNotification($transfer, 'receiver');
+                    } elseif ($initiatorIsReceiver && !$transfer->sender_approved_at) {
+                        // Receiver initiated, notify sender (source)
+                        $this->sendApprovalNotification($transfer, 'sender');
+                    }
+                }
             }
 
             DB::commit();
@@ -703,7 +717,7 @@ class TransferController extends Controller
      * Dedicated receipt configuration step for destination users.
      * Supports multiple items per transfer.
      */
-    public function configureReceipt(Location $location, Transfer $transfer): Response
+    public function configureReceipt(Location $location, Transfer $transfer): Response|\Illuminate\Http\RedirectResponse
     {
         Gate::authorize('view', $location);
 
@@ -1566,6 +1580,11 @@ class TransferController extends Controller
                 ['transfer_id' => $transfer->id]
             );
 
+            // If receiver hasn't approved yet, notify them
+            if (!$transfer->receiver_approved_at && $transfer->destination_location_id) {
+                $this->sendApprovalNotification($transfer, 'receiver');
+            }
+
             DB::commit();
 
             // Determine success message based on transfer status and type
@@ -1684,6 +1703,11 @@ class TransferController extends Controller
                         ['transfer_id' => $transfer->id, 'transfer_item_id' => $transferItem->id]
                     );
                 }
+            }
+
+            // If sender hasn't approved yet, notify them
+            if (!$transfer->sender_approved_at && $transfer->source_location_id) {
+                $this->sendApprovalNotification($transfer, 'sender');
             }
 
             DB::commit();
@@ -2879,6 +2903,10 @@ class TransferController extends Controller
                     "{$location->name} joined as sender via pairing code",
                     ['transfer_id' => $transfer->id]
                 );
+
+                // Notify destination location managers about the new transfer request
+                // Sender joined a receiver-initiated transfer, so receiver needs to approve
+                $this->sendApprovalNotification($transfer, 'receiver');
             } elseif ($needsDestination) {
                 // Sender-initiated transfer: this location becomes the destination (receiver)
                 // Prepare receipt configuration data if provided
@@ -2913,6 +2941,12 @@ class TransferController extends Controller
                         "{$location->name} joined as receiver via pairing code",
                         ['transfer_id' => $transfer->id]
                     );
+                }
+
+                // Notify sender (source location) that receiver has joined and sender approval is needed
+                // Receiver auto-approved by joining, so sender needs to approve
+                if (!$transfer->sender_approved_at) {
+                    $this->sendApprovalNotification($transfer, 'sender');
                 }
             } elseif ($isExistingSource && !$transfer->sender_approved_at) {
                 // Source is already this location, just approve
@@ -2991,6 +3025,53 @@ class TransferController extends Controller
         } catch (\Exception $e) {
             DB::rollBack();
             return back()->withErrors(['error' => 'Failed to join transfer: ' . $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Send approval request notification to the appropriate location managers.
+     *
+     * @param Transfer $transfer The transfer that needs approval
+     * @param string $approvalType Either 'sender' or 'receiver' to indicate who needs to approve
+     * @return void
+     */
+    protected function sendApprovalNotification(Transfer $transfer, string $approvalType): void
+    {
+        // Determine which location needs to approve
+        if ($approvalType === 'sender') {
+            // Notify source location managers
+            if (!$transfer->source_location_id) {
+                return; // Can't notify if source location is not set yet
+            }
+
+            $location = Location::find($transfer->source_location_id);
+            if (!$location) {
+                return;
+            }
+
+            $managers = $location->users()
+                ->wherePivotIn('role', ['owner', 'co_owner', 'admin', 'inventory_manager'])
+                ->get();
+
+        } else {
+            // Notify destination location managers
+            if (!$transfer->destination_location_id) {
+                return; // Can't notify if destination location is not set yet
+            }
+
+            $location = Location::find($transfer->destination_location_id);
+            if (!$location) {
+                return;
+            }
+
+            $managers = $location->users()
+                ->wherePivotIn('role', ['owner', 'co_owner', 'admin', 'inventory_manager'])
+                ->get();
+        }
+
+        // Send notification to each manager
+        foreach ($managers as $manager) {
+            $manager->notify(new TransferRequestNotification($transfer, $approvalType));
         }
     }
 }
