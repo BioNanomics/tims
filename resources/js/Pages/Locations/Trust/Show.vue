@@ -39,7 +39,7 @@ interface User {
 interface TrustRelationshipTransaction {
     id: number;
     amount: string;
-    type: 'credit' | 'debit' | 'transfer_charge';
+    type: 'credit' | 'debit' | 'transfer_charge' | 'audit';
     description: string;
     balance_after: string;
     created_at: string;
