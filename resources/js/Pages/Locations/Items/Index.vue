@@ -631,6 +631,7 @@ const navigateToItem = (item: Item): void => {
                             :categories="categories"
                             v-model="selectedCategoryIds"
                             label="Categories"
+                            :cascade-selection="false"
                         />
 
                         <!-- Vendors Filter -->

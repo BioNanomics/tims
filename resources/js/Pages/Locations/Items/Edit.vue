@@ -361,6 +361,7 @@ const deleteItem = () => {
                             v-model="form.category_ids"
                             label="Categories (Optional)"
                             :error="form.errors.category_ids"
+                            :cascade-selection="true"
                         />
 
                         <!-- Dynamic Custom Fields from Categories -->

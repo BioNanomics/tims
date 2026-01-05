@@ -16,12 +16,15 @@ interface CategoryTreeNode extends CategoryWithHierarchy {
     children: CategoryTreeNode[];
 }
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     categories: CategoryWithHierarchy[];
     modelValue: number[];
     error?: string;
     label?: string;
-}>();
+    cascadeSelection?: boolean;
+}>(), {
+    cascadeSelection: false,
+});
 
 const emit = defineEmits<{
     (e: 'update:modelValue', value: number[]): void;
@@ -134,8 +137,18 @@ const toggleCategory = (categoryId: number) => {
         // Unchecking: only remove the selected node, don't cascade
         current.splice(index, 1);
     } else {
-        // Checking: add only the selected node (no cascading to ancestors)
+        // Checking: add the selected node
         current.push(categoryId);
+
+        // If cascadeSelection is enabled, also add all parent categories
+        if (props.cascadeSelection) {
+            const ancestorIds = getAncestorIds(categoryId);
+            for (const ancestorId of ancestorIds) {
+                if (!current.includes(ancestorId)) {
+                    current.push(ancestorId);
+                }
+            }
+        }
 
         // Auto-expand if the selected node has children
         const node = flattenedCategories.value.find(cat => cat.id === categoryId);
