@@ -1,0 +1,374 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Category;
+use App\Models\Location;
+use App\Models\StorageLocation;
+use App\Utilities\FractionParser;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class TrustedInventoryController extends Controller
+{
+    /**
+     * Display the inventory of a trusted location (read-only).
+     */
+    public function index(Request $request, Location $trustedLocation): Response
+    {
+        Gate::authorize('browseInventory', $trustedLocation);
+
+        // Eager load relationships needed for display
+        $query = $trustedLocation->items()->with([
+            'categories',
+            'vendors',
+        ]);
+
+        // Search across name, SKU, and description
+        if ($request->filled('search')) {
+            $search = $request->input('search');
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                  ->orWhere('sku', 'like', "%{$search}%")
+                  ->orWhere('notes', 'like', "%{$search}%")
+                  ->orWhereHas('vendors', function ($vq) use ($search) {
+                      $vq->where('item_vendor.item_number', 'like', "%{$search}%");
+                  });
+            });
+        }
+
+        // Filter by multiple categories (OR logic) - includes items from descendant categories
+        if ($request->filled('category_ids')) {
+            $categoryIds = (array) $request->input('category_ids');
+            $expandedCategoryIds = Category::expandWithDescendants($categoryIds);
+            $query->whereHas('categories', function ($q) use ($expandedCategoryIds) {
+                $q->whereIn('categories.id', $expandedCategoryIds);
+            });
+        }
+
+        // Filter by multiple vendors (OR logic)
+        if ($request->filled('vendor_ids')) {
+            $vendorIds = (array) $request->input('vendor_ids');
+            $query->whereHas('vendors', function ($q) use ($vendorIds) {
+                $q->whereIn('vendors.id', $vendorIds);
+            });
+        }
+
+        // Filter by multiple storage locations (OR logic) - includes items from descendant locations
+        if ($request->filled('storage_location_ids')) {
+            $storageLocationIds = (array) $request->input('storage_location_ids');
+            $expandedStorageLocationIds = StorageLocation::expandWithDescendants($storageLocationIds);
+            $query->whereHas('storageLocations', function ($q) use ($expandedStorageLocationIds) {
+                $q->whereIn('storage_locations.id', $expandedStorageLocationIds);
+            });
+        }
+
+        // Filter by consumable type
+        if ($request->filled('consumable')) {
+            $consumable = $request->input('consumable');
+            if ($consumable !== '' && $consumable !== 'all') {
+                $query->where('consumable', $consumable === 'true' || $consumable === '1' || $consumable === true);
+            }
+        }
+
+        // Filter by low stock
+        if ($request->boolean('low_stock')) {
+            $query->lowStock();
+        }
+
+        // Filter to hide items with no available quantity
+        if ($request->boolean('hide_no_available')) {
+            $query->where('quantity_on_hand', '>', 0);
+        }
+
+        // Get categories with hierarchy for filtering
+        $categories = $this->getCategoriesWithHierarchy($trustedLocation);
+
+        // Filter by custom fields (AND logic - all conditions must match)
+        if ($request->filled('custom_fields')) {
+            $customFieldFilters = $request->input('custom_fields');
+
+            // Build a map of field types from categories
+            $fieldTypes = [];
+            foreach ($categories as $category) {
+                if (!empty($category['custom_fields'])) {
+                    foreach ($category['custom_fields'] as $field) {
+                        $fieldTypes[$field['name']] = $field['type'];
+                    }
+                }
+            }
+
+            foreach ($customFieldFilters as $fieldName => $filter) {
+                $fieldType = $fieldTypes[$fieldName] ?? 'text';
+
+                if (is_array($filter)) {
+                    // Value list filter (for number fields with unique values or multiselect)
+                    if (isset($filter['values']) && is_array($filter['values']) && !empty($filter['values'])) {
+                        $filterValues = $filter['values'];
+                        if ($fieldType === 'number') {
+                            // For number fields, match against decimal values
+                            $query->where(function ($q) use ($fieldName, $filterValues, $trustedLocation) {
+                                $matchingIds = $trustedLocation->items()
+                                    ->whereNotNull('custom_field_values')
+                                    ->get()
+                                    ->filter(function ($item) use ($fieldName, $filterValues) {
+                                        $values = $item->custom_field_values ?? [];
+                                        if (!isset($values[$fieldName])) {
+                                            return false;
+                                        }
+                                        $itemDecimal = FractionParser::parse($values[$fieldName]);
+                                        if ($itemDecimal === null) {
+                                            return false;
+                                        }
+                                        foreach ($filterValues as $filterVal) {
+                                            $filterDecimal = floatval($filterVal);
+                                            if (abs($itemDecimal - $filterDecimal) < 0.0001) {
+                                                return true;
+                                            }
+                                        }
+                                        return false;
+                                    })
+                                    ->pluck('id')
+                                    ->all();
+                                $q->whereIn('id', $matchingIds ?: [0]);
+                            });
+                        } else {
+                            // For multiselect fields
+                            $query->where(function ($q) use ($fieldName, $filterValues) {
+                                foreach ($filterValues as $filterValue) {
+                                    $q->orWhereRaw(
+                                        "JSON_CONTAINS(JSON_EXTRACT(custom_field_values, ?), ?)",
+                                        ['$."' . $fieldName . '"', json_encode($filterValue)]
+                                    );
+                                }
+                            });
+                        }
+                    }
+
+                    // Range filter (for numbers/dates)
+                    $hasMin = isset($filter['min']) && $filter['min'] !== '' && $filter['min'] !== null;
+                    $hasMax = isset($filter['max']) && $filter['max'] !== '' && $filter['max'] !== null;
+
+                    if ($hasMin || $hasMax) {
+                        if ($fieldType === 'number') {
+                            $minValue = $hasMin ? FractionParser::parse($filter['min']) : null;
+                            $maxValue = $hasMax ? FractionParser::parse($filter['max']) : null;
+
+                            $matchingIds = $trustedLocation->items()
+                                ->whereNotNull('custom_field_values')
+                                ->get()
+                                ->filter(function ($item) use ($fieldName, $minValue, $maxValue) {
+                                    $values = $item->custom_field_values ?? [];
+                                    if (!isset($values[$fieldName])) {
+                                        return false;
+                                    }
+                                    $itemValue = FractionParser::parse($values[$fieldName]);
+                                    if ($itemValue === null) {
+                                        return false;
+                                    }
+                                    if ($minValue !== null && $itemValue < $minValue) {
+                                        return false;
+                                    }
+                                    if ($maxValue !== null && $itemValue > $maxValue) {
+                                        return false;
+                                    }
+                                    return true;
+                                })
+                                ->pluck('id')
+                                ->all();
+
+                            $query->whereIn('id', $matchingIds ?: [0]);
+                        } else {
+                            // Date range filter
+                            if ($hasMin) {
+                                $query->whereRaw(
+                                    "JSON_UNQUOTE(JSON_EXTRACT(custom_field_values, ?)) >= ?",
+                                    ['$."' . $fieldName . '"', $filter['min']]
+                                );
+                            }
+                            if ($hasMax) {
+                                $query->whereRaw(
+                                    "JSON_UNQUOTE(JSON_EXTRACT(custom_field_values, ?)) <= ?",
+                                    ['$."' . $fieldName . '"', $filter['max']]
+                                );
+                            }
+                        }
+                    }
+                } else {
+                    // Simple value filter (text, select, boolean)
+                    if ($filter !== '' && $filter !== null) {
+                        if ($fieldType === 'boolean') {
+                            $boolValue = ($filter === 'true' || $filter === true) ? 'true' : 'false';
+                            $query->whereRaw(
+                                "JSON_EXTRACT(custom_field_values, ?) = ?",
+                                ['$."' . $fieldName . '"', $boolValue]
+                            );
+                        } else {
+                            $query->whereRaw(
+                                "JSON_UNQUOTE(JSON_EXTRACT(custom_field_values, ?)) LIKE ?",
+                                ['$."' . $fieldName . '"', '%' . $filter . '%']
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        // Get total count before pagination for "X of Y items" display
+        $totalCount = $trustedLocation->items()->count();
+        $filteredCount = $query->count();
+
+        $items = $query->orderBy('name')->paginate(20)->withQueryString();
+
+        // Get all vendors that have items in this location
+        $vendors = \App\Models\Vendor::whereHas('items', function ($q) use ($trustedLocation) {
+            $q->where('items.location_id', $trustedLocation->id);
+        })->orderBy('name')->get(['id', 'name']);
+
+        // Get storage locations for filtering
+        $storageLocations = $trustedLocation->rootStorageLocations()
+            ->with(['children' => function ($query) {
+                $query->orderBy('sort_order')->orderBy('name')
+                    ->with(['children' => function ($query) {
+                        $query->orderBy('sort_order')->orderBy('name')
+                            ->with(['children' => function ($query) {
+                                $query->orderBy('sort_order')->orderBy('name')
+                                    ->with(['children' => function ($query) {
+                                        $query->orderBy('sort_order')->orderBy('name');
+                                    }]);
+                            }]);
+                    }]);
+            }])
+            ->get();
+
+        // Build custom field definitions from categories
+        $allCustomFields = [];
+        foreach ($categories as $category) {
+            if (!empty($category['custom_fields'])) {
+                foreach ($category['custom_fields'] as $field) {
+                    $fieldName = $field['name'];
+                    if (!isset($allCustomFields[$fieldName])) {
+                        $allCustomFields[$fieldName] = $field;
+                    } else {
+                        // Merge options for select/multiselect fields
+                        if (isset($field['options']) && is_array($field['options'])) {
+                            $existingOptions = $allCustomFields[$fieldName]['options'] ?? [];
+                            $allCustomFields[$fieldName]['options'] = array_unique(
+                                array_merge($existingOptions, $field['options'])
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        // For number fields, get unique values from items if there are few distinct values
+        $maxUniqueValuesForList = 15;
+        foreach ($allCustomFields as $fieldName => &$field) {
+            if ($field['type'] === 'number') {
+                $storedValues = $trustedLocation->items()
+                    ->whereNotNull('custom_field_values')
+                    ->selectRaw("JSON_UNQUOTE(JSON_EXTRACT(custom_field_values, ?)) as field_value", ['$."' . $fieldName . '"'])
+                    ->whereRaw("JSON_EXTRACT(custom_field_values, ?) IS NOT NULL", ['$."' . $fieldName . '"'])
+                    ->pluck('field_value')
+                    ->filter(fn($v) => $v !== null && $v !== '' && $v !== 'null')
+                    ->all();
+
+                $valueGroups = [];
+                foreach ($storedValues as $storedValue) {
+                    $decimal = FractionParser::parse($storedValue);
+                    if ($decimal !== null) {
+                        $key = (string) round($decimal, 6);
+                        if (!isset($valueGroups[$key])) {
+                            $valueGroups[$key] = [
+                                'decimal' => $decimal,
+                                'representations' => [],
+                            ];
+                        }
+                        if (!in_array($storedValue, $valueGroups[$key]['representations'])) {
+                            $valueGroups[$key]['representations'][] = $storedValue;
+                        }
+                    }
+                }
+
+                usort($valueGroups, fn($a, $b) => $a['decimal'] <=> $b['decimal']);
+
+                $uniqueValues = array_map(function ($group) {
+                    return [
+                        'decimal' => $group['decimal'],
+                        'display' => $group['representations'][0],
+                        'representations' => $group['representations'],
+                    ];
+                }, $valueGroups);
+
+                if (count($uniqueValues) > 0 && count($uniqueValues) <= $maxUniqueValuesForList) {
+                    $field['unique_values'] = array_values($uniqueValues);
+                }
+            }
+        }
+        unset($field);
+
+        return Inertia::render('TrustedInventory/Index', [
+            'trustedLocation' => [
+                'id' => $trustedLocation->id,
+                'name' => $trustedLocation->name,
+            ],
+            'items' => $items,
+            'filters' => $request->only(['search', 'category_ids', 'vendor_ids', 'storage_location_ids', 'consumable', 'low_stock', 'hide_no_available', 'custom_fields']),
+            'categories' => $categories,
+            'vendors' => $vendors,
+            'storageLocations' => $storageLocations,
+            'storageLocationMode' => $trustedLocation->storage_location_mode,
+            'customFieldDefinitions' => array_values($allCustomFields),
+            'totalCount' => $totalCount,
+            'filteredCount' => $filteredCount,
+        ]);
+    }
+
+    /**
+     * Get categories with hierarchy data for tree display.
+     *
+     * @return \Illuminate\Support\Collection
+     */
+    private function getCategoriesWithHierarchy(Location $location)
+    {
+        // Fetch all categories with their parent relationships
+        $categories = $location->categories()
+            ->select(['id', 'name', 'parent_id', 'custom_fields'])
+            ->orderBy('name')
+            ->get();
+
+        // Build hierarchy data: compute depth and full_path for each category
+        $categoryMap = $categories->keyBy('id');
+
+        return $categories->map(function ($category) use ($categoryMap) {
+            // Compute depth and full_path by traversing up the tree
+            $depth = 0;
+            $pathParts = [$category->name];
+            $currentId = $category->parent_id;
+
+            while ($currentId !== null && isset($categoryMap[$currentId])) {
+                $parent = $categoryMap[$currentId];
+                $pathParts[] = $parent->name;
+                $currentId = $parent->parent_id;
+                $depth++;
+                // Safety: prevent infinite loops
+                if ($depth > 20) {
+                    break;
+                }
+            }
+
+            return [
+                'id' => $category->id,
+                'name' => $category->name,
+                'parent_id' => $category->parent_id,
+                'custom_fields' => $category->custom_fields,
+                'depth' => $depth,
+                'full_path' => implode(' > ', array_reverse($pathParts)),
+            ];
+        })->sortBy('full_path')->values();
+    }
+}
+

@@ -1,0 +1,988 @@
+<script setup lang="ts">
+import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import { Head, router } from '@inertiajs/vue3';
+import { ref, watch, computed } from 'vue';
+import CategoryTreeSelect, { type CategoryWithHierarchy } from '@/Components/CategoryTreeSelect.vue';
+import { decimalToFraction } from '@/Utils/fractionUtils';
+
+interface ItemCategory {
+    id: number;
+    name: string;
+}
+
+interface Item {
+    id: number;
+    name: string;
+    sku: string | null;
+    quantity_on_hand: number;
+    restock_threshold: number | null;
+    price: number | null;
+    consumable: boolean;
+    categories: ItemCategory[];
+}
+
+interface Location {
+    id: number;
+    name: string;
+}
+
+interface Category extends CategoryWithHierarchy {
+    custom_fields: CustomFieldDefinition[];
+}
+
+interface Vendor {
+    id: number;
+    name: string;
+}
+
+interface StorageLocationNode {
+    id: number;
+    name: string;
+    path: string;
+    depth: number;
+    children?: StorageLocationNode[];
+}
+
+interface NumberValueInfo {
+    decimal: number;
+    display: string;
+    representations: string[];
+}
+
+interface CustomFieldDefinition {
+    name: string;
+    type: 'text' | 'number' | 'date' | 'boolean' | 'select' | 'multiselect';
+    required: boolean;
+    options?: string[];
+    sort_order?: number;
+    unique_values?: NumberValueInfo[];
+}
+
+interface CustomFieldFilters {
+    [key: string]: string | boolean | { min?: string; max?: string; values?: string[] };
+}
+
+interface PaginatedItems {
+    data: Item[];
+    links: { url: string | null; label: string; active: boolean }[];
+    current_page: number;
+    last_page: number;
+    total: number;
+}
+
+const props = defineProps<{
+    trustedLocation: Location;
+    items: PaginatedItems;
+    filters: {
+        search?: string;
+        category_ids?: number[];
+        vendor_ids?: number[];
+        storage_location_ids?: number[];
+        consumable?: string;
+        low_stock?: boolean;
+        hide_no_available?: boolean;
+        custom_fields?: CustomFieldFilters;
+    };
+    categories: Category[];
+    vendors: Vendor[];
+    storageLocations?: StorageLocationNode[];
+    storageLocationMode?: 'freeform' | 'hierarchy' | 'both';
+    customFieldDefinitions: CustomFieldDefinition[];
+    totalCount: number;
+    filteredCount: number;
+}>();
+
+// Initialize filter values from props
+const searchQuery = ref(props.filters.search || '');
+const lowStockOnly = ref(props.filters.low_stock || false);
+const hideNoAvailable = ref(props.filters.hide_no_available ?? true);
+const consumableFilter = ref(props.filters.consumable ?? 'all');
+const selectedCategoryIds = ref<number[]>(
+    Array.isArray(props.filters.category_ids)
+        ? props.filters.category_ids.map(Number)
+        : props.filters.category_ids
+            ? [Number(props.filters.category_ids)]
+            : []
+);
+const selectedVendorIds = ref<number[]>(
+    Array.isArray(props.filters.vendor_ids)
+        ? props.filters.vendor_ids.map(Number)
+        : props.filters.vendor_ids
+            ? [Number(props.filters.vendor_ids)]
+            : []
+);
+const selectedStorageLocationIds = ref<number[]>(
+    Array.isArray(props.filters.storage_location_ids)
+        ? props.filters.storage_location_ids.map(Number)
+        : props.filters.storage_location_ids
+            ? [Number(props.filters.storage_location_ids)]
+            : []
+);
+const customFieldFilters = ref<CustomFieldFilters>(props.filters.custom_fields || {});
+const showFilters = ref(false);
+
+// Storage location accordion state
+const expandedStorageLocationIds = ref<Set<number>>(new Set());
+
+// Debounce timer
+let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+// Build filter params for the request
+const buildFilterParams = () => {
+    const params: Record<string, any> = {};
+
+    if (searchQuery.value) params.search = searchQuery.value;
+    if (lowStockOnly.value) params.low_stock = true;
+    if (hideNoAvailable.value) params.hide_no_available = true;
+    if (consumableFilter.value !== 'all') params.consumable = consumableFilter.value;
+    if (selectedCategoryIds.value.length > 0) params.category_ids = selectedCategoryIds.value;
+    if (selectedVendorIds.value.length > 0) params.vendor_ids = selectedVendorIds.value;
+    if (selectedStorageLocationIds.value.length > 0) params.storage_location_ids = selectedStorageLocationIds.value;
+
+    // Custom field filters
+    const activeCustomFields: CustomFieldFilters = {};
+    for (const [key, value] of Object.entries(customFieldFilters.value)) {
+        if (value !== '' && value !== null && value !== undefined) {
+            if (typeof value === 'object' && !Array.isArray(value)) {
+                const hasValue = Object.values(value).some(v =>
+                    v !== '' && v !== null && v !== undefined &&
+                    (!Array.isArray(v) || v.length > 0)
+                );
+                if (hasValue) activeCustomFields[key] = value;
+            } else {
+                activeCustomFields[key] = value;
+            }
+        }
+    }
+    if (Object.keys(activeCustomFields).length > 0) {
+        params.custom_fields = activeCustomFields;
+    }
+
+    return params;
+};
+
+// Apply filters with debouncing for text inputs
+const applyFilters = (immediate = false) => {
+    if (debounceTimer) clearTimeout(debounceTimer);
+
+    const doApply = () => {
+        router.get(route('trusted-inventory.index', props.trustedLocation.id), buildFilterParams(), {
+            preserveState: true,
+            replace: true,
+        });
+    };
+
+    if (immediate) {
+        doApply();
+    } else {
+        debounceTimer = setTimeout(doApply, 300);
+    }
+};
+
+// Watch search with debouncing
+watch(searchQuery, () => {
+    applyFilters(false);
+});
+
+// Watch filters - apply immediately
+watch([lowStockOnly, hideNoAvailable, consumableFilter, selectedCategoryIds, selectedVendorIds, selectedStorageLocationIds], () => {
+    applyFilters(true);
+}, { deep: true });
+
+// Watch custom field filters with debouncing for text, immediate for others
+watch(customFieldFilters, () => {
+    applyFilters(false);
+}, { deep: true });
+
+// Check if any filters are active
+const hasActiveFilters = computed(() => {
+    return searchQuery.value !== '' ||
+        lowStockOnly.value ||
+        !hideNoAvailable.value ||
+        consumableFilter.value !== 'all' ||
+        selectedCategoryIds.value.length > 0 ||
+        selectedVendorIds.value.length > 0 ||
+        selectedStorageLocationIds.value.length > 0 ||
+        Object.keys(customFieldFilters.value).some(key => {
+            const val = customFieldFilters.value[key];
+            if (typeof val === 'object' && !Array.isArray(val)) {
+                return Object.values(val).some(v =>
+                    v !== '' && v !== null && v !== undefined &&
+                    (!Array.isArray(v) || v.length > 0)
+                );
+            }
+            return val !== '' && val !== null && val !== undefined;
+        });
+});
+
+// Clear all filters
+const clearAllFilters = () => {
+    searchQuery.value = '';
+    lowStockOnly.value = false;
+    hideNoAvailable.value = true;
+    consumableFilter.value = 'all';
+    selectedCategoryIds.value = [];
+    selectedVendorIds.value = [];
+    selectedStorageLocationIds.value = [];
+    customFieldFilters.value = {};
+    applyFilters(true);
+};
+
+// Remove individual filter
+const removeFilter = (type: string, value?: any) => {
+    switch (type) {
+        case 'search':
+            searchQuery.value = '';
+            break;
+        case 'low_stock':
+            lowStockOnly.value = false;
+            break;
+        case 'hide_no_available':
+            hideNoAvailable.value = true;
+            break;
+        case 'consumable':
+            consumableFilter.value = 'all';
+            break;
+        case 'category':
+            selectedCategoryIds.value = selectedCategoryIds.value.filter(id => id !== value);
+            break;
+        case 'vendor':
+            selectedVendorIds.value = selectedVendorIds.value.filter(id => id !== value);
+            break;
+        case 'storage_location':
+            selectedStorageLocationIds.value = selectedStorageLocationIds.value.filter(id => id !== value);
+            break;
+        case 'custom_field':
+            delete customFieldFilters.value[value];
+            break;
+    }
+    applyFilters(true);
+};
+
+// Get category full path by ID
+const getCategoryFullPath = (id: number) => {
+    const cat = props.categories.find(c => c.id === id);
+    return cat?.full_path || 'Unknown';
+};
+
+const getCategoryName = getCategoryFullPath;
+
+// Get vendor name by ID
+const getVendorName = (id: number) => {
+    const vendor = props.vendors.find(v => v.id === id);
+    return vendor?.name || 'Unknown';
+};
+
+// Toggle vendor selection
+const toggleVendor = (vendorId: number) => {
+    const index = selectedVendorIds.value.indexOf(vendorId);
+    if (index === -1) {
+        selectedVendorIds.value.push(vendorId);
+    } else {
+        selectedVendorIds.value.splice(index, 1);
+    }
+};
+
+// Storage location helper functions
+const flattenStorageLocations = (nodes: StorageLocationNode[]): StorageLocationNode[] => {
+    const result: StorageLocationNode[] = [];
+    const flatten = (items: StorageLocationNode[]) => {
+        for (const item of items) {
+            result.push(item);
+            if (item.children && item.children.length > 0) {
+                flatten(item.children);
+            }
+        }
+    };
+    flatten(nodes);
+    return result;
+};
+
+const getStorageLocationPath = (id: number): string => {
+    const locations = props.storageLocations ?? [];
+    const flattened = flattenStorageLocations(locations);
+    const loc = flattened.find(l => l.id === id);
+    return loc?.path || 'Unknown';
+};
+
+const hasStorageLocationChildren = (node: StorageLocationNode): boolean => {
+    return !!(node.children && node.children.length > 0);
+};
+
+const isStorageLocationExpanded = (locationId: number): boolean => {
+    return expandedStorageLocationIds.value.has(locationId);
+};
+
+const toggleStorageLocationExpand = (locationId: number) => {
+    const newSet = new Set(expandedStorageLocationIds.value);
+    if (newSet.has(locationId)) {
+        newSet.delete(locationId);
+    } else {
+        newSet.add(locationId);
+    }
+    expandedStorageLocationIds.value = newSet;
+};
+
+const buildStorageLocationParentMap = (nodes: StorageLocationNode[], parentId: number | null = null): Map<number, number> => {
+    const map = new Map<number, number>();
+    for (const node of nodes) {
+        if (parentId !== null) {
+            map.set(node.id, parentId);
+        }
+        if (node.children && node.children.length > 0) {
+            const childMap = buildStorageLocationParentMap(node.children, node.id);
+            childMap.forEach((value, key) => map.set(key, value));
+        }
+    }
+    return map;
+};
+
+const getStorageLocationAncestorIds = (locationId: number): number[] => {
+    const parentMap = buildStorageLocationParentMap(props.storageLocations ?? []);
+    const ancestors: number[] = [];
+    let currentId: number | undefined = parentMap.get(locationId);
+    while (currentId !== undefined) {
+        ancestors.push(currentId);
+        currentId = parentMap.get(currentId);
+    }
+    return ancestors;
+};
+
+const toggleStorageLocation = (locationId: number) => {
+    const index = selectedStorageLocationIds.value.indexOf(locationId);
+    if (index === -1) {
+        selectedStorageLocationIds.value.push(locationId);
+
+        const flattened = flattenStorageLocations(props.storageLocations ?? []);
+        const node = flattened.find(l => l.id === locationId);
+        if (node && hasStorageLocationChildren(node) && !isStorageLocationExpanded(locationId)) {
+            toggleStorageLocationExpand(locationId);
+        }
+
+        const ancestorIds = getStorageLocationAncestorIds(locationId);
+        for (const ancestorId of ancestorIds) {
+            if (!selectedStorageLocationIds.value.includes(ancestorId)) {
+                selectedStorageLocationIds.value.push(ancestorId);
+                if (!isStorageLocationExpanded(ancestorId)) {
+                    toggleStorageLocationExpand(ancestorId);
+                }
+            }
+        }
+    } else {
+        selectedStorageLocationIds.value.splice(index, 1);
+    }
+};
+
+const isStorageLocationSelected = (locationId: number): boolean => {
+    return selectedStorageLocationIds.value.includes(locationId);
+};
+
+// Custom field filter helpers
+const getCustomFieldValue = (fieldName: string) => {
+    return customFieldFilters.value[fieldName] ?? '';
+};
+
+const setCustomFieldValue = (fieldName: string, value: any) => {
+    customFieldFilters.value[fieldName] = value;
+};
+
+const getRangeValue = (fieldName: string, key: 'min' | 'max') => {
+    const val = customFieldFilters.value[fieldName];
+    if (typeof val === 'object' && !Array.isArray(val)) {
+        return (val as { min?: string; max?: string })[key] || '';
+    }
+    return '';
+};
+
+const setRangeValue = (fieldName: string, key: 'min' | 'max', value: string) => {
+    const current = customFieldFilters.value[fieldName];
+    if (typeof current === 'object' && !Array.isArray(current)) {
+        customFieldFilters.value[fieldName] = { ...current, [key]: value };
+    } else {
+        customFieldFilters.value[fieldName] = { [key]: value };
+    }
+};
+
+const getMultiselectValues = (fieldName: string): string[] => {
+    const val = customFieldFilters.value[fieldName];
+    if (typeof val === 'object' && val !== null && 'values' in val) {
+        return (val as { values?: string[] }).values || [];
+    }
+    return [];
+};
+
+const toggleMultiselectOption = (fieldName: string, option: string) => {
+    const current = getMultiselectValues(fieldName);
+    const newValues = current.includes(option)
+        ? current.filter(v => v !== option)
+        : [...current, option];
+    customFieldFilters.value[fieldName] = { values: newValues };
+};
+
+const getNumberValues = (fieldName: string): string[] => {
+    const val = customFieldFilters.value[fieldName];
+    if (typeof val === 'object' && val !== null && 'values' in val) {
+        return (val as { values?: string[] }).values || [];
+    }
+    return [];
+};
+
+const toggleNumberValue = (fieldName: string, valueInfo: NumberValueInfo) => {
+    const current = getNumberValues(fieldName);
+    const decimalStr = String(valueInfo.decimal);
+    const newValues = current.includes(decimalStr)
+        ? current.filter(v => v !== decimalStr)
+        : [...current, decimalStr];
+    customFieldFilters.value[fieldName] = { values: newValues };
+};
+
+const isNumberValueSelected = (fieldName: string, valueInfo: NumberValueInfo): boolean => {
+    const selected = getNumberValues(fieldName);
+    return selected.includes(String(valueInfo.decimal));
+};
+
+const hasNumberValueList = (field: CustomFieldDefinition): boolean => {
+    return field.type === 'number' && Array.isArray(field.unique_values) && field.unique_values.length > 0;
+};
+
+const formatNumberForDisplay = (value: number | string): string => {
+    const num = typeof value === 'string' ? parseFloat(value) : value;
+    if (isNaN(num)) return String(value);
+    const fraction = decimalToFraction(num);
+    const decimalStr = String(num);
+    if (fraction !== decimalStr && fraction !== '') {
+        return fraction;
+    }
+    return decimalStr;
+};
+
+const formatCustomFieldDisplay = (fieldName: string, value: any): string => {
+    if (typeof value === 'object' && value !== null) {
+        if ('values' in value && Array.isArray(value.values) && value.values.length > 0) {
+            const values = value.values.map((v: string) => {
+                const num = parseFloat(v);
+                return !isNaN(num) ? formatNumberForDisplay(num) : v;
+            });
+            if (values.length <= 3) {
+                return `${fieldName}: ${values.join(', ')}`;
+            }
+            return `${fieldName}: ${values.slice(0, 2).join(', ')} +${values.length - 2} more`;
+        }
+        const min = value.min;
+        const max = value.max;
+        const minDisplay = min ? formatNumberForDisplay(parseFloat(min)) : min;
+        const maxDisplay = max ? formatNumberForDisplay(parseFloat(max)) : max;
+        if (min && max) {
+            return `${fieldName}: ${minDisplay} - ${maxDisplay}`;
+        } else if (min) {
+            return `${fieldName}: ≥ ${minDisplay}`;
+        } else if (max) {
+            return `${fieldName}: ≤ ${maxDisplay}`;
+        }
+    } else if (value === 'true' || value === true) {
+        return `${fieldName}: Yes`;
+    } else if (value === 'false' || value === false) {
+        return `${fieldName}: No`;
+    } else if (value) {
+        return `${fieldName}: ${value}`;
+    }
+    return fieldName;
+};
+
+const hasCustomFieldValue = (value: any): boolean => {
+    if (value === '' || value === null || value === undefined) return false;
+    if (typeof value === 'object' && !Array.isArray(value)) {
+        return Object.values(value).some(v =>
+            v !== '' && v !== null && v !== undefined &&
+            (!Array.isArray(v) || v.length > 0)
+        );
+    }
+    return true;
+};
+</script>
+
+<template>
+    <Head :title="`${trustedLocation.name} - Trusted Inventory`" />
+
+    <AuthenticatedLayout>
+        <template #header>
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div>
+                    <h2 class="text-xl font-semibold leading-tight text-gray-800">
+                        {{ trustedLocation.name }} - Inventory
+                    </h2>
+                    <p class="mt-1 text-sm text-gray-500">
+                        Read-only view of trusted partner's inventory
+                    </p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-green-100 text-green-800">
+                        <svg class="h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                        </svg>
+                        Trusted Partner
+                    </span>
+                    <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-amber-100 text-amber-800">
+                        <svg class="h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                        </svg>
+                        Read Only
+                    </span>
+                </div>
+            </div>
+        </template>
+
+        <div class="py-8">
+            <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
+                <!-- Search and Filter Controls -->
+                <div class="mb-4 px-4 sm:px-0">
+                    <div class="flex flex-col sm:flex-row gap-3">
+                        <!-- Search Input -->
+                        <div class="flex-1 relative">
+                            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                <svg class="h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                                </svg>
+                            </div>
+                            <input
+                                v-model="searchQuery"
+                                type="text"
+                                placeholder="Search by name, SKU, notes, or vendor item number..."
+                                class="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-md leading-5 bg-white placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                            />
+                        </div>
+
+                        <!-- Filter Button -->
+                        <button
+                            @click="showFilters = !showFilters"
+                            class="inline-flex items-center justify-center gap-2 px-4 py-2 min-h-[44px] border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 active:bg-gray-100 whitespace-nowrap"
+                        >
+                            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+                            </svg>
+                            Filters
+                            <span v-if="hasActiveFilters" class="bg-indigo-100 text-indigo-800 text-xs font-medium px-2 py-0.5 rounded-full">
+                                Active
+                            </span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Item Count -->
+                <div class="mb-3 px-4 sm:px-0 text-sm text-gray-600">
+                    <span v-if="filteredCount !== totalCount">
+                        Showing {{ filteredCount }} of {{ totalCount }} items
+                    </span>
+                    <span v-else>
+                        {{ totalCount }} item{{ totalCount !== 1 ? 's' : '' }}
+                    </span>
+                </div>
+
+                <!-- Filter Panel -->
+                <div v-if="showFilters" class="mb-6 bg-white rounded-lg shadow-sm border border-gray-200 p-4">
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        <!-- Item Type Filter -->
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Item Type</label>
+                            <select
+                                v-model="consumableFilter"
+                                class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                            >
+                                <option value="all">All Items</option>
+                                <option value="true">Consumable</option>
+                                <option value="false">Non-Consumable (Durable)</option>
+                            </select>
+                        </div>
+
+                        <!-- Stock Status Filter -->
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Stock Status</label>
+                            <label class="flex items-center gap-2 mt-2 cursor-pointer">
+                                <input
+                                    v-model="lowStockOnly"
+                                    type="checkbox"
+                                    class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
+                                />
+                                <span class="text-sm text-gray-700">Low Stock Only</span>
+                            </label>
+                            <label class="flex items-center gap-2 mt-2 cursor-pointer">
+                                <input
+                                    v-model="hideNoAvailable"
+                                    type="checkbox"
+                                    class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
+                                />
+                                <span class="text-sm text-gray-700">Hide items with no available quantity</span>
+                            </label>
+                        </div>
+
+                        <!-- Categories Filter -->
+                        <CategoryTreeSelect
+                            :categories="categories"
+                            v-model="selectedCategoryIds"
+                            label="Categories"
+                        />
+
+                        <!-- Vendors Filter -->
+                        <div v-if="vendors.length > 0">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Vendors</label>
+                            <div class="max-h-40 overflow-y-auto border border-gray-300 rounded-md p-2 bg-white">
+                                <label
+                                    v-for="vendor in vendors"
+                                    :key="vendor.id"
+                                    class="flex items-center gap-2 py-1 hover:bg-gray-50 cursor-pointer"
+                                >
+                                    <input
+                                        type="checkbox"
+                                        :checked="selectedVendorIds.includes(vendor.id)"
+                                        @change="toggleVendor(vendor.id)"
+                                        class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                    />
+                                    <span class="text-sm text-gray-700">{{ vendor.name }}</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Storage Locations Filter -->
+                        <div v-if="storageLocations && storageLocations.length > 0 && storageLocationMode !== 'freeform'">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Storage Locations</label>
+                            <div class="max-h-48 overflow-y-auto border border-gray-300 rounded-md p-2 bg-white">
+                                <div v-for="loc in storageLocations" :key="loc.id">
+                                    <div class="flex items-center py-1 hover:bg-gray-50 rounded px-1">
+                                        <button
+                                            v-if="hasStorageLocationChildren(loc)"
+                                            type="button"
+                                            @click="toggleStorageLocationExpand(loc.id)"
+                                            class="mr-1 p-0.5 text-gray-400 hover:text-gray-600 focus:outline-none"
+                                        >
+                                            <svg class="w-4 h-4 transition-transform" :class="{ 'rotate-90': isStorageLocationExpanded(loc.id) }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                                            </svg>
+                                        </button>
+                                        <span v-else class="w-5 mr-1"></span>
+                                        <label class="flex items-center cursor-pointer flex-1">
+                                            <input
+                                                type="checkbox"
+                                                :checked="isStorageLocationSelected(loc.id)"
+                                                @change="toggleStorageLocation(loc.id)"
+                                                class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                            />
+                                            <span class="ml-2 text-sm text-gray-700">{{ loc.name }}</span>
+                                        </label>
+                                    </div>
+                                    <!-- Level 2 -->
+                                    <div v-if="hasStorageLocationChildren(loc) && isStorageLocationExpanded(loc.id)" class="ml-5 border-l border-gray-200 pl-3">
+                                        <div v-for="child in loc.children" :key="child.id">
+                                            <div class="flex items-center py-1 hover:bg-gray-50 rounded px-1">
+                                                <button
+                                                    v-if="hasStorageLocationChildren(child)"
+                                                    type="button"
+                                                    @click="toggleStorageLocationExpand(child.id)"
+                                                    class="mr-1 p-0.5 text-gray-400 hover:text-gray-600 focus:outline-none"
+                                                >
+                                                    <svg class="w-4 h-4 transition-transform" :class="{ 'rotate-90': isStorageLocationExpanded(child.id) }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                                                    </svg>
+                                                </button>
+                                                <span v-else class="w-5 mr-1"></span>
+                                                <label class="flex items-center cursor-pointer flex-1">
+                                                    <input
+                                                        type="checkbox"
+                                                        :checked="isStorageLocationSelected(child.id)"
+                                                        @change="toggleStorageLocation(child.id)"
+                                                        class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                                    />
+                                                    <span class="ml-2 text-sm text-gray-600">{{ child.name }}</span>
+                                                </label>
+                                            </div>
+                                            <!-- Level 3 -->
+                                            <div v-if="hasStorageLocationChildren(child) && isStorageLocationExpanded(child.id)" class="ml-5 border-l border-gray-200 pl-3">
+                                                <div v-for="grandchild in child.children" :key="grandchild.id">
+                                                    <div class="flex items-center py-1 hover:bg-gray-50 rounded px-1">
+                                                        <span class="w-5 mr-1"></span>
+                                                        <label class="flex items-center cursor-pointer flex-1">
+                                                            <input
+                                                                type="checkbox"
+                                                                :checked="isStorageLocationSelected(grandchild.id)"
+                                                                @change="toggleStorageLocation(grandchild.id)"
+                                                                class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                                            />
+                                                            <span class="ml-2 text-sm text-gray-500">{{ grandchild.name }}</span>
+                                                        </label>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Custom Field Filters -->
+                        <template v-for="field in customFieldDefinitions" :key="field.name">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">{{ field.name }}</label>
+
+                                <!-- Text field -->
+                                <input
+                                    v-if="field.type === 'text'"
+                                    type="text"
+                                    :value="getCustomFieldValue(field.name)"
+                                    @input="setCustomFieldValue(field.name, ($event.target as HTMLInputElement).value)"
+                                    :placeholder="`Search ${field.name}...`"
+                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                />
+
+                                <!-- Number field with value list -->
+                                <div v-else-if="field.type === 'number' && hasNumberValueList(field)" class="max-h-40 overflow-y-auto border border-gray-300 rounded-md p-2 bg-white">
+                                    <label
+                                        v-for="valueInfo in field.unique_values"
+                                        :key="valueInfo.decimal"
+                                        class="flex items-center gap-2 py-1 hover:bg-gray-50 cursor-pointer"
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            :checked="isNumberValueSelected(field.name, valueInfo)"
+                                            @change="toggleNumberValue(field.name, valueInfo)"
+                                            class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                        />
+                                        <span class="text-sm text-gray-700">{{ valueInfo.display }}</span>
+                                    </label>
+                                </div>
+
+                                <!-- Number field (range) -->
+                                <div v-else-if="field.type === 'number'" class="flex gap-2">
+                                    <input
+                                        type="number"
+                                        :value="getRangeValue(field.name, 'min')"
+                                        @input="setRangeValue(field.name, 'min', ($event.target as HTMLInputElement).value)"
+                                        placeholder="Min"
+                                        class="w-1/2 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                    />
+                                    <input
+                                        type="number"
+                                        :value="getRangeValue(field.name, 'max')"
+                                        @input="setRangeValue(field.name, 'max', ($event.target as HTMLInputElement).value)"
+                                        placeholder="Max"
+                                        class="w-1/2 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                    />
+                                </div>
+
+                                <!-- Date field (range) -->
+                                <div v-else-if="field.type === 'date'" class="flex gap-2">
+                                    <input
+                                        type="date"
+                                        :value="getRangeValue(field.name, 'min')"
+                                        @input="setRangeValue(field.name, 'min', ($event.target as HTMLInputElement).value)"
+                                        class="w-1/2 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                    />
+                                    <input
+                                        type="date"
+                                        :value="getRangeValue(field.name, 'max')"
+                                        @input="setRangeValue(field.name, 'max', ($event.target as HTMLInputElement).value)"
+                                        class="w-1/2 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                    />
+                                </div>
+
+                                <!-- Boolean field -->
+                                <select
+                                    v-else-if="field.type === 'boolean'"
+                                    :value="getCustomFieldValue(field.name)"
+                                    @change="setCustomFieldValue(field.name, ($event.target as HTMLSelectElement).value)"
+                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                >
+                                    <option value="">Any</option>
+                                    <option value="true">Yes</option>
+                                    <option value="false">No</option>
+                                </select>
+
+                                <!-- Select field -->
+                                <select
+                                    v-else-if="field.type === 'select'"
+                                    :value="getCustomFieldValue(field.name)"
+                                    @change="setCustomFieldValue(field.name, ($event.target as HTMLSelectElement).value)"
+                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                >
+                                    <option value="">Any</option>
+                                    <option v-for="option in field.options" :key="option" :value="option">
+                                        {{ option }}
+                                    </option>
+                                </select>
+
+                                <!-- Multiselect field -->
+                                <div v-else-if="field.type === 'multiselect'" class="max-h-32 overflow-y-auto border border-gray-300 rounded-md p-2 bg-white">
+                                    <label
+                                        v-for="option in field.options"
+                                        :key="option"
+                                        class="flex items-center gap-2 py-1 hover:bg-gray-50 cursor-pointer"
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            :checked="getMultiselectValues(field.name).includes(option)"
+                                            @change="toggleMultiselectOption(field.name, option)"
+                                            class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                        />
+                                        <span class="text-sm text-gray-700">{{ option }}</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- Active Filters Display -->
+                <div v-if="hasActiveFilters" class="mb-4 flex flex-wrap items-center gap-2 px-4 sm:px-0">
+                    <span class="text-sm text-gray-500">Active filters:</span>
+
+                    <span v-if="searchQuery" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
+                        Search: {{ searchQuery }}
+                        <button @click="removeFilter('search')" class="hover:text-gray-600">×</button>
+                    </span>
+
+                    <span v-if="lowStockOnly" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">
+                        Low Stock
+                        <button @click="removeFilter('low_stock')" class="hover:text-red-600">×</button>
+                    </span>
+
+                    <span v-if="!hideNoAvailable" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-orange-100 text-orange-800">
+                        Showing items with no available quantity
+                        <button @click="removeFilter('hide_no_available')" class="hover:text-orange-600">×</button>
+                    </span>
+
+                    <span v-if="consumableFilter !== 'all'" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                        {{ consumableFilter === 'true' ? 'Consumable' : 'Non-Consumable' }}
+                        <button @click="removeFilter('consumable')" class="hover:text-green-600">×</button>
+                    </span>
+
+                    <span v-for="catId in selectedCategoryIds" :key="`cat-${catId}`" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                        {{ getCategoryName(catId) }}
+                        <button @click="removeFilter('category', catId)" class="hover:text-blue-600">×</button>
+                    </span>
+
+                    <span v-for="vendorId in selectedVendorIds" :key="`vendor-${vendorId}`" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
+                        {{ getVendorName(vendorId) }}
+                        <button @click="removeFilter('vendor', vendorId)" class="hover:text-purple-600">×</button>
+                    </span>
+
+                    <span v-for="locId in selectedStorageLocationIds" :key="`loc-${locId}`" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-teal-100 text-teal-800">
+                        {{ getStorageLocationPath(locId) }}
+                        <button @click="removeFilter('storage_location', locId)" class="hover:text-teal-600">×</button>
+                    </span>
+
+                    <template v-for="(value, key) in customFieldFilters" :key="`cf-${key}`">
+                        <span v-if="hasCustomFieldValue(value)" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
+                            {{ formatCustomFieldDisplay(String(key), value) }}
+                            <button @click="removeFilter('custom_field', key)" class="hover:text-yellow-600">×</button>
+                        </span>
+                    </template>
+
+                    <button @click="clearAllFilters" class="text-sm text-gray-500 hover:text-gray-700 underline">
+                        Clear all
+                    </button>
+                </div>
+
+                <!-- Items Table -->
+                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div class="p-6">
+                        <div v-if="items.data.length === 0" class="text-center py-12">
+                            <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+                            </svg>
+                            <h3 class="mt-2 text-sm font-medium text-gray-900">
+                                {{ hasActiveFilters ? 'No items match your filters' : 'No items available' }}
+                            </h3>
+                            <p v-if="hasActiveFilters" class="mt-1 text-sm text-gray-500">
+                                Try adjusting your filters or <button @click="clearAllFilters" class="text-indigo-600 hover:text-indigo-500 underline">clear all filters</button>.
+                            </p>
+                        </div>
+
+                        <div v-else class="overflow-x-auto">
+                            <table class="min-w-full divide-y divide-gray-200">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Item</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">SKU</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Categories</th>
+                                        <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Price</th>
+                                        <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Quantity</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Type</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="bg-white divide-y divide-gray-200">
+                                    <tr v-for="item in items.data" :key="item.id" class="hover:bg-gray-50">
+                                        <td class="px-6 py-4 whitespace-nowrap">
+                                            <span class="text-sm font-medium text-gray-900">{{ item.name }}</span>
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ item.sku || '—' }}</td>
+                                        <td class="px-6 py-4">
+                                            <div v-if="item.categories && item.categories.length > 0" class="flex flex-wrap gap-1">
+                                                <span
+                                                    v-for="cat in item.categories"
+                                                    :key="cat.id"
+                                                    class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-800"
+                                                >
+                                                    {{ cat.name }}
+                                                </span>
+                                            </div>
+                                            <span v-else class="text-sm text-gray-400">—</span>
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">
+                                            <span v-if="item.price !== null">${{ Number(item.price).toFixed(2) }}</span>
+                                            <span v-else class="text-gray-400">—</span>
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-right">
+                                            <span
+                                                class="text-sm font-medium"
+                                                :class="{
+                                                    'text-red-600': item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold,
+                                                    'text-gray-900': item.restock_threshold === null || item.quantity_on_hand > item.restock_threshold
+                                                }"
+                                            >
+                                                {{ item.quantity_on_hand }}
+                                            </span>
+                                            <span
+                                                v-if="item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold"
+                                                class="ml-1 inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium bg-red-100 text-red-800"
+                                            >
+                                                Low
+                                            </span>
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap">
+                                            <span
+                                                class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium"
+                                                :class="item.consumable ? 'bg-yellow-100 text-yellow-800' : 'bg-gray-100 text-gray-800'"
+                                            >
+                                                {{ item.consumable ? 'Consumable' : 'Non-Consumable' }}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- Pagination -->
+                        <div v-if="items.last_page > 1" class="mt-6 flex justify-center">
+                            <nav class="flex items-center gap-1">
+                                <template v-for="link in items.links" :key="link.label">
+                                    <button
+                                        v-if="link.url"
+                                        @click="router.get(link.url)"
+                                        class="px-3 py-2 text-sm rounded-md transition-colors"
+                                        :class="link.active ? 'bg-indigo-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-100 border border-gray-300'"
+                                        v-html="link.label"
+                                    />
+                                    <span
+                                        v-else
+                                        class="px-3 py-2 text-sm text-gray-400"
+                                        v-html="link.label"
+                                    />
+                                </template>
+                            </nav>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </AuthenticatedLayout>
+</template>
+

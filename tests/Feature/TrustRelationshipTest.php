@@ -1032,4 +1032,143 @@ class TrustRelationshipTest extends TestCase
         $response->assertRedirect();
         $response->assertSessionHas('error');
     }
+
+    public function test_user_can_update_allow_inventory_browsing_setting(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location1->addUser($user, 'owner');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+            'requester_allow_inventory_browsing' => false,
+        ]);
+
+        $response = $this->actingAs($user)->patch(
+            route('locations.trust-accounts.update', [
+                'location' => $location1,
+                'trustedLocation' => $location2
+            ]),
+            [
+                'charge_setting' => 'ask',
+                'allow_inventory_browsing' => true,
+            ]
+        );
+
+        $response->assertRedirect();
+        $this->assertDatabaseHas('trust_relationships', [
+            'id' => $trustRelationship->id,
+            'requester_allow_inventory_browsing' => true,
+        ]);
+    }
+
+    public function test_user_can_browse_trusted_location_inventory_when_granted(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location1->addUser($user, 'inventory_manager');
+
+        // Location2 grants inventory browsing to location1
+        TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+            'requested_allow_inventory_browsing' => true,
+        ]);
+
+        $response = $this->actingAs($user)->get(
+            route('trusted-inventory.index', $location2)
+        );
+
+        $response->assertStatus(200);
+        $response->assertInertia(fn ($page) => $page
+            ->component('TrustedInventory/Index')
+            ->has('trustedLocation')
+            ->has('items')
+        );
+    }
+
+    public function test_user_cannot_browse_trusted_location_inventory_when_not_granted(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location1->addUser($user, 'inventory_manager');
+
+        // Trust relationship exists but inventory browsing is NOT granted
+        TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+            'requested_allow_inventory_browsing' => false,
+        ]);
+
+        $response = $this->actingAs($user)->get(
+            route('trusted-inventory.index', $location2)
+        );
+
+        $response->assertStatus(403);
+    }
+
+    public function test_user_cannot_browse_inventory_without_trust_relationship(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location1->addUser($user, 'inventory_manager');
+
+        // No trust relationship exists
+        $response = $this->actingAs($user)->get(
+            route('trusted-inventory.index', $location2)
+        );
+
+        $response->assertStatus(403);
+    }
+
+    public function test_member_cannot_browse_trusted_inventory(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        // User is only a member, not inventory_manager
+        $location1->addUser($user, 'member');
+
+        TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+            'requested_allow_inventory_browsing' => true,
+        ]);
+
+        $response = $this->actingAs($user)->get(
+            route('trusted-inventory.index', $location2)
+        );
+
+        $response->assertStatus(403);
+    }
+
+    public function test_global_admin_can_browse_any_location_inventory(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $location = Location::factory()->create();
+
+        $response = $this->actingAs($admin)->get(
+            route('trusted-inventory.index', $location)
+        );
+
+        $response->assertStatus(200);
+    }
 }

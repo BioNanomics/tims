@@ -248,6 +248,7 @@ class TrustRelationshipController extends Controller
         // Get balance from this location's perspective
         $balance = $trustRelationship->getBalanceForLocation($location->id);
         $chargeSetting = $trustRelationship->getChargeSettingForSender($location->id);
+        $allowInventoryBrowsing = $trustRelationship->getAllowInventoryBrowsingForLocation($location->id);
 
         // Get pending adjustment requests for this relationship
         $pendingIncomingRequests = TrustBalanceAdjustmentRequest::with([
@@ -292,6 +293,7 @@ class TrustRelationshipController extends Controller
             'partnerContacts' => $partnerContacts,
             'balance' => $balance,
             'chargeSetting' => $chargeSetting,
+            'allowInventoryBrowsing' => $allowInventoryBrowsing,
             'pendingIncomingRequests' => $pendingIncomingRequests,
             'pendingOutgoingRequests' => $pendingOutgoingRequests,
             'transactions' => $transactions,

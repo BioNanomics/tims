@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Models\Location;
+use App\Models\TrustRelationship;
 use App\Models\User;
 
 class LocationPolicy
@@ -249,5 +250,48 @@ class LocationPolicy
     public function manageTrustRelationshipSettings(User $user, Location $location): bool
     {
         return $user->isAdmin() || $location->userHasRole($user, 'admin');
+    }
+
+    /**
+     * Determine whether the user can browse a location's inventory via trust relationship.
+     * User must:
+     * 1. Belong to a location that has an active trust relationship with the target location
+     * 2. The target location must have granted `allow_inventory_browsing` to the user's location
+     * 3. User must have at least inventory_manager role at their location
+     */
+    public function browseInventory(User $user, Location $targetLocation): bool
+    {
+        // Global admins can browse any inventory
+        if ($user->isAdmin()) {
+            return true;
+        }
+
+        // Get all locations where user is at least inventory_manager
+        $userLocations = $user->locations()
+            ->wherePivotIn('role', ['owner', 'co_owner', 'admin', 'inventory_manager'])
+            ->pluck('locations.id');
+
+        if ($userLocations->isEmpty()) {
+            return false;
+        }
+
+        // Check for an active trust relationship where target has granted browsing
+        return TrustRelationship::where('status', 'approved')
+            ->whereNull('revoked_at')
+            ->where(function ($query) use ($userLocations, $targetLocation) {
+                // User's location is the requester, target is the requested
+                $query->where(function ($q) use ($userLocations, $targetLocation) {
+                    $q->whereIn('requester_location_id', $userLocations)
+                      ->where('requested_location_id', $targetLocation->id)
+                      ->where('requested_allow_inventory_browsing', true);
+                })
+                // OR User's location is the requested, target is the requester
+                ->orWhere(function ($q) use ($userLocations, $targetLocation) {
+                    $q->where('requester_location_id', $targetLocation->id)
+                      ->whereIn('requested_location_id', $userLocations)
+                      ->where('requester_allow_inventory_browsing', true);
+                });
+            })
+            ->exists();
     }
 }

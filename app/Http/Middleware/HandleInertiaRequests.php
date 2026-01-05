@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\Location;
+use App\Models\TrustRelationship;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -37,6 +38,7 @@ class HandleInertiaRequests extends Middleware
                 'isGlobalAdmin' => $request->user()?->isAdmin() ?? false,
             ],
             'locations' => fn () => $this->getUserLocations($request),
+            'trustedLocations' => fn () => $this->getTrustedLocations($request),
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
@@ -74,6 +76,62 @@ class HandleInertiaRequests extends Middleware
                 'id' => $location->id,
                 'name' => $location->name,
             ])
+            ->toArray();
+    }
+
+    /**
+     * Get trusted locations where the user can browse inventory.
+     *
+     * @return array<int, array{id: int, name: string}>
+     */
+    private function getTrustedLocations(Request $request): array
+    {
+        $user = $request->user();
+
+        if (!$user) {
+            return [];
+        }
+
+        // Global admins can browse all locations (handled separately)
+        if ($user->isAdmin()) {
+            return [];
+        }
+
+        // Get locations where user is at least inventory_manager
+        $userLocationIds = $user->locations()
+            ->wherePivotIn('role', ['owner', 'co_owner', 'admin', 'inventory_manager'])
+            ->pluck('locations.id');
+
+        if ($userLocationIds->isEmpty()) {
+            return [];
+        }
+
+        // Find trusted locations that have granted inventory browsing
+        $trustedLocationIds = collect();
+
+        // Case 1: User's location is the requester, partner granted browsing
+        $fromRequester = TrustRelationship::where('status', 'approved')
+            ->whereNull('revoked_at')
+            ->whereIn('requester_location_id', $userLocationIds)
+            ->where('requested_allow_inventory_browsing', true)
+            ->pluck('requested_location_id');
+
+        // Case 2: User's location is the requested, partner granted browsing
+        $fromRequested = TrustRelationship::where('status', 'approved')
+            ->whereNull('revoked_at')
+            ->whereIn('requested_location_id', $userLocationIds)
+            ->where('requester_allow_inventory_browsing', true)
+            ->pluck('requester_location_id');
+
+        $trustedLocationIds = $fromRequester->merge($fromRequested)->unique();
+
+        if ($trustedLocationIds->isEmpty()) {
+            return [];
+        }
+
+        return Location::whereIn('id', $trustedLocationIds)
+            ->orderBy('name')
+            ->get(['id', 'name'])
             ->toArray();
     }
 }

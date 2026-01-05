@@ -93,6 +93,7 @@ const props = defineProps<{
     partnerContacts: PartnerContact[];
     balance: number;
     chargeSetting: 'always' | 'ask' | 'never';
+    allowInventoryBrowsing: boolean;
     pendingIncomingRequests: BalanceAdjustmentRequest[];
     pendingOutgoingRequests: BalanceAdjustmentRequest[];
     transactions: PaginatedTransactions;
@@ -130,6 +131,7 @@ const settingsForm = useForm({
     charge_setting: props.chargeSetting,
     emergency_override: props.trustRelationship.emergency_override || false,
     notes: props.trustRelationship.notes || '',
+    allow_inventory_browsing: props.allowInventoryBrowsing,
 });
 
 const submitCredit = () => {
@@ -368,6 +370,12 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                     <dd class="mt-1 text-sm text-gray-900">{{ trustRelationship.notes }}</dd>
                                 </div>
                                 <div>
+                                    <dt class="text-sm font-medium text-gray-500">Inventory Browsing</dt>
+                                    <dd class="mt-1 text-sm text-gray-900">
+                                        {{ allowInventoryBrowsing ? 'Partner can browse your inventory' : 'Partner cannot browse your inventory' }}
+                                    </dd>
+                                </div>
+                                <div>
                                     <button
                                         @click="showSettingsForm = true"
                                         class="rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 min-h-[44px]"
@@ -403,6 +411,21 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                         placeholder="Optional notes about this trust relationship"
                                     ></textarea>
                                     <InputError :message="settingsForm.errors.notes" class="mt-2" />
+                                </div>
+
+                                <div class="flex items-center gap-3">
+                                    <input
+                                        id="allow_inventory_browsing"
+                                        v-model="settingsForm.allow_inventory_browsing"
+                                        type="checkbox"
+                                        class="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                    />
+                                    <div>
+                                        <InputLabel for="allow_inventory_browsing" value="Allow Inventory Browsing" />
+                                        <p class="text-sm text-gray-500">
+                                            Allow {{ partnerLocation.name }} to browse your inventory (read-only access)
+                                        </p>
+                                    </div>
                                 </div>
 
                                 <div class="flex flex-col sm:flex-row gap-3">

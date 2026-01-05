@@ -122,6 +122,7 @@ class TrustAccountController extends Controller
             'emergency_override' => 'sometimes|boolean',
             'notes' => 'sometimes|nullable|string|max:1000',
             'charge_setting' => 'sometimes|in:always,ask,never',
+            'allow_inventory_browsing' => 'sometimes|boolean',
         ]);
 
         // Find the trust relationship
@@ -153,6 +154,15 @@ class TrustAccountController extends Controller
                 $updateData['requester_charge_setting'] = $validated['charge_setting'];
             } else {
                 $updateData['requested_charge_setting'] = $validated['charge_setting'];
+            }
+        }
+
+        // Update allow_inventory_browsing setting based on which location this is
+        if (isset($validated['allow_inventory_browsing'])) {
+            if ($trustRelationship->requester_location_id === $location->id) {
+                $updateData['requester_allow_inventory_browsing'] = $validated['allow_inventory_browsing'];
+            } else {
+                $updateData['requested_allow_inventory_browsing'] = $validated['allow_inventory_browsing'];
             }
         }
 

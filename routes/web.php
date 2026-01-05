@@ -20,6 +20,7 @@ use App\Http\Controllers\TrustBalanceAdjustmentRequestController;
 use App\Http\Controllers\TrustInvitationController;
 use App\Http\Controllers\TrustInvitationTokenController;
 use App\Http\Controllers\TrustRelationshipController;
+use App\Http\Controllers\TrustedInventoryController;
 use App\Http\Controllers\StorageLocationController;
 use App\Http\Controllers\VendorController;
 use App\Http\Controllers\LocationVendorNoteController;
@@ -169,6 +170,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('locations.trust-balance-adjustment-requests.approve');
     Route::post('/locations/{location}/trust-balance-adjustment-requests/{adjustmentRequest}/reject', [TrustBalanceAdjustmentRequestController::class, 'reject'])
         ->name('locations.trust-balance-adjustment-requests.reject');
+
+    // Trusted inventory browsing routes
+    Route::get('/trusted-inventory/{trustedLocation}', [TrustedInventoryController::class, 'index'])
+        ->name('trusted-inventory.index');
 
     // Category routes
     Route::get('/locations/{location}/categories', [CategoryController::class, 'index'])

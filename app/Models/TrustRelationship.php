@@ -27,6 +27,8 @@ class TrustRelationship extends Model
         'requested_charge_setting',
         'requester_auto_approve_incoming',
         'requested_auto_approve_incoming',
+        'requester_allow_inventory_browsing',
+        'requested_allow_inventory_browsing',
         'notes',
         'emergency_override',
     ];
@@ -41,6 +43,8 @@ class TrustRelationship extends Model
             'emergency_override' => 'boolean',
             'requester_auto_approve_incoming' => 'boolean',
             'requested_auto_approve_incoming' => 'boolean',
+            'requester_allow_inventory_browsing' => 'boolean',
+            'requested_allow_inventory_browsing' => 'boolean',
         ];
     }
 
@@ -272,5 +276,33 @@ class TrustRelationship extends Model
     public function isActive(): bool
     {
         return $this->status === 'approved' && $this->revoked_at === null;
+    }
+
+    /**
+     * Check if a location has granted inventory browsing to their partner.
+     */
+    public function allowsInventoryBrowsingBy(int $viewerLocationId): bool
+    {
+        if ($viewerLocationId === $this->requester_location_id) {
+            // Viewer is the requester, check if requested has granted access
+            return $this->requested_allow_inventory_browsing;
+        } elseif ($viewerLocationId === $this->requested_location_id) {
+            // Viewer is the requested, check if requester has granted access
+            return $this->requester_allow_inventory_browsing;
+        }
+        return false;
+    }
+
+    /**
+     * Get the value of allow_inventory_browsing for a specific location (grantor's setting).
+     */
+    public function getAllowInventoryBrowsingForLocation(int $locationId): bool
+    {
+        if ($locationId === $this->requester_location_id) {
+            return $this->requester_allow_inventory_browsing;
+        } elseif ($locationId === $this->requested_location_id) {
+            return $this->requested_allow_inventory_browsing;
+        }
+        return false;
     }
 }
