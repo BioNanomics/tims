@@ -18,8 +18,25 @@ class CategoryController extends Controller
     {
         Gate::authorize('view', $location);
 
+        // Load root categories with nested children recursively (up to 5 levels deep)
         $categories = $location->rootCategories()
-            ->with('children')
+            ->with(['children' => function ($query) {
+                $query->orderBy('sort_order')->orderBy('name')
+                    ->with(['children' => function ($query) {
+                        $query->orderBy('sort_order')->orderBy('name')
+                            ->with(['children' => function ($query) {
+                                $query->orderBy('sort_order')->orderBy('name')
+                                    ->with(['children' => function ($query) {
+                                        $query->orderBy('sort_order')->orderBy('name')
+                                            ->with(['children' => function ($query) {
+                                                $query->orderBy('sort_order')->orderBy('name');
+                                            }]);
+                                    }]);
+                            }]);
+                    }]);
+            }])
+            ->orderBy('sort_order')
+            ->orderBy('name')
             ->get();
 
         return Inertia::render('Locations/Categories/Index', [
@@ -203,5 +220,28 @@ class CategoryController extends Controller
         $category->update($validated);
 
         return back()->with('success', 'Category moved successfully.');
+    }
+
+    /**
+     * Reorder categories via drag and drop.
+     */
+    public function reorder(Request $request, Location $location)
+    {
+        Gate::authorize('manageCategories', $location);
+
+        $validated = $request->validate([
+            'items' => 'required|array',
+            'items.*.id' => 'required|exists:categories,id',
+            'items.*.sort_order' => 'required|integer|min:0',
+        ]);
+
+        foreach ($validated['items'] as $item) {
+            $category = Category::find($item['id']);
+            if ($category && $category->location_id === $location->id) {
+                $category->update(['sort_order' => $item['sort_order']]);
+            }
+        }
+
+        return response()->json(['success' => true]);
     }
 }

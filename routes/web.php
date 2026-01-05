@@ -182,6 +182,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('locations.categories.create');
     Route::post('/locations/{location}/categories', [CategoryController::class, 'store'])
         ->name('locations.categories.store');
+    Route::post('/locations/{location}/categories/reorder', [CategoryController::class, 'reorder'])
+        ->name('locations.categories.reorder');
     Route::get('/locations/{location}/categories/{category}', [CategoryController::class, 'show'])
         ->name('locations.categories.show');
     Route::get('/locations/{location}/categories/{category}/edit', [CategoryController::class, 'edit'])
