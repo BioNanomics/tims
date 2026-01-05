@@ -65,7 +65,7 @@ const form = useForm({
     cost: '',
     quantity_on_hand: '',
     restock_threshold: '',
-    consumable: false,
+    consumable: true,
     notes: '',
     storage_location: '',
     storage_location_ids: [] as number[],
