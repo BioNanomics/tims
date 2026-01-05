@@ -2384,7 +2384,10 @@ class TransferController extends Controller
             }
 
             // Update transfer status
-            $transfer->update(['status' => 'completed']);
+            $transfer->update([
+                'status' => 'completed',
+                'completed_at' => now(),
+            ]);
 
             // Handle balance updates for total transfer value
             // Use the confirmed/overridden charge_amount if set, otherwise fall back to calculated value
