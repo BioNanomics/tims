@@ -6,6 +6,7 @@ use App\Models\Location;
 use App\Models\LocationJoinToken;
 use App\Models\LocationMemberAuditLog;
 use App\Models\LocationPendingJoin;
+use App\Notifications\LocationJoinRequestNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -185,6 +186,15 @@ class LocationJoinController extends Controller
                 'pending_join_id' => $pendingJoin->id,
             ]
         );
+
+        // Notify location admins and managers about the join request
+        $adminsAndManagers = $location->users()
+            ->wherePivotIn('role', ['owner', 'co_owner', 'admin', 'inventory_manager'])
+            ->get();
+
+        foreach ($adminsAndManagers as $admin) {
+            $admin->notify(new LocationJoinRequestNotification($pendingJoin));
+        }
 
         return redirect()->route('dashboard')
             ->with('success', 'Your request to join ' . $location->name . ' has been submitted and is pending approval.');

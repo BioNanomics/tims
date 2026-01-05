@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AccessRequest;
 use App\Models\Location;
+use App\Notifications\AccessRequestNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -71,11 +72,20 @@ class AccessRequestController extends Controller
             'message' => 'nullable|string|max:500',
         ]);
 
-        AccessRequest::create([
+        $accessRequest = AccessRequest::create([
             'user_id' => $user->id,
             'location_id' => $location->id,
             'message' => $validated['message'] ?? null,
         ]);
+
+        // Notify location admins and managers about the access request
+        $adminsAndManagers = $location->users()
+            ->wherePivotIn('role', ['owner', 'co_owner', 'admin', 'inventory_manager'])
+            ->get();
+
+        foreach ($adminsAndManagers as $admin) {
+            $admin->notify(new AccessRequestNotification($accessRequest));
+        }
 
         return back()->with('success', 'Access request submitted successfully.');
     }
