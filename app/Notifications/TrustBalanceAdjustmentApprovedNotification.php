@@ -68,14 +68,20 @@ class TrustBalanceAdjustmentApprovedNotification extends Notification implements
      */
     public function toArray(object $notifiable): array
     {
+        $typeLabel = $this->request->type === 'credit' ? 'Credit' : 'Debit';
+
         return [
+            'type' => 'trust_balance_adjustment_approved',
+            'title' => 'Trust Balance Adjustment Approved',
             'request_id' => $this->request->id,
             'trust_relationship_id' => $this->request->trust_relationship_id,
             'amount' => $this->request->amount,
-            'type' => $this->request->type,
+            'adjustment_type' => $this->request->type,
             'description' => $this->request->description,
             'counterparty_location_id' => $this->request->getCounterpartyLocation()->id,
             'counterparty_location_name' => $this->request->getCounterpartyLocation()->name,
+            'message' => "{$typeLabel} adjustment for \${$this->request->amount} approved by {$this->request->getCounterpartyLocation()->name}",
+            'url' => url('/locations/' . $this->request->requested_by_location_id . '/trust'),
         ];
     }
 }

@@ -62,11 +62,13 @@ class TrustRequestNotification extends Notification implements ShouldQueue
     {
         return [
             'type' => 'trust_request',
+            'title' => 'New Trust Request',
             'trust_relationship_id' => $this->trustRelationship->id,
             'requester_location_id' => $this->trustRelationship->requester_location_id,
             'requester_location_name' => $this->trustRelationship->requesterLocation->name,
             'requested_location_id' => $this->trustRelationship->requested_location_id,
             'message' => "New trust request from {$this->trustRelationship->requesterLocation->name}",
+            'url' => url('/locations/' . $this->trustRelationship->requested_location_id . '/trust-relationships'),
         ];
     }
 }

@@ -92,6 +92,7 @@ class LocationMemberInvitationNotification extends Notification implements Shoul
     {
         return [
             'type' => 'member_invitation',
+            'title' => 'Location Invitation',
             'invitation_id' => $this->invitation->id,
             'location_id' => $this->invitation->location_id,
             'location_name' => $this->invitation->location->name,
@@ -99,7 +100,7 @@ class LocationMemberInvitationNotification extends Notification implements Shoul
             'invited_by_name' => $this->invitation->invitedBy->name,
             'role' => $this->invitation->role,
             'message' => "You've been invited to join {$this->invitation->location->name}",
-            'action_url' => $this->invitation->getInvitationUrl(),
+            'url' => $this->invitation->getInvitationUrl(),
         ];
     }
 }

@@ -64,6 +64,7 @@ class LowStockNotification extends Notification implements ShouldQueue
     {
         return [
             'type' => 'low_stock',
+            'title' => 'Low Stock Alert',
             'item_id' => $this->item->id,
             'item_name' => $this->item->name,
             'location_id' => $this->item->location_id,
@@ -71,6 +72,7 @@ class LowStockNotification extends Notification implements ShouldQueue
             'quantity_on_hand' => $this->item->quantity_on_hand,
             'restock_threshold' => $this->item->restock_threshold,
             'message' => "Low stock alert for {$this->item->name} (Qty: {$this->item->quantity_on_hand})",
+            'url' => url('/locations/' . $this->item->location_id . '/items/' . $this->item->id),
         ];
     }
 }

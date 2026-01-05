@@ -78,12 +78,14 @@ class GlobalVendorApprovedNotification extends Notification implements ShouldQue
     {
         return [
             'type' => 'global_vendor_approved',
+            'title' => 'Global Vendor Approved',
             'vendor_id' => $this->vendor->id,
             'vendor_name' => $this->vendor->name,
             'reviewed_by_id' => $this->vendor->global_approval_reviewed_by,
             'reviewed_by_name' => $this->vendor->globalApprovalReviewedBy?->name,
             'notes' => $this->vendor->global_approval_notes,
             'message' => "Your global vendor request for \"{$this->vendor->name}\" has been approved!",
+            'url' => url('/vendors/' . $this->vendor->id),
         ];
     }
 }

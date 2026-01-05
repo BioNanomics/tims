@@ -63,12 +63,14 @@ class AccessRequestNotification extends Notification implements ShouldQueue
     {
         return [
             'type' => 'access_request',
+            'title' => 'New Access Request',
             'access_request_id' => $this->accessRequest->id,
             'user_id' => $this->accessRequest->user_id,
             'user_name' => $this->accessRequest->user->name,
             'location_id' => $this->accessRequest->location_id,
             'location_name' => $this->accessRequest->location->name,
             'message' => "New access request from {$this->accessRequest->user->name}",
+            'url' => url('/locations/' . $this->accessRequest->location_id . '/access-requests'),
         ];
     }
 }

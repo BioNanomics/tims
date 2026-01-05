@@ -72,6 +72,7 @@ class GlobalVendorRequestNotification extends Notification implements ShouldQueu
     {
         return [
             'type' => 'global_vendor_request',
+            'title' => 'Global Vendor Request',
             'vendor_id' => $this->vendor->id,
             'vendor_name' => $this->vendor->name,
             'requesting_user_id' => $this->vendor->created_by_user_id,
@@ -79,6 +80,7 @@ class GlobalVendorRequestNotification extends Notification implements ShouldQueu
             'requesting_location_id' => $this->vendor->location_id,
             'requesting_location_name' => $this->vendor->location?->name,
             'message' => "Global vendor request for \"{$this->vendor->name}\" from {$this->vendor->createdBy->name}",
+            'url' => url('/admin/global-vendor-requests'),
         ];
     }
 }

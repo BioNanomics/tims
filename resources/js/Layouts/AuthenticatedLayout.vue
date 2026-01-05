@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import ApplicationLogo from '@/Components/ApplicationLogo.vue';
 import Dropdown from '@/Components/Dropdown.vue';
 import DropdownLink from '@/Components/DropdownLink.vue';
@@ -9,9 +9,12 @@ import LocationNavigationDropdown from '@/Components/LocationNavigationDropdown.
 import ResponsiveLocationNavigation from '@/Components/ResponsiveLocationNavigation.vue';
 import GlobalItemSearch from '@/Components/GlobalItemSearch.vue';
 import FlashMessages from '@/Components/FlashMessages.vue';
-import { Link } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
 
 const showingNavigationDropdown = ref(false);
+
+const page = usePage();
+const unreadCount = computed(() => page.props.unreadNotificationsCount as number || 0);
 </script>
 
 <template>
@@ -49,7 +52,15 @@ const showingNavigationDropdown = ref(false);
                                     :href="route('notifications.index')"
                                     :active="route().current('notifications.*')"
                                 >
-                                    Notifications
+                                    <span class="inline-flex items-center gap-2">
+                                        <span>Notifications</span>
+                                        <span
+                                            v-if="unreadCount > 0"
+                                            class="inline-flex items-center justify-center px-2 py-1 text-xs font-bold leading-none text-white bg-red-600 rounded-full min-w-[20px]"
+                                        >
+                                            {{ unreadCount > 99 ? '99+' : unreadCount }}
+                                        </span>
+                                    </span>
                                 </NavLink>
                                 <NavLink
                                     v-if="$page.props.auth.isGlobalAdmin"
@@ -176,7 +187,15 @@ const showingNavigationDropdown = ref(false);
                             :href="route('notifications.index')"
                             :active="route().current('notifications.*')"
                         >
-                            Notifications
+                            <span class="flex items-center justify-between w-full">
+                                <span>Notifications</span>
+                                <span
+                                    v-if="unreadCount > 0"
+                                    class="inline-flex items-center justify-center px-2 py-1 text-xs font-bold leading-none text-white bg-red-600 rounded-full min-w-[20px]"
+                                >
+                                    {{ unreadCount > 99 ? '99+' : unreadCount }}
+                                </span>
+                            </span>
                         </ResponsiveNavLink>
                         <ResponsiveNavLink
                             v-if="$page.props.auth.isGlobalAdmin"

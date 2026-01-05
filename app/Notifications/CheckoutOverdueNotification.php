@@ -68,6 +68,7 @@ class CheckoutOverdueNotification extends Notification implements ShouldQueue
     {
         return [
             'type' => 'checkout_overdue',
+            'title' => 'Overdue Checkout',
             'checkout_id' => $this->checkout->id,
             'item_id' => $this->checkout->item_id,
             'item_name' => $this->checkout->item->name,
@@ -76,6 +77,7 @@ class CheckoutOverdueNotification extends Notification implements ShouldQueue
             'expected_return_at' => $this->checkout->expected_return_at->toDateTimeString(),
             'days_overdue' => now()->diffInDays($this->checkout->expected_return_at),
             'message' => "Overdue checkout for {$this->checkout->item->name}",
+            'url' => url('/locations/' . $this->checkout->item->location_id . '/items/' . $this->checkout->item_id),
         ];
     }
 }

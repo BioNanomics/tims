@@ -68,14 +68,20 @@ class TrustBalanceAdjustmentRequestNotification extends Notification implements 
      */
     public function toArray(object $notifiable): array
     {
+        $typeLabel = $this->request->type === 'credit' ? 'Credit' : 'Debit';
+
         return [
+            'type' => 'trust_balance_adjustment_request',
+            'title' => 'Trust Balance Adjustment Request',
             'request_id' => $this->request->id,
             'trust_relationship_id' => $this->request->trust_relationship_id,
             'amount' => $this->request->amount,
-            'type' => $this->request->type,
+            'adjustment_type' => $this->request->type,
             'description' => $this->request->description,
             'requesting_location_id' => $this->request->requested_by_location_id,
             'requesting_location_name' => $this->request->requestedByLocation->name,
+            'message' => "{$typeLabel} adjustment request for \${$this->request->amount} from {$this->request->requestedByLocation->name}",
+            'url' => url('/locations/' . $this->request->getCounterpartyLocation()->id . '/trust-balance-adjustment-requests'),
         ];
     }
 }

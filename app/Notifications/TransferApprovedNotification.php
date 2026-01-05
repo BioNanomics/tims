@@ -65,14 +65,18 @@ class TransferApprovedNotification extends Notification implements ShouldQueue
      */
     public function toArray(object $notifiable): array
     {
+        $transferType = $this->transfer->transfer_type === 'loan' ? 'Loan' : 'Transfer';
+
         return [
             'type' => 'transfer_approved',
+            'title' => "{$transferType} Approved",
             'transfer_id' => $this->transfer->id,
             'transfer_type' => $this->transfer->transfer_type,
             'destination_location_id' => $this->transfer->destination_location_id,
             'destination_location_name' => $this->transfer->destinationLocation->name,
             'quantity_approved' => $this->transfer->quantity_approved ?? $this->transfer->quantity_requested,
             'message' => "Transfer approved by {$this->transfer->destinationLocation->name}",
+            'url' => url('/locations/' . $this->transfer->source_location_id . '/transfers/' . $this->transfer->id),
         ];
     }
 }

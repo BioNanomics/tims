@@ -39,6 +39,7 @@ class HandleInertiaRequests extends Middleware
             ],
             'locations' => fn () => $this->getUserLocations($request),
             'trustedLocations' => fn () => $this->getTrustedLocations($request),
+            'unreadNotificationsCount' => fn () => $request->user()?->unreadNotifications()->count() ?? 0,
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),

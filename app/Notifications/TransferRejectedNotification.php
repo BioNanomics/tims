@@ -64,13 +64,17 @@ class TransferRejectedNotification extends Notification implements ShouldQueue
      */
     public function toArray(object $notifiable): array
     {
+        $transferType = $this->transfer->transfer_type === 'loan' ? 'Loan' : 'Transfer';
+
         return [
             'type' => 'transfer_rejected',
+            'title' => "{$transferType} Rejected",
             'transfer_id' => $this->transfer->id,
             'transfer_type' => $this->transfer->transfer_type,
             'destination_location_id' => $this->transfer->destination_location_id,
             'destination_location_name' => $this->transfer->destinationLocation->name,
             'message' => "Transfer rejected by {$this->transfer->destinationLocation->name}",
+            'url' => url('/locations/' . $this->transfer->source_location_id . '/transfers/' . $this->transfer->id),
         ];
     }
 }

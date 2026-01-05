@@ -65,8 +65,11 @@ class TransferRequestNotification extends Notification implements ShouldQueue
      */
     public function toArray(object $notifiable): array
     {
+        $transferType = $this->transfer->transfer_type === 'loan' ? 'Loan' : 'Transfer';
+
         return [
             'type' => 'transfer_request',
+            'title' => "New {$transferType} Request",
             'transfer_id' => $this->transfer->id,
             'transfer_type' => $this->transfer->transfer_type,
             'source_location_id' => $this->transfer->source_location_id,
@@ -74,6 +77,7 @@ class TransferRequestNotification extends Notification implements ShouldQueue
             'destination_location_id' => $this->transfer->destination_location_id,
             'quantity_requested' => $this->transfer->quantity_requested,
             'message' => "New {$this->transfer->transfer_type} request from {$this->transfer->sourceLocation->name}",
+            'url' => url('/locations/' . $this->transfer->destination_location_id . '/transfers/' . $this->transfer->id),
         ];
     }
 }
