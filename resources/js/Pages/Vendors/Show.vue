@@ -6,7 +6,7 @@ import SecondaryButton from '@/Components/SecondaryButton.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputLabel from '@/Components/InputLabel.vue';
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import { formatPhoneForDisplay, formatPhoneForTel } from '@/Utils/phoneUtils';
 
 interface Location {
@@ -154,6 +154,17 @@ const cancelContactEdit = () => {
     addingContact.value = false;
     contactForm.reset();
 };
+
+// Computed property to check if there's any vendor information data
+const hasVendorInformation = computed(() => {
+    return !!(
+        props.vendor.customer_service_email ||
+        props.vendor.customer_service_phone ||
+        props.vendor.sales_email ||
+        props.vendor.sales_phone ||
+        props.vendor.website
+    );
+});
 </script>
 
 <template>
@@ -241,7 +252,7 @@ const cancelContactEdit = () => {
                 </div>
 
                 <!-- Vendor Details -->
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="hasVendorInformation" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Global Vendor Information</h3>
                         <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
