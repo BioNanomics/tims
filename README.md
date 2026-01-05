@@ -169,23 +169,209 @@ Transfers can be initiated in two directions:
 
 ## Testing
 
-Run the full test suite:
+TIMS uses three testing frameworks to ensure code quality:
+
+- **PHPUnit** - Backend unit and feature tests (Laravel)
+- **Vitest** - Frontend component tests (Vue/TypeScript)
+- **Playwright** - End-to-end browser tests
+
+### Backend Testing (PHPUnit)
+
+PHPUnit tests are organized into two suites:
+- **Unit Tests** (`tests/Unit/`) - Test individual classes and methods in isolation
+- **Feature Tests** (`tests/Feature/`) - Test complete workflows and HTTP endpoints
+
+#### Running Backend Tests
 
 ```bash
+# Run all backend tests (Unit + Feature)
 ./vendor/bin/sail test
-```
 
-Run specific test files:
+# Run only unit tests
+./vendor/bin/sail test --testsuite=Unit
 
-```bash
-./vendor/bin/sail test --filter=TransferTest
-./vendor/bin/sail test --filter=LocationTest
-```
+# Run only feature tests
+./vendor/bin/sail test --testsuite=Feature
 
-Run with coverage:
+# Run a specific test file
+./vendor/bin/sail test tests/Feature/TransferTest.php
+./vendor/bin/sail test tests/Unit/ItemAvailableQuantityTest.php
 
-```bash
+# Run a specific test method
+./vendor/bin/sail test --filter=test_can_create_transfer
+
+# Run tests with coverage report
 ./vendor/bin/sail test --coverage
+
+# Run tests with detailed output
+./vendor/bin/sail test --verbose
+```
+
+#### Test Database
+
+PHPUnit uses a separate `testing` database (configured in `phpunit.xml`). The test database is automatically migrated before each test run. Tests use database transactions that are rolled back after each test, ensuring a clean state.
+
+### Frontend Testing (Vitest)
+
+Vitest is configured for testing Vue components and TypeScript utilities.
+
+#### Running Frontend Tests
+
+```bash
+# Run all frontend tests (from within Sail container)
+./vendor/bin/sail npm run test
+
+# Run tests in watch mode (re-runs on file changes)
+./vendor/bin/sail npm run test:watch
+
+# Or run directly if you have Node.js installed locally
+npm run test
+npm run test:watch
+```
+
+**Note:** Frontend unit tests are currently minimal. The project primarily uses E2E tests for UI validation.
+
+### End-to-End Testing (Playwright)
+
+Playwright tests simulate real user interactions in actual browsers. These tests verify complete workflows from the user's perspective.
+
+#### Prerequisites for E2E Tests
+
+1. **Docker must be running** - Playwright starts the application via Sail
+2. **Database should be seeded** - Many tests require existing data
+
+```bash
+# Ensure Docker is running and start the application
+./vendor/bin/sail up -d
+
+# Seed the database with test data
+./vendor/bin/sail artisan migrate:fresh --seed
+```
+
+#### Running E2E Tests
+
+```bash
+# Run all E2E tests (default: chromium browser)
+npx playwright test
+
+# Run tests in a specific browser
+npx playwright test --project=chromium
+npx playwright test --project=firefox
+npx playwright test --project=webkit
+
+# Run tests on mobile viewports
+npx playwright test --project=mobile-chrome
+npx playwright test --project=mobile-safari
+
+# Run a specific test file
+npx playwright test tests/playwright/item-checkout-checkin.spec.ts
+npx playwright test tests/playwright/trust-balance-adjustment-approval.spec.ts
+
+# Run tests in UI mode (interactive debugging)
+npx playwright test --ui
+
+# Run tests in headed mode (see the browser)
+npx playwright test --headed
+
+# Run tests and show browser + slow down actions
+npx playwright test --headed --slow-mo=1000
+
+# View the last test report
+npx playwright show-report
+```
+
+#### E2E Test Organization
+
+E2E tests are located in `tests/playwright/` and cover:
+
+- **Item Management** - Checkout, checkin, import, inventory browsing
+- **Transfer Workflows** - Creating, approving, completing transfers
+- **Trust Relationships** - Requesting, approving, managing trust
+- **User Management** - Invitations, join requests, role management
+- **Vendor Management** - Creating, approving global vendors
+- **Mobile Responsiveness** - Mobile viewport optimizations
+
+### Troubleshooting
+
+#### "No tests found" or "Database connection failed"
+
+Make sure Docker and Sail are running:
+
+```bash
+./vendor/bin/sail up -d
+```
+
+#### E2E tests fail with "Navigation timeout" or "Page not found"
+
+Ensure the application is accessible at `http://localhost:8080`:
+
+```bash
+# Check if containers are running
+./vendor/bin/sail ps
+
+# View application logs
+./vendor/bin/sail logs -f
+
+# Restart if needed
+./vendor/bin/sail down
+./vendor/bin/sail up -d
+```
+
+#### E2E tests fail due to missing data
+
+Seed the database before running E2E tests:
+
+```bash
+./vendor/bin/sail artisan migrate:fresh --seed
+```
+
+#### PHPUnit tests fail with database errors
+
+The testing database may need to be reset:
+
+```bash
+# Recreate the testing database
+./vendor/bin/sail artisan migrate:fresh --env=testing
+```
+
+#### Permission denied errors
+
+Ensure proper file permissions:
+
+```bash
+# Fix storage and cache permissions
+./vendor/bin/sail artisan cache:clear
+./vendor/bin/sail artisan config:clear
+chmod -R 775 storage bootstrap/cache
+```
+
+### Test Coverage
+
+To generate a code coverage report:
+
+```bash
+# Generate HTML coverage report
+./vendor/bin/sail test --coverage-html coverage
+
+# View the report (open coverage/index.html in a browser)
+open coverage/index.html
+```
+
+### Writing New Tests
+
+- **Unit Tests**: Place in `tests/Unit/` - Test individual classes/methods
+- **Feature Tests**: Place in `tests/Feature/` - Test HTTP endpoints and workflows
+- **E2E Tests**: Place in `tests/playwright/` - Test complete user journeys
+- **Frontend Tests**: Place alongside components as `*.test.ts` or `*.spec.ts`
+
+Example test commands for development:
+
+```bash
+# Run tests in watch mode while developing
+./vendor/bin/sail test --filter=YourNewTest
+
+# Run E2E test in UI mode for debugging
+npx playwright test tests/playwright/your-new-test.spec.ts --ui
 ```
 
 ## Seed Data
