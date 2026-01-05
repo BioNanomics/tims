@@ -26,9 +26,13 @@ class DatabaseSeeder extends Seeder
             LocationSeeder::class,
             CategorySeeder::class,
             VendorSeeder::class,
+            StorageLocationSeeder::class,
             ItemSeeder::class,
             TrustSeeder::class,
             TransferSeeder::class,
+            VendorDataSeeder::class,      // Vendor contacts and notes
+            ItemCheckoutSeeder::class,     // Item checkouts
+            AccessRequestSeeder::class,    // Access requests
         ]);
     }
 }

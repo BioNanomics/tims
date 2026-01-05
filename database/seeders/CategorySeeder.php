@@ -35,6 +35,36 @@ class CategorySeeder extends Seeder
             'parent_id' => $electronics->id,
             'name' => 'Motors',
             'description' => 'Drive and mechanism motors',
+            'custom_fields' => [
+                [
+                    'name' => 'Motor Type',
+                    'type' => 'select',
+                    'required' => true,
+                    'options' => ['Brushed', 'Brushless', 'Stepper', 'Servo'],
+                    'sort_order' => 1,
+                ],
+                [
+                    'name' => 'Voltage',
+                    'type' => 'number',
+                    'required' => true,
+                    'options' => [],
+                    'sort_order' => 2,
+                ],
+                [
+                    'name' => 'RPM',
+                    'type' => 'number',
+                    'required' => false,
+                    'options' => [],
+                    'sort_order' => 3,
+                ],
+                [
+                    'name' => 'Stall Current (A)',
+                    'type' => 'number',
+                    'required' => false,
+                    'options' => [],
+                    'sort_order' => 4,
+                ],
+            ],
         ]);
 
         Category::create([
@@ -62,6 +92,29 @@ class CategorySeeder extends Seeder
             'parent_id' => $mechanical->id,
             'name' => 'Gears',
             'description' => 'Gears and gearboxes',
+            'custom_fields' => [
+                [
+                    'name' => 'Tooth Count',
+                    'type' => 'number',
+                    'required' => true,
+                    'options' => [],
+                    'sort_order' => 1,
+                ],
+                [
+                    'name' => 'Pitch',
+                    'type' => 'select',
+                    'required' => true,
+                    'options' => ['20DP', '32DP', 'MOD 1.0', 'MOD 1.5', 'MOD 2.0'],
+                    'sort_order' => 2,
+                ],
+                [
+                    'name' => 'Bore Size',
+                    'type' => 'text',
+                    'required' => false,
+                    'options' => [],
+                    'sort_order' => 3,
+                ],
+            ],
         ]);
 
         Category::create([
@@ -75,6 +128,29 @@ class CategorySeeder extends Seeder
             'location_id' => $supplier->id,
             'name' => 'Pneumatics',
             'description' => 'Pneumatic cylinders, valves, and fittings',
+            'custom_fields' => [
+                [
+                    'name' => 'Working Pressure (PSI)',
+                    'type' => 'number',
+                    'required' => false,
+                    'options' => [],
+                    'sort_order' => 1,
+                ],
+                [
+                    'name' => 'Port Size',
+                    'type' => 'select',
+                    'required' => false,
+                    'options' => ['1/8 NPT', '1/4 NPT', '1/8 Push-to-Connect', '1/4 Push-to-Connect'],
+                    'sort_order' => 2,
+                ],
+                [
+                    'name' => 'Stroke Length',
+                    'type' => 'text',
+                    'required' => false,
+                    'options' => [],
+                    'sort_order' => 3,
+                ],
+            ],
         ]);
 
         // Categories for Team Alpha
