@@ -305,4 +305,97 @@ class TrustRelationship extends Model
         }
         return false;
     }
+
+    /**
+     * Log an audit entry for this trust relationship.
+     * Used for non-financial changes like lifecycle events and settings updates.
+     *
+     * @param User $performedBy User performing the action
+     * @param Location $performedByLocation Location initiating the action
+     * @param string $description Description of the audit event
+     * @return TrustRelationshipTransaction
+     */
+    public function logAudit(
+        User $performedBy,
+        Location $performedByLocation,
+        string $description
+    ): TrustRelationshipTransaction {
+        return $this->transactions()->create([
+            'amount' => 0,
+            'type' => 'audit',
+            'balance_after' => $this->balance ?? 0, // Use 0 if balance is null (pending relationships)
+            'description' => $description,
+            'performed_by_user_id' => $performedBy->id,
+            'performed_by_location_id' => $performedByLocation->id,
+        ]);
+    }
+
+    /**
+     * Generate a detailed change summary for trust relationship settings updates.
+     * Compares old and new values and returns a formatted string.
+     *
+     * @param array $oldValues Old values before update
+     * @param array $newValues New values after update
+     * @param int $locationId The location making the changes (to determine which fields to check)
+     * @return string Formatted change summary
+     */
+    public static function generateSettingsChangeNotes(array $oldValues, array $newValues, int $locationId): string
+    {
+        $changes = [];
+
+        // Determine if this location is the requester or requested
+        $isRequester = $locationId === ($oldValues['requester_location_id'] ?? null);
+
+        // Track charge setting changes
+        $chargeSettingField = $isRequester ? 'requester_charge_setting' : 'requested_charge_setting';
+        if (isset($oldValues[$chargeSettingField]) && isset($newValues[$chargeSettingField]) &&
+            $oldValues[$chargeSettingField] !== $newValues[$chargeSettingField]) {
+            $oldDisplay = ucfirst($oldValues[$chargeSettingField]);
+            $newDisplay = ucfirst($newValues[$chargeSettingField]);
+            $changes[] = "Charge Setting: '{$oldDisplay}' → '{$newDisplay}'";
+        }
+
+        // Track auto-approve incoming changes
+        $autoApproveField = $isRequester ? 'requester_auto_approve_incoming' : 'requested_auto_approve_incoming';
+        if (isset($oldValues[$autoApproveField]) && isset($newValues[$autoApproveField]) &&
+            $oldValues[$autoApproveField] !== $newValues[$autoApproveField]) {
+            $oldDisplay = $oldValues[$autoApproveField] ? 'Yes' : 'No';
+            $newDisplay = $newValues[$autoApproveField] ? 'Yes' : 'No';
+            $changes[] = "Auto-Approve Incoming Transfers: {$oldDisplay} → {$newDisplay}";
+        }
+
+        // Track allow inventory browsing changes
+        $allowBrowsingField = $isRequester ? 'requester_allow_inventory_browsing' : 'requested_allow_inventory_browsing';
+        if (isset($oldValues[$allowBrowsingField]) && isset($newValues[$allowBrowsingField]) &&
+            $oldValues[$allowBrowsingField] !== $newValues[$allowBrowsingField]) {
+            $oldDisplay = $oldValues[$allowBrowsingField] ? 'Yes' : 'No';
+            $newDisplay = $newValues[$allowBrowsingField] ? 'Yes' : 'No';
+            $changes[] = "Allow Inventory Browsing: {$oldDisplay} → {$newDisplay}";
+        }
+
+        // Track emergency override changes (shared field)
+        if (isset($oldValues['emergency_override']) && isset($newValues['emergency_override']) &&
+            $oldValues['emergency_override'] !== $newValues['emergency_override']) {
+            $oldDisplay = $oldValues['emergency_override'] ? 'Yes' : 'No';
+            $newDisplay = $newValues['emergency_override'] ? 'Yes' : 'No';
+            $changes[] = "Emergency Override: {$oldDisplay} → {$newDisplay}";
+        }
+
+        // Track notes changes (shared field)
+        if (array_key_exists('notes', $oldValues) && array_key_exists('notes', $newValues) &&
+            $oldValues['notes'] !== $newValues['notes']) {
+            $oldDisplay = $oldValues['notes'] ?: '—';
+            $newDisplay = $newValues['notes'] ?: '—';
+            // Truncate long notes for display
+            if (strlen($oldDisplay) > 50) {
+                $oldDisplay = substr($oldDisplay, 0, 47) . '...';
+            }
+            if (strlen($newDisplay) > 50) {
+                $newDisplay = substr($newDisplay, 0, 47) . '...';
+            }
+            $changes[] = "Notes: '{$oldDisplay}' → '{$newDisplay}'";
+        }
+
+        return !empty($changes) ? implode(', ', $changes) : 'Settings updated';
+    }
 }

@@ -1171,4 +1171,286 @@ class TrustRelationshipTest extends TestCase
 
         $response->assertStatus(200);
     }
+
+    public function test_audit_log_created_when_trust_request_is_created(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create(['name' => 'Location One']);
+        $location2 = Location::factory()->create(['name' => 'Location Two']);
+
+        $location1->addUser($user, 'owner');
+
+        $this->actingAs($user)->post(route('locations.trust-requests.store', $location1), [
+            'requested_location_id' => $location2->id,
+        ]);
+
+        $trustRelationship = TrustRelationship::where('requester_location_id', $location1->id)
+            ->where('requested_location_id', $location2->id)
+            ->first();
+
+        // Verify audit log entry was created
+        $this->assertDatabaseHas('trust_relationship_transactions', [
+            'trust_relationship_id' => $trustRelationship->id,
+            'type' => 'audit',
+            'amount' => 0,
+            'performed_by_user_id' => $user->id,
+            'performed_by_location_id' => $location1->id,
+        ]);
+
+        // Verify description contains relevant information
+        $auditEntry = $trustRelationship->transactions()->where('type', 'audit')->first();
+        $this->assertStringContainsString('Trust relationship requested', $auditEntry->description);
+        $this->assertStringContainsString('Location One', $auditEntry->description);
+        $this->assertStringContainsString('Location Two', $auditEntry->description);
+    }
+
+    public function test_audit_log_created_when_trust_request_is_approved(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create(['name' => 'Location One']);
+        $location2 = Location::factory()->create(['name' => 'Location Two']);
+
+        $location2->addUser($user, 'owner');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'pending',
+        ]);
+
+        $this->actingAs($user)->patch(route('trust-relationships.approve', $trustRelationship), [
+            'charge_setting' => 'ask',
+            'auto_approve_incoming' => false,
+        ]);
+
+        // Verify audit log entry was created
+        $auditEntry = $trustRelationship->transactions()->where('type', 'audit')->latest()->first();
+        $this->assertNotNull($auditEntry);
+        $this->assertEquals('audit', $auditEntry->type);
+        $this->assertEquals(0, $auditEntry->amount);
+        $this->assertEquals($user->id, $auditEntry->performed_by_user_id);
+        $this->assertEquals($location2->id, $auditEntry->performed_by_location_id);
+
+        // Verify description contains approval information
+        $this->assertStringContainsString('approved', $auditEntry->description);
+        $this->assertStringContainsString('ask', $auditEntry->description);
+        $this->assertStringContainsString('Location One', $auditEntry->description);
+    }
+
+    public function test_audit_log_created_when_trust_request_is_rejected(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create(['name' => 'Location One']);
+        $location2 = Location::factory()->create(['name' => 'Location Two']);
+
+        $location2->addUser($user, 'owner');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'pending',
+        ]);
+
+        $this->actingAs($user)->patch(route('trust-relationships.reject', $trustRelationship));
+
+        // Verify audit log entry was created
+        $auditEntry = $trustRelationship->transactions()->where('type', 'audit')->latest()->first();
+        $this->assertNotNull($auditEntry);
+        $this->assertEquals('audit', $auditEntry->type);
+        $this->assertEquals($user->id, $auditEntry->performed_by_user_id);
+        $this->assertEquals($location2->id, $auditEntry->performed_by_location_id);
+
+        // Verify description contains rejection information
+        $this->assertStringContainsString('rejected', $auditEntry->description);
+        $this->assertStringContainsString('Location One', $auditEntry->description);
+    }
+
+    public function test_audit_log_created_when_trust_relationship_is_revoked(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create(['name' => 'Location One']);
+        $location2 = Location::factory()->create(['name' => 'Location Two']);
+
+        $location1->addUser($user, 'owner');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        $this->actingAs($user)->delete(route('locations.trust-relationships.destroy', [
+            'location' => $location1,
+            'trustRelationship' => $trustRelationship,
+        ]));
+
+        // Verify audit log entry was created
+        $auditEntry = $trustRelationship->transactions()->where('type', 'audit')->latest()->first();
+        $this->assertNotNull($auditEntry);
+        $this->assertEquals('audit', $auditEntry->type);
+        $this->assertEquals($user->id, $auditEntry->performed_by_user_id);
+        $this->assertEquals($location1->id, $auditEntry->performed_by_location_id);
+
+        // Verify description contains revocation information
+        $this->assertStringContainsString('revoked', $auditEntry->description);
+        $this->assertStringContainsString('Location One', $auditEntry->description);
+        $this->assertStringContainsString('Location Two', $auditEntry->description);
+    }
+
+    public function test_audit_log_created_when_settings_are_updated(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location1->addUser($user, 'owner');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+            'emergency_override' => false,
+            'requester_charge_setting' => 'ask',
+            'requester_allow_inventory_browsing' => false,
+            'requester_auto_approve_incoming' => false,
+        ]);
+
+        $this->actingAs($user)->patch(
+            route('locations.trust-accounts.update', [
+                'location' => $location1,
+                'trustedLocation' => $location2
+            ]),
+            [
+                'emergency_override' => true,
+                'notes' => 'Emergency override enabled',
+                'charge_setting' => 'always',
+                'allow_inventory_browsing' => true,
+                'auto_approve_incoming' => true,
+            ]
+        );
+
+        // Verify audit log entry was created
+        $auditEntry = $trustRelationship->transactions()->where('type', 'audit')->latest()->first();
+        $this->assertNotNull($auditEntry);
+        $this->assertEquals('audit', $auditEntry->type);
+        $this->assertEquals(0, $auditEntry->amount);
+        $this->assertEquals($user->id, $auditEntry->performed_by_user_id);
+        $this->assertEquals($location1->id, $auditEntry->performed_by_location_id);
+
+        // Verify description contains change information
+        $this->assertStringContainsString('Charge Setting', $auditEntry->description);
+        $this->assertStringContainsString('Ask', $auditEntry->description);
+        $this->assertStringContainsString('Always', $auditEntry->description);
+    }
+
+    public function test_audit_log_tracks_multiple_setting_changes(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location1->addUser($user, 'owner');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+            'emergency_override' => false,
+            'requester_charge_setting' => 'ask',
+            'requester_allow_inventory_browsing' => false,
+            'requester_auto_approve_incoming' => false,
+            'notes' => null,
+        ]);
+
+        $this->actingAs($user)->patch(
+            route('locations.trust-accounts.update', [
+                'location' => $location1,
+                'trustedLocation' => $location2
+            ]),
+            [
+                'emergency_override' => true,
+                'notes' => 'Test notes',
+                'charge_setting' => 'never',
+                'allow_inventory_browsing' => true,
+                'auto_approve_incoming' => true,
+            ]
+        );
+
+        $auditEntry = $trustRelationship->transactions()->where('type', 'audit')->latest()->first();
+
+        // Verify all changes are tracked in the description
+        $this->assertStringContainsString('Charge Setting', $auditEntry->description);
+        $this->assertStringContainsString('Auto-Approve Incoming Transfers', $auditEntry->description);
+        $this->assertStringContainsString('Allow Inventory Browsing', $auditEntry->description);
+        $this->assertStringContainsString('Emergency Override', $auditEntry->description);
+        $this->assertStringContainsString('Notes', $auditEntry->description);
+    }
+
+    public function test_audit_log_created_via_invitation_token(): void
+    {
+        $invitingUser = User::factory()->create();
+        $requestingUser = User::factory()->create();
+        $invitingLocation = Location::factory()->create(['name' => 'Inviting Location']);
+        $requestingLocation = Location::factory()->create(['name' => 'Requesting Location']);
+
+        $invitingLocation->addUser($invitingUser, 'owner');
+        $requestingLocation->addUser($requestingUser, 'owner');
+
+        $token = TrustRelationshipInvitationToken::factory()->create([
+            'location_id' => $invitingLocation->id,
+            'created_by_user_id' => $invitingUser->id,
+        ]);
+
+        $this->actingAs($requestingUser)->post(route('trust-invitations.request', $token->token), [
+            'requesting_location_id' => $requestingLocation->id,
+            'charge_setting' => 'ask',
+            'auto_approve_incoming' => false,
+        ]);
+
+        $trustRelationship = TrustRelationship::where('requester_location_id', $requestingLocation->id)
+            ->where('requested_location_id', $invitingLocation->id)
+            ->first();
+
+        // Verify audit log entry was created
+        $auditEntry = $trustRelationship->transactions()->where('type', 'audit')->first();
+        $this->assertNotNull($auditEntry);
+        $this->assertEquals('audit', $auditEntry->type);
+        $this->assertEquals($requestingUser->id, $auditEntry->performed_by_user_id);
+        $this->assertEquals($requestingLocation->id, $auditEntry->performed_by_location_id);
+
+        // Verify description contains invitation token information
+        $this->assertStringContainsString('invitation token', $auditEntry->description);
+        $this->assertStringContainsString($token->token, $auditEntry->description);
+        $this->assertStringContainsString('Requesting Location', $auditEntry->description);
+        $this->assertStringContainsString('Inviting Location', $auditEntry->description);
+    }
+
+    public function test_global_admin_auto_approval_creates_two_audit_logs(): void
+    {
+        $globalAdmin = User::factory()->create(['is_admin' => true]);
+        $location1 = Location::factory()->create(['name' => 'Location One']);
+        $location2 = Location::factory()->create(['name' => 'Location Two']);
+
+        $this->actingAs($globalAdmin)->post(route('locations.trust-requests.store', $location1), [
+            'requested_location_id' => $location2->id,
+        ]);
+
+        $trustRelationship = TrustRelationship::where('requester_location_id', $location1->id)
+            ->where('requested_location_id', $location2->id)
+            ->first();
+
+        // Verify two audit log entries were created (one for creation, one for auto-approval)
+        $auditEntries = $trustRelationship->transactions()->where('type', 'audit')->get();
+        $this->assertCount(2, $auditEntries);
+
+        // First entry should be for creation
+        $this->assertStringContainsString('requested', $auditEntries[0]->description);
+
+        // Second entry should be for auto-approval
+        $this->assertStringContainsString('auto-approved', $auditEntries[1]->description);
+        $this->assertStringContainsString('system admin', $auditEntries[1]->description);
+    }
 }

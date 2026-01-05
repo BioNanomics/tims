@@ -123,6 +123,7 @@ class TrustAccountController extends Controller
             'notes' => 'sometimes|nullable|string|max:1000',
             'charge_setting' => 'sometimes|in:always,ask,never',
             'allow_inventory_browsing' => 'sometimes|boolean',
+            'auto_approve_incoming' => 'sometimes|boolean',
         ]);
 
         // Find the trust relationship
@@ -137,6 +138,27 @@ class TrustAccountController extends Controller
             ->where('status', 'approved')
             ->firstOrFail();
 
+        // Capture old values for change tracking
+        $oldValues = [
+            'requester_location_id' => $trustRelationship->requester_location_id,
+            'requested_location_id' => $trustRelationship->requested_location_id,
+            'emergency_override' => $trustRelationship->emergency_override,
+            'notes' => $trustRelationship->notes,
+        ];
+
+        // Determine if this location is the requester or requested
+        $isRequester = $trustRelationship->requester_location_id === $location->id;
+
+        if ($isRequester) {
+            $oldValues['requester_charge_setting'] = $trustRelationship->requester_charge_setting;
+            $oldValues['requester_auto_approve_incoming'] = $trustRelationship->requester_auto_approve_incoming;
+            $oldValues['requester_allow_inventory_browsing'] = $trustRelationship->requester_allow_inventory_browsing;
+        } else {
+            $oldValues['requested_charge_setting'] = $trustRelationship->requested_charge_setting;
+            $oldValues['requested_auto_approve_incoming'] = $trustRelationship->requested_auto_approve_incoming;
+            $oldValues['requested_allow_inventory_browsing'] = $trustRelationship->requested_allow_inventory_browsing;
+        }
+
         // Prepare update data
         $updateData = [];
 
@@ -150,16 +172,25 @@ class TrustAccountController extends Controller
 
         // Update charge setting based on which location this is
         if (isset($validated['charge_setting'])) {
-            if ($trustRelationship->requester_location_id === $location->id) {
+            if ($isRequester) {
                 $updateData['requester_charge_setting'] = $validated['charge_setting'];
             } else {
                 $updateData['requested_charge_setting'] = $validated['charge_setting'];
             }
         }
 
+        // Update auto_approve_incoming setting based on which location this is
+        if (isset($validated['auto_approve_incoming'])) {
+            if ($isRequester) {
+                $updateData['requester_auto_approve_incoming'] = $validated['auto_approve_incoming'];
+            } else {
+                $updateData['requested_auto_approve_incoming'] = $validated['auto_approve_incoming'];
+            }
+        }
+
         // Update allow_inventory_browsing setting based on which location this is
         if (isset($validated['allow_inventory_browsing'])) {
-            if ($trustRelationship->requester_location_id === $location->id) {
+            if ($isRequester) {
                 $updateData['requester_allow_inventory_browsing'] = $validated['allow_inventory_browsing'];
             } else {
                 $updateData['requested_allow_inventory_browsing'] = $validated['allow_inventory_browsing'];
@@ -167,6 +198,16 @@ class TrustAccountController extends Controller
         }
 
         $trustRelationship->update($updateData);
+
+        // Generate change notes and log audit entry
+        $newValues = array_merge($oldValues, $updateData);
+        $changeNotes = \App\Models\TrustRelationship::generateSettingsChangeNotes($oldValues, $newValues, $location->id);
+
+        $trustRelationship->logAudit(
+            $request->user(),
+            $location,
+            $changeNotes
+        );
 
         return back()->with('success', 'Trust relationship settings updated successfully.');
     }

@@ -96,9 +96,10 @@ interface PaginatedHistory {
 const props = defineProps<{
     location: Location;
     item: Item;
-    history: PaginatedHistory;
+    history: PaginatedHistory | null;
     canManageInventory: boolean;
     canAdjustStock: boolean;
+    canViewHistory: boolean;
 }>();
 
 const checkoutForm = useForm({
@@ -226,14 +227,24 @@ function formatEventType(eventType: string): string {
     const eventTypeMap: Record<string, string> = {
         'created': 'Created',
         'updated': 'Updated',
+        'deleted': 'Deleted',
         'stock_adjustment': 'Stock Adjustment',
         'checkout': 'Checked Out',
         'checkin': 'Checked In',
+        'transferred': 'Transferred',
+        'merged': 'Merged',
+        'loan_returned': 'Loan Returned',
+        'imported': 'Imported',
+        'transfer_requested': 'Transfer Requested',
+        'transfer_rejected': 'Transfer Rejected',
+        'transfer_cancelled': 'Transfer Cancelled',
+        'transfer_receiver_approved': 'Transfer Approved',
+        'transfer_price_override_rejected': 'Price Override Rejected',
+        // Legacy event types (for backwards compatibility)
         'transfer_out': 'Transferred Out',
         'transfer_in': 'Transferred In',
         'loan_out': 'Loaned Out',
         'loan_return': 'Loan Returned',
-        'deleted': 'Deleted',
         'restored': 'Restored',
     };
     return eventTypeMap[eventType] || eventType.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
@@ -241,9 +252,34 @@ function formatEventType(eventType: string): string {
 
 // Get CSS class for event type badge
 function getEventTypeClass(eventType: string): string {
-    const positiveEvents = ['created', 'checkin', 'transfer_in', 'loan_return', 'restored'];
-    const negativeEvents = ['deleted', 'checkout', 'transfer_out', 'loan_out'];
-    const neutralEvents = ['updated', 'stock_adjustment'];
+    const positiveEvents = [
+        'created',
+        'checkin',
+        'loan_returned',
+        'imported',
+        'transfer_receiver_approved',
+        // Legacy
+        'transfer_in',
+        'loan_return',
+        'restored'
+    ];
+    const negativeEvents = [
+        'deleted',
+        'checkout',
+        'transferred',
+        'transfer_rejected',
+        'transfer_cancelled',
+        'transfer_price_override_rejected',
+        // Legacy
+        'transfer_out',
+        'loan_out'
+    ];
+    const neutralEvents = [
+        'updated',
+        'stock_adjustment',
+        'merged',
+        'transfer_requested'
+    ];
 
     if (positiveEvents.includes(eventType)) {
         return 'bg-green-100 text-green-800';
@@ -703,12 +739,12 @@ function getQuantityChangeClass(change: number | null): string {
                     </div>
                 </div>
 
-                <!-- Transaction History -->
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <!-- Transaction History - Only visible to inventory_manager+ roles -->
+                <div v-if="canViewHistory" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Transaction History</h3>
 
-                        <div v-if="history.data.length === 0" class="text-sm text-gray-500">
+                        <div v-if="!history || history.data.length === 0" class="text-sm text-gray-500">
                             No transaction history available.
                         </div>
 

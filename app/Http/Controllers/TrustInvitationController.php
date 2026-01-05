@@ -131,7 +131,7 @@ class TrustInvitationController extends Controller
         }
 
         // Create the trust relationship request within a transaction
-        $trustRelationship = DB::transaction(function () use ($invitationToken, $requestingLocationId, $invitingLocationId, $validated) {
+        $trustRelationship = DB::transaction(function () use ($invitationToken, $requestingLocationId, $invitingLocationId, $validated, $request) {
             // Create the trust relationship with the requesting location as the requester
             // The requester's settings are stored in requester_* fields
             $trustRelationship = TrustRelationship::create([
@@ -145,6 +145,15 @@ class TrustInvitationController extends Controller
 
             // Increment the token's uses count
             $invitationToken->incrementUses();
+
+            // Log audit entry for trust relationship creation via invitation
+            $requestingLocation = \App\Models\Location::find($requestingLocationId);
+            $invitingLocation = \App\Models\Location::find($invitingLocationId);
+            $trustRelationship->logAudit(
+                $request->user(),
+                $requestingLocation,
+                "Trust relationship requested via invitation token {$invitationToken->token}. Requester: {$requestingLocation->name}, Requested: {$invitingLocation->name}. Initial settings - Charge: {$validated['charge_setting']}, Auto-Approve: " . ($validated['auto_approve_incoming'] ? 'Yes' : 'No')
+            );
 
             return $trustRelationship;
         });

@@ -557,6 +557,15 @@ class ItemController extends Controller
             $item->vendors()->sync($vendorData);
         }
 
+        // Log item creation in history
+        ItemHistory::log(
+            $item,
+            'created',
+            Auth::user(),
+            $item->quantity_on_hand,
+            'Item created'
+        );
+
         return redirect()->route('locations.items.index', $location)
             ->with('success', 'Item created successfully.');
     }
@@ -592,11 +601,17 @@ class ItemController extends Controller
             }
         ]);
 
-        // Load transaction history with user information, paginated
-        $history = $item->history()
-            ->with('user:id,name')
-            ->latest('created_at')
-            ->paginate(20);
+        // Check if user can view transaction history (inventory_manager+ role)
+        $canViewHistory = $location->userHasRole(Auth::user(), 'inventory_manager');
+
+        // Load transaction history only for users with inventory_manager+ role
+        $history = null;
+        if ($canViewHistory) {
+            $history = $item->history()
+                ->with('user:id,name')
+                ->latest('created_at')
+                ->paginate(20);
+        }
 
         return Inertia::render('Locations/Items/Show', [
             'location' => $location,
@@ -604,6 +619,7 @@ class ItemController extends Controller
             'history' => $history,
             'canManageInventory' => Gate::allows('manageInventory', $location),
             'canAdjustStock' => Gate::allows('adjustStock', $location),
+            'canViewHistory' => $canViewHistory,
         ]);
     }
 
@@ -710,6 +726,18 @@ class ItemController extends Controller
             return back()->withErrors($customFieldErrors)->withInput();
         }
 
+        // Load relationships BEFORE updating to capture old values for change tracking
+        $item->load(['categories', 'vendors', 'storageLocations']);
+
+        // Generate change notes before updating
+        $changeNotes = $this->generateUpdateChangeNotes(
+            $item,
+            $validated,
+            $categoryIds,
+            $storageLocationIds,
+            $request->input('vendors')
+        );
+
         $item->update($validated);
 
         if ($request->has('category_ids')) {
@@ -733,6 +761,15 @@ class ItemController extends Controller
             $item->vendors()->detach();
         }
 
+        // Log item update in history with detailed change notes
+        ItemHistory::log(
+            $item,
+            'updated',
+            Auth::user(),
+            null,
+            $changeNotes
+        );
+
         return redirect()->route('locations.items.show', [$location, $item])
             ->with('success', 'Item updated successfully.');
     }
@@ -745,6 +782,15 @@ class ItemController extends Controller
         Gate::authorize('manageInventory', $location);
 
         abort_if($item->location_id !== $location->id, 404);
+
+        // Log item deletion in history before deleting
+        ItemHistory::log(
+            $item,
+            'deleted',
+            Auth::user(),
+            null,
+            'Item deleted'
+        );
 
         $item->delete();
 
@@ -883,5 +929,236 @@ class ItemController extends Controller
                 'full_path' => implode(' > ', array_reverse($pathParts)),
             ];
         })->sortBy('full_path')->values();
+    }
+
+    /**
+     * Generate a detailed change summary for item updates.
+     * Compares old and new values and returns a formatted string.
+     */
+    private function generateUpdateChangeNotes(Item $item, array $validated, array $newCategoryIds, array $newStorageLocationIds, ?array $newVendors): string
+    {
+        $changes = [];
+
+        // Track scalar field changes
+        $scalarFields = [
+            'name' => 'Name',
+            'sku' => 'SKU',
+            'notes' => 'Notes',
+            'storage_location' => 'Storage Location (Text)',
+        ];
+
+        foreach ($scalarFields as $field => $label) {
+            $oldValue = $item->$field;
+            $newValue = $validated[$field] ?? null;
+
+            if ($oldValue != $newValue) {
+                $oldDisplay = $oldValue ?: '—';
+                $newDisplay = $newValue ?: '—';
+                $changes[] = "{$label}: '{$oldDisplay}' → '{$newDisplay}'";
+            }
+        }
+
+        // Track decimal fields (price, cost)
+        $decimalFields = [
+            'price' => 'Price',
+            'cost' => 'Cost',
+        ];
+
+        foreach ($decimalFields as $field => $label) {
+            $oldValue = $item->$field;
+            $newValue = $validated[$field] ?? null;
+
+            if ($oldValue != $newValue) {
+                $oldDisplay = $oldValue !== null ? '$' . number_format($oldValue, 2) : '—';
+                $newDisplay = $newValue !== null ? '$' . number_format($newValue, 2) : '—';
+                $changes[] = "{$label}: {$oldDisplay} → {$newDisplay}";
+            }
+        }
+
+        // Track integer fields
+        $integerFields = [
+            'quantity_on_hand' => 'Quantity on Hand',
+            'restock_threshold' => 'Restock Threshold',
+        ];
+
+        foreach ($integerFields as $field => $label) {
+            $oldValue = $item->$field;
+            $newValue = $validated[$field] ?? null;
+
+            if ($oldValue != $newValue) {
+                $oldDisplay = $oldValue !== null ? (string)$oldValue : '—';
+                $newDisplay = $newValue !== null ? (string)$newValue : '—';
+                $changes[] = "{$label}: {$oldDisplay} → {$newDisplay}";
+            }
+        }
+
+        // Track boolean field (consumable)
+        if ($item->consumable != $validated['consumable']) {
+            $oldDisplay = $item->consumable ? 'Yes' : 'No';
+            $newDisplay = $validated['consumable'] ? 'Yes' : 'No';
+            $changes[] = "Consumable: {$oldDisplay} → {$newDisplay}";
+        }
+
+        // Track custom field changes
+        $oldCustomFields = $item->custom_field_values ?? [];
+        $newCustomFields = $validated['custom_field_values'] ?? [];
+
+        $allCustomFieldKeys = array_unique(array_merge(array_keys($oldCustomFields), array_keys($newCustomFields)));
+
+        foreach ($allCustomFieldKeys as $fieldKey) {
+            $oldValue = $oldCustomFields[$fieldKey] ?? null;
+            $newValue = $newCustomFields[$fieldKey] ?? null;
+
+            if ($oldValue != $newValue) {
+                $oldDisplay = $this->formatCustomFieldValue($oldValue);
+                $newDisplay = $this->formatCustomFieldValue($newValue);
+                $changes[] = "Custom Field '{$fieldKey}': {$oldDisplay} → {$newDisplay}";
+            }
+        }
+
+        // Track category changes
+        $oldCategoryIds = $item->categories->pluck('id')->sort()->values()->toArray();
+        $newCategoryIdsSorted = collect($newCategoryIds)->sort()->values()->toArray();
+
+        if ($oldCategoryIds != $newCategoryIdsSorted) {
+            $oldCategoryNames = $item->categories->pluck('name')->toArray();
+            $newCategories = \App\Models\Category::whereIn('id', $newCategoryIds)->pluck('name', 'id');
+            $newCategoryNames = collect($newCategoryIds)->map(fn($id) => $newCategories[$id] ?? "ID:{$id}")->toArray();
+
+            $added = array_diff($newCategoryNames, $oldCategoryNames);
+            $removed = array_diff($oldCategoryNames, $newCategoryNames);
+
+            if (!empty($added) || !empty($removed)) {
+                $changeParts = [];
+                if (!empty($removed)) {
+                    $changeParts[] = 'Removed: ' . implode(', ', $removed);
+                }
+                if (!empty($added)) {
+                    $changeParts[] = 'Added: ' . implode(', ', $added);
+                }
+                $changes[] = 'Categories: ' . implode('; ', $changeParts);
+            }
+        }
+
+        // Track storage location changes
+        $oldStorageLocationIds = $item->storageLocations->pluck('id')->sort()->values()->toArray();
+        $newStorageLocationIdsSorted = collect($newStorageLocationIds)->sort()->values()->toArray();
+
+        if ($oldStorageLocationIds != $newStorageLocationIdsSorted) {
+            $oldStorageNames = $item->storageLocations->pluck('path')->toArray();
+            $newStorageLocations = \App\Models\StorageLocation::whereIn('id', $newStorageLocationIds)->pluck('path', 'id');
+            $newStorageNames = collect($newStorageLocationIds)->map(fn($id) => $newStorageLocations[$id] ?? "ID:{$id}")->toArray();
+
+            $added = array_diff($newStorageNames, $oldStorageNames);
+            $removed = array_diff($oldStorageNames, $newStorageNames);
+
+            if (!empty($added) || !empty($removed)) {
+                $changeParts = [];
+                if (!empty($removed)) {
+                    $changeParts[] = 'Removed: ' . implode(', ', $removed);
+                }
+                if (!empty($added)) {
+                    $changeParts[] = 'Added: ' . implode(', ', $added);
+                }
+                $changes[] = 'Storage Locations: ' . implode('; ', $changeParts);
+            }
+        }
+
+        // Track vendor changes
+        $this->trackVendorChanges($item, $newVendors, $changes);
+
+        return !empty($changes) ? implode(', ', $changes) : 'No changes detected';
+    }
+
+    /**
+     * Track vendor relationship changes including pivot data.
+     */
+    private function trackVendorChanges(Item $item, ?array $newVendors, array &$changes): void
+    {
+        $oldVendors = $item->vendors->keyBy('id')->map(function ($vendor) {
+            return [
+                'name' => $vendor->name,
+                'item_number' => $vendor->pivot->item_number,
+                'product_link' => $vendor->pivot->product_link,
+                'preference' => $vendor->pivot->preference,
+            ];
+        })->toArray();
+
+        $newVendorData = [];
+        if ($newVendors !== null) {
+            $vendorIds = collect($newVendors)->pluck('vendor_id')->unique()->toArray();
+            $vendors = \App\Models\Vendor::whereIn('id', $vendorIds)->pluck('name', 'id');
+
+            foreach ($newVendors as $vendorInfo) {
+                $vendorId = $vendorInfo['vendor_id'];
+                $newVendorData[$vendorId] = [
+                    'name' => $vendors[$vendorId] ?? "ID:{$vendorId}",
+                    'item_number' => $vendorInfo['item_number'] ?? null,
+                    'product_link' => $vendorInfo['product_link'] ?? null,
+                    'preference' => $vendorInfo['preference'] ?? null,
+                ];
+            }
+        }
+
+        // Find added vendors
+        $addedVendorIds = array_diff(array_keys($newVendorData), array_keys($oldVendors));
+        if (!empty($addedVendorIds)) {
+            $addedNames = collect($addedVendorIds)->map(fn($id) => $newVendorData[$id]['name'])->toArray();
+            $changes[] = 'Vendors Added: ' . implode(', ', $addedNames);
+        }
+
+        // Find removed vendors
+        $removedVendorIds = array_diff(array_keys($oldVendors), array_keys($newVendorData));
+        if (!empty($removedVendorIds)) {
+            $removedNames = collect($removedVendorIds)->map(fn($id) => $oldVendors[$id]['name'])->toArray();
+            $changes[] = 'Vendors Removed: ' . implode(', ', $removedNames);
+        }
+
+        // Find modified vendor pivot data
+        $commonVendorIds = array_intersect(array_keys($oldVendors), array_keys($newVendorData));
+        foreach ($commonVendorIds as $vendorId) {
+            $old = $oldVendors[$vendorId];
+            $new = $newVendorData[$vendorId];
+            $vendorChanges = [];
+
+            if ($old['item_number'] != $new['item_number']) {
+                $oldVal = $old['item_number'] ?: '—';
+                $newVal = $new['item_number'] ?: '—';
+                $vendorChanges[] = "Item #: '{$oldVal}' → '{$newVal}'";
+            }
+
+            if ($old['product_link'] != $new['product_link']) {
+                $oldVal = $old['product_link'] ? 'Set' : '—';
+                $newVal = $new['product_link'] ? 'Set' : '—';
+                $vendorChanges[] = "Link: {$oldVal} → {$newVal}";
+            }
+
+            if ($old['preference'] != $new['preference']) {
+                $oldVal = $old['preference'] ?: 'Neutral';
+                $newVal = $new['preference'] ?: 'Neutral';
+                $vendorChanges[] = "Preference: {$oldVal} → {$newVal}";
+            }
+
+            if (!empty($vendorChanges)) {
+                $changes[] = "Vendor '{$old['name']}': " . implode(', ', $vendorChanges);
+            }
+        }
+    }
+
+    /**
+     * Format custom field value for display.
+     */
+    private function formatCustomFieldValue($value): string
+    {
+        if ($value === null || $value === '' || $value === []) {
+            return '—';
+        }
+        if (is_bool($value)) {
+            return $value ? 'Yes' : 'No';
+        }
+        if (is_array($value)) {
+            return implode(', ', $value);
+        }
+        return (string)$value;
     }
 }

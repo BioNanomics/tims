@@ -93,4 +93,12 @@ class TrustRelationshipTransaction extends Model
     {
         return $this->type === 'transfer_charge';
     }
+
+    /**
+     * Check if this is an audit entry.
+     */
+    public function isAudit(): bool
+    {
+        return $this->type === 'audit';
+    }
 }

@@ -151,9 +151,25 @@ class TrustRelationshipController extends Controller
             'status' => 'pending',
         ]);
 
+        // Log audit entry for trust relationship creation
+        $requestedLocation = \App\Models\Location::find($validated['requested_location_id']);
+        $trustRelationship->logAudit(
+            $request->user(),
+            $location,
+            "Trust relationship requested. Requester: {$location->name}, Requested: {$requestedLocation->name}"
+        );
+
         // Global admins' trust requests are auto-approved
         if ($request->user()->isAdmin()) {
             $trustRelationship->approve();
+
+            // Log audit entry for auto-approval
+            $trustRelationship->logAudit(
+                $request->user(),
+                $location,
+                "Trust relationship auto-approved (system admin). Status: 'pending' → 'approved'"
+            );
+
             return back()->with('success', 'Trust relationship established (auto-approved as system admin).');
         }
 
@@ -181,13 +197,22 @@ class TrustRelationshipController extends Controller
             'auto_approve_incoming' => $validated['auto_approve_incoming'],
         ]);
 
+        // Log audit entry for approval
+        $requesterLocation = $trustRelationship->requesterLocation;
+        $requestedLocation = $trustRelationship->requestedLocation;
+        $trustRelationship->logAudit(
+            $request->user(),
+            $requestedLocation,
+            "Trust relationship approved. Status: 'pending' → 'approved'. Approver settings - Charge: {$validated['charge_setting']}, Auto-Approve: " . ($validated['auto_approve_incoming'] ? 'Yes' : 'No') . ". Partner: {$requesterLocation->name}"
+        );
+
         return back()->with('success', 'Trust request approved successfully.');
     }
 
     /**
      * Reject a trust request.
      */
-    public function reject(TrustRelationship $trustRelationship): RedirectResponse
+    public function reject(Request $request, TrustRelationship $trustRelationship): RedirectResponse
     {
         Gate::authorize('manageTrustRelationshipLifecycle', $trustRelationship->requestedLocation);
 
@@ -195,7 +220,17 @@ class TrustRelationshipController extends Controller
             return back()->with('error', 'This trust request has already been processed.');
         }
 
+        $requesterLocation = $trustRelationship->requesterLocation;
+        $requestedLocation = $trustRelationship->requestedLocation;
+
         $trustRelationship->reject();
+
+        // Log audit entry for rejection
+        $trustRelationship->logAudit(
+            $request->user(),
+            $requestedLocation,
+            "Trust relationship rejected. Status: 'pending' → 'rejected'. Partner: {$requesterLocation->name}"
+        );
 
         return back()->with('success', 'Trust request rejected.');
     }
@@ -203,7 +238,7 @@ class TrustRelationshipController extends Controller
     /**
      * Revoke a trust relationship.
      */
-    public function destroy(Location $location, TrustRelationship $trustRelationship): RedirectResponse
+    public function destroy(Request $request, Location $location, TrustRelationship $trustRelationship): RedirectResponse
     {
         Gate::authorize('manageTrustRelationshipLifecycle', $location);
 
@@ -217,7 +252,19 @@ class TrustRelationshipController extends Controller
             return back()->with('error', 'Only approved trust relationships can be revoked.');
         }
 
+        // Determine partner location
+        $partnerLocation = $trustRelationship->requester_location_id === $location->id
+            ? $trustRelationship->requestedLocation
+            : $trustRelationship->requesterLocation;
+
         $trustRelationship->revoke($location);
+
+        // Log audit entry for revocation
+        $trustRelationship->logAudit(
+            $request->user(),
+            $location,
+            "Trust relationship revoked. Status: 'approved' → 'revoked'. Revoked by: {$location->name}, Partner: {$partnerLocation->name}"
+        );
 
         return back()->with('success', 'Trust relationship revoked successfully.');
     }

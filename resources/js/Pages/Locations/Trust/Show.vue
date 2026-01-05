@@ -230,6 +230,7 @@ const formatTransactionType = (type: string) => {
         credit: 'Credit',
         debit: 'Debit',
         transfer_charge: 'Transfer Charge',
+        audit: 'Audit Log',
     };
     return types[type as keyof typeof types] || type;
 };
@@ -731,19 +732,22 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                                 'px-2 py-1 text-xs font-semibold rounded-full',
                                                 transaction.type === 'credit' ? 'bg-green-100 text-green-800' :
                                                 transaction.type === 'debit' ? 'bg-red-100 text-red-800' :
+                                                transaction.type === 'audit' ? 'bg-gray-100 text-gray-800' :
                                                 'bg-blue-100 text-blue-800'
                                             ]">
                                                 {{ formatTransactionType(transaction.type) }}
                                             </span>
                                         </td>
                                         <td class="whitespace-nowrap px-6 py-4 text-sm font-medium text-gray-900">
-                                            ${{ Number(transaction.amount).toFixed(2) }}
+                                            <span v-if="transaction.type !== 'audit'">${{ Number(transaction.amount).toFixed(2) }}</span>
+                                            <span v-else class="text-gray-400">—</span>
                                         </td>
                                         <td class="px-6 py-4 text-sm text-gray-500">
                                             {{ transaction.description }}
                                         </td>
                                         <td class="whitespace-nowrap px-6 py-4 text-sm text-gray-900">
-                                            ${{ Number(transaction.balance_after).toFixed(2) }}
+                                            <span v-if="transaction.type !== 'audit'">${{ Number(transaction.balance_after).toFixed(2) }}</span>
+                                            <span v-else class="text-gray-400">—</span>
                                         </td>
                                         <td class="whitespace-nowrap px-6 py-4 text-sm text-gray-500">
                                             <div>{{ transaction.performed_by?.name || 'System' }}</div>
@@ -775,6 +779,7 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                             'px-2 py-1 text-xs font-semibold rounded-full',
                                             transaction.type === 'credit' ? 'bg-green-100 text-green-800' :
                                             transaction.type === 'debit' ? 'bg-red-100 text-red-800' :
+                                            transaction.type === 'audit' ? 'bg-gray-100 text-gray-800' :
                                             'bg-blue-100 text-blue-800'
                                         ]">
                                             {{ formatTransactionType(transaction.type) }}
@@ -784,9 +789,10 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                     <!-- Amount -->
                                     <div class="mb-3">
                                         <span class="text-gray-500 text-xs">Amount</span>
-                                        <p class="text-lg font-semibold text-gray-900">
+                                        <p v-if="transaction.type !== 'audit'" class="text-lg font-semibold text-gray-900">
                                             ${{ Number(transaction.amount).toFixed(2) }}
                                         </p>
+                                        <p v-else class="text-lg font-semibold text-gray-400">—</p>
                                     </div>
 
                                     <!-- Description -->
@@ -798,9 +804,10 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                     <!-- Balance After -->
                                     <div class="mb-3">
                                         <span class="text-gray-500 text-xs">Balance After</span>
-                                        <p class="text-sm font-medium text-gray-900">
+                                        <p v-if="transaction.type !== 'audit'" class="text-sm font-medium text-gray-900">
                                             ${{ Number(transaction.balance_after).toFixed(2) }}
                                         </p>
+                                        <p v-else class="text-sm font-medium text-gray-400">—</p>
                                     </div>
 
                                     <!-- Performed By -->
