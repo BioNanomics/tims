@@ -1165,7 +1165,7 @@ const handleValidationCancel = () => {
                             </div>
 
                             <div class="flex items-center justify-end gap-4">
-                                <PrimaryButton :disabled="form.processing || loadingItems || (form.direction === 'outgoing' && !hasItemsToTransfer && !form.use_pairing_code) || (!form.use_pairing_code && form.other_location_id && !hasItemsToTransfer)" class="min-h-[44px] w-full sm:w-auto justify-center">
+                                <PrimaryButton :disabled="form.processing || loadingItems || (form.direction === 'outgoing' && !hasItemsToTransfer && !form.use_pairing_code) || (!form.use_pairing_code && !!form.other_location_id && !hasItemsToTransfer)" class="min-h-[44px] w-full sm:w-auto justify-center">
                                     <template v-if="form.use_pairing_code">
                                         {{ form.direction === 'incoming' ? 'Create Request & Get Pairing Code' : 'Create Transfer & Get Pairing Code' }}
                                     </template>

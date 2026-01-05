@@ -145,8 +145,8 @@ const isSelected = (locationId: number) => {
     return props.selectedIds.includes(locationId);
 };
 
-const updateFreeform = (value: string) => {
-    emit('update:freeformValue', value);
+const updateFreeform = (value: string | number | null) => {
+    emit('update:freeformValue', value !== null ? String(value) : '');
 };
 </script>
 
@@ -185,7 +185,7 @@ const updateFreeform = (value: string) => {
                                 />
                                 <span class="ml-2 text-sm text-gray-700 font-medium">{{ loc.name }}</span>
                                 <span v-if="hasChildren(loc)" class="ml-1 text-xs text-gray-400">
-                                    ({{ loc.children.length }})
+                                    ({{ loc.children?.length }})
                                 </span>
                             </label>
                         </div>
@@ -214,7 +214,7 @@ const updateFreeform = (value: string) => {
                                         />
                                         <span class="ml-2 text-sm text-gray-600">{{ child.name }}</span>
                                         <span v-if="hasChildren(child)" class="ml-1 text-xs text-gray-400">
-                                            ({{ child.children.length }})
+                                            ({{ child.children?.length }})
                                         </span>
                                     </label>
                                 </div>
@@ -243,7 +243,7 @@ const updateFreeform = (value: string) => {
                                                 />
                                                 <span class="ml-2 text-sm text-gray-500">{{ grandchild.name }}</span>
                                                 <span v-if="hasChildren(grandchild)" class="ml-1 text-xs text-gray-400">
-                                                    ({{ grandchild.children.length }})
+                                                    ({{ grandchild.children?.length }})
                                                 </span>
                                             </label>
                                         </div>
@@ -272,7 +272,7 @@ const updateFreeform = (value: string) => {
                                                         />
                                                         <span class="ml-2 text-sm text-gray-400">{{ ggc.name }}</span>
                                                         <span v-if="hasChildren(ggc)" class="ml-1 text-xs text-gray-400">
-                                                            ({{ ggc.children.length }})
+                                                            ({{ ggc.children?.length }})
                                                         </span>
                                                     </label>
                                                 </div>

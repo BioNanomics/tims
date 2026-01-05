@@ -542,19 +542,19 @@ function getQuantityChangeClass(change: number | null): string {
                             </p>
 
                             <!-- Warning for overbooking -->
-                            <div v-if="checkoutForm.errors.overbook_warning" class="mb-4 p-4 bg-amber-50 border border-amber-300 rounded-lg">
+                            <div v-if="(checkoutForm.errors as any).overbook_warning" class="mb-4 p-4 bg-amber-50 border border-amber-300 rounded-lg">
                                 <div class="flex items-start">
                                     <svg class="h-5 w-5 text-amber-600 mt-0.5 mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                                     </svg>
                                     <div class="flex-1">
                                         <h4 class="text-sm font-semibold text-amber-800">Warning: Overbooking</h4>
-                                        <p class="mt-1 text-sm text-amber-700">{{ checkoutForm.errors.overbook_warning }}</p>
+                                        <p class="mt-1 text-sm text-amber-700">{{ (checkoutForm.errors as any).overbook_warning }}</p>
                                         <div class="mt-3 flex gap-3">
                                             <DangerButton @click="confirmOverbookCheckout" :disabled="checkoutForm.processing">
                                                 Yes, Proceed Anyway
                                             </DangerButton>
-                                            <SecondaryButton @click="checkoutForm.clearErrors('overbook_warning')">
+                                            <SecondaryButton @click="(checkoutForm.clearErrors as any)('overbook_warning')">
                                                 Cancel
                                             </SecondaryButton>
                                         </div>
@@ -562,7 +562,7 @@ function getQuantityChangeClass(change: number | null): string {
                                 </div>
                             </div>
 
-                            <form v-if="!checkoutForm.errors.overbook_warning" @submit.prevent="checkout" class="space-y-4">
+                            <form v-if="!(checkoutForm.errors as any).overbook_warning" @submit.prevent="checkout" class="space-y-4">
                                 <div>
                                     <InputLabel for="checkout_quantity" value="Quantity" />
                                     <TextInput id="checkout_quantity" v-model="checkoutForm.quantity" type="number" min="1" class="mt-1 block w-full min-h-[44px]" required />
@@ -590,19 +590,19 @@ function getQuantityChangeClass(change: number | null): string {
                             </p>
 
                             <!-- Warning for negative available quantity -->
-                            <div v-if="adjustForm.errors.negative_warning" class="mb-4 p-4 bg-amber-50 border border-amber-300 rounded-lg">
+                            <div v-if="(adjustForm.errors as any).negative_warning" class="mb-4 p-4 bg-amber-50 border border-amber-300 rounded-lg">
                                 <div class="flex items-start">
                                     <svg class="h-5 w-5 text-amber-600 mt-0.5 mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                                     </svg>
                                     <div class="flex-1">
                                         <h4 class="text-sm font-semibold text-amber-800">Warning: Negative Available Quantity</h4>
-                                        <p class="mt-1 text-sm text-amber-700">{{ adjustForm.errors.negative_warning }}</p>
+                                        <p class="mt-1 text-sm text-amber-700">{{ (adjustForm.errors as any).negative_warning }}</p>
                                         <div class="mt-3 flex gap-3">
                                             <DangerButton @click="confirmNegativeAdjustment" :disabled="adjustForm.processing">
                                                 Yes, Proceed Anyway
                                             </DangerButton>
-                                            <SecondaryButton @click="adjustForm.clearErrors('negative_warning')">
+                                            <SecondaryButton @click="(adjustForm.clearErrors as any)('negative_warning')">
                                                 Cancel
                                             </SecondaryButton>
                                         </div>
@@ -610,7 +610,7 @@ function getQuantityChangeClass(change: number | null): string {
                                 </div>
                             </div>
 
-                            <form v-if="!adjustForm.errors.negative_warning" @submit.prevent="adjust" class="space-y-4">
+                            <form v-if="!(adjustForm.errors as any).negative_warning" @submit.prevent="adjust" class="space-y-4">
                                 <div>
                                     <InputLabel for="adjust_amount" value="Adjustment (+ or -)" />
                                     <TextInput id="adjust_amount" v-model="adjustForm.amount" type="number" class="mt-1 block w-full min-h-[44px]" required />

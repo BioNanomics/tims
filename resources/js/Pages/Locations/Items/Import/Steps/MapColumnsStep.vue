@@ -88,6 +88,7 @@ const loadSuggestedMappings = async () => {
                 suggested_field: suggestion.suggested_field,
                 confidence: suggestion.confidence === 'high' ? 1.0 :
                            suggestion.confidence === 'medium' ? 0.7 : 0.5,
+                sample_values: suggestion.sample_values || [],
             });
 
             // Apply high-confidence mappings automatically

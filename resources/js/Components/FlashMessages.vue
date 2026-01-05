@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { usePage } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
+import type { PageProps } from '@/types';
 
 interface FlashProps {
     success?: string | null;
@@ -9,7 +10,7 @@ interface FlashProps {
     info?: string | null;
 }
 
-const page = usePage<{ flash: FlashProps }>();
+const page = usePage<PageProps<{ flash: FlashProps }>>();
 const flash = computed(() => page.props.flash || {});
 
 const visible = ref({

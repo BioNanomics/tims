@@ -40,6 +40,8 @@ interface TransferItem {
     source_item_name: string | null;
     destination_item_name: string | null;
     merged: boolean;
+    transfer_type: 'permanent' | 'loan';
+    expected_return_at: string | null;
 }
 
 interface Transfer {
