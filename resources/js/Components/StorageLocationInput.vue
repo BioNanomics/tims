@@ -20,6 +20,7 @@ interface Props {
     freeformError?: string;
     hierarchyError?: string;
     label?: string;
+    cascadeSelection?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -30,6 +31,7 @@ const props = withDefaults(defineProps<Props>(), {
     freeformError: '',
     hierarchyError: '',
     label: 'Storage Location (Optional)',
+    cascadeSelection: false,
 });
 
 const emit = defineEmits<{
@@ -117,7 +119,7 @@ const toggleLocation = (locationId: number) => {
         // Unchecking: only remove the selected node, don't cascade
         current.splice(index, 1);
     } else {
-        // Checking: add the node and cascade to ancestors
+        // Checking: add the selected node
         current.push(locationId);
 
         // Auto-expand if the selected node has children
@@ -126,14 +128,16 @@ const toggleLocation = (locationId: number) => {
             toggleExpand(locationId);
         }
 
-        // Cascade selection to all ancestors
-        const ancestorIds = getAncestorIds(locationId);
-        for (const ancestorId of ancestorIds) {
-            if (!current.includes(ancestorId)) {
-                current.push(ancestorId);
-                // Auto-expand ancestor to show the hierarchy
-                if (!isExpanded(ancestorId)) {
-                    toggleExpand(ancestorId);
+        // If cascadeSelection is enabled, also add all parent storage locations
+        if (props.cascadeSelection) {
+            const ancestorIds = getAncestorIds(locationId);
+            for (const ancestorId of ancestorIds) {
+                if (!current.includes(ancestorId)) {
+                    current.push(ancestorId);
+                    // Auto-expand ancestor to show the hierarchy
+                    if (!isExpanded(ancestorId)) {
+                        toggleExpand(ancestorId);
+                    }
                 }
             }
         }

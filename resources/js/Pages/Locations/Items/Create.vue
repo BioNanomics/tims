@@ -241,6 +241,7 @@ const submit = () => {
                                     v-model:selected-ids="form.storage_location_ids"
                                     :freeform-error="form.errors.storage_location"
                                     :hierarchy-error="form.errors.storage_location_ids"
+                                    :cascade-selection="true"
                                 />
                             </div>
 

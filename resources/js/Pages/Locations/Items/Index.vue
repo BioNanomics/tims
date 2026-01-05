@@ -346,7 +346,7 @@ const getStorageLocationAncestorIds = (locationId: number): number[] => {
 const toggleStorageLocation = (locationId: number) => {
     const index = selectedStorageLocationIds.value.indexOf(locationId);
     if (index === -1) {
-        // Checking: add the node and cascade to ancestors
+        // Checking: add only the selected node (no cascading for filtering)
         selectedStorageLocationIds.value.push(locationId);
 
         // Auto-expand if the selected node has children
@@ -354,18 +354,6 @@ const toggleStorageLocation = (locationId: number) => {
         const node = flattened.find(l => l.id === locationId);
         if (node && hasStorageLocationChildren(node) && !isStorageLocationExpanded(locationId)) {
             toggleStorageLocationExpand(locationId);
-        }
-
-        // Cascade selection to all ancestors
-        const ancestorIds = getStorageLocationAncestorIds(locationId);
-        for (const ancestorId of ancestorIds) {
-            if (!selectedStorageLocationIds.value.includes(ancestorId)) {
-                selectedStorageLocationIds.value.push(ancestorId);
-                // Auto-expand ancestor to show the hierarchy
-                if (!isStorageLocationExpanded(ancestorId)) {
-                    toggleStorageLocationExpand(ancestorId);
-                }
-            }
         }
     } else {
         // Unchecking: only remove the selected node
