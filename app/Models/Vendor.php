@@ -281,10 +281,11 @@ class Vendor extends Model
                         return;
                     }
                     // Test if the pattern is a valid regex by attempting to use it
+                    // Use # as delimiter to avoid conflicts with forward slashes in the pattern
                     // Suppress errors and check for false return
                     set_error_handler(function () {
                     });
-                    $result = @preg_match('/' . $value . '/', '');
+                    $result = @preg_match('#' . $value . '#', '');
                     restore_error_handler();
                     if ($result === false) {
                         $fail('The URL product pattern must be a valid regular expression.');

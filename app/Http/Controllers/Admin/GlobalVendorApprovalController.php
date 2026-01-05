@@ -135,9 +135,10 @@ class GlobalVendorApprovalController extends Controller
                     if ($value === null || $value === '') {
                         return;
                     }
+                    // Use # as delimiter to avoid conflicts with forward slashes in the pattern
                     set_error_handler(function () {
                     });
-                    $result = @preg_match('/' . $value . '/', '');
+                    $result = @preg_match('#' . $value . '#', '');
                     restore_error_handler();
                     if ($result === false) {
                         $fail('The URL product pattern must be a valid regular expression.');
