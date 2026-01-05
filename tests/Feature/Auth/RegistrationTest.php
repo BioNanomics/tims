@@ -28,4 +28,21 @@ class RegistrationTest extends TestCase
         $this->assertAuthenticated();
         $response->assertRedirect(route('dashboard', absolute: false));
     }
+
+    public function test_registration_redirects_to_intended_url(): void
+    {
+        // Store an intended URL in the session
+        $intendedUrl = '/some/protected/page';
+        session()->put('url.intended', $intendedUrl);
+
+        $response = $this->post('/register', [
+            'name' => 'Test User',
+            'email' => 'test@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+        ]);
+
+        $this->assertAuthenticated();
+        $response->assertRedirect($intendedUrl);
+    }
 }

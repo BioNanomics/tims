@@ -311,6 +311,93 @@ class LocationMemberTest extends TestCase
         $this->assertFalse($token->fresh()->is_active);
     }
 
+    public function test_unauthenticated_user_redirected_to_login_with_intended_url(): void
+    {
+        $admin = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($admin, 'admin');
+
+        $token = LocationJoinToken::create([
+            'location_id' => $location->id,
+            'token' => LocationJoinToken::generateToken(),
+            'created_by_user_id' => $admin->id,
+            'expires_at' => now()->addDays(7),
+            'default_role' => 'member',
+            'is_active' => true,
+        ]);
+
+        // Unauthenticated user tries to access join link
+        $response = $this->get("/locations/join/{$token->token}");
+
+        // Should redirect to login
+        $response->assertRedirect(route('login'));
+
+        // The intended URL should be stored in the session
+        $this->assertEquals(
+            url("/locations/join/{$token->token}"),
+            session('url.intended')
+        );
+    }
+
+    public function test_user_can_login_and_redirect_to_join_link(): void
+    {
+        $admin = User::factory()->create();
+        $existingUser = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($admin, 'admin');
+
+        $token = LocationJoinToken::create([
+            'location_id' => $location->id,
+            'token' => LocationJoinToken::generateToken(),
+            'created_by_user_id' => $admin->id,
+            'expires_at' => now()->addDays(7),
+            'default_role' => 'member',
+            'is_active' => true,
+        ]);
+
+        // Simulate the flow: unauthenticated user clicks join link
+        $this->get("/locations/join/{$token->token}");
+
+        // User logs in
+        $response = $this->post('/login', [
+            'email' => $existingUser->email,
+            'password' => 'password',
+        ]);
+
+        // Should redirect back to the join link page
+        $response->assertRedirect("/locations/join/{$token->token}");
+    }
+
+    public function test_user_can_register_and_redirect_to_join_link(): void
+    {
+        $admin = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($admin, 'admin');
+
+        $token = LocationJoinToken::create([
+            'location_id' => $location->id,
+            'token' => LocationJoinToken::generateToken(),
+            'created_by_user_id' => $admin->id,
+            'expires_at' => now()->addDays(7),
+            'default_role' => 'member',
+            'is_active' => true,
+        ]);
+
+        // Simulate the flow: unauthenticated user clicks join link
+        $this->get("/locations/join/{$token->token}");
+
+        // User registers a new account
+        $response = $this->post('/register', [
+            'name' => 'New User',
+            'email' => 'newuser@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+        ]);
+
+        // Should redirect back to the join link page
+        $response->assertRedirect("/locations/join/{$token->token}");
+    }
+
     // ========== INVITATION TESTS ==========
 
     public function test_admin_can_send_invitation(): void
