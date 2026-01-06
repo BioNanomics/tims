@@ -78,12 +78,12 @@ class AccessRequestController extends Controller
             'message' => $validated['message'] ?? null,
         ]);
 
-        // Notify location admins and managers about the access request
-        $adminsAndManagers = $location->users()
-            ->wherePivotIn('role', ['owner', 'co_owner', 'admin', 'inventory_manager'])
+        // Notify location admins about the access request
+        $admins = $location->users()
+            ->wherePivotIn('role', ['admin'])
             ->get();
 
-        foreach ($adminsAndManagers as $admin) {
+        foreach ($admins as $admin) {
             $admin->notify(new AccessRequestNotification($accessRequest));
         }
 

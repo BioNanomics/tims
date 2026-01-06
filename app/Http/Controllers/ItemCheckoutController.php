@@ -29,6 +29,12 @@ class ItemCheckoutController extends Controller
         ->orderBy('checked_out_at', 'desc')
         ->paginate(20);
 
+        // Add authorization info for each checkout
+        $checkouts->getCollection()->transform(function ($checkout) {
+            $checkout->can_checkin = Auth::user()->can('checkin', $checkout);
+            return $checkout;
+        });
+
         return Inertia::render('Locations/Checkouts/Index', [
             'location' => $location,
             'checkouts' => $checkouts,
@@ -49,6 +55,12 @@ class ItemCheckoutController extends Controller
         ->overdue()
         ->orderBy('expected_return_at')
         ->paginate(20);
+
+        // Add authorization info for each checkout
+        $checkouts->getCollection()->transform(function ($checkout) {
+            $checkout->can_checkin = Auth::user()->can('checkin', $checkout);
+            return $checkout;
+        });
 
         return Inertia::render('Locations/Checkouts/Overdue', [
             'location' => $location,
@@ -114,10 +126,11 @@ class ItemCheckoutController extends Controller
      */
     public function checkin(Request $request, Location $location, Item $item, ItemCheckout $checkout)
     {
-        Gate::authorize('view', $location);
-
         abort_if($item->location_id !== $location->id, 404);
         abort_if($checkout->item_id !== $item->id, 404);
+
+        // Authorize the checkin action
+        Gate::authorize('checkin', $checkout);
 
         if ($checkout->returned_at !== null) {
             return back()->withErrors([

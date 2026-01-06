@@ -142,21 +142,7 @@ class Location extends Model
         return $this->hasMany(LocationMemberAuditLog::class);
     }
 
-    /**
-     * Get the owner of this location.
-     */
-    public function owner(): BelongsToMany
-    {
-        return $this->users()->wherePivot('role', 'owner');
-    }
 
-    /**
-     * Get the co-owners of this location.
-     */
-    public function coOwners(): BelongsToMany
-    {
-        return $this->users()->wherePivot('role', 'co_owner');
-    }
 
     /**
      * Get the admins of this location.
@@ -357,8 +343,6 @@ class Location extends Model
     public function userHasRole(User $user, string $minimumRole): bool
     {
         $roleHierarchy = [
-            'owner' => 5,
-            'co_owner' => 4,
             'admin' => 3,
             'inventory_manager' => 2,
             'member' => 1,
@@ -409,8 +393,6 @@ class Location extends Model
     public static function getAvailableRoles(): array
     {
         return [
-            'owner' => 'Owner',
-            'co_owner' => 'Co-Owner',
             'admin' => 'Admin',
             'inventory_manager' => 'Inventory Manager',
             'member' => 'Member',
@@ -423,8 +405,6 @@ class Location extends Model
     public static function getRoleHierarchy(): array
     {
         return [
-            'owner' => 5,
-            'co_owner' => 4,
             'admin' => 3,
             'inventory_manager' => 2,
             'member' => 1,

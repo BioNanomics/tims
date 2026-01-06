@@ -147,9 +147,8 @@ function formatDate(dateString: string): string {
                                         <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium capitalize"
                                             :class="{
                                                 'bg-indigo-100 text-indigo-800': location.pivot.role === 'system_admin',
-                                                'bg-purple-100 text-purple-800': location.pivot.role === 'owner',
-                                                'bg-blue-100 text-blue-800': location.pivot.role === 'co_owner' || location.pivot.role === 'admin',
-                                                'bg-green-100 text-green-800': location.pivot.role === 'inventory_manager',
+                                                'bg-green-100 text-green-800': location.pivot.role === 'admin',
+                                                'bg-yellow-100 text-yellow-800': location.pivot.role === 'inventory_manager',
                                                 'bg-gray-100 text-gray-800': location.pivot.role === 'member',
                                             }">
                                             {{ location.pivot.role === 'system_admin' ? 'System Admin' : location.pivot.role.replace('_', ' ') }}

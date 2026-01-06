@@ -52,7 +52,7 @@ class HandleInertiaRequests extends Middleware
     /**
      * Get the locations the current user has access to.
      *
-     * @return array<int, array{id: int, name: string}>
+     * @return array<int, array{id: int, name: string, role: string}>
      */
     private function getUserLocations(Request $request): array
     {
@@ -66,6 +66,11 @@ class HandleInertiaRequests extends Middleware
         if ($user->isAdmin()) {
             return Location::orderBy('name')
                 ->get(['id', 'name'])
+                ->map(fn ($location) => [
+                    'id' => $location->id,
+                    'name' => $location->name,
+                    'role' => $location->getUserRole($user) ?? 'global_admin',
+                ])
                 ->toArray();
         }
 
@@ -76,6 +81,7 @@ class HandleInertiaRequests extends Middleware
             ->map(fn ($location) => [
                 'id' => $location->id,
                 'name' => $location->name,
+                'role' => $location->pivot->role,
             ])
             ->toArray();
     }
@@ -100,7 +106,7 @@ class HandleInertiaRequests extends Middleware
 
         // Get locations where user is at least inventory_manager
         $userLocationIds = $user->locations()
-            ->wherePivotIn('role', ['owner', 'co_owner', 'admin', 'inventory_manager'])
+            ->wherePivotIn('role', ['admin', 'inventory_manager'])
             ->pluck('locations.id');
 
         if ($userLocationIds->isEmpty()) {

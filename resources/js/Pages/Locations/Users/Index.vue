@@ -77,7 +77,6 @@ interface AuditLog {
 
 interface Can {
     manageUsers: boolean;
-    transferOwnership: boolean;
     suspendMembers: boolean;
     inviteMembers: boolean;
     manageJoinLinks: boolean;
@@ -98,16 +97,12 @@ const props = defineProps<{
 const activeTab = ref<'members' | 'pending-joins' | 'join-links' | 'audit-log'>('members');
 
 const roleLabels: Record<string, string> = {
-    owner: 'Owner',
-    co_owner: 'Co-Owner',
     admin: 'Admin',
     inventory_manager: 'Inventory Manager',
     member: 'Member',
 };
 
 const roleColors: Record<string, string> = {
-    owner: 'bg-purple-100 text-purple-800',
-    co_owner: 'bg-blue-100 text-blue-800',
     admin: 'bg-green-100 text-green-800',
     inventory_manager: 'bg-yellow-100 text-yellow-800',
     member: 'bg-gray-100 text-gray-800',
@@ -130,13 +125,8 @@ const joinLinkForm = useForm({
     default_role: 'member',
 });
 
-const transferOwnershipForm = useForm({
-    user_id: null as number | null,
-});
-
 const showInviteModal = ref(false);
 const showJoinLinkModal = ref(false);
-const showTransferOwnershipModal = ref(false);
 const copiedLinkId = ref<number | null>(null);
 
 // Actions
@@ -255,29 +245,6 @@ const revokeJoinLink = (tokenId: number) => {
     }
 };
 
-const transferOwnership = () => {
-    if (!transferOwnershipForm.user_id) {
-        return;
-    }
-
-    const selectedUser = props.users.find(u => u.id === transferOwnershipForm.user_id);
-    if (!selectedUser) {
-        return;
-    }
-
-    if (confirm(`Are you sure you want to transfer ownership to ${selectedUser.name}? You will become a Co-Owner.`)) {
-        transferOwnershipForm.post(route('locations.transfer-ownership', props.location.id), {
-            onSuccess: () => {
-                showTransferOwnershipModal.value = false;
-                transferOwnershipForm.reset();
-            },
-        });
-    }
-};
-
-// Get non-owner members for transfer ownership dropdown
-const eligibleMembers = computed(() => props.users.filter(u => u.role !== 'owner'));
-
 const copyToClipboard = async (text: string, linkId: number) => {
     await navigator.clipboard.writeText(text);
     copiedLinkId.value = linkId;
@@ -318,9 +285,6 @@ const handleRefresh = () => {
                 </div>
                 <!-- Desktop buttons (hidden on mobile) -->
                 <div class="hidden md:flex gap-2">
-                    <DangerButton v-if="can.transferOwnership" @click="showTransferOwnershipModal = true">
-                        Transfer Ownership
-                    </DangerButton>
                     <SecondaryButton v-if="can.manageJoinLinks" @click="showJoinLinkModal = true">
                         Create Join Link
                     </SecondaryButton>
@@ -348,9 +312,6 @@ const handleRefresh = () => {
                     <SecondaryButton v-if="can.manageJoinLinks" @click="showJoinLinkModal = true" class="w-full justify-center min-h-[44px]">
                         Create Join Link
                     </SecondaryButton>
-                    <DangerButton v-if="can.transferOwnership" @click="showTransferOwnershipModal = true" class="w-full justify-center min-h-[44px]">
-                        Transfer Ownership
-                    </DangerButton>
                 </div>
 
                 <!-- Tabs -->
@@ -449,7 +410,7 @@ const handleRefresh = () => {
                                 <div class="flex items-center gap-3">
                                     <!-- Role dropdown for admins -->
                                     <select
-                                        v-if="can.manageUsers && user.role !== 'owner'"
+                                        v-if="can.manageUsers"
                                         :value="user.role"
                                         @change="updateRole(user.id, ($event.target as HTMLSelectElement).value)"
                                         class="text-sm border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
@@ -462,14 +423,14 @@ const handleRefresh = () => {
                                         {{ roleLabels[user.role] }}
                                     </span>
                                     <button
-                                        v-if="can.suspendMembers && user.role !== 'owner'"
+                                        v-if="can.suspendMembers"
                                         @click="suspendUser(user.id)"
                                         class="text-yellow-600 hover:text-yellow-800 text-sm"
                                     >
                                         Suspend
                                     </button>
                                     <DangerButton
-                                        v-if="can.manageUsers && user.role !== 'owner'"
+                                        v-if="can.manageUsers"
                                         @click="removeUser(user.id)"
                                         class="text-xs"
                                     >
@@ -503,7 +464,7 @@ const handleRefresh = () => {
                                         <span class="text-gray-500 text-xs">Role</span>
                                         <div class="mt-1">
                                             <select
-                                                v-if="can.manageUsers && user.role !== 'owner'"
+                                                v-if="can.manageUsers"
                                                 :value="user.role"
                                                 @change="updateRole(user.id, ($event.target as HTMLSelectElement).value)"
                                                 class="w-full text-sm border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
@@ -519,7 +480,7 @@ const handleRefresh = () => {
                                     </div>
 
                                     <!-- Actions -->
-                                    <div v-if="(can.suspendMembers || can.manageUsers) && user.role !== 'owner'" class="flex flex-col gap-2">
+                                    <div v-if="can.suspendMembers || can.manageUsers" class="flex flex-col gap-2">
                                         <button
                                             v-if="can.suspendMembers"
                                             @click="suspendUser(user.id)"
@@ -1120,71 +1081,6 @@ const handleRefresh = () => {
                     <div class="mt-6 flex justify-end">
                         <PrimaryButton @click="showGeneratedLinkModal = false" class="w-full sm:w-auto justify-center min-h-[44px]">Done</PrimaryButton>
                     </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </Teleport>
-
-        <!-- Transfer Ownership Modal -->
-        <Teleport to="body">
-            <div v-if="showTransferOwnershipModal" class="fixed inset-0 z-50">
-                <!-- Backdrop -->
-                <div class="fixed inset-0 bg-gray-500 bg-opacity-75" @click="showTransferOwnershipModal = false"></div>
-
-                <!-- Modal Content -->
-                <div class="fixed inset-0 z-10 overflow-y-auto">
-                    <div class="flex min-h-screen items-center justify-center p-4">
-                        <div class="bg-white rounded-lg shadow-xl max-w-md w-full p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
-                    <div class="flex items-center justify-between mb-4">
-                        <h3 class="text-lg font-medium text-gray-900">Transfer Ownership</h3>
-                        <button @click="showTransferOwnershipModal = false" class="text-gray-400 hover:text-gray-500 min-h-[44px] min-w-[44px] flex items-center justify-center">
-                            <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                            </svg>
-                        </button>
-                    </div>
-
-                    <form @submit.prevent="transferOwnership">
-                        <div class="space-y-4">
-                            <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
-                                <div class="flex">
-                                    <svg class="h-5 w-5 text-yellow-400 mr-2 flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
-                                        <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd" />
-                                    </svg>
-                                    <div class="text-sm text-yellow-700">
-                                        <p class="font-medium mb-1">Warning:</p>
-                                        <p>Transferring ownership will make the selected user the new owner and demote you to Co-Owner. This action cannot be undone.</p>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div>
-                                <InputLabel for="new_owner" value="Select New Owner" />
-                                <select
-                                    id="new_owner"
-                                    v-model="transferOwnershipForm.user_id"
-                                    class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
-                                    required
-                                >
-                                    <option :value="null">Select a member...</option>
-                                    <option v-for="user in eligibleMembers" :key="user.id" :value="user.id">
-                                        {{ user.name }} ({{ roleLabels[user.role] }})
-                                    </option>
-                                </select>
-                                <InputError :message="transferOwnershipForm.errors.user_id" class="mt-2" />
-                            </div>
-                        </div>
-
-                        <div class="mt-6 flex flex-col sm:flex-row justify-end gap-2 sm:gap-3">
-                            <SecondaryButton type="button" @click="showTransferOwnershipModal = false" class="w-full sm:w-auto justify-center min-h-[44px]">
-                                Cancel
-                            </SecondaryButton>
-                            <DangerButton type="submit" :disabled="transferOwnershipForm.processing || !transferOwnershipForm.user_id" class="w-full sm:w-auto justify-center min-h-[44px]">
-                                Transfer Ownership
-                            </DangerButton>
-                        </div>
-                    </form>
                         </div>
                     </div>
                 </div>

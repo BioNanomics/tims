@@ -5,6 +5,7 @@ import { Link, usePage } from '@inertiajs/vue3';
 interface Location {
     id: number;
     name: string;
+    role?: string;
 }
 
 const page = usePage();
@@ -69,11 +70,33 @@ const subMenuItems = [
 ];
 
 const settingsMenuItems = [
-    { key: 'members', label: 'Members', route: 'locations.users.index' },
-    { key: 'categories', label: 'Categories', route: 'locations.categories.index' },
-    { key: 'trust', label: 'Trust Relationships', route: 'locations.trust-relationships.index' },
-    { key: 'storage', label: 'Storage Locations', route: 'locations.storage-locations.index' },
+    { key: 'members', label: 'Members', route: 'locations.users.index', minRole: 'admin' },
+    { key: 'categories', label: 'Categories', route: 'locations.categories.index', minRole: 'inventory_manager' },
+    { key: 'trust', label: 'Trust Relationships', route: 'locations.trust-relationships.index', minRole: 'admin' },
+    { key: 'storage', label: 'Storage Locations', route: 'locations.storage-locations.index', minRole: 'inventory_manager' },
 ];
+
+// Role hierarchy for permission checking
+const roleHierarchy: Record<string, number> = {
+    'global_admin': 99,
+    'admin': 3,
+    'inventory_manager': 2,
+    'member': 1,
+};
+
+// Check if user has required role for a location
+const hasRole = (location: Location, minRole: string): boolean => {
+    const isGlobalAdmin = (page.props.auth as any)?.isGlobalAdmin ?? false;
+    if (isGlobalAdmin) return true;
+
+    const userRole = location.role || 'member';
+    return (roleHierarchy[userRole] || 0) >= (roleHierarchy[minRole] || 0);
+};
+
+// Filter settings menu items based on user's role for a location
+const getSettingsMenuItems = (location: Location) => {
+    return settingsMenuItems.filter(item => hasRole(location, item.minRole));
+};
 </script>
 
 <template>
@@ -134,6 +157,7 @@ const settingsMenuItems = [
 
                     <!-- Settings expandable section -->
                     <button
+                        v-if="getSettingsMenuItems(location).length > 0"
                         type="button"
                         @click.stop="toggleSettings(location.id)"
                         class="w-full flex items-center justify-between pl-12 pr-4 py-2 text-base text-left transition-colors"
@@ -169,7 +193,7 @@ const settingsMenuItems = [
                     >
                         <div v-show="expandedSettingsLocationId === location.id" class="overflow-hidden bg-gray-100">
                             <Link
-                                v-for="item in settingsMenuItems"
+                                v-for="item in getSettingsMenuItems(location)"
                                 :key="item.key"
                                 :href="route(item.route, location.id)"
                                 class="block pl-16 pr-4 py-2 text-base transition-colors"

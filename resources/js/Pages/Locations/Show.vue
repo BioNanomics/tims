@@ -32,7 +32,6 @@ interface Can {
     delete: boolean;
     manageUsers: boolean;
     manageAccessRequests: boolean;
-    transferOwnership: boolean;
     manageInventory: boolean;
     adjustStock: boolean;
     manageCategories: boolean;
@@ -47,8 +46,6 @@ const props = defineProps<{
 }>();
 
 const roleLabels: Record<string, string> = {
-    owner: 'Owner',
-    co_owner: 'Co-Owner',
     admin: 'Admin',
     inventory_manager: 'Inventory Manager',
     member: 'Member',
@@ -56,8 +53,6 @@ const roleLabels: Record<string, string> = {
 };
 
 const roleColors: Record<string, string> = {
-    owner: 'bg-purple-100 text-purple-800',
-    co_owner: 'bg-blue-100 text-blue-800',
     admin: 'bg-green-100 text-green-800',
     inventory_manager: 'bg-yellow-100 text-yellow-800',
     member: 'bg-gray-100 text-gray-800',

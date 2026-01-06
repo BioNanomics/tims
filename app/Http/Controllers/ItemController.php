@@ -613,6 +613,12 @@ class ItemController extends Controller
                 ->paginate(20);
         }
 
+        // Add authorization info for each active checkout
+        $item->activeCheckouts->transform(function ($checkout) {
+            $checkout->can_checkin = Auth::user()->can('checkin', $checkout);
+            return $checkout;
+        });
+
         return Inertia::render('Locations/Items/Show', [
             'location' => $location,
             'item' => $item,

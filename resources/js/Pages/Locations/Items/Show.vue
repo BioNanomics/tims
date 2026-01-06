@@ -16,6 +16,7 @@ interface Checkout {
     checked_out_at: string;
     expected_return_at: string | null;
     user: { id: number; name: string };
+    can_checkin: boolean;
 }
 
 interface Vendor {
@@ -699,7 +700,16 @@ function getQuantityChangeClass(change: number | null): string {
                                             {{ checkout.expected_return_at ? formatDate(checkout.expected_return_at) : '—' }}
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                                            <DangerButton @click="returnCheckout(checkout.id)" class="text-xs">Return</DangerButton>
+                                            <DangerButton
+                                                v-if="checkout.can_checkin"
+                                                @click="returnCheckout(checkout.id)"
+                                                class="text-xs"
+                                            >
+                                                Return
+                                            </DangerButton>
+                                            <span v-else class="text-gray-400 text-xs">
+                                                No permission
+                                            </span>
                                         </td>
                                     </tr>
                                 </tbody>
@@ -739,9 +749,16 @@ function getQuantityChangeClass(change: number | null): string {
                                 </div>
 
                                 <!-- Action Button -->
-                                <DangerButton @click="returnCheckout(checkout.id)" class="w-full justify-center min-h-[44px]">
+                                <DangerButton
+                                    v-if="checkout.can_checkin"
+                                    @click="returnCheckout(checkout.id)"
+                                    class="w-full justify-center min-h-[44px]"
+                                >
                                     Return Item
                                 </DangerButton>
+                                <div v-else class="w-full min-h-[44px] px-4 py-2 bg-gray-100 text-gray-500 rounded-md font-medium flex items-center justify-center">
+                                    No permission to return
+                                </div>
                             </div>
                         </div>
                     </div>

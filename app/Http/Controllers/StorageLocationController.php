@@ -16,7 +16,7 @@ class StorageLocationController extends Controller
      */
     public function index(Location $location): Response
     {
-        Gate::authorize('update', $location);
+        Gate::authorize('manageInventory', $location);
 
         // Load root storage locations with nested children recursively
         $storageLocations = $location->rootStorageLocations()
@@ -42,7 +42,7 @@ class StorageLocationController extends Controller
      */
     public function store(Request $request, Location $location)
     {
-        Gate::authorize('update', $location);
+        Gate::authorize('manageInventory', $location);
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
@@ -70,7 +70,7 @@ class StorageLocationController extends Controller
      */
     public function update(Request $request, Location $location, StorageLocation $storageLocation)
     {
-        Gate::authorize('update', $location);
+        Gate::authorize('manageInventory', $location);
 
         abort_if($storageLocation->location_id !== $location->id, 404);
 
@@ -111,7 +111,7 @@ class StorageLocationController extends Controller
      */
     public function destroy(Location $location, StorageLocation $storageLocation)
     {
-        Gate::authorize('update', $location);
+        Gate::authorize('manageInventory', $location);
 
         abort_if($storageLocation->location_id !== $location->id, 404);
 
@@ -140,7 +140,7 @@ class StorageLocationController extends Controller
      */
     public function reorder(Request $request, Location $location)
     {
-        Gate::authorize('update', $location);
+        Gate::authorize('manageInventory', $location);
 
         $validated = $request->validate([
             'items' => 'required|array',
@@ -163,7 +163,7 @@ class StorageLocationController extends Controller
      */
     public function updateMode(Request $request, Location $location)
     {
-        Gate::authorize('update', $location);
+        Gate::authorize('manageInventory', $location);
 
         $validated = $request->validate([
             'storage_location_mode' => 'required|in:freeform,hierarchy,both',

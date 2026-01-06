@@ -187,26 +187,10 @@ class LocationUserController extends Controller
         }
 
         $currentRole = $location->getUserRole($user);
-        $currentUserRole = $location->getUserRole($request->user());
-
-        // Prevent changing owner's role (must use transfer ownership)
-        if ($currentRole === 'owner') {
-            return back()->withErrors(['role' => 'Cannot change owner role. Use transfer ownership instead.']);
-        }
-
-        // Prevent non-owners from changing co-owner roles
-        if ($currentRole === 'co_owner' && $currentUserRole !== 'owner') {
-            return back()->withErrors(['role' => 'Only the owner can change co-owner roles.']);
-        }
 
         $validated = $request->validate([
             'role' => ['required', Rule::in($this->getAvailableRoles($location))],
         ]);
-
-        // Prevent non-owners from assigning co-owner role
-        if ($validated['role'] === 'co_owner' && $currentUserRole !== 'owner') {
-            return back()->withErrors(['role' => 'Only the owner can assign co-owner role.']);
-        }
 
         $oldRole = $currentRole;
         $location->updateUserRole($user, $validated['role']);
@@ -236,18 +220,7 @@ class LocationUserController extends Controller
             abort(404);
         }
 
-        $currentRole = $location->getUserRole($user);
-        $currentUserRole = $location->getUserRole($request->user());
 
-        // Prevent removing the owner
-        if ($currentRole === 'owner') {
-            return back()->withErrors(['user' => 'Cannot remove the owner. Transfer ownership first.']);
-        }
-
-        // Prevent non-owners from removing co-owners
-        if ($currentRole === 'co_owner' && $currentUserRole !== 'owner') {
-            return back()->withErrors(['user' => 'Only the owner can remove co-owners.']);
-        }
 
         $removedRole = $currentRole;
         $location->removeUser($user);
@@ -266,56 +239,6 @@ class LocationUserController extends Controller
     }
 
     /**
-     * Transfer ownership to another user.
-     */
-    public function transferOwnership(Request $request, Location $location): RedirectResponse
-    {
-        Gate::authorize('transferOwnership', $location);
-
-        $validated = $request->validate([
-            'user_id' => 'required|exists:users,id',
-        ]);
-
-        $newOwner = User::findOrFail($validated['user_id']);
-
-        if (!$location->hasUser($newOwner)) {
-            return back()->withErrors(['user_id' => 'User must be a member of this location.']);
-        }
-
-        $currentOwner = $request->user();
-        $previousRole = $location->getUserRole($newOwner);
-
-        // Update the new owner's role
-        $location->updateUserRole($newOwner, 'owner');
-
-        // Demote the current owner to co-owner
-        $location->updateUserRole($currentOwner, 'co_owner');
-
-        // Log the ownership transfer
-        LocationMemberAuditLog::log(
-            $location,
-            $currentOwner,
-            'ownership_transferred',
-            $newOwner,
-            ['role' => $previousRole],
-            ['role' => 'owner']
-        );
-
-        // Log the current owner's demotion
-        LocationMemberAuditLog::log(
-            $location,
-            $currentOwner,
-            'role_changed',
-            $currentOwner,
-            ['role' => 'owner'],
-            ['role' => 'co_owner']
-        );
-
-        return redirect()->route('locations.users.index', $location)
-            ->with('success', 'Ownership transferred successfully.');
-    }
-
-    /**
      * Suspend a user's access to the location.
      */
     public function suspend(Request $request, Location $location, User $user): RedirectResponse
@@ -324,19 +247,6 @@ class LocationUserController extends Controller
 
         if (!$location->hasUser($user)) {
             abort(404);
-        }
-
-        $currentRole = $location->getUserRole($user);
-        $currentUserRole = $location->getUserRole($request->user());
-
-        // Cannot suspend owner
-        if ($currentRole === 'owner') {
-            return back()->withErrors(['user' => 'Cannot suspend the owner.']);
-        }
-
-        // Cannot suspend co-owner unless you're the owner
-        if ($currentRole === 'co_owner' && $currentUserRole !== 'owner') {
-            return back()->withErrors(['user' => 'Only the owner can suspend co-owners.']);
         }
 
         // Cannot suspend yourself
@@ -447,14 +357,7 @@ class LocationUserController extends Controller
      */
     private function getAvailableRoles(Location $location): array
     {
-        $currentUserRole = $location->getUserRole(auth()->user());
-
-        // Owner can assign any role except owner
-        if ($currentUserRole === 'owner') {
-            return ['co_owner', 'admin', 'inventory_manager', 'member'];
-        }
-
-        // Co-owner and admin can only assign admin, inventory_manager, member
+        // All admins can assign any role
         return ['admin', 'inventory_manager', 'member'];
     }
 

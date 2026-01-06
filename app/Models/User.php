@@ -86,11 +86,11 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
-     * Get locations where this user is the owner.
+     * Get locations where this user is an admin.
      */
-    public function ownedLocations(): BelongsToMany
+    public function adminLocations(): BelongsToMany
     {
-        return $this->locations()->wherePivot('role', 'owner');
+        return $this->locations()->wherePivot('role', 'admin');
     }
 
     /**

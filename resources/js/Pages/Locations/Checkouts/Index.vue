@@ -23,6 +23,7 @@ interface Checkout {
     checked_out_at: string;
     expected_return_at: string | null;
     notes: string | null;
+    can_checkin: boolean;
 }
 
 interface PaginatedCheckouts {
@@ -119,11 +120,15 @@ const isOverdue = (expectedReturn: string | null) => {
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-sm">
                                                 <button
+                                                    v-if="checkout.can_checkin"
                                                     @click="checkin(checkout.item.id, checkout.id)"
                                                     class="text-indigo-600 hover:text-indigo-900"
                                                 >
                                                     Check In
                                                 </button>
+                                                <span v-else class="text-gray-400 text-sm">
+                                                    No permission
+                                                </span>
                                             </td>
                                         </tr>
                                     </tbody>
@@ -179,11 +184,15 @@ const isOverdue = (expectedReturn: string | null) => {
 
                                     <!-- Action Button -->
                                     <button
+                                        v-if="checkout.can_checkin"
                                         @click="checkin(checkout.item.id, checkout.id)"
                                         class="w-full min-h-[44px] px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 active:bg-indigo-800 font-medium"
                                     >
                                         Check In
                                     </button>
+                                    <div v-else class="w-full min-h-[44px] px-4 py-2 bg-gray-100 text-gray-500 rounded-md font-medium flex items-center justify-center">
+                                        No permission to check in
+                                    </div>
                                 </div>
                             </div>
                         </div>

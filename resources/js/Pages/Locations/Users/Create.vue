@@ -23,8 +23,6 @@ const form = useForm({
 });
 
 const roleLabels: Record<string, string> = {
-    owner: 'Owner',
-    co_owner: 'Co-Owner',
     admin: 'Admin',
     inventory_manager: 'Inventory Manager',
     member: 'Member',

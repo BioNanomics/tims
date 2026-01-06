@@ -73,8 +73,8 @@ class LocationController extends Controller
 
         $location = Location::create($validated);
 
-        // Make the creator the owner
-        $location->addUser($request->user(), 'owner');
+        // Make the creator an admin
+        $location->addUser($request->user(), 'admin');
 
         return redirect()->route('locations.show', $location)
             ->with('success', 'Location created successfully.');
@@ -108,7 +108,6 @@ class LocationController extends Controller
                 'delete' => Gate::allows('delete', $location),
                 'manageUsers' => $isGlobalAdmin || Gate::allows('manageUsers', $location),
                 'manageAccessRequests' => $isGlobalAdmin || Gate::allows('manageAccessRequests', $location),
-                'transferOwnership' => Gate::allows('transferOwnership', $location),
                 'manageInventory' => $isGlobalAdmin || Gate::allows('manageInventory', $location),
                 'adjustStock' => $isGlobalAdmin || Gate::allows('adjustStock', $location),
                 'manageCategories' => $isGlobalAdmin || Gate::allows('manageCategories', $location),

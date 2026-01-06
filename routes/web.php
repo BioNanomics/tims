@@ -78,8 +78,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('locations.users.update');
     Route::delete('/locations/{location}/users/{user}', [LocationUserController::class, 'destroy'])
         ->name('locations.users.destroy');
-    Route::post('/locations/{location}/transfer-ownership', [LocationUserController::class, 'transferOwnership'])
-        ->name('locations.transfer-ownership');
     Route::post('/locations/{location}/users/{user}/suspend', [LocationUserController::class, 'suspend'])
         ->name('locations.users.suspend');
     Route::post('/locations/{location}/users/{user}/unsuspend', [LocationUserController::class, 'unsuspend'])

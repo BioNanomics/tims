@@ -5,11 +5,10 @@ namespace App\Notifications;
 use App\Models\LocationPendingJoin;
 use App\Models\NotificationPreference;
 use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
-class LocationMemberInvitationNotification extends Notification implements ShouldQueue
+class LocationMemberInvitationNotification extends Notification
 {
     use Queueable;
 

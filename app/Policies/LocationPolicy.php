@@ -10,14 +10,13 @@ class LocationPolicy
 {
     /**
      * Perform pre-authorization checks.
-     * Global admins bypass all checks except transferOwnership.
+     * Global admins bypass all checks.
      * Suspended users are denied access (except for viewing).
      */
     public function before(User $user, string $ability, mixed $location): ?bool
     {
-        // Global admins can do anything EXCEPT transfer ownership
-        // Only the location owner can transfer ownership
-        if ($user->isAdmin() && $ability !== 'transferOwnership') {
+        // Global admins can do anything
+        if ($user->isAdmin()) {
             return true;
         }
 
@@ -63,7 +62,7 @@ class LocationPolicy
     /**
      * Determine whether the user can update the model.
      * Global admins can update any location.
-     * Location-level: owner, co-owner, or admin can update.
+     * Location-level: admin can update.
      */
     public function update(User $user, Location $location): bool
     {
@@ -73,37 +72,37 @@ class LocationPolicy
     /**
      * Determine whether the user can delete the model.
      * Global admins can delete any location.
-     * Location-level: only owner can delete.
+     * Location-level: admin can delete.
      */
     public function delete(User $user, Location $location): bool
     {
-        return $user->isAdmin() || $location->getUserRole($user) === 'owner';
+        return $user->isAdmin() || $location->userHasRole($user, 'admin');
     }
 
     /**
      * Determine whether the user can restore the model.
      * Global admins can restore any location.
-     * Location-level: only owner can restore.
+     * Location-level: admin can restore.
      */
     public function restore(User $user, Location $location): bool
     {
-        return $user->isAdmin() || $location->getUserRole($user) === 'owner';
+        return $user->isAdmin() || $location->userHasRole($user, 'admin');
     }
 
     /**
      * Determine whether the user can permanently delete the model.
      * Global admins can force delete any location.
-     * Location-level: only owner can force delete.
+     * Location-level: admin can force delete.
      */
     public function forceDelete(User $user, Location $location): bool
     {
-        return $user->isAdmin() || $location->getUserRole($user) === 'owner';
+        return $user->isAdmin() || $location->userHasRole($user, 'admin');
     }
 
     /**
      * Determine whether the user can manage users in the location.
      * Global admins can manage users at any location.
-     * Location-level: owner, co-owner, or admin can manage users.
+     * Location-level: admin can manage users.
      */
     public function manageUsers(User $user, Location $location): bool
     {
@@ -111,28 +110,19 @@ class LocationPolicy
     }
 
     /**
-     * Determine whether the user can transfer ownership.
-     * Only the location owner can transfer ownership.
-     */
-    public function transferOwnership(User $user, Location $location): bool
-    {
-        return $location->getUserRole($user) === 'owner';
-    }
-
-    /**
      * Determine whether the user can manage access requests.
      * Global admins can manage access requests at any location.
-     * Location-level: owner or co-owner can manage access requests.
+     * Location-level: admin can manage access requests.
      */
     public function manageAccessRequests(User $user, Location $location): bool
     {
-        return $user->isAdmin() || $location->userHasRole($user, 'co_owner');
+        return $user->isAdmin() || $location->userHasRole($user, 'admin');
     }
 
     /**
      * Determine whether the user can manage inventory.
      * Global admins can manage inventory at any location.
-     * Location-level: owner, co-owner, admin, or inventory manager can manage inventory.
+     * Location-level: inventory_manager and above can manage inventory.
      */
     public function manageInventory(User $user, Location $location): bool
     {
@@ -153,7 +143,7 @@ class LocationPolicy
     /**
      * Determine whether the user can adjust stock/quantities.
      * Global admins can adjust stock at ANY location.
-     * Location admins (admin, co_owner, owner) can adjust stock at their location.
+     * Location-level: all members can adjust stock.
      */
     public function adjustStock(User $user, Location $location): bool
     {
@@ -162,8 +152,8 @@ class LocationPolicy
             return true;
         }
 
-        // Location-level admins can adjust stock at their location
-        return $location->userHasRole($user, 'admin');
+        // All location members can adjust stock
+        return $location->userHasRole($user, 'member');
     }
 
     /**
@@ -219,24 +209,22 @@ class LocationPolicy
     /**
      * Determine whether the user can manage categories.
      * Global admins can manage categories at any location.
-     * Location-level: only owner or admin can manage categories.
-     * Inventory managers and members cannot manage categories.
+     * Location-level: inventory_manager and above can manage categories.
      */
     public function manageCategories(User $user, Location $location): bool
     {
-        return $user->isAdmin() || $location->userHasRole($user, 'admin');
+        return $user->isAdmin() || $location->userHasRole($user, 'inventory_manager');
     }
 
     /**
      * Determine whether the user can manage trust relationship lifecycle.
      * This includes creating, approving, rejecting, and revoking trust relationships.
      * Global admins can manage trust relationship lifecycle at any location.
-     * Location-level: only owner or co_owner can manage trust relationship lifecycle.
-     * Admins, inventory managers, and members cannot manage trust relationship lifecycle.
+     * Location-level: admin can manage trust relationship lifecycle.
      */
     public function manageTrustRelationshipLifecycle(User $user, Location $location): bool
     {
-        return $user->isAdmin() || $location->userHasRole($user, 'co_owner');
+        return $user->isAdmin() || $location->userHasRole($user, 'admin');
     }
 
     /**
@@ -244,8 +232,7 @@ class LocationPolicy
      * This includes editing settings (charge settings, emergency override, notes)
      * and creating balance adjustment requests (credit/debit).
      * Global admins can manage trust relationship settings at any location.
-     * Location-level: owner, co_owner, or admin can manage trust relationship settings.
-     * Inventory managers and members cannot manage trust relationship settings.
+     * Location-level: admin can manage trust relationship settings.
      */
     public function manageTrustRelationshipSettings(User $user, Location $location): bool
     {
@@ -268,7 +255,7 @@ class LocationPolicy
 
         // Get all locations where user is at least inventory_manager
         $userLocations = $user->locations()
-            ->wherePivotIn('role', ['owner', 'co_owner', 'admin', 'inventory_manager'])
+            ->wherePivotIn('role', ['admin', 'inventory_manager'])
             ->pluck('locations.id');
 
         if ($userLocations->isEmpty()) {

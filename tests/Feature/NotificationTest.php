@@ -179,7 +179,7 @@ class NotificationTest extends TestCase
 
         $user = User::factory()->create();
         $location = Location::factory()->create();
-        $location->users()->attach($user->id, ['role' => 'owner']);
+        $location->users()->attach($user->id, ['role' => 'admin']);
 
         $item = Item::factory()->create(['location_id' => $location->id]);
 
