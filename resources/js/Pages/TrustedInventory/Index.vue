@@ -3,6 +3,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, router } from '@inertiajs/vue3';
 import { ref, watch, computed } from 'vue';
 import CategoryTreeSelect, { type CategoryWithHierarchy } from '@/Components/CategoryTreeSelect.vue';
+import PullToRefresh from '@/Components/PullToRefresh.vue';
 import { decimalToFraction } from '@/Utils/fractionUtils';
 
 interface ItemCategory {
@@ -226,6 +227,11 @@ const clearAllFilters = () => {
     selectedStorageLocationIds.value = [];
     customFieldFilters.value = {};
     applyFilters(true);
+};
+
+// Handle pull-to-refresh
+const handleRefresh = () => {
+    router.reload({ only: ['items'] });
 };
 
 // Remove individual filter
@@ -533,8 +539,9 @@ const hasCustomFieldValue = (value: any): boolean => {
             </div>
         </template>
 
-        <div class="py-8">
-            <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
+        <PullToRefresh @refresh="handleRefresh">
+            <div class="py-8">
+                <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
                 <!-- Search and Filter Controls -->
                 <div class="mb-4 px-4 sm:px-0">
                     <div class="flex flex-col sm:flex-row gap-3">
@@ -881,7 +888,7 @@ const hasCustomFieldValue = (value: any): boolean => {
                     </button>
                 </div>
 
-                <!-- Items Table -->
+                <!-- Items Table/Cards -->
                 <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <div v-if="items.data.length === 0" class="text-center py-12">
@@ -896,84 +903,154 @@ const hasCustomFieldValue = (value: any): boolean => {
                             </p>
                         </div>
 
-                        <div v-else class="overflow-x-auto">
-                            <table class="min-w-full divide-y divide-gray-200">
-                                <thead class="bg-gray-50">
-                                    <tr>
-                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Item</th>
-                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">SKU</th>
-                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Categories</th>
-                                        <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Price</th>
-                                        <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Quantity</th>
-                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Type</th>
-                                    </tr>
-                                </thead>
-                                <tbody class="bg-white divide-y divide-gray-200">
-                                    <tr v-for="item in items.data" :key="item.id" class="hover:bg-gray-50">
-                                        <td class="px-6 py-4 whitespace-nowrap">
-                                            <span class="text-sm font-medium text-gray-900">{{ item.name }}</span>
-                                        </td>
-                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ item.sku || '—' }}</td>
-                                        <td class="px-6 py-4">
-                                            <div v-if="item.categories && item.categories.length > 0" class="flex flex-wrap gap-1">
+                        <div v-else>
+                            <!-- Desktop Table View (hidden on mobile) -->
+                            <div class="hidden md:block overflow-x-auto">
+                                <table class="min-w-full divide-y divide-gray-200">
+                                    <thead class="bg-gray-50">
+                                        <tr>
+                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Item</th>
+                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">SKU</th>
+                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Categories</th>
+                                            <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Price</th>
+                                            <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Quantity</th>
+                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Type</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="bg-white divide-y divide-gray-200">
+                                        <tr v-for="item in items.data" :key="item.id" class="hover:bg-gray-50">
+                                            <td class="px-6 py-4 whitespace-nowrap">
+                                                <span class="text-sm font-medium text-gray-900">{{ item.name }}</span>
+                                            </td>
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ item.sku || '—' }}</td>
+                                            <td class="px-6 py-4">
+                                                <div v-if="item.categories && item.categories.length > 0" class="flex flex-wrap gap-1">
+                                                    <span
+                                                        v-for="cat in item.categories"
+                                                        :key="cat.id"
+                                                        class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-800"
+                                                    >
+                                                        {{ cat.name }}
+                                                    </span>
+                                                </div>
+                                                <span v-else class="text-sm text-gray-400">—</span>
+                                            </td>
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">
+                                                <span v-if="item.price !== null">${{ Number(item.price).toFixed(2) }}</span>
+                                                <span v-else class="text-gray-400">—</span>
+                                            </td>
+                                            <td class="px-6 py-4 whitespace-nowrap text-right">
                                                 <span
-                                                    v-for="cat in item.categories"
-                                                    :key="cat.id"
-                                                    class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-800"
+                                                    class="text-sm font-medium"
+                                                    :class="{
+                                                        'text-red-600': item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold,
+                                                        'text-gray-900': item.restock_threshold === null || item.quantity_on_hand > item.restock_threshold
+                                                    }"
                                                 >
-                                                    {{ cat.name }}
+                                                    {{ item.quantity_on_hand }}
                                                 </span>
-                                            </div>
-                                            <span v-else class="text-sm text-gray-400">—</span>
-                                        </td>
-                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">
-                                            <span v-if="item.price !== null">${{ Number(item.price).toFixed(2) }}</span>
-                                            <span v-else class="text-gray-400">—</span>
-                                        </td>
-                                        <td class="px-6 py-4 whitespace-nowrap text-right">
+                                                <span
+                                                    v-if="item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold"
+                                                    class="ml-1 inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium bg-red-100 text-red-800"
+                                                >
+                                                    Low
+                                                </span>
+                                            </td>
+                                            <td class="px-6 py-4 whitespace-nowrap">
+                                                <span
+                                                    class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium"
+                                                    :class="item.consumable ? 'bg-yellow-100 text-yellow-800' : 'bg-gray-100 text-gray-800'"
+                                                >
+                                                    {{ item.consumable ? 'Consumable' : 'Non-Consumable' }}
+                                                </span>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <!-- Mobile Card View (visible only on mobile) -->
+                            <div class="md:hidden space-y-4">
+                                <div
+                                    v-for="item in items.data"
+                                    :key="item.id"
+                                    class="bg-white border border-gray-200 rounded-lg p-4"
+                                >
+                                    <!-- Header with Item Name -->
+                                    <div class="mb-3">
+                                        <h3 class="text-sm font-semibold text-gray-900">{{ item.name }}</h3>
+                                        <p v-if="item.sku" class="text-xs text-gray-500 mt-1">SKU: {{ item.sku }}</p>
+                                    </div>
+
+                                    <!-- Categories -->
+                                    <div v-if="item.categories && item.categories.length > 0" class="mb-3">
+                                        <div class="flex flex-wrap gap-1">
                                             <span
-                                                class="text-sm font-medium"
-                                                :class="{
-                                                    'text-red-600': item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold,
-                                                    'text-gray-900': item.restock_threshold === null || item.quantity_on_hand > item.restock_threshold
-                                                }"
+                                                v-for="cat in item.categories"
+                                                :key="cat.id"
+                                                class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-800"
+                                            >
+                                                {{ cat.name }}
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    <!-- Details Grid (2 columns) -->
+                                    <div class="grid grid-cols-2 gap-3 text-sm mb-3">
+                                        <div>
+                                            <span class="text-gray-500 text-xs">Price</span>
+                                            <p class="font-medium text-gray-900">
+                                                <span v-if="item.price !== null">${{ Number(item.price).toFixed(2) }}</span>
+                                                <span v-else class="text-gray-400">—</span>
+                                            </p>
+                                        </div>
+                                        <div>
+                                            <span class="text-gray-500 text-xs">Quantity</span>
+                                            <p class="font-medium flex items-center gap-1"
+                                               :class="{
+                                                   'text-red-600': item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold,
+                                                   'text-gray-900': item.restock_threshold === null || item.quantity_on_hand > item.restock_threshold
+                                               }"
                                             >
                                                 {{ item.quantity_on_hand }}
-                                            </span>
-                                            <span
-                                                v-if="item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold"
-                                                class="ml-1 inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium bg-red-100 text-red-800"
-                                            >
-                                                Low
-                                            </span>
-                                        </td>
-                                        <td class="px-6 py-4 whitespace-nowrap">
-                                            <span
-                                                class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium"
-                                                :class="item.consumable ? 'bg-yellow-100 text-yellow-800' : 'bg-gray-100 text-gray-800'"
-                                            >
-                                                {{ item.consumable ? 'Consumable' : 'Non-Consumable' }}
-                                            </span>
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </table>
+                                                <span
+                                                    v-if="item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold"
+                                                    class="inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium bg-red-100 text-red-800"
+                                                >
+                                                    Low
+                                                </span>
+                                            </p>
+                                        </div>
+                                        <div class="col-span-2">
+                                            <span class="text-gray-500 text-xs">Type</span>
+                                            <p class="font-medium text-gray-900">
+                                                <span
+                                                    class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium"
+                                                    :class="item.consumable ? 'bg-yellow-100 text-yellow-800' : 'bg-gray-100 text-gray-800'"
+                                                >
+                                                    {{ item.consumable ? 'Consumable' : 'Non-Consumable' }}
+                                                </span>
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
 
                         <!-- Pagination -->
-                        <div v-if="items.last_page > 1" class="mt-6 flex justify-center">
+                        <div v-if="items.last_page > 1" class="mt-6 flex justify-center px-4 sm:px-0">
                             <nav class="flex items-center gap-1">
                                 <template v-for="link in items.links" :key="link.label">
                                     <button
                                         v-if="link.url"
                                         @click="router.get(link.url)"
-                                        class="px-3 py-2 text-sm rounded-md transition-colors"
-                                        :class="link.active ? 'bg-indigo-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-100 border border-gray-300'"
+                                        class="px-3 sm:px-4 py-2 min-h-[44px] text-sm rounded-md transition-colors"
+                                        :class="link.active ? 'bg-indigo-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-100 active:bg-gray-200 border border-gray-300'"
                                         v-html="link.label"
                                     />
                                     <span
                                         v-else
-                                        class="px-3 py-2 text-sm text-gray-400"
+                                        class="px-3 sm:px-4 py-2 text-sm text-gray-400"
                                         v-html="link.label"
                                     />
                                 </template>
@@ -981,8 +1058,9 @@ const hasCustomFieldValue = (value: any): boolean => {
                         </div>
                     </div>
                 </div>
+                </div>
             </div>
-        </div>
+        </PullToRefresh>
     </AuthenticatedLayout>
 </template>
 

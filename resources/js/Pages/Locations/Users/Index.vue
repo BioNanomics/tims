@@ -7,6 +7,7 @@ import SecondaryButton from '@/Components/SecondaryButton.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputError from '@/Components/InputError.vue';
+import PullToRefresh from '@/Components/PullToRefresh.vue';
 import { ref, computed } from 'vue';
 import QrcodeVue from 'qrcode.vue';
 
@@ -292,6 +293,11 @@ const formatDate = (dateString: string) => {
         minute: '2-digit',
     });
 };
+
+// Handle pull-to-refresh
+const handleRefresh = () => {
+    router.reload({ only: ['users', 'joinLinks'] });
+};
 </script>
 
 <template>
@@ -328,8 +334,9 @@ const formatDate = (dateString: string) => {
             </div>
         </template>
 
-        <div class="py-12">
-            <div class="mx-auto max-w-6xl sm:px-6 lg:px-8">
+        <PullToRefresh @refresh="handleRefresh">
+            <div class="py-12">
+                <div class="mx-auto max-w-6xl sm:px-6 lg:px-8">
                 <!-- Mobile Action Buttons (visible only on mobile) -->
                 <div class="md:hidden mb-4 px-4 space-y-2">
                     <Link v-if="can.manageUsers" :href="route('locations.users.create', location.id)" class="block">
@@ -912,51 +919,63 @@ const formatDate = (dateString: string) => {
         </div>
 
         <!-- Invite Modal -->
-        <div v-if="showInviteModal" class="fixed inset-0 z-50 overflow-y-auto">
-            <div class="flex min-h-screen items-center justify-center p-4">
+        <Teleport to="body">
+            <div v-if="showInviteModal" class="fixed inset-0 z-50">
+                <!-- Backdrop -->
                 <div class="fixed inset-0 bg-gray-500 bg-opacity-75" @click="showInviteModal = false"></div>
-                <div class="relative bg-white rounded-lg shadow-xl max-w-md w-full p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
-                    <h3 class="text-lg font-medium text-gray-900 mb-4">Invite Member by Email</h3>
-                    <form @submit.prevent="sendInvitation">
-                        <div class="space-y-4">
-                            <div>
-                                <InputLabel for="email" value="Email Address" />
-                                <TextInput id="email" v-model="inviteForm.email" type="email" class="mt-1 block w-full min-h-[44px]" required />
-                                <InputError :message="inviteForm.errors.email" class="mt-2" />
+
+                <!-- Modal Content -->
+                <div class="fixed inset-0 z-10 overflow-y-auto">
+                    <div class="flex min-h-screen items-center justify-center p-4">
+                        <div class="bg-white rounded-lg shadow-xl max-w-md w-full p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
+                        <h3 class="text-lg font-medium text-gray-900 mb-4">Invite Member by Email</h3>
+                        <form @submit.prevent="sendInvitation">
+                            <div class="space-y-4">
+                                <div>
+                                    <InputLabel for="email" value="Email Address" />
+                                    <TextInput id="email" v-model="inviteForm.email" type="email" class="mt-1 block w-full min-h-[44px]" required />
+                                    <InputError :message="inviteForm.errors.email" class="mt-2" />
+                                </div>
+                                <div>
+                                    <InputLabel for="role" value="Role" />
+                                    <select id="role" v-model="inviteForm.role" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm min-h-[44px]">
+                                        <option value="admin">Admin</option>
+                                        <option value="inventory_manager">Inventory Manager</option>
+                                        <option value="member">Member</option>
+                                    </select>
+                                    <InputError :message="inviteForm.errors.role" class="mt-2" />
+                                </div>
+                                <div>
+                                    <InputLabel for="message" value="Custom Message (optional)" />
+                                    <textarea
+                                        id="message"
+                                        v-model="inviteForm.custom_message"
+                                        rows="3"
+                                        class="mt-1 block w-full border-gray-300 rounded-md shadow-sm min-h-[88px]"
+                                    ></textarea>
+                                </div>
                             </div>
-                            <div>
-                                <InputLabel for="role" value="Role" />
-                                <select id="role" v-model="inviteForm.role" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm min-h-[44px]">
-                                    <option value="admin">Admin</option>
-                                    <option value="inventory_manager">Inventory Manager</option>
-                                    <option value="member">Member</option>
-                                </select>
-                                <InputError :message="inviteForm.errors.role" class="mt-2" />
+                            <div class="mt-6 flex flex-col sm:flex-row justify-end gap-2 sm:gap-3">
+                                <SecondaryButton @click="showInviteModal = false" class="w-full sm:w-auto justify-center min-h-[44px]">Cancel</SecondaryButton>
+                                <PrimaryButton :disabled="inviteForm.processing" class="w-full sm:w-auto justify-center min-h-[44px]">Send Invitation</PrimaryButton>
                             </div>
-                            <div>
-                                <InputLabel for="message" value="Custom Message (optional)" />
-                                <textarea
-                                    id="message"
-                                    v-model="inviteForm.custom_message"
-                                    rows="3"
-                                    class="mt-1 block w-full border-gray-300 rounded-md shadow-sm min-h-[88px]"
-                                ></textarea>
-                            </div>
+                        </form>
                         </div>
-                        <div class="mt-6 flex flex-col sm:flex-row justify-end gap-2 sm:gap-3">
-                            <SecondaryButton @click="showInviteModal = false" class="w-full sm:w-auto justify-center min-h-[44px]">Cancel</SecondaryButton>
-                            <PrimaryButton :disabled="inviteForm.processing" class="w-full sm:w-auto justify-center min-h-[44px]">Send Invitation</PrimaryButton>
-                        </div>
-                    </form>
+                    </div>
                 </div>
             </div>
-        </div>
+        </Teleport>
 
         <!-- Join Link Modal -->
-        <div v-if="showJoinLinkModal" class="fixed inset-0 z-50 overflow-y-auto">
-            <div class="flex min-h-screen items-center justify-center p-4">
+        <Teleport to="body">
+            <div v-if="showJoinLinkModal" class="fixed inset-0 z-50">
+                <!-- Backdrop -->
                 <div class="fixed inset-0 bg-gray-500 bg-opacity-75" @click="showJoinLinkModal = false"></div>
-                <div class="relative bg-white rounded-lg shadow-xl max-w-md w-full p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
+
+                <!-- Modal Content -->
+                <div class="fixed inset-0 z-10 overflow-y-auto">
+                    <div class="flex min-h-screen items-center justify-center p-4">
+                        <div class="bg-white rounded-lg shadow-xl max-w-md w-full p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
                     <h3 class="text-lg font-medium text-gray-900 mb-4">Create Join Link</h3>
                     <form @submit.prevent="createJoinLink">
                         <div class="space-y-4">
@@ -999,15 +1018,22 @@ const formatDate = (dateString: string) => {
                             <PrimaryButton :disabled="joinLinkForm.processing" class="w-full sm:w-auto justify-center min-h-[44px]">Create Link</PrimaryButton>
                         </div>
                     </form>
+                        </div>
+                    </div>
                 </div>
             </div>
-        </div>
+        </Teleport>
 
         <!-- Generated Link Modal -->
-        <div v-if="showGeneratedLinkModal" class="fixed inset-0 z-50 overflow-y-auto">
-            <div class="flex min-h-screen items-center justify-center p-4">
+        <Teleport to="body">
+            <div v-if="showGeneratedLinkModal" class="fixed inset-0 z-50">
+                <!-- Backdrop -->
                 <div class="fixed inset-0 bg-gray-500 bg-opacity-75" @click="showGeneratedLinkModal = false"></div>
-                <div class="relative bg-white rounded-lg shadow-xl max-w-3xl w-full p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
+
+                <!-- Modal Content -->
+                <div class="fixed inset-0 z-10 overflow-y-auto">
+                    <div class="flex min-h-screen items-center justify-center p-4">
+                        <div class="bg-white rounded-lg shadow-xl max-w-3xl w-full p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
                     <div class="flex items-center justify-between mb-4">
                         <h3 class="text-lg font-medium text-gray-900">Join Link Created!</h3>
                         <button @click="showGeneratedLinkModal = false" class="text-gray-400 hover:text-gray-500 min-h-[44px] min-w-[44px] flex items-center justify-center">
@@ -1094,15 +1120,22 @@ const formatDate = (dateString: string) => {
                     <div class="mt-6 flex justify-end">
                         <PrimaryButton @click="showGeneratedLinkModal = false" class="w-full sm:w-auto justify-center min-h-[44px]">Done</PrimaryButton>
                     </div>
+                        </div>
+                    </div>
                 </div>
             </div>
-        </div>
+        </Teleport>
 
         <!-- Transfer Ownership Modal -->
-        <div v-if="showTransferOwnershipModal" class="fixed inset-0 z-50 overflow-y-auto">
-            <div class="flex min-h-screen items-center justify-center p-4">
+        <Teleport to="body">
+            <div v-if="showTransferOwnershipModal" class="fixed inset-0 z-50">
+                <!-- Backdrop -->
                 <div class="fixed inset-0 bg-gray-500 bg-opacity-75" @click="showTransferOwnershipModal = false"></div>
-                <div class="relative bg-white rounded-lg shadow-xl max-w-md w-full p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
+
+                <!-- Modal Content -->
+                <div class="fixed inset-0 z-10 overflow-y-auto">
+                    <div class="flex min-h-screen items-center justify-center p-4">
+                        <div class="bg-white rounded-lg shadow-xl max-w-md w-full p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
                     <div class="flex items-center justify-between mb-4">
                         <h3 class="text-lg font-medium text-gray-900">Transfer Ownership</h3>
                         <button @click="showTransferOwnershipModal = false" class="text-gray-400 hover:text-gray-500 min-h-[44px] min-w-[44px] flex items-center justify-center">
@@ -1152,8 +1185,11 @@ const formatDate = (dateString: string) => {
                             </DangerButton>
                         </div>
                     </form>
+                        </div>
+                    </div>
                 </div>
             </div>
-        </div>
+        </Teleport>
+        </PullToRefresh>
     </AuthenticatedLayout>
 </template>

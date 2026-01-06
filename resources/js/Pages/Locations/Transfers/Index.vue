@@ -2,6 +2,7 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
+import PullToRefresh from '@/Components/PullToRefresh.vue';
 
 interface TransferItem {
     id: number;
@@ -84,6 +85,11 @@ function formatDate(dateString: string): string {
 function navigateToTransfer(transfer: Transfer): void {
     router.visit(route('locations.transfers.show', [props.location.id, transfer.id]));
 }
+
+// Handle pull-to-refresh
+const handleRefresh = () => {
+    router.reload({ only: ['transfers'] });
+};
 </script>
 
 <template>
@@ -105,8 +111,9 @@ function navigateToTransfer(transfer: Transfer): void {
                 </Link>
             </div>
         </template>
-        <div class="py-12">
-            <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
+        <PullToRefresh @refresh="handleRefresh">
+            <div class="py-12">
+                <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
                 <!-- Mobile Action Button (visible only on mobile) -->
                 <div class="md:hidden mb-4 px-4">
                     <Link :href="route('locations.transfers.create', location.id)" class="block">
@@ -244,8 +251,9 @@ function navigateToTransfer(transfer: Transfer): void {
                         </div>
                     </div>
                 </div>
+                </div>
             </div>
-        </div>
+        </PullToRefresh>
     </AuthenticatedLayout>
 </template>
 

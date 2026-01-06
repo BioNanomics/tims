@@ -203,16 +203,16 @@ const moveFieldDown = (index: number) => {
                         </svg>
                     </div>
 
-                    <!-- Mobile: Up/Down buttons -->
+                    <!-- Mobile: Up/Down buttons (touch-friendly 44x44px) -->
                     <div v-if="modelValue.length > 1" class="flex md:hidden flex-col gap-1">
                         <button
                             type="button"
                             @click="moveFieldUp(index)"
                             :disabled="index === 0"
-                            class="p-1 text-gray-400 hover:text-gray-600 disabled:opacity-30 disabled:cursor-not-allowed min-h-[22px] min-w-[22px] flex items-center justify-center"
+                            class="p-2 text-gray-400 hover:text-gray-600 active:text-gray-800 disabled:opacity-30 disabled:cursor-not-allowed min-h-[44px] min-w-[44px] flex items-center justify-center border border-gray-300 rounded-md hover:bg-gray-50 active:bg-gray-100"
                             :aria-label="`Move field ${index + 1} up`"
                         >
-                            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
                             </svg>
                         </button>
@@ -220,10 +220,10 @@ const moveFieldDown = (index: number) => {
                             type="button"
                             @click="moveFieldDown(index)"
                             :disabled="index === modelValue.length - 1"
-                            class="p-1 text-gray-400 hover:text-gray-600 disabled:opacity-30 disabled:cursor-not-allowed min-h-[22px] min-w-[22px] flex items-center justify-center"
+                            class="p-2 text-gray-400 hover:text-gray-600 active:text-gray-800 disabled:opacity-30 disabled:cursor-not-allowed min-h-[44px] min-w-[44px] flex items-center justify-center border border-gray-300 rounded-md hover:bg-gray-50 active:bg-gray-100"
                             :aria-label="`Move field ${index + 1} down`"
                         >
-                            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
                             </svg>
                         </button>

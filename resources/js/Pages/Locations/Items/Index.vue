@@ -5,6 +5,7 @@ import BackButton from '@/Components/BackButton.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import CategoryTreeSelect, { type CategoryWithHierarchy } from '@/Components/CategoryTreeSelect.vue';
+import PullToRefresh from '@/Components/PullToRefresh.vue';
 import { ref, watch, computed } from 'vue';
 import { decimalToFraction } from '@/Utils/fractionUtils';
 
@@ -222,6 +223,11 @@ const clearAllFilters = () => {
     selectedStorageLocationIds.value = [];
     customFieldFilters.value = {};
     applyFilters(true);
+};
+
+// Handle pull-to-refresh
+const handleRefresh = () => {
+    router.reload({ only: ['items'] });
 };
 
 // Remove individual filter
@@ -538,8 +544,9 @@ const navigateToItem = (item: Item): void => {
             </div>
         </template>
 
-        <div class="py-8">
-            <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
+        <PullToRefresh @refresh="handleRefresh">
+            <div class="py-8">
+                <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
                 <!-- Mobile Action Buttons (visible only on mobile) -->
                 <div v-if="canManageInventory" class="md:hidden mb-4 px-4">
                     <Link :href="route('locations.items.create', location.id)" class="block">
@@ -1106,7 +1113,8 @@ const navigateToItem = (item: Item): void => {
                         </div>
                     </div>
                 </div>
+                </div>
             </div>
-        </div>
+        </PullToRefresh>
     </AuthenticatedLayout>
 </template>
