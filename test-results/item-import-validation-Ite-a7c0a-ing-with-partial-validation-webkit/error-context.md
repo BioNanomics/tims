@@ -1,0 +1,80 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e4]:
+  - navigation [ref=e5]:
+    - generic [ref=e7]:
+      - generic [ref=e8]:
+        - link [ref=e10]:
+          - /url: http://localhost:8080/dashboard
+          - img [ref=e12]
+        - generic [ref=e19]:
+          - link "Dashboard" [ref=e20]:
+            - /url: http://localhost:8080/dashboard
+          - generic [ref=e22]:
+            - link "Team Alpha" [ref=e23] [cursor=pointer]:
+              - /url: http://localhost:8080/locations/2
+              - img [ref=e24]
+              - generic [ref=e27]: Team Alpha
+            - button "Toggle location menu" [ref=e28] [cursor=pointer]:
+              - img [ref=e29]
+          - link "Notifications 9" [ref=e31]:
+            - /url: http://localhost:8080/notifications
+            - generic [ref=e32]:
+              - generic [ref=e33]: Notifications
+              - generic [ref=e34]: "9"
+          - link "Admin" [ref=e35]:
+            - /url: http://localhost:8080/admin/global-vendor-requests
+      - generic [ref=e36]:
+        - button "Search items... ⌘K" [ref=e37] [cursor=pointer]:
+          - img [ref=e38]
+          - generic [ref=e40]: Search items...
+          - generic [ref=e41]: ⌘K
+        - button "System Admin" [ref=e46] [cursor=pointer]:
+          - text: System Admin
+          - img [ref=e47]
+  - banner [ref=e49]:
+    - generic [ref=e52]:
+      - link [ref=e53]:
+        - /url: http://localhost:8080/locations/2/items
+        - img [ref=e54]
+      - heading "Import Items - Team Alpha" [level=2] [ref=e56]
+  - main [ref=e57]:
+    - generic [ref=e59]:
+      - navigation "Progress" [ref=e60]:
+        - list [ref=e61]:
+          - listitem [ref=e62]:
+            - img [ref=e66]
+            - generic [ref=e68]: Upload
+          - listitem [ref=e69]:
+            - img [ref=e73]
+            - generic [ref=e75]: Map Columns
+          - listitem [ref=e76]:
+            - img [ref=e80]
+            - generic [ref=e82]: Validate
+          - listitem [ref=e83]:
+            - generic [ref=e88]: Preview
+          - listitem [ref=e89]:
+            - generic [ref=e92]: Complete
+      - generic [ref=e95]:
+        - heading "Preview Import" [level=3] [ref=e96]
+        - paragraph [ref=e97]: Review what will be created and updated before confirming the import.
+        - generic [ref=e98]:
+          - generic [ref=e99]:
+            - generic [ref=e100]:
+              - generic [ref=e101]: "3"
+              - generic [ref=e102]: Total Items
+            - generic [ref=e103] [cursor=pointer]:
+              - generic [ref=e104]: "0"
+              - generic [ref=e105]: New Items
+            - generic [ref=e106] [cursor=pointer]:
+              - generic [ref=e107]: "3"
+              - generic [ref=e108]: Updates
+          - generic [ref=e109]:
+            - heading "New Items to Create" [level=4] [ref=e110]
+            - generic [ref=e111]: No new items will be created.
+        - generic [ref=e112]:
+          - button "Cancel" [ref=e113] [cursor=pointer]
+          - button "Confirm Import" [ref=e114] [cursor=pointer]:
+            - generic [ref=e115]: Confirm Import
+```

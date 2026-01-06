@@ -78,16 +78,14 @@ test.describe('Inline Vendor Creation', () => {
         await page.click('button:has-text("Create Item")');
         await page.waitForLoadState('networkidle');
 
-        // After creating, we're on the items index page
-        // Search for the item we just created
-        await page.fill('input[placeholder="Search by name, SKU, or description..."]', uniqueItemName);
-        await page.waitForTimeout(500);
-
-        // Click on the item link in the table to view it
-        await page.click(`a.text-indigo-600:has-text("${uniqueItemName}")`);
+        // After creating, we're redirected back to the items index page
+        // The newly created item should be at the top of the list
+        // Click on the first item row to view it
+        const firstItemRow = page.locator('table tbody tr').first();
+        await firstItemRow.click();
         await page.waitForLoadState('networkidle');
 
-        // Wait to ensure we're on the show page with the correct URL
+        // Wait to ensure we're on the item detail page
         await page.waitForURL(/\/locations\/\d+\/items\/\d+$/);
 
         // Navigate directly to edit page using the item ID from the URL

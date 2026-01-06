@@ -56,6 +56,7 @@ interface Item {
     cost: number | null;
     quantity_on_hand: number;
     checked_out_quantity: number;
+    pending_transfer_quantity: number;
     available_quantity: number;
     restock_threshold: number | null;
     consumable: boolean;
@@ -395,6 +396,16 @@ function getQuantityChangeClass(change: number | null): string {
                                 </dd>
                             </div>
                             <div>
+                                <dt class="text-sm font-medium text-gray-500">Pending Transfers</dt>
+                                <dd class="mt-1 text-sm text-gray-900">
+                                    <template v-if="item.pending_transfer_quantity > 0">
+                                        <span class="text-blue-600 font-semibold">{{ item.pending_transfer_quantity }}</span>
+                                    </template>
+                                    <template v-else>0</template>
+                                </dd>
+                                <p class="mt-0.5 text-xs text-gray-500">Committed to outgoing transfers</p>
+                            </div>
+                            <div>
                                 <dt class="text-sm font-medium text-gray-500">Available for Checkout</dt>
                                 <dd class="mt-1 text-sm font-semibold" :class="item.available_quantity > 0 ? 'text-green-600' : 'text-red-600'">
                                     {{ item.available_quantity }}
@@ -622,7 +633,7 @@ function getQuantityChangeClass(change: number | null): string {
                         <div class="p-6">
                             <h3 class="text-lg font-medium text-gray-900 mb-4">Adjust Quantity</h3>
                             <p class="text-sm text-gray-600 mb-4">
-                                On hand: {{ item.quantity_on_hand }} | Checked out: {{ item.checked_out_quantity }} | Available: {{ item.available_quantity }}
+                                On hand: {{ item.quantity_on_hand }} | Checked out: {{ item.checked_out_quantity }} | Pending transfers: {{ item.pending_transfer_quantity }} | Available: {{ item.available_quantity }}
                             </p>
 
                             <!-- Warning for negative available quantity -->

@@ -337,20 +337,15 @@ Import Test ${timestamp} E,PARTIAL-TEST-${timestamp}-E,59.99,50`;
         // Navigate to items list to verify only valid items were imported
         await page.click('text=View Items');
         await page.waitForSelector('h2:has-text("Items")', { timeout: 10000 });
-
-        // Use search to find the imported items (the list may be paginated)
-        // Search for our unique test items using the SKU prefix
-        await page.fill('input[type="search"], input[placeholder*="Search"]', `PARTIAL-TEST-${timestamp}`);
-        await page.waitForTimeout(500); // Wait for search debounce
-        await page.keyboard.press('Enter');
         await page.waitForLoadState('networkidle');
 
-        // Verify the valid items exist (should find 3 items with our test SKU prefix)
+        // Verify the valid items exist (they should be visible on the page)
+        // The items were just created, so they should appear at the top of the list
         await expect(page.locator(`text=Import Test ${timestamp} A`)).toBeVisible({ timeout: 10000 });
         await expect(page.locator(`text=Import Test ${timestamp} C`)).toBeVisible();
         await expect(page.locator(`text=Import Test ${timestamp} E`)).toBeVisible();
 
-        // Verify invalid items do NOT exist in search results
+        // Verify invalid items do NOT exist
         await expect(page.locator(`text=Import Test ${timestamp} Invalid`)).not.toBeVisible();
 
         // Clean up: delete the test items to avoid affecting other tests

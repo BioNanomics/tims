@@ -6,7 +6,9 @@ import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
-import { ref, onMounted } from 'vue';
+import SearchableSelect from '@/Components/SearchableSelect.vue';
+import type { SearchableOption } from '@/Components/SearchableSelect.vue';
+import { ref, onMounted, computed } from 'vue';
 
 interface Location {
     id: number;
@@ -18,6 +20,17 @@ interface Item {
     name: string;
     sku: string | null;
     quantity_on_hand: number;
+    available_quantity?: number;
+    price?: number | null;
+    notes?: string | null;
+}
+
+interface SelectedItem {
+    item_id: number;
+    quantity: number;
+    item: Item;
+    transfer_type: 'permanent' | 'loan';
+    expected_return_at: string;
 }
 
 interface TransferInfo {
@@ -45,15 +58,125 @@ const urlParams = new URLSearchParams(window.location.search);
 const tokenFromUrl = urlParams.get('token');
 const tokenFromProps = props.token;
 
+// Multi-item selection support
+const selectedItems = ref<SelectedItem[]>([]);
+const currentItemId = ref<number | string | null>(null);
+const currentQuantity = ref<number>(1);
+const currentTransferType = ref<'permanent' | 'loan'>('permanent');
+const currentExpectedReturnAt = ref<string>('');
+
 const form = useForm({
     token: tokenFromUrl || tokenFromProps || '',
-    item_id: '',
-    quantity: 1,
+    item_id: '', // Legacy single-item support
+    quantity: 1, // Legacy single-item support
+    items: [] as { item_id: number; quantity: number; transfer_type: string; expected_return_at: string | null }[],
 });
 
 const transferInfo = ref<TransferInfo | null>(null);
 const lookupError = ref<string | null>(null);
 const lookingUp = ref(false);
+
+// Convert items to SearchableOption format
+const searchableItems = computed<SearchableOption[]>(() => {
+    return props.items
+        .filter(item => {
+            const availableQty = item.available_quantity ?? item.quantity_on_hand;
+            return availableQty > 0;
+        })
+        .map(item => ({
+            id: item.id,
+            name: item.name,
+            sku: item.sku,
+            vendor_item_numbers: [], // Not needed for join form
+            quantity_on_hand: item.quantity_on_hand,
+            available_quantity: item.available_quantity,
+            price: item.price,
+            notes: item.notes,
+        }));
+});
+
+// Get current item for quantity validation
+const currentItem = computed(() => {
+    if (!currentItemId.value) return null;
+    return props.items.find(item => item.id === Number(currentItemId.value));
+});
+
+// Compute max available quantity for currently selected item
+const maxAvailableQuantity = computed(() => {
+    if (!currentItem.value) return null;
+    const baseQty = currentItem.value.available_quantity ?? currentItem.value.quantity_on_hand;
+    // Subtract any quantity already added for this item
+    const alreadyAdded = selectedItems.value
+        .filter(si => si.item_id === currentItem.value!.id)
+        .reduce((sum, si) => sum + si.quantity, 0);
+    return baseQty - alreadyAdded;
+});
+
+// Get total quantity of all selected items
+const totalSelectedQuantity = computed(() =>
+    selectedItems.value.reduce((sum, si) => sum + si.quantity, 0)
+);
+
+// Client-side quantity validation for current selection
+const quantityError = computed<string | undefined>(() => {
+    if (!currentItem.value || !currentQuantity.value) return undefined;
+    const max = maxAvailableQuantity.value;
+    if (max !== null && currentQuantity.value > max) {
+        return `Cannot transfer ${currentQuantity.value} units. Only ${max} units available.`;
+    }
+    return undefined;
+});
+
+// Check if the "Add an item" form is filled out and valid
+const hasValidPendingItem = computed(() => {
+    return currentItemId.value &&
+           currentQuantity.value > 0 &&
+           !quantityError.value &&
+           (currentTransferType.value !== 'loan' || currentExpectedReturnAt.value);
+});
+
+// Check if we have items to transfer
+const hasItemsToTransfer = computed(() => {
+    return selectedItems.value.length > 0 || hasValidPendingItem.value;
+});
+
+// Add item to the selection
+const addItem = () => {
+    if (!currentItemId.value || !currentQuantity.value || quantityError.value) return;
+    // Validate loan items have expected return date
+    if (currentTransferType.value === 'loan' && !currentExpectedReturnAt.value) {
+        return;
+    }
+    const item = props.items.find(i => i.id === Number(currentItemId.value));
+    if (!item) return;
+
+    // Check if item already in list with same transfer type
+    const existing = selectedItems.value.find(
+        si => si.item_id === item.id && si.transfer_type === currentTransferType.value
+    );
+    if (existing) {
+        existing.quantity += currentQuantity.value;
+    } else {
+        selectedItems.value.push({
+            item_id: item.id,
+            quantity: currentQuantity.value,
+            item: item,
+            transfer_type: currentTransferType.value,
+            expected_return_at: currentTransferType.value === 'loan' ? currentExpectedReturnAt.value : '',
+        });
+    }
+
+    // Reset selection
+    currentItemId.value = null;
+    currentQuantity.value = 1;
+    currentTransferType.value = 'permanent';
+    currentExpectedReturnAt.value = '';
+};
+
+// Remove item from selection
+const removeItem = (index: number) => {
+    selectedItems.value.splice(index, 1);
+};
 
 const lookupCode = async (token?: string) => {
     const codeToLookup = token || form.token;
@@ -84,6 +207,24 @@ const lookupCode = async (token?: string) => {
 };
 
 const submit = () => {
+    // Auto-add item if user filled out the form but forgot to click "Add"
+    if (hasValidPendingItem.value) {
+        addItem();
+    }
+
+    // Convert selectedItems to items[] array for multi-item support
+    if (selectedItems.value.length > 0) {
+        form.items = selectedItems.value.map(si => ({
+            item_id: si.item_id,
+            quantity: si.quantity,
+            transfer_type: si.transfer_type,
+            expected_return_at: si.expected_return_at || null,
+        }));
+        // Clear legacy single-item fields
+        form.item_id = '';
+        form.quantity = 0;
+    }
+
     form.post(route('locations.transfers.join.submit', props.location.id));
 };
 
@@ -204,40 +345,98 @@ onMounted(() => {
                                 <div v-if="transferInfo.needs_source">
                                     <div class="mb-4 rounded-md bg-amber-50 border border-amber-200 p-4">
                                         <p class="text-sm text-amber-700">
-                                            <strong>You are joining as the sender.</strong> Please select the item and quantity to send.
+                                            <strong>You are joining as the sender.</strong> Please select the items and quantities to send.
                                         </p>
                                     </div>
 
-                                    <div class="space-y-4">
-                                        <div>
-                                            <InputLabel for="item_id" value="Item to Send *" />
-                                            <select
-                                                id="item_id"
-                                                v-model="form.item_id"
-                                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
-                                                required
-                                            >
-                                                <option value="">Select an item</option>
-                                                <option v-for="item in items" :key="item.id" :value="item.id">
-                                                    {{ item.name }}{{ item.sku ? ` (${item.sku})` : '' }} - Qty: {{ item.quantity_on_hand }}
-                                                </option>
-                                            </select>
-                                            <InputError :message="form.errors.item_id" class="mt-2" />
-                                        </div>
+                                    <InputLabel value="Items to Send *" />
 
-                                        <div>
-                                            <InputLabel for="quantity" value="Quantity *" />
-                                            <TextInput
-                                                id="quantity"
-                                                v-model="form.quantity"
-                                                type="number"
-                                                min="1"
-                                                class="mt-1 block w-full"
-                                                required
-                                            />
-                                            <InputError :message="form.errors.quantity" class="mt-2" />
+                                    <!-- Selected Items List -->
+                                    <div v-if="selectedItems.length > 0" class="mt-2 mb-4 space-y-2">
+                                        <div v-for="(selected, index) in selectedItems" :key="`${selected.item_id}-${selected.transfer_type}`"
+                                             class="flex items-center gap-3 p-3 bg-gray-50 rounded-lg border border-gray-200">
+                                            <div class="flex-1">
+                                                <span class="font-medium text-gray-900">{{ selected.item.name }}</span>
+                                                <span v-if="selected.item.sku" class="text-gray-500 text-sm"> ({{ selected.item.sku }})</span>
+                                                <span :class="selected.transfer_type === 'loan' ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800'"
+                                                      class="ml-2 inline-flex items-center px-2 py-0.5 rounded text-xs font-medium">
+                                                    {{ selected.transfer_type === 'loan' ? 'Loan' : 'Permanent' }}
+                                                </span>
+                                                <span v-if="selected.transfer_type === 'loan' && selected.expected_return_at" class="text-gray-500 text-xs ml-1">
+                                                    (Return: {{ new Date(selected.expected_return_at).toLocaleDateString() }})
+                                                </span>
+                                            </div>
+                                            <div class="flex items-center gap-2">
+                                                <label class="text-sm text-gray-500">Qty:</label>
+                                                <input type="number" v-model.number="selected.quantity" min="1"
+                                                       :max="selected.item.available_quantity ?? selected.item.quantity_on_hand"
+                                                       class="w-20 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm" />
+                                            </div>
+                                            <button type="button" @click="removeItem(index)"
+                                                    class="text-red-500 hover:text-red-700 p-1">
+                                                <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                                                </svg>
+                                            </button>
                                         </div>
+                                        <p class="text-sm text-gray-600">
+                                            Total: {{ selectedItems.length }} item(s), {{ totalSelectedQuantity }} unit(s)
+                                        </p>
                                     </div>
+
+                                    <!-- Add Item Form -->
+                                    <div class="mt-2 p-4 border border-dashed border-gray-300 rounded-lg bg-gray-50">
+                                        <p class="text-sm font-medium text-gray-700 mb-3">Add an item:</p>
+                                        <div class="space-y-3">
+                                            <div class="flex flex-col sm:flex-row gap-3">
+                                                <div class="flex-1">
+                                                    <SearchableSelect
+                                                        v-model="currentItemId"
+                                                        :options="searchableItems"
+                                                        placeholder="Select an item"
+                                                        empty-message="No items available"
+                                                    />
+                                                </div>
+                                                <div class="w-full sm:w-24">
+                                                    <input type="number" v-model.number="currentQuantity" min="1"
+                                                           :max="maxAvailableQuantity ?? undefined"
+                                                           placeholder="Qty"
+                                                           class="block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                                                           :class="{ 'border-red-300': quantityError }" />
+                                                </div>
+                                            </div>
+                                            <!-- Per-item transfer type -->
+                                            <div class="flex flex-col sm:flex-row gap-3 items-end">
+                                                <div class="flex-1">
+                                                    <label class="block text-xs text-gray-500 mb-1">Transfer Type</label>
+                                                    <select v-model="currentTransferType"
+                                                            class="block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm">
+                                                        <option value="permanent">Permanent</option>
+                                                        <option value="loan">Loan (Temporary)</option>
+                                                    </select>
+                                                </div>
+                                                <div v-if="currentTransferType === 'loan'" class="flex-1">
+                                                    <label class="block text-xs text-gray-500 mb-1">Expected Return Date *</label>
+                                                    <input type="date" v-model="currentExpectedReturnAt"
+                                                           :min="new Date().toISOString().split('T')[0]"
+                                                           class="block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm" />
+                                                </div>
+                                                <button type="button" @click="addItem"
+                                                        :disabled="!currentItemId || !currentQuantity || !!quantityError || (currentTransferType === 'loan' && !currentExpectedReturnAt)"
+                                                        class="inline-flex items-center justify-center px-4 py-2 bg-indigo-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-indigo-700 focus:bg-indigo-700 active:bg-indigo-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 transition ease-in-out duration-150 disabled:opacity-50 disabled:cursor-not-allowed min-h-[44px] w-full sm:w-auto">
+                                                    <svg class="h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                                                    </svg>
+                                                    Add
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <p v-if="currentItem && maxAvailableQuantity !== null" class="mt-2 text-sm text-gray-500">
+                                            Available: {{ maxAvailableQuantity }} units
+                                        </p>
+                                        <InputError :message="quantityError" class="mt-2" />
+                                    </div>
+                                    <InputError :message="form.errors.items || form.errors.item_id" class="mt-2" />
                                 </div>
 
                                 <!-- Confirmation for receiver joining -->
@@ -267,7 +466,7 @@ onMounted(() => {
                                         </SecondaryButton>
                                     </Link>
                                     <PrimaryButton
-                                        :disabled="form.processing || (transferInfo.needs_source && !form.item_id)"
+                                        :disabled="form.processing || (transferInfo.needs_source && !hasItemsToTransfer)"
                                         class="w-full sm:w-auto min-h-[44px] justify-center"
                                     >
                                         {{ transferInfo.needs_source ? 'Send Items' : 'Accept Transfer' }}

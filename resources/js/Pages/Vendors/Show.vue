@@ -199,6 +199,12 @@ const hasVendorInformation = computed(() => {
                         >
                             Global Request Rejected
                         </span>
+                        <span
+                            v-else-if="vendor.is_global"
+                            class="ml-2 inline-flex items-center rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-800"
+                        >
+                            Global Vendor
+                        </span>
                     </h2>
                 </div>
                 <Link v-if="can?.edit" :href="route('vendors.edit', { vendor: vendor.id, location_id: locationId })">

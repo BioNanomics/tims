@@ -1,0 +1,187 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e4]:
+  - navigation [ref=e5]:
+    - generic [ref=e7]:
+      - link [ref=e10]:
+        - /url: http://localhost:8080/dashboard
+        - img [ref=e12]
+      - generic [ref=e19]:
+        - button [ref=e20] [cursor=pointer]:
+          - img [ref=e21]
+        - button [ref=e23] [cursor=pointer]:
+          - img [ref=e24]
+  - banner [ref=e26]:
+    - generic [ref=e29]:
+      - link [ref=e30]:
+        - /url: http://localhost:8080/locations/1
+        - img [ref=e31]
+      - heading "Transfers - Central Supply" [level=2] [ref=e33]
+  - main [ref=e34]:
+    - generic [ref=e36]:
+      - link "Create Transfer" [ref=e38]:
+        - /url: http://localhost:8080/locations/1/transfers/create
+        - button "Create Transfer" [ref=e39] [cursor=pointer]
+      - generic [ref=e42]:
+        - generic [ref=e43] [cursor=pointer]:
+          - generic [ref=e44]:
+            - generic [ref=e45]:
+              - heading "Swerve Drive Module" [level=3] [ref=e46]
+              - paragraph [ref=e47]: Central Supply → Team Alpha
+            - generic [ref=e49]: pending
+          - generic [ref=e50]:
+            - generic [ref=e51]:
+              - text: Quantity
+              - paragraph [ref=e52]: "2"
+            - generic [ref=e53]:
+              - text: Value
+              - paragraph [ref=e54]: + $700.00
+            - generic [ref=e55]:
+              - text: Type
+              - paragraph [ref=e56]: permanent
+            - generic [ref=e57]:
+              - text: Date
+              - paragraph [ref=e58]: Jan 5, 2026
+          - img [ref=e60]
+        - generic [ref=e62] [cursor=pointer]:
+          - generic [ref=e63]:
+            - generic [ref=e64]:
+              - heading "NEO Brushless Motor" [level=3] [ref=e65]
+              - paragraph [ref=e66]: Central Supply → Team Beta
+            - generic [ref=e68]: approved
+          - generic [ref=e69]:
+            - generic [ref=e70]:
+              - text: Quantity
+              - paragraph [ref=e71]: "4"
+            - generic [ref=e72]:
+              - text: Value
+              - paragraph [ref=e73]: + $240.00
+            - generic [ref=e74]:
+              - text: Type
+              - paragraph [ref=e75]: permanent
+            - generic [ref=e76]:
+              - text: Date
+              - paragraph [ref=e77]: Jan 5, 2026
+          - img [ref=e79]
+        - generic [ref=e81] [cursor=pointer]:
+          - generic [ref=e82]:
+            - generic [ref=e83]:
+              - heading "SPARK MAX Motor Controller" [level=3] [ref=e84]
+              - paragraph [ref=e85]: Central Supply → Team Alpha
+            - generic [ref=e87]: completed
+          - generic [ref=e88]:
+            - generic [ref=e89]:
+              - text: Quantity
+              - paragraph [ref=e90]: "2"
+            - generic [ref=e91]:
+              - text: Value
+              - paragraph [ref=e92]: + $180.00
+            - generic [ref=e93]:
+              - text: Type
+              - paragraph [ref=e94]: permanent
+            - generic [ref=e95]:
+              - text: Date
+              - paragraph [ref=e96]: Jan 5, 2026
+          - img [ref=e98]
+        - generic [ref=e100] [cursor=pointer]:
+          - generic [ref=e101]:
+            - generic [ref=e102]:
+              - heading "RoboRIO 2" [level=3] [ref=e103]
+              - paragraph [ref=e104]: Central Supply → Team Alpha
+            - generic [ref=e106]: completed
+          - generic [ref=e107]:
+            - generic [ref=e108]:
+              - text: Quantity
+              - paragraph [ref=e109]: "1"
+            - generic [ref=e110]:
+              - text: Value
+              - paragraph [ref=e111]: + $500.00
+            - generic [ref=e112]:
+              - text: Type
+              - paragraph [ref=e113]: loan
+            - generic [ref=e114]:
+              - text: Date
+              - paragraph [ref=e115]: Jan 2, 2026
+          - img [ref=e117]
+        - generic [ref=e119] [cursor=pointer]:
+          - generic [ref=e120]:
+            - generic [ref=e121]:
+              - heading "Swerve Drive Module" [level=3] [ref=e122]
+              - paragraph [ref=e123]: Central Supply → Team Alpha
+            - generic [ref=e125]: approved
+          - generic [ref=e126]:
+            - generic [ref=e127]:
+              - text: Quantity
+              - paragraph [ref=e128]: "3"
+            - generic [ref=e129]:
+              - text: Value
+              - paragraph [ref=e130]: + $1,050.00
+            - generic [ref=e131]:
+              - text: Type
+              - paragraph [ref=e132]: permanent
+            - generic [ref=e133]:
+              - text: Date
+              - paragraph [ref=e134]: Jan 1, 2026
+          - img [ref=e136]
+        - generic [ref=e138] [cursor=pointer]:
+          - generic [ref=e139]:
+            - generic [ref=e140]:
+              - heading "NEO Brushless Motor" [level=3] [ref=e141]
+              - paragraph [ref=e142]: Central Supply → Team Alpha
+            - generic [ref=e144]: rejected
+          - generic [ref=e145]:
+            - generic [ref=e146]:
+              - text: Quantity
+              - paragraph [ref=e147]: "10"
+            - generic [ref=e148]:
+              - text: Value
+              - paragraph [ref=e149]: + $0.00
+            - generic [ref=e150]:
+              - text: Type
+              - paragraph [ref=e151]: permanent
+            - generic [ref=e152]:
+              - text: Date
+              - paragraph [ref=e153]: Dec 28, 2025
+          - img [ref=e155]
+        - generic [ref=e157] [cursor=pointer]:
+          - generic [ref=e158]:
+            - generic [ref=e159]:
+              - heading "10-32 x 1/2\" Button Head Screws (100pk)" [level=3] [ref=e160]
+              - paragraph [ref=e161]: Central Supply → Team Beta
+            - generic [ref=e163]: completed
+          - generic [ref=e164]:
+            - generic [ref=e165]:
+              - text: Quantity
+              - paragraph [ref=e166]: "5"
+            - generic [ref=e167]:
+              - text: Value
+              - paragraph [ref=e168]: + $60.00
+            - generic [ref=e169]:
+              - text: Type
+              - paragraph [ref=e170]: permanent
+            - generic [ref=e171]:
+              - text: Date
+              - paragraph [ref=e172]: Dec 24, 2025
+          - img [ref=e174]
+        - generic [ref=e176] [cursor=pointer]:
+          - generic [ref=e177]:
+            - generic [ref=e178]:
+              - heading "Aluminum Extrusion 1x1 - 48\" Length" [level=3] [ref=e179]
+              - paragraph [ref=e180]: Central Supply → Team Beta
+            - generic [ref=e182]: completed
+          - generic [ref=e183]:
+            - generic [ref=e184]:
+              - text: Quantity
+              - paragraph [ref=e185]: "10"
+            - generic [ref=e186]:
+              - text: Value
+              - paragraph [ref=e187]: + $180.00
+            - generic [ref=e188]:
+              - text: Type
+              - paragraph [ref=e189]: loan
+            - generic [ref=e190]:
+              - text: Date
+              - paragraph [ref=e191]: Dec 16, 2025
+          - img [ref=e193]
+```

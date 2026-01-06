@@ -1,0 +1,52 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e4]:
+  - navigation [ref=e5]:
+    - generic [ref=e7]:
+      - link [ref=e10] [cursor=pointer]:
+        - /url: http://localhost:8080/dashboard
+        - img [ref=e12]
+      - generic [ref=e20]:
+        - button [ref=e21] [cursor=pointer]:
+          - img [ref=e22]
+        - button [ref=e24] [cursor=pointer]:
+          - img [ref=e25]
+  - banner [ref=e27]:
+    - generic [ref=e29]:
+      - link [ref=e30] [cursor=pointer]:
+        - /url: http://localhost:8080/locations/1/categories
+        - img [ref=e31]
+      - heading "Create Category" [level=2] [ref=e33]
+  - main [ref=e34]:
+    - generic [ref=e38]:
+      - generic [ref=e39]:
+        - generic [ref=e40]: Name
+        - textbox "Name" [active] [ref=e41]
+      - generic [ref=e42]:
+        - generic [ref=e43]: Description
+        - textbox "Description" [ref=e44]
+      - generic [ref=e45]:
+        - generic [ref=e46]: Parent Category (Optional)
+        - combobox "Parent Category (Optional)" [ref=e47]:
+          - option "None (Root Category)" [selected]
+          - option "Electronics"
+          - option "Sensors"
+          - option "Motors"
+          - option "Controllers"
+          - option "Mechanical"
+          - option "Fasteners"
+          - option "Gears"
+          - option "Structural"
+          - option "Pneumatics"
+      - generic [ref=e49]:
+        - generic [ref=e50]:
+          - generic [ref=e51]: Custom Fields
+          - button "+ Add Custom Field" [ref=e52] [cursor=pointer]
+        - generic [ref=e53]: No custom fields defined. Click "Add Custom Field" to define fields for items in this category.
+      - generic [ref=e54]:
+        - link "Cancel" [ref=e55] [cursor=pointer]:
+          - /url: http://localhost:8080/locations/1/categories
+          - button "Cancel" [ref=e56]
+        - button "Create Category" [ref=e57] [cursor=pointer]
+```

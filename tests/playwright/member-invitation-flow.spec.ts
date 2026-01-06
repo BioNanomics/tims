@@ -49,8 +49,8 @@ test.describe('Member Invitation and Join Link Flow', () => {
         await page.goto('http://localhost:8080/locations/1/users');
         await page.waitForLoadState('networkidle');
 
-        // Get an existing member's email
-        const existingEmail = 'admin@tims.local';
+        // Get an existing member's email - supplier-owner@tims.local is a member of location 1
+        const existingEmail = 'supplier-owner@tims.local';
 
         await page.click('button:has-text("Invite by Email")');
         await page.waitForTimeout(500);
@@ -65,7 +65,7 @@ test.describe('Member Invitation and Join Link Flow', () => {
         // Look for validation error specifically in the form area (not navigation)
         // Check for InputError component or flash message with specific error text
         const errorMessage = page.locator('.text-red-600, .text-red-500, .text-danger').filter({
-            hasText: /already|exists|duplicate/i
+            hasText: /already|member/i
         });
 
         await expect(errorMessage).toBeVisible({ timeout: 3000 });

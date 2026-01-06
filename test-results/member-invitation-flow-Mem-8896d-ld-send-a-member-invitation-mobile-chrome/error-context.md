@@ -1,0 +1,50 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e4]:
+  - navigation [ref=e5]:
+    - generic [ref=e7]:
+      - link [ref=e10] [cursor=pointer]:
+        - /url: http://localhost:8080/dashboard
+        - img [ref=e12]
+      - generic [ref=e19]:
+        - generic [ref=e20]:
+          - button "Search items" [ref=e21] [cursor=pointer]:
+            - img [ref=e22]
+          - button "Scan barcode" [ref=e24] [cursor=pointer]:
+            - img [ref=e25]
+        - button [ref=e27] [cursor=pointer]:
+          - img [ref=e28]
+  - banner [ref=e30]:
+    - generic [ref=e33]:
+      - link [ref=e34] [cursor=pointer]:
+        - /url: http://localhost:8080/locations/1
+        - img [ref=e35]
+      - heading "Central Supply - Members" [level=2] [ref=e37]
+  - main [ref=e38]:
+    - generic [ref=e40]:
+      - generic [ref=e41]:
+        - link "Add Member" [ref=e42] [cursor=pointer]:
+          - /url: http://localhost:8080/locations/1/users/create
+          - button "Add Member" [ref=e43]
+        - button "Invite by Email" [ref=e44] [cursor=pointer]
+        - button "Create Join Link" [ref=e45] [cursor=pointer]
+      - generic [ref=e46]:
+        - generic [ref=e47]: Select a tab
+        - combobox "Select a tab" [ref=e48]:
+          - option "Members (1)" [selected]
+          - option "Pending Joins (15)"
+          - option "Join Links (28)"
+          - option "Audit Log"
+      - generic [ref=e50]:
+        - heading "Active Members" [level=3] [ref=e52]
+        - generic [ref=e55]:
+          - generic [ref=e56]:
+            - img "Supply Manager" [ref=e57]
+            - generic [ref=e58]:
+              - paragraph [ref=e59]: Supply Manager
+              - paragraph [ref=e60]: supplier-owner@tims.local
+          - generic [ref=e61]:
+            - text: Role
+            - generic [ref=e63]: Owner
+```

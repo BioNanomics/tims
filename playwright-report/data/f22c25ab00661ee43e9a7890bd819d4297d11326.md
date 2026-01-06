@@ -1,0 +1,645 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e3]:
+  - generic [ref=e6]:
+    - img [ref=e8]
+    - paragraph [ref=e11]: Storage location created successfully.
+    - button "Dismiss" [ref=e13] [cursor=pointer]:
+      - generic [ref=e14]: Dismiss
+      - img [ref=e15]
+  - generic [ref=e17]:
+    - navigation [ref=e18]:
+      - generic [ref=e20]:
+        - generic [ref=e21]:
+          - link [ref=e23] [cursor=pointer]:
+            - /url: http://localhost:8080/dashboard
+            - img [ref=e25]
+          - generic [ref=e33]:
+            - link "Dashboard" [ref=e34] [cursor=pointer]:
+              - /url: http://localhost:8080/dashboard
+            - generic [ref=e36]:
+              - link "Central Supply" [ref=e37] [cursor=pointer]:
+                - /url: http://localhost:8080/locations/1
+                - img [ref=e38]
+                - generic [ref=e41]: Central Supply
+              - button "Toggle location menu" [ref=e42] [cursor=pointer]:
+                - img [ref=e43]
+            - link "Notifications 9" [ref=e45] [cursor=pointer]:
+              - /url: http://localhost:8080/notifications
+              - generic [ref=e46]:
+                - generic [ref=e47]: Notifications
+                - generic [ref=e48]: "9"
+            - link "Admin" [ref=e49] [cursor=pointer]:
+              - /url: http://localhost:8080/admin/global-vendor-requests
+        - generic [ref=e50]:
+          - button "Search items... ⌘K" [ref=e51] [cursor=pointer]:
+            - img [ref=e52]
+            - generic [ref=e54]: Search items...
+            - generic [ref=e55]: ⌘K
+          - button "System Admin" [ref=e60] [cursor=pointer]:
+            - text: System Admin
+            - img [ref=e61]
+    - banner [ref=e63]:
+      - generic [ref=e65]:
+        - generic [ref=e66]:
+          - heading "Storage Locations" [level=2] [ref=e67]
+          - paragraph [ref=e68]:
+            - link "Central Supply" [ref=e69] [cursor=pointer]:
+              - /url: http://localhost:8080/locations/1
+        - button "Add Root Location" [ref=e70] [cursor=pointer]
+    - main [ref=e71]:
+      - generic [ref=e73]:
+        - generic [ref=e74]:
+          - heading "Storage Location Mode" [level=3] [ref=e75]
+          - paragraph [ref=e76]: Choose how users can specify storage locations for items in this location.
+          - generic [ref=e77]:
+            - combobox [ref=e78]:
+              - option "Freeform Text Only"
+              - option "Hierarchical Selection Only" [selected]
+              - option "Both (Freeform + Hierarchy)"
+            - button "Save Mode" [ref=e79] [cursor=pointer]
+          - paragraph [ref=e80]:
+            - strong [ref=e81]: "Freeform:"
+            - text: Users type any text (e.g., "Shelf 3, Row B") |
+            - strong [ref=e82]: "Hierarchy:"
+            - text: Users select from predefined locations below |
+            - strong [ref=e83]: "Both:"
+            - text: Users can do either
+        - generic [ref=e84]:
+          - heading "Storage Location Hierarchy" [level=3] [ref=e86]
+          - paragraph [ref=e87]:
+            - img [ref=e88]
+            - text: Drag and drop to reorder locations within the same level.
+          - generic [ref=e90]:
+            - generic [ref=e93]:
+              - generic [ref=e94]:
+                - img [ref=e96]
+                - generic [ref=e98]: Building 1767640539638
+              - generic [ref=e99]:
+                - button "+ Add Child" [ref=e100] [cursor=pointer]
+                - button "Edit" [ref=e101] [cursor=pointer]
+                - button "Delete" [ref=e102] [cursor=pointer]
+            - generic [ref=e105]:
+              - generic [ref=e106]:
+                - img [ref=e108]
+                - generic [ref=e110]: Building 1767640661129
+              - generic [ref=e111]:
+                - button "+ Add Child" [ref=e112] [cursor=pointer]
+                - button "Edit" [ref=e113] [cursor=pointer]
+                - button "Delete" [ref=e114] [cursor=pointer]
+            - generic [ref=e117]:
+              - generic [ref=e118]:
+                - img [ref=e120]
+                - generic [ref=e122]: Building 1767640781414
+              - generic [ref=e123]:
+                - button "+ Add Child" [ref=e124] [cursor=pointer]
+                - button "Edit" [ref=e125] [cursor=pointer]
+                - button "Delete" [ref=e126] [cursor=pointer]
+            - generic [ref=e129]:
+              - generic [ref=e130]:
+                - img [ref=e132]
+                - generic [ref=e134]: Building 1767672717757
+              - generic [ref=e135]:
+                - button "+ Add Child" [ref=e136] [cursor=pointer]
+                - button "Edit" [ref=e137] [cursor=pointer]
+                - button "Delete" [ref=e138] [cursor=pointer]
+            - generic [ref=e141]:
+              - generic [ref=e142]:
+                - img [ref=e144]
+                - generic [ref=e146]: Building 1767672905435
+              - generic [ref=e147]:
+                - button "+ Add Child" [ref=e148] [cursor=pointer]
+                - button "Edit" [ref=e149] [cursor=pointer]
+                - button "Delete" [ref=e150] [cursor=pointer]
+            - generic [ref=e153]:
+              - generic [ref=e154]:
+                - img [ref=e156]
+                - generic [ref=e158]: Building 1767673076647
+              - generic [ref=e159]:
+                - button "+ Add Child" [ref=e160] [cursor=pointer]
+                - button "Edit" [ref=e161] [cursor=pointer]
+                - button "Delete" [ref=e162] [cursor=pointer]
+            - generic [ref=e165]:
+              - generic [ref=e166]:
+                - img [ref=e168]
+                - generic [ref=e170]: Building 1767673467566
+              - generic [ref=e171]:
+                - button "+ Add Child" [ref=e172] [cursor=pointer]
+                - button "Edit" [ref=e173] [cursor=pointer]
+                - button "Delete" [ref=e174] [cursor=pointer]
+            - generic [ref=e177]:
+              - generic [ref=e178]:
+                - img [ref=e180]
+                - generic [ref=e182]: Building 1767675083936
+              - generic [ref=e183]:
+                - button "+ Add Child" [ref=e184] [cursor=pointer]
+                - button "Edit" [ref=e185] [cursor=pointer]
+                - button "Delete" [ref=e186] [cursor=pointer]
+            - generic [ref=e189]:
+              - generic [ref=e190]:
+                - img [ref=e192]
+                - generic [ref=e194]: Building 1767675287828
+              - generic [ref=e195]:
+                - button "+ Add Child" [ref=e196] [cursor=pointer]
+                - button "Edit" [ref=e197] [cursor=pointer]
+                - button "Delete" [ref=e198] [cursor=pointer]
+            - generic [ref=e201]:
+              - generic [ref=e202]:
+                - img [ref=e204]
+                - generic [ref=e206]: Building 1767675470934
+              - generic [ref=e207]:
+                - button "+ Add Child" [ref=e208] [cursor=pointer]
+                - button "Edit" [ref=e209] [cursor=pointer]
+                - button "Delete" [ref=e210] [cursor=pointer]
+            - generic [ref=e213]:
+              - generic [ref=e214]:
+                - img [ref=e216]
+                - generic [ref=e218]: Building 1767676590554
+              - generic [ref=e219]:
+                - button "+ Add Child" [ref=e220] [cursor=pointer]
+                - button "Edit" [ref=e221] [cursor=pointer]
+                - button "Delete" [ref=e222] [cursor=pointer]
+            - generic [ref=e225]:
+              - generic [ref=e226]:
+                - img [ref=e228]
+                - generic [ref=e230]: Building 1767676792509
+              - generic [ref=e231]:
+                - button "+ Add Child" [ref=e232] [cursor=pointer]
+                - button "Edit" [ref=e233] [cursor=pointer]
+                - button "Delete" [ref=e234] [cursor=pointer]
+            - generic [ref=e237]:
+              - generic [ref=e238]:
+                - img [ref=e240]
+                - generic [ref=e242]: Original 1767640536788
+              - generic [ref=e243]:
+                - button "+ Add Child" [ref=e244] [cursor=pointer]
+                - button "Edit" [ref=e245] [cursor=pointer]
+                - button "Delete" [ref=e246] [cursor=pointer]
+            - generic [ref=e249]:
+              - generic [ref=e250]:
+                - img [ref=e252]
+                - generic [ref=e254]: Original 1767640660069
+              - generic [ref=e255]:
+                - button "+ Add Child" [ref=e256] [cursor=pointer]
+                - button "Edit" [ref=e257] [cursor=pointer]
+                - button "Delete" [ref=e258] [cursor=pointer]
+            - generic [ref=e261]:
+              - generic [ref=e262]:
+                - img [ref=e264]
+                - generic [ref=e266]: Original 1767640778959
+              - generic [ref=e267]:
+                - button "+ Add Child" [ref=e268] [cursor=pointer]
+                - button "Edit" [ref=e269] [cursor=pointer]
+                - button "Delete" [ref=e270] [cursor=pointer]
+            - generic [ref=e273]:
+              - generic [ref=e274]:
+                - img [ref=e276]
+                - generic [ref=e278]: Original 1767672714940
+              - generic [ref=e279]:
+                - button "+ Add Child" [ref=e280] [cursor=pointer]
+                - button "Edit" [ref=e281] [cursor=pointer]
+                - button "Delete" [ref=e282] [cursor=pointer]
+            - generic [ref=e285]:
+              - generic [ref=e286]:
+                - img [ref=e288]
+                - generic [ref=e290]: Original 1767672903918
+              - generic [ref=e291]:
+                - button "+ Add Child" [ref=e292] [cursor=pointer]
+                - button "Edit" [ref=e293] [cursor=pointer]
+                - button "Delete" [ref=e294] [cursor=pointer]
+            - generic [ref=e297]:
+              - generic [ref=e298]:
+                - img [ref=e300]
+                - generic [ref=e302]: Original 1767673076666
+              - generic [ref=e303]:
+                - button "+ Add Child" [ref=e304] [cursor=pointer]
+                - button "Edit" [ref=e305] [cursor=pointer]
+                - button "Delete" [ref=e306] [cursor=pointer]
+            - generic [ref=e309]:
+              - generic [ref=e310]:
+                - img [ref=e312]
+                - generic [ref=e314]: Original 1767673294485
+              - generic [ref=e315]:
+                - button "+ Add Child" [ref=e316] [cursor=pointer]
+                - button "Edit" [ref=e317] [cursor=pointer]
+                - button "Delete" [ref=e318] [cursor=pointer]
+            - generic [ref=e321]:
+              - generic [ref=e322]:
+                - img [ref=e324]
+                - generic [ref=e326]: Original 1767673466187
+              - generic [ref=e327]:
+                - button "+ Add Child" [ref=e328] [cursor=pointer]
+                - button "Edit" [ref=e329] [cursor=pointer]
+                - button "Delete" [ref=e330] [cursor=pointer]
+            - generic [ref=e333]:
+              - generic [ref=e334]:
+                - img [ref=e336]
+                - generic [ref=e338]: Original 1767675082629
+              - generic [ref=e339]:
+                - button "+ Add Child" [ref=e340] [cursor=pointer]
+                - button "Edit" [ref=e341] [cursor=pointer]
+                - button "Delete" [ref=e342] [cursor=pointer]
+            - generic [ref=e345]:
+              - generic [ref=e346]:
+                - img [ref=e348]
+                - generic [ref=e350]: Original 1767675286201
+              - generic [ref=e351]:
+                - button "+ Add Child" [ref=e352] [cursor=pointer]
+                - button "Edit" [ref=e353] [cursor=pointer]
+                - button "Delete" [ref=e354] [cursor=pointer]
+            - generic [ref=e357]:
+              - generic [ref=e358]:
+                - img [ref=e360]
+                - generic [ref=e362]: Original 1767675470984
+              - generic [ref=e363]:
+                - button "+ Add Child" [ref=e364] [cursor=pointer]
+                - button "Edit" [ref=e365] [cursor=pointer]
+                - button "Delete" [ref=e366] [cursor=pointer]
+            - generic [ref=e369]:
+              - generic [ref=e370]:
+                - img [ref=e372]
+                - generic [ref=e374]: Original 1767676590565
+              - generic [ref=e375]:
+                - button "+ Add Child" [ref=e376] [cursor=pointer]
+                - button "Edit" [ref=e377] [cursor=pointer]
+                - button "Delete" [ref=e378] [cursor=pointer]
+            - generic [ref=e381]:
+              - generic [ref=e382]:
+                - img [ref=e384]
+                - generic [ref=e386]: Original 1767676790550
+              - generic [ref=e387]:
+                - button "+ Add Child" [ref=e388] [cursor=pointer]
+                - button "Edit" [ref=e389] [cursor=pointer]
+                - button "Delete" [ref=e390] [cursor=pointer]
+            - generic [ref=e393]:
+              - generic [ref=e394]:
+                - img [ref=e396]
+                - generic [ref=e398]: Parent 1767640536755
+              - generic [ref=e399]:
+                - button "+ Add Child" [ref=e400] [cursor=pointer]
+                - button "Edit" [ref=e401] [cursor=pointer]
+                - button "Delete" [ref=e402] [cursor=pointer]
+            - generic [ref=e405]:
+              - generic [ref=e406]:
+                - img [ref=e408]
+                - generic [ref=e410]: Parent 1767640658035
+              - generic [ref=e411]:
+                - button "+ Add Child" [ref=e412] [cursor=pointer]
+                - button "Edit" [ref=e413] [cursor=pointer]
+                - button "Delete" [ref=e414] [cursor=pointer]
+            - generic [ref=e417]:
+              - generic [ref=e418]:
+                - img [ref=e420]
+                - generic [ref=e422]: Parent 1767640778839
+              - generic [ref=e423]:
+                - button "+ Add Child" [ref=e424] [cursor=pointer]
+                - button "Edit" [ref=e425] [cursor=pointer]
+                - button "Delete" [ref=e426] [cursor=pointer]
+            - generic [ref=e429]:
+              - generic [ref=e430]:
+                - img [ref=e432]
+                - generic [ref=e434]: Parent 1767672714918
+              - generic [ref=e435]:
+                - button "+ Add Child" [ref=e436] [cursor=pointer]
+                - button "Edit" [ref=e437] [cursor=pointer]
+                - button "Delete" [ref=e438] [cursor=pointer]
+            - generic [ref=e441]:
+              - generic [ref=e442]:
+                - img [ref=e444]
+                - generic [ref=e446]: Parent 1767672901597
+              - generic [ref=e447]:
+                - button "+ Add Child" [ref=e448] [cursor=pointer]
+                - button "Edit" [ref=e449] [cursor=pointer]
+                - button "Delete" [ref=e450] [cursor=pointer]
+            - generic [ref=e453]:
+              - generic [ref=e454]:
+                - img [ref=e456]
+                - generic [ref=e458]: Parent 1767673074706
+              - generic [ref=e459]:
+                - button "+ Add Child" [ref=e460] [cursor=pointer]
+                - button "Edit" [ref=e461] [cursor=pointer]
+                - button "Delete" [ref=e462] [cursor=pointer]
+            - generic [ref=e465]:
+              - generic [ref=e466]:
+                - img [ref=e468]
+                - generic [ref=e470]: Parent 1767673294488
+              - generic [ref=e471]:
+                - button "+ Add Child" [ref=e472] [cursor=pointer]
+                - button "Edit" [ref=e473] [cursor=pointer]
+                - button "Delete" [ref=e474] [cursor=pointer]
+            - generic [ref=e477]:
+              - generic [ref=e478]:
+                - img [ref=e480]
+                - generic [ref=e482]: Parent 1767673466188
+              - generic [ref=e483]:
+                - button "+ Add Child" [ref=e484] [cursor=pointer]
+                - button "Edit" [ref=e485] [cursor=pointer]
+                - button "Delete" [ref=e486] [cursor=pointer]
+            - generic [ref=e489]:
+              - generic [ref=e490]:
+                - img [ref=e492]
+                - generic [ref=e494]: Parent 1767675082629
+              - generic [ref=e495]:
+                - button "+ Add Child" [ref=e496] [cursor=pointer]
+                - button "Edit" [ref=e497] [cursor=pointer]
+                - button "Delete" [ref=e498] [cursor=pointer]
+            - generic [ref=e501]:
+              - generic [ref=e502]:
+                - img [ref=e504]
+                - generic [ref=e506]: Parent 1767675285209
+              - generic [ref=e507]:
+                - button "+ Add Child" [ref=e508] [cursor=pointer]
+                - button "Edit" [ref=e509] [cursor=pointer]
+                - button "Delete" [ref=e510] [cursor=pointer]
+            - generic [ref=e513]:
+              - generic [ref=e514]:
+                - img [ref=e516]
+                - generic [ref=e518]: Parent 1767675468559
+              - generic [ref=e519]:
+                - button "+ Add Child" [ref=e520] [cursor=pointer]
+                - button "Edit" [ref=e521] [cursor=pointer]
+                - button "Delete" [ref=e522] [cursor=pointer]
+            - generic [ref=e525]:
+              - generic [ref=e526]:
+                - img [ref=e528]
+                - generic [ref=e530]: Parent 1767676588850
+              - generic [ref=e531]:
+                - button "+ Add Child" [ref=e532] [cursor=pointer]
+                - button "Edit" [ref=e533] [cursor=pointer]
+                - button "Delete" [ref=e534] [cursor=pointer]
+            - generic [ref=e537]:
+              - generic [ref=e538]:
+                - img [ref=e540]
+                - generic [ref=e542]: Parent 1767676790583
+              - generic [ref=e543]:
+                - button "+ Add Child" [ref=e544] [cursor=pointer]
+                - button "Edit" [ref=e545] [cursor=pointer]
+                - button "Delete" [ref=e546] [cursor=pointer]
+            - generic [ref=e549]:
+              - generic [ref=e550]:
+                - img [ref=e552]
+                - generic [ref=e554]: ToDelete 1767640539556
+              - generic [ref=e555]:
+                - button "+ Add Child" [ref=e556] [cursor=pointer]
+                - button "Edit" [ref=e557] [cursor=pointer]
+                - button "Delete" [ref=e558] [cursor=pointer]
+            - generic [ref=e561]:
+              - generic [ref=e562]:
+                - img [ref=e564]
+                - generic [ref=e566]: ToDelete 1767640661032
+              - generic [ref=e567]:
+                - button "+ Add Child" [ref=e568] [cursor=pointer]
+                - button "Edit" [ref=e569] [cursor=pointer]
+                - button "Delete" [ref=e570] [cursor=pointer]
+            - generic [ref=e573]:
+              - generic [ref=e574]:
+                - img [ref=e576]
+                - generic [ref=e578]: ToDelete 1767640781373
+              - generic [ref=e579]:
+                - button "+ Add Child" [ref=e580] [cursor=pointer]
+                - button "Edit" [ref=e581] [cursor=pointer]
+                - button "Delete" [ref=e582] [cursor=pointer]
+            - generic [ref=e585]:
+              - generic [ref=e586]:
+                - img [ref=e588]
+                - generic [ref=e590]: ToDelete 1767672714941
+              - generic [ref=e591]:
+                - button "+ Add Child" [ref=e592] [cursor=pointer]
+                - button "Edit" [ref=e593] [cursor=pointer]
+                - button "Delete" [ref=e594] [cursor=pointer]
+            - generic [ref=e597]:
+              - generic [ref=e598]:
+                - img [ref=e600]
+                - generic [ref=e602]: ToDelete 1767672904203
+              - generic [ref=e603]:
+                - button "+ Add Child" [ref=e604] [cursor=pointer]
+                - button "Edit" [ref=e605] [cursor=pointer]
+                - button "Delete" [ref=e606] [cursor=pointer]
+            - generic [ref=e609]:
+              - generic [ref=e610]:
+                - img [ref=e612]
+                - generic [ref=e614]: ToDelete 1767673076677
+              - generic [ref=e615]:
+                - button "+ Add Child" [ref=e616] [cursor=pointer]
+                - button "Edit" [ref=e617] [cursor=pointer]
+                - button "Delete" [ref=e618] [cursor=pointer]
+            - generic [ref=e621]:
+              - generic [ref=e622]:
+                - img [ref=e624]
+                - generic [ref=e626]: ToDelete 1767673467552
+              - generic [ref=e627]:
+                - button "+ Add Child" [ref=e628] [cursor=pointer]
+                - button "Edit" [ref=e629] [cursor=pointer]
+                - button "Delete" [ref=e630] [cursor=pointer]
+            - generic [ref=e633]:
+              - generic [ref=e634]:
+                - img [ref=e636]
+                - generic [ref=e638]: ToDelete 1767675083936
+              - generic [ref=e639]:
+                - button "+ Add Child" [ref=e640] [cursor=pointer]
+                - button "Edit" [ref=e641] [cursor=pointer]
+                - button "Delete" [ref=e642] [cursor=pointer]
+            - generic [ref=e645]:
+              - generic [ref=e646]:
+                - img [ref=e648]
+                - generic [ref=e650]: ToDelete 1767675287817
+              - generic [ref=e651]:
+                - button "+ Add Child" [ref=e652] [cursor=pointer]
+                - button "Edit" [ref=e653] [cursor=pointer]
+                - button "Delete" [ref=e654] [cursor=pointer]
+            - generic [ref=e657]:
+              - generic [ref=e658]:
+                - img [ref=e660]
+                - generic [ref=e662]: ToDelete 1767675471001
+              - generic [ref=e663]:
+                - button "+ Add Child" [ref=e664] [cursor=pointer]
+                - button "Edit" [ref=e665] [cursor=pointer]
+                - button "Delete" [ref=e666] [cursor=pointer]
+            - generic [ref=e669]:
+              - generic [ref=e670]:
+                - img [ref=e672]
+                - generic [ref=e674]: ToDelete 1767676590542
+              - generic [ref=e675]:
+                - button "+ Add Child" [ref=e676] [cursor=pointer]
+                - button "Edit" [ref=e677] [cursor=pointer]
+                - button "Delete" [ref=e678] [cursor=pointer]
+            - generic [ref=e681]:
+              - generic [ref=e682]:
+                - img [ref=e684]
+                - generic [ref=e686]: ToDelete 1767676792378
+              - generic [ref=e687]:
+                - button "+ Add Child" [ref=e688] [cursor=pointer]
+                - button "Edit" [ref=e689] [cursor=pointer]
+                - button "Delete" [ref=e690] [cursor=pointer]
+            - generic [ref=e693]:
+              - generic [ref=e694]:
+                - img [ref=e696]
+                - generic [ref=e698]: Warehouse 1767640535760
+              - generic [ref=e699]:
+                - button "+ Add Child" [ref=e700] [cursor=pointer]
+                - button "Edit" [ref=e701] [cursor=pointer]
+                - button "Delete" [ref=e702] [cursor=pointer]
+            - generic [ref=e705]:
+              - generic [ref=e706]:
+                - img [ref=e708]
+                - generic [ref=e710]: Warehouse 1767640656626
+              - generic [ref=e711]:
+                - button "+ Add Child" [ref=e712] [cursor=pointer]
+                - button "Edit" [ref=e713] [cursor=pointer]
+                - button "Delete" [ref=e714] [cursor=pointer]
+            - generic [ref=e717]:
+              - generic [ref=e718]:
+                - img [ref=e720]
+                - generic [ref=e722]: Warehouse 1767640777857
+              - generic [ref=e723]:
+                - button "+ Add Child" [ref=e724] [cursor=pointer]
+                - button "Edit" [ref=e725] [cursor=pointer]
+                - button "Delete" [ref=e726] [cursor=pointer]
+            - generic [ref=e729]:
+              - generic [ref=e730]:
+                - img [ref=e732]
+                - generic [ref=e734]: Warehouse 1767672713236
+              - generic [ref=e735]:
+                - button "+ Add Child" [ref=e736] [cursor=pointer]
+                - button "Edit" [ref=e737] [cursor=pointer]
+                - button "Delete" [ref=e738] [cursor=pointer]
+            - generic [ref=e741]:
+              - generic [ref=e742]:
+                - img [ref=e744]
+                - generic [ref=e746]: Warehouse 1767672898846
+              - generic [ref=e747]:
+                - button "+ Add Child" [ref=e748] [cursor=pointer]
+                - button "Edit" [ref=e749] [cursor=pointer]
+                - button "Delete" [ref=e750] [cursor=pointer]
+            - generic [ref=e753]:
+              - generic [ref=e754]:
+                - img [ref=e756]
+                - generic [ref=e758]: Warehouse 1767673073428
+              - generic [ref=e759]:
+                - button "+ Add Child" [ref=e760] [cursor=pointer]
+                - button "Edit" [ref=e761] [cursor=pointer]
+                - button "Delete" [ref=e762] [cursor=pointer]
+            - generic [ref=e765]:
+              - generic [ref=e766]:
+                - img [ref=e768]
+                - generic [ref=e770]: Warehouse 1767673292700
+              - generic [ref=e771]:
+                - button "+ Add Child" [ref=e772] [cursor=pointer]
+                - button "Edit" [ref=e773] [cursor=pointer]
+                - button "Delete" [ref=e774] [cursor=pointer]
+            - generic [ref=e777]:
+              - generic [ref=e778]:
+                - img [ref=e780]
+                - generic [ref=e782]: Warehouse 1767673464420
+              - generic [ref=e783]:
+                - button "+ Add Child" [ref=e784] [cursor=pointer]
+                - button "Edit" [ref=e785] [cursor=pointer]
+                - button "Delete" [ref=e786] [cursor=pointer]
+            - generic [ref=e789]:
+              - generic [ref=e790]:
+                - img [ref=e792]
+                - generic [ref=e794]: Warehouse 1767675081203
+              - generic [ref=e795]:
+                - button "+ Add Child" [ref=e796] [cursor=pointer]
+                - button "Edit" [ref=e797] [cursor=pointer]
+                - button "Delete" [ref=e798] [cursor=pointer]
+            - generic [ref=e801]:
+              - generic [ref=e802]:
+                - img [ref=e804]
+                - generic [ref=e806]: Warehouse 1767675283840
+              - generic [ref=e807]:
+                - button "+ Add Child" [ref=e808] [cursor=pointer]
+                - button "Edit" [ref=e809] [cursor=pointer]
+                - button "Delete" [ref=e810] [cursor=pointer]
+            - generic [ref=e813]:
+              - generic [ref=e814]:
+                - img [ref=e816]
+                - generic [ref=e818]: Warehouse 1767675467407
+              - generic [ref=e819]:
+                - button "+ Add Child" [ref=e820] [cursor=pointer]
+                - button "Edit" [ref=e821] [cursor=pointer]
+                - button "Delete" [ref=e822] [cursor=pointer]
+            - generic [ref=e825]:
+              - generic [ref=e826]:
+                - img [ref=e828]
+                - generic [ref=e830]: Warehouse 1767676587345
+              - generic [ref=e831]:
+                - button "+ Add Child" [ref=e832] [cursor=pointer]
+                - button "Edit" [ref=e833] [cursor=pointer]
+                - button "Delete" [ref=e834] [cursor=pointer]
+            - generic [ref=e837]:
+              - generic [ref=e838]:
+                - img [ref=e840]
+                - generic [ref=e842]: Warehouse 1767676787481
+              - generic [ref=e843]:
+                - button "+ Add Child" [ref=e844] [cursor=pointer]
+                - button "Edit" [ref=e845] [cursor=pointer]
+                - button "Delete" [ref=e846] [cursor=pointer]
+            - generic [ref=e847]:
+              - generic [ref=e849]:
+                - generic [ref=e850]:
+                  - img [ref=e852]
+                  - generic [ref=e854]: Warehouse
+                - generic [ref=e855]:
+                  - button "+ Add Child" [ref=e856] [cursor=pointer]
+                  - button "Edit" [ref=e857] [cursor=pointer]
+                  - button "Delete" [ref=e858] [cursor=pointer]
+              - generic [ref=e860]:
+                - generic [ref=e861]:
+                  - generic [ref=e863]:
+                    - generic [ref=e864]:
+                      - img [ref=e866]
+                      - generic [ref=e868]: Shelf A(Warehouse > Shelf A)
+                    - generic [ref=e869]:
+                      - button "+ Add Child" [ref=e870] [cursor=pointer]
+                      - button "Edit" [ref=e871] [cursor=pointer]
+                      - button "Delete" [ref=e872] [cursor=pointer]
+                  - generic [ref=e874]:
+                    - generic [ref=e876]:
+                      - generic [ref=e877]:
+                        - img [ref=e879]
+                        - generic [ref=e881]: Bin A1(Warehouse > Shelf A > Bin A1)
+                      - generic [ref=e882]:
+                        - button "Edit" [ref=e883] [cursor=pointer]
+                        - button "Delete" [ref=e884] [cursor=pointer]
+                    - generic [ref=e886]:
+                      - generic [ref=e887]:
+                        - img [ref=e889]
+                        - generic [ref=e891]: Bin A2(Warehouse > Shelf A > Bin A2)
+                      - generic [ref=e892]:
+                        - button "Edit" [ref=e893] [cursor=pointer]
+                        - button "Delete" [ref=e894] [cursor=pointer]
+                - generic [ref=e895]:
+                  - generic [ref=e897]:
+                    - generic [ref=e898]:
+                      - img [ref=e900]
+                      - generic [ref=e902]: Shelf B(Warehouse > Shelf B)
+                    - generic [ref=e903]:
+                      - button "+ Add Child" [ref=e904] [cursor=pointer]
+                      - button "Edit" [ref=e905] [cursor=pointer]
+                      - button "Delete" [ref=e906] [cursor=pointer]
+                  - generic [ref=e908]:
+                    - generic [ref=e910]:
+                      - generic [ref=e911]:
+                        - img [ref=e913]
+                        - generic [ref=e915]: Bin B1(Warehouse > Shelf B > Bin B1)
+                      - generic [ref=e916]:
+                        - button "Edit" [ref=e917] [cursor=pointer]
+                        - button "Delete" [ref=e918] [cursor=pointer]
+                    - generic [ref=e920]:
+                      - generic [ref=e921]:
+                        - img [ref=e923]
+                        - generic [ref=e925]: Bin B2(Warehouse > Shelf B > Bin B2)
+                      - generic [ref=e926]:
+                        - button "Edit" [ref=e927] [cursor=pointer]
+                        - button "Delete" [ref=e928] [cursor=pointer]
+                - generic [ref=e931]:
+                  - generic [ref=e932]:
+                    - img [ref=e934]
+                    - generic [ref=e936]: Cold Storage(Warehouse > Cold Storage)
+                  - generic [ref=e937]:
+                    - button "+ Add Child" [ref=e938] [cursor=pointer]
+                    - button "Edit" [ref=e939] [cursor=pointer]
+                    - button "Delete" [ref=e940] [cursor=pointer]
+```

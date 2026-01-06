@@ -55,7 +55,7 @@ class ItemAvailableQuantityTest extends TestCase
         $locationA = Location::factory()->create();
         $locationB = Location::factory()->create();
         $user = User::factory()->create();
-        
+
         $item = $locationA->items()->create([
             'name' => 'Test Item',
             'quantity_on_hand' => 100,
@@ -78,6 +78,7 @@ class ItemAvailableQuantityTest extends TestCase
             'transfer_type' => 'permanent',
         ]);
 
+        // Pending transfers should reduce available quantity to prevent overbooking
         $this->assertEquals(80, $item->fresh()->available_quantity);
         $this->assertEquals(0, $item->fresh()->checked_out_quantity);
         $this->assertEquals(20, $item->fresh()->pending_transfer_quantity);
@@ -292,7 +293,7 @@ class ItemAvailableQuantityTest extends TestCase
             'expected_return_at' => now()->addDays(7),
         ]);
 
-        // Pending loans should reduce available quantity
+        // Pending loans should reduce available quantity to prevent overbooking
         $this->assertEquals(85, $item->fresh()->available_quantity);
         $this->assertEquals(15, $item->fresh()->pending_transfer_quantity);
     }
@@ -381,7 +382,7 @@ class ItemAvailableQuantityTest extends TestCase
             'transfer_type' => 'permanent',
         ]);
 
-        // Available = 100 - 20 - 15 = 65
+        // Available = 100 - 20 (first pending) - 15 (second pending) = 65
         $this->assertEquals(65, $item->fresh()->available_quantity);
         $this->assertEquals(35, $item->fresh()->pending_transfer_quantity);
     }

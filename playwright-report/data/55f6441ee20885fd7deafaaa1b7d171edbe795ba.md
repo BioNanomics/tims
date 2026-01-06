@@ -1,0 +1,285 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e4]:
+  - navigation [ref=e5]:
+    - generic [ref=e7]:
+      - generic [ref=e8]:
+        - link [ref=e10] [cursor=pointer]:
+          - /url: http://localhost:8080/dashboard
+          - img [ref=e12]
+        - generic [ref=e20]:
+          - link "Dashboard" [ref=e21] [cursor=pointer]:
+            - /url: http://localhost:8080/dashboard
+          - generic [ref=e23]:
+            - link "Central Supply" [ref=e24] [cursor=pointer]:
+              - /url: http://localhost:8080/locations/1
+              - img [ref=e25]
+              - generic [ref=e28]: Central Supply
+            - button "Toggle location menu" [ref=e29] [cursor=pointer]:
+              - img [ref=e30]
+          - link "Notifications 9" [ref=e32] [cursor=pointer]:
+            - /url: http://localhost:8080/notifications
+            - generic [ref=e33]:
+              - generic [ref=e34]: Notifications
+              - generic [ref=e35]: "9"
+          - link "Admin" [ref=e36] [cursor=pointer]:
+            - /url: http://localhost:8080/admin/global-vendor-requests
+      - generic [ref=e37]:
+        - button "Search items... ⌘K" [ref=e38] [cursor=pointer]:
+          - img [ref=e39]
+          - generic [ref=e41]: Search items...
+          - generic [ref=e42]: ⌘K
+        - button "System Admin" [ref=e47] [cursor=pointer]:
+          - text: System Admin
+          - img [ref=e48]
+  - banner [ref=e50]:
+    - generic [ref=e52]:
+      - link [ref=e53] [cursor=pointer]:
+        - /url: http://localhost:8080/locations/1/items
+        - img [ref=e54]
+      - heading "Create Item" [level=2] [ref=e56]
+  - main [ref=e57]:
+    - generic [ref=e61]:
+      - generic [ref=e62]:
+        - generic [ref=e63]:
+          - generic [ref=e64]: Name
+          - textbox "Name" [active] [ref=e65]
+        - generic [ref=e66]:
+          - generic [ref=e67]: SKU (Optional)
+          - textbox "SKU (Optional)" [ref=e68]
+        - generic [ref=e69]:
+          - generic [ref=e70]: Price (Optional)
+          - spinbutton "Price (Optional)" [ref=e71]
+          - paragraph [ref=e72]: Transfer price charged to other locations
+        - generic [ref=e73]:
+          - generic [ref=e74]: Cost (Optional)
+          - spinbutton "Cost (Optional)" [ref=e75]
+          - paragraph [ref=e76]: Purchase cost from vendors
+        - generic [ref=e77]:
+          - generic [ref=e78]: Quantity on Hand
+          - spinbutton "Quantity on Hand" [ref=e79]
+        - generic [ref=e80]:
+          - generic [ref=e81]: Restock Threshold (Optional)
+          - spinbutton "Restock Threshold (Optional)" [ref=e82]
+        - generic [ref=e84]:
+          - generic [ref=e85]: Storage Location (Optional)
+          - generic [ref=e87]:
+            - generic [ref=e90] [cursor=pointer]:
+              - checkbox "Building 1767640539638" [ref=e91]
+              - generic [ref=e92]: Building 1767640539638
+            - generic [ref=e95] [cursor=pointer]:
+              - checkbox "Building 1767640661129" [ref=e96]
+              - generic [ref=e97]: Building 1767640661129
+            - generic [ref=e100] [cursor=pointer]:
+              - checkbox "Building 1767640781414" [ref=e101]
+              - generic [ref=e102]: Building 1767640781414
+            - generic [ref=e105] [cursor=pointer]:
+              - checkbox "Building 1767672717757" [ref=e106]
+              - generic [ref=e107]: Building 1767672717757
+            - generic [ref=e110] [cursor=pointer]:
+              - checkbox "Building 1767672905435" [ref=e111]
+              - generic [ref=e112]: Building 1767672905435
+            - generic [ref=e115] [cursor=pointer]:
+              - checkbox "Building 1767673076647" [ref=e116]
+              - generic [ref=e117]: Building 1767673076647
+            - generic [ref=e120] [cursor=pointer]:
+              - checkbox "Building 1767673467566" [ref=e121]
+              - generic [ref=e122]: Building 1767673467566
+            - generic [ref=e125] [cursor=pointer]:
+              - checkbox "Building 1767675083936" [ref=e126]
+              - generic [ref=e127]: Building 1767675083936
+            - generic [ref=e130] [cursor=pointer]:
+              - checkbox "Building 1767675287828" [ref=e131]
+              - generic [ref=e132]: Building 1767675287828
+            - generic [ref=e135] [cursor=pointer]:
+              - checkbox "Building 1767675470934" [ref=e136]
+              - generic [ref=e137]: Building 1767675470934
+            - generic [ref=e140] [cursor=pointer]:
+              - checkbox "Building 1767676590554" [ref=e141]
+              - generic [ref=e142]: Building 1767676590554
+            - generic [ref=e145] [cursor=pointer]:
+              - checkbox "Original 1767640536788" [ref=e146]
+              - generic [ref=e147]: Original 1767640536788
+            - generic [ref=e150] [cursor=pointer]:
+              - checkbox "Original 1767640660069" [ref=e151]
+              - generic [ref=e152]: Original 1767640660069
+            - generic [ref=e155] [cursor=pointer]:
+              - checkbox "Original 1767640778959" [ref=e156]
+              - generic [ref=e157]: Original 1767640778959
+            - generic [ref=e160] [cursor=pointer]:
+              - checkbox "Original 1767672714940" [ref=e161]
+              - generic [ref=e162]: Original 1767672714940
+            - generic [ref=e165] [cursor=pointer]:
+              - checkbox "Original 1767672903918" [ref=e166]
+              - generic [ref=e167]: Original 1767672903918
+            - generic [ref=e170] [cursor=pointer]:
+              - checkbox "Original 1767673076666" [ref=e171]
+              - generic [ref=e172]: Original 1767673076666
+            - generic [ref=e175] [cursor=pointer]:
+              - checkbox "Original 1767673294485" [ref=e176]
+              - generic [ref=e177]: Original 1767673294485
+            - generic [ref=e180] [cursor=pointer]:
+              - checkbox "Original 1767673466187" [ref=e181]
+              - generic [ref=e182]: Original 1767673466187
+            - generic [ref=e185] [cursor=pointer]:
+              - checkbox "Original 1767675082629" [ref=e186]
+              - generic [ref=e187]: Original 1767675082629
+            - generic [ref=e190] [cursor=pointer]:
+              - checkbox "Original 1767675286201" [ref=e191]
+              - generic [ref=e192]: Original 1767675286201
+            - generic [ref=e195] [cursor=pointer]:
+              - checkbox "Original 1767675470984" [ref=e196]
+              - generic [ref=e197]: Original 1767675470984
+            - generic [ref=e200] [cursor=pointer]:
+              - checkbox "Original 1767676590565" [ref=e201]
+              - generic [ref=e202]: Original 1767676590565
+            - generic [ref=e205] [cursor=pointer]:
+              - checkbox "Parent 1767640536755" [ref=e206]
+              - generic [ref=e207]: Parent 1767640536755
+            - generic [ref=e210] [cursor=pointer]:
+              - checkbox "Parent 1767640658035" [ref=e211]
+              - generic [ref=e212]: Parent 1767640658035
+            - generic [ref=e215] [cursor=pointer]:
+              - checkbox "Parent 1767640778839" [ref=e216]
+              - generic [ref=e217]: Parent 1767640778839
+            - generic [ref=e220] [cursor=pointer]:
+              - checkbox "Parent 1767672714918" [ref=e221]
+              - generic [ref=e222]: Parent 1767672714918
+            - generic [ref=e225] [cursor=pointer]:
+              - checkbox "Parent 1767672901597" [ref=e226]
+              - generic [ref=e227]: Parent 1767672901597
+            - generic [ref=e230] [cursor=pointer]:
+              - checkbox "Parent 1767673074706" [ref=e231]
+              - generic [ref=e232]: Parent 1767673074706
+            - generic [ref=e235] [cursor=pointer]:
+              - checkbox "Parent 1767673294488" [ref=e236]
+              - generic [ref=e237]: Parent 1767673294488
+            - generic [ref=e240] [cursor=pointer]:
+              - checkbox "Parent 1767673466188" [ref=e241]
+              - generic [ref=e242]: Parent 1767673466188
+            - generic [ref=e245] [cursor=pointer]:
+              - checkbox "Parent 1767675082629" [ref=e246]
+              - generic [ref=e247]: Parent 1767675082629
+            - generic [ref=e250] [cursor=pointer]:
+              - checkbox "Parent 1767675285209" [ref=e251]
+              - generic [ref=e252]: Parent 1767675285209
+            - generic [ref=e255] [cursor=pointer]:
+              - checkbox "Parent 1767675468559" [ref=e256]
+              - generic [ref=e257]: Parent 1767675468559
+            - generic [ref=e260] [cursor=pointer]:
+              - checkbox "Parent 1767676588850" [ref=e261]
+              - generic [ref=e262]: Parent 1767676588850
+            - generic [ref=e265] [cursor=pointer]:
+              - checkbox "ToDelete 1767640539556" [ref=e266]
+              - generic [ref=e267]: ToDelete 1767640539556
+            - generic [ref=e270] [cursor=pointer]:
+              - checkbox "ToDelete 1767640661032" [ref=e271]
+              - generic [ref=e272]: ToDelete 1767640661032
+            - generic [ref=e275] [cursor=pointer]:
+              - checkbox "ToDelete 1767640781373" [ref=e276]
+              - generic [ref=e277]: ToDelete 1767640781373
+            - generic [ref=e280] [cursor=pointer]:
+              - checkbox "ToDelete 1767672714941" [ref=e281]
+              - generic [ref=e282]: ToDelete 1767672714941
+            - generic [ref=e285] [cursor=pointer]:
+              - checkbox "ToDelete 1767672904203" [ref=e286]
+              - generic [ref=e287]: ToDelete 1767672904203
+            - generic [ref=e290] [cursor=pointer]:
+              - checkbox "ToDelete 1767673076677" [ref=e291]
+              - generic [ref=e292]: ToDelete 1767673076677
+            - generic [ref=e295] [cursor=pointer]:
+              - checkbox "ToDelete 1767673467552" [ref=e296]
+              - generic [ref=e297]: ToDelete 1767673467552
+            - generic [ref=e300] [cursor=pointer]:
+              - checkbox "ToDelete 1767675083936" [ref=e301]
+              - generic [ref=e302]: ToDelete 1767675083936
+            - generic [ref=e305] [cursor=pointer]:
+              - checkbox "ToDelete 1767675287817" [ref=e306]
+              - generic [ref=e307]: ToDelete 1767675287817
+            - generic [ref=e310] [cursor=pointer]:
+              - checkbox "ToDelete 1767675471001" [ref=e311]
+              - generic [ref=e312]: ToDelete 1767675471001
+            - generic [ref=e315] [cursor=pointer]:
+              - checkbox "ToDelete 1767676590542" [ref=e316]
+              - generic [ref=e317]: ToDelete 1767676590542
+            - generic [ref=e320] [cursor=pointer]:
+              - checkbox "Warehouse 1767640535760" [ref=e321]
+              - generic [ref=e322]: Warehouse 1767640535760
+            - generic [ref=e325] [cursor=pointer]:
+              - checkbox "Warehouse 1767640656626" [ref=e326]
+              - generic [ref=e327]: Warehouse 1767640656626
+            - generic [ref=e330] [cursor=pointer]:
+              - checkbox "Warehouse 1767640777857" [ref=e331]
+              - generic [ref=e332]: Warehouse 1767640777857
+            - generic [ref=e335] [cursor=pointer]:
+              - checkbox "Warehouse 1767672713236" [ref=e336]
+              - generic [ref=e337]: Warehouse 1767672713236
+            - generic [ref=e340] [cursor=pointer]:
+              - checkbox "Warehouse 1767672898846" [ref=e341]
+              - generic [ref=e342]: Warehouse 1767672898846
+            - generic [ref=e345] [cursor=pointer]:
+              - checkbox "Warehouse 1767673073428" [ref=e346]
+              - generic [ref=e347]: Warehouse 1767673073428
+            - generic [ref=e350] [cursor=pointer]:
+              - checkbox "Warehouse 1767673292700" [ref=e351]
+              - generic [ref=e352]: Warehouse 1767673292700
+            - generic [ref=e355] [cursor=pointer]:
+              - checkbox "Warehouse 1767673464420" [ref=e356]
+              - generic [ref=e357]: Warehouse 1767673464420
+            - generic [ref=e360] [cursor=pointer]:
+              - checkbox "Warehouse 1767675081203" [ref=e361]
+              - generic [ref=e362]: Warehouse 1767675081203
+            - generic [ref=e365] [cursor=pointer]:
+              - checkbox "Warehouse 1767675283840" [ref=e366]
+              - generic [ref=e367]: Warehouse 1767675283840
+            - generic [ref=e370] [cursor=pointer]:
+              - checkbox "Warehouse 1767675467407" [ref=e371]
+              - generic [ref=e372]: Warehouse 1767675467407
+            - generic [ref=e375] [cursor=pointer]:
+              - checkbox "Warehouse 1767676587345" [ref=e376]
+              - generic [ref=e377]: Warehouse 1767676587345
+            - generic [ref=e379]:
+              - button [ref=e380] [cursor=pointer]:
+                - img [ref=e381]
+              - generic [ref=e383] [cursor=pointer]:
+                - checkbox "Warehouse (3)" [ref=e384]
+                - generic [ref=e385]: Warehouse
+                - generic [ref=e386]: (3)
+      - generic [ref=e387]:
+        - generic [ref=e388]:
+          - generic [ref=e389]: Vendors (Optional)
+          - button "+ Add Vendor" [ref=e390] [cursor=pointer]
+        - generic [ref=e391]: No vendors added. Click "Add Vendor" to associate vendors with this item.
+      - generic [ref=e392]:
+        - generic [ref=e393]: Categories (Optional)
+        - generic [ref=e394]:
+          - generic [ref=e396]:
+            - button "Expand Electronics" [ref=e397] [cursor=pointer]:
+              - img [ref=e398]
+            - generic [ref=e400] [cursor=pointer]:
+              - checkbox "Electronics (3)" [ref=e401]
+              - generic [ref=e402]: Electronics
+              - generic [ref=e403]: (3)
+          - generic [ref=e405]:
+            - button "Expand Mechanical" [ref=e406] [cursor=pointer]:
+              - img [ref=e407]
+            - generic [ref=e409] [cursor=pointer]:
+              - checkbox "Mechanical (3)" [ref=e410]
+              - generic [ref=e411]: Mechanical
+              - generic [ref=e412]: (3)
+          - generic [ref=e415] [cursor=pointer]:
+            - checkbox "Pneumatics" [ref=e416]
+            - generic [ref=e417]: Pneumatics
+      - generic [ref=e418]:
+        - generic [ref=e419]: Notes (Optional)
+        - textbox "Notes (Optional)" [ref=e420]
+      - generic [ref=e421]:
+        - checkbox "Consumable Item" [checked] [ref=e422]
+        - generic [ref=e423]: Consumable Item
+      - generic [ref=e424]:
+        - link "Cancel" [ref=e425] [cursor=pointer]:
+          - /url: http://localhost:8080/locations/1/items
+          - button "Cancel" [ref=e426]
+        - button "Create Item" [ref=e427] [cursor=pointer]
+```

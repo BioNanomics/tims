@@ -1,0 +1,62 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e4]:
+  - navigation [ref=e5]:
+    - generic [ref=e7]:
+      - link [ref=e10]:
+        - /url: http://localhost:8080/dashboard
+        - img [ref=e12]
+      - generic [ref=e19]:
+        - generic [ref=e20]:
+          - button "Search items" [ref=e21] [cursor=pointer]:
+            - img [ref=e22]
+          - button "Scan barcode" [ref=e24] [cursor=pointer]:
+            - img [ref=e25]
+        - button [ref=e27] [cursor=pointer]:
+          - img [ref=e28]
+  - banner [ref=e30]:
+    - generic [ref=e33]:
+      - link [ref=e34]:
+        - /url: http://localhost:8080/locations/2/items
+        - img [ref=e35]
+      - heading "Import Items - Team Alpha" [level=2] [ref=e37]
+  - main [ref=e38]:
+    - generic [ref=e40]:
+      - navigation "Progress" [ref=e41]:
+        - list [ref=e42]:
+          - listitem [ref=e43]:
+            - img [ref=e47]
+            - generic [ref=e49]: Upload
+          - listitem [ref=e50]:
+            - img [ref=e54]
+            - generic [ref=e56]: Map Columns
+          - listitem [ref=e57]:
+            - img [ref=e61]
+            - generic [ref=e63]: Validate
+          - listitem [ref=e64]:
+            - generic [ref=e69]: Preview
+          - listitem [ref=e70]:
+            - generic [ref=e73]: Complete
+      - generic [ref=e76]:
+        - heading "Preview Import" [level=3] [ref=e77]
+        - paragraph [ref=e78]: Review what will be created and updated before confirming the import.
+        - generic [ref=e79]:
+          - generic [ref=e80]:
+            - generic [ref=e81]:
+              - generic [ref=e82]: "3"
+              - generic [ref=e83]: Total Items
+            - generic [ref=e84] [cursor=pointer]:
+              - generic [ref=e85]: "0"
+              - generic [ref=e86]: New Items
+            - generic [ref=e87] [cursor=pointer]:
+              - generic [ref=e88]: "3"
+              - generic [ref=e89]: Updates
+          - generic [ref=e90]:
+            - heading "New Items to Create" [level=4] [ref=e91]
+            - generic [ref=e92]: No new items will be created.
+        - generic [ref=e93]:
+          - button "Cancel" [ref=e94] [cursor=pointer]
+          - button "Confirm Import" [ref=e95] [cursor=pointer]:
+            - generic [ref=e96]: Confirm Import
+```

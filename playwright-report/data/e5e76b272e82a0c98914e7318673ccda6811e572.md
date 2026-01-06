@@ -1,0 +1,1142 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e3]:
+  - generic [ref=e6]:
+    - img [ref=e8]
+    - paragraph [ref=e11]: Vendor "E2E Approve Vendor 1767676861254" has been approved as a global vendor.
+    - button "Dismiss" [ref=e13] [cursor=pointer]:
+      - generic [ref=e14]: Dismiss
+      - img [ref=e15]
+  - generic [ref=e17]:
+    - navigation [ref=e18]:
+      - generic [ref=e20]:
+        - generic [ref=e21]:
+          - link [ref=e23]:
+            - /url: http://localhost:8080/dashboard
+            - img [ref=e25]
+          - generic [ref=e32]:
+            - link "Dashboard" [ref=e33]:
+              - /url: http://localhost:8080/dashboard
+            - generic [ref=e35]:
+              - generic [ref=e36]:
+                - img [ref=e37]
+                - generic [ref=e40]: Locations
+              - button "Toggle location menu" [ref=e41] [cursor=pointer]:
+                - img [ref=e42]
+            - link "Notifications 9" [ref=e44]:
+              - /url: http://localhost:8080/notifications
+              - generic [ref=e45]:
+                - generic [ref=e46]: Notifications
+                - generic [ref=e47]: "9"
+            - link "Admin" [ref=e48]:
+              - /url: http://localhost:8080/admin/global-vendor-requests
+        - generic [ref=e49]:
+          - button "Search items... ⌘K" [ref=e50] [cursor=pointer]:
+            - img [ref=e51]
+            - generic [ref=e53]: Search items...
+            - generic [ref=e54]: ⌘K
+          - button "System Admin" [ref=e59] [cursor=pointer]:
+            - text: System Admin
+            - img [ref=e60]
+    - banner [ref=e62]:
+      - heading "Global Vendor Management" [level=2] [ref=e64]
+    - main [ref=e65]:
+      - generic [ref=e67]:
+        - generic [ref=e69]:
+          - heading "Pending Approval Requests (18)" [level=3] [ref=e70]
+          - table [ref=e72]:
+            - rowgroup [ref=e73]:
+              - row "Vendor Location Requested By Requested At Actions" [ref=e74]:
+                - columnheader "Vendor" [ref=e75]
+                - columnheader "Location" [ref=e76]
+                - columnheader "Requested By" [ref=e77]
+                - columnheader "Requested At" [ref=e78]
+                - columnheader "Actions" [ref=e79]
+            - rowgroup [ref=e80]:
+              - row "E2E Pending Vendor 1767640459726 https://e2etestpending.com Team Alpha Alpha Owner team1-owner@tims.local Jan 5, 2026 at 02:14 PM Approve Reject" [ref=e81]:
+                - cell "E2E Pending Vendor 1767640459726 https://e2etestpending.com" [ref=e82]:
+                  - link "E2E Pending Vendor 1767640459726" [ref=e83]:
+                    - /url: http://localhost:8080/vendors/6
+                  - generic [ref=e84]: https://e2etestpending.com
+                - cell "Team Alpha" [ref=e85]
+                - cell "Alpha Owner team1-owner@tims.local" [ref=e86]:
+                  - text: Alpha Owner
+                  - generic [ref=e87]: team1-owner@tims.local
+                - cell "Jan 5, 2026 at 02:14 PM" [ref=e88]
+                - cell "Approve Reject" [ref=e89]:
+                  - button "Approve" [ref=e90] [cursor=pointer]
+                  - button "Reject" [ref=e91] [cursor=pointer]
+              - row "E2E Pending Vendor 1767640579568 https://e2etestpending.com Team Alpha Alpha Owner team1-owner@tims.local Jan 5, 2026 at 02:16 PM Approve Reject" [ref=e92]:
+                - cell "E2E Pending Vendor 1767640579568 https://e2etestpending.com" [ref=e93]:
+                  - link "E2E Pending Vendor 1767640579568" [ref=e94]:
+                    - /url: http://localhost:8080/vendors/14
+                  - generic [ref=e95]: https://e2etestpending.com
+                - cell "Team Alpha" [ref=e96]
+                - cell "Alpha Owner team1-owner@tims.local" [ref=e97]:
+                  - text: Alpha Owner
+                  - generic [ref=e98]: team1-owner@tims.local
+                - cell "Jan 5, 2026 at 02:16 PM" [ref=e99]
+                - cell "Approve Reject" [ref=e100]:
+                  - button "Approve" [ref=e101] [cursor=pointer]
+                  - button "Reject" [ref=e102] [cursor=pointer]
+              - row "E2E Pending Vendor 1767640703999 https://e2etestpending.com Team Alpha Alpha Owner team1-owner@tims.local Jan 5, 2026 at 02:18 PM Approve Reject" [ref=e103]:
+                - cell "E2E Pending Vendor 1767640703999 https://e2etestpending.com" [ref=e104]:
+                  - link "E2E Pending Vendor 1767640703999" [ref=e105]:
+                    - /url: http://localhost:8080/vendors/22
+                  - generic [ref=e106]: https://e2etestpending.com
+                - cell "Team Alpha" [ref=e107]
+                - cell "Alpha Owner team1-owner@tims.local" [ref=e108]:
+                  - text: Alpha Owner
+                  - generic [ref=e109]: team1-owner@tims.local
+                - cell "Jan 5, 2026 at 02:18 PM" [ref=e110]
+                - cell "Approve Reject" [ref=e111]:
+                  - button "Approve" [ref=e112] [cursor=pointer]
+                  - button "Reject" [ref=e113] [cursor=pointer]
+              - row "E2E Pending Vendor 1767640819692 https://e2etestpending.com Team Alpha Alpha Owner team1-owner@tims.local Jan 5, 2026 at 02:20 PM Approve Reject" [ref=e114]:
+                - cell "E2E Pending Vendor 1767640819692 https://e2etestpending.com" [ref=e115]:
+                  - link "E2E Pending Vendor 1767640819692" [ref=e116]:
+                    - /url: http://localhost:8080/vendors/30
+                  - generic [ref=e117]: https://e2etestpending.com
+                - cell "Team Alpha" [ref=e118]
+                - cell "Alpha Owner team1-owner@tims.local" [ref=e119]:
+                  - text: Alpha Owner
+                  - generic [ref=e120]: team1-owner@tims.local
+                - cell "Jan 5, 2026 at 02:20 PM" [ref=e121]
+                - cell "Approve Reject" [ref=e122]:
+                  - button "Approve" [ref=e123] [cursor=pointer]
+                  - button "Reject" [ref=e124] [cursor=pointer]
+              - row "E2E Pending Vendor 1767641159906 https://e2etestpending.com Team Alpha Alpha Owner team1-owner@tims.local Jan 5, 2026 at 02:26 PM Approve Reject" [ref=e125]:
+                - cell "E2E Pending Vendor 1767641159906 https://e2etestpending.com" [ref=e126]:
+                  - link "E2E Pending Vendor 1767641159906" [ref=e127]:
+                    - /url: http://localhost:8080/vendors/37
+                  - generic [ref=e128]: https://e2etestpending.com
+                - cell "Team Alpha" [ref=e129]
+                - cell "Alpha Owner team1-owner@tims.local" [ref=e130]:
+                  - text: Alpha Owner
+                  - generic [ref=e131]: team1-owner@tims.local
+                - cell "Jan 5, 2026 at 02:26 PM" [ref=e132]
+                - cell "Approve Reject" [ref=e133]:
+                  - button "Approve" [ref=e134] [cursor=pointer]
+                  - button "Reject" [ref=e135] [cursor=pointer]
+              - row "E2E Pending Vendor 1767672604852 https://e2etestpending.com Team Alpha Alpha Owner team1-owner@tims.local Jan 5, 2026 at 11:10 PM Approve Reject" [ref=e136]:
+                - cell "E2E Pending Vendor 1767672604852 https://e2etestpending.com" [ref=e137]:
+                  - link "E2E Pending Vendor 1767672604852" [ref=e138]:
+                    - /url: http://localhost:8080/vendors/42
+                  - generic [ref=e139]: https://e2etestpending.com
+                - cell "Team Alpha" [ref=e140]
+                - cell "Alpha Owner team1-owner@tims.local" [ref=e141]:
+                  - text: Alpha Owner
+                  - generic [ref=e142]: team1-owner@tims.local
+                - cell "Jan 5, 2026 at 11:10 PM" [ref=e143]
+                - cell "Approve Reject" [ref=e144]:
+                  - button "Approve" [ref=e145] [cursor=pointer]
+                  - button "Reject" [ref=e146] [cursor=pointer]
+              - row "E2E Pending Vendor 1767672779391 https://e2etestpending.com Team Alpha Alpha Owner team1-owner@tims.local Jan 5, 2026 at 11:13 PM Approve Reject" [ref=e147]:
+                - cell "E2E Pending Vendor 1767672779391 https://e2etestpending.com" [ref=e148]:
+                  - link "E2E Pending Vendor 1767672779391" [ref=e149]:
+                    - /url: http://localhost:8080/vendors/50
+                  - generic [ref=e150]: https://e2etestpending.com
+                - cell "Team Alpha" [ref=e151]
+                - cell "Alpha Owner team1-owner@tims.local" [ref=e152]:
+                  - text: Alpha Owner
+                  - generic [ref=e153]: team1-owner@tims.local
+                - cell "Jan 5, 2026 at 11:13 PM" [ref=e154]
+                - cell "Approve Reject" [ref=e155]:
+                  - button "Approve" [ref=e156] [cursor=pointer]
+                  - button "Reject" [ref=e157] [cursor=pointer]
+              - row "E2E Pending Vendor 1767672970992 https://e2etestpending.com Team Alpha Alpha Owner team1-owner@tims.local Jan 5, 2026 at 11:16 PM Approve Reject" [ref=e158]:
+                - cell "E2E Pending Vendor 1767672970992 https://e2etestpending.com" [ref=e159]:
+                  - link "E2E Pending Vendor 1767672970992" [ref=e160]:
+                    - /url: http://localhost:8080/vendors/58
+                  - generic [ref=e161]: https://e2etestpending.com
+                - cell "Team Alpha" [ref=e162]
+                - cell "Alpha Owner team1-owner@tims.local" [ref=e163]:
+                  - text: Alpha Owner
+                  - generic [ref=e164]: team1-owner@tims.local
+                - cell "Jan 5, 2026 at 11:16 PM" [ref=e165]
+                - cell "Approve Reject" [ref=e166]:
+                  - button "Approve" [ref=e167] [cursor=pointer]
+                  - button "Reject" [ref=e168] [cursor=pointer]
+              - row "E2E Pending Vendor 1767673133845 https://e2etestpending.com Team Alpha Alpha Owner team1-owner@tims.local Jan 5, 2026 at 11:18 PM Approve Reject" [ref=e169]:
+                - cell "E2E Pending Vendor 1767673133845 https://e2etestpending.com" [ref=e170]:
+                  - link "E2E Pending Vendor 1767673133845" [ref=e171]:
+                    - /url: http://localhost:8080/vendors/66
+                  - generic [ref=e172]: https://e2etestpending.com
+                - cell "Team Alpha" [ref=e173]
+                - cell "Alpha Owner team1-owner@tims.local" [ref=e174]:
+                  - text: Alpha Owner
+                  - generic [ref=e175]: team1-owner@tims.local
+                - cell "Jan 5, 2026 at 11:18 PM" [ref=e176]
+                - cell "Approve Reject" [ref=e177]:
+                  - button "Approve" [ref=e178] [cursor=pointer]
+                  - button "Reject" [ref=e179] [cursor=pointer]
+              - row "E2E Pending Vendor 1767673180741 https://e2etestpending.com Team Alpha Alpha Owner team1-owner@tims.local Jan 5, 2026 at 11:19 PM Approve Reject" [ref=e180]:
+                - cell "E2E Pending Vendor 1767673180741 https://e2etestpending.com" [ref=e181]:
+                  - link "E2E Pending Vendor 1767673180741" [ref=e182]:
+                    - /url: http://localhost:8080/vendors/71
+                  - generic [ref=e183]: https://e2etestpending.com
+                - cell "Team Alpha" [ref=e184]
+                - cell "Alpha Owner team1-owner@tims.local" [ref=e185]:
+                  - text: Alpha Owner
+                  - generic [ref=e186]: team1-owner@tims.local
+                - cell "Jan 5, 2026 at 11:19 PM" [ref=e187]
+                - cell "Approve Reject" [ref=e188]:
+                  - button "Approve" [ref=e189] [cursor=pointer]
+                  - button "Reject" [ref=e190] [cursor=pointer]
+              - row "E2E Pending Vendor 1767673355489 https://e2etestpending.com Team Alpha Alpha Owner team1-owner@tims.local Jan 5, 2026 at 11:22 PM Approve Reject" [ref=e191]:
+                - cell "E2E Pending Vendor 1767673355489 https://e2etestpending.com" [ref=e192]:
+                  - link "E2E Pending Vendor 1767673355489" [ref=e193]:
+                    - /url: http://localhost:8080/vendors/77
+                  - generic [ref=e194]: https://e2etestpending.com
+                - cell "Team Alpha" [ref=e195]
+                - cell "Alpha Owner team1-owner@tims.local" [ref=e196]:
+                  - text: Alpha Owner
+                  - generic [ref=e197]: team1-owner@tims.local
+                - cell "Jan 5, 2026 at 11:22 PM" [ref=e198]
+                - cell "Approve Reject" [ref=e199]:
+                  - button "Approve" [ref=e200] [cursor=pointer]
+                  - button "Reject" [ref=e201] [cursor=pointer]
+              - row "E2E Pending Vendor 1767674957656 https://e2etestpending.com Team Alpha Alpha Owner team1-owner@tims.local Jan 5, 2026 at 11:49 PM Approve Reject" [ref=e202]:
+                - cell "E2E Pending Vendor 1767674957656 https://e2etestpending.com" [ref=e203]:
+                  - link "E2E Pending Vendor 1767674957656" [ref=e204]:
+                    - /url: http://localhost:8080/vendors/85
+                  - generic [ref=e205]: https://e2etestpending.com
+                - cell "Team Alpha" [ref=e206]
+                - cell "Alpha Owner team1-owner@tims.local" [ref=e207]:
+                  - text: Alpha Owner
+                  - generic [ref=e208]: team1-owner@tims.local
+                - cell "Jan 5, 2026 at 11:49 PM" [ref=e209]
+                - cell "Approve Reject" [ref=e210]:
+                  - button "Approve" [ref=e211] [cursor=pointer]
+                  - button "Reject" [ref=e212] [cursor=pointer]
+              - row "E2E Pending Vendor 1767675147558 https://e2etestpending.com Team Alpha Alpha Owner team1-owner@tims.local Jan 5, 2026 at 11:52 PM Approve Reject" [ref=e213]:
+                - cell "E2E Pending Vendor 1767675147558 https://e2etestpending.com" [ref=e214]:
+                  - link "E2E Pending Vendor 1767675147558" [ref=e215]:
+                    - /url: http://localhost:8080/vendors/94
+                  - generic [ref=e216]: https://e2etestpending.com
+                - cell "Team Alpha" [ref=e217]
+                - cell "Alpha Owner team1-owner@tims.local" [ref=e218]:
+                  - text: Alpha Owner
+                  - generic [ref=e219]: team1-owner@tims.local
+                - cell "Jan 5, 2026 at 11:52 PM" [ref=e220]
+                - cell "Approve Reject" [ref=e221]:
+                  - button "Approve" [ref=e222] [cursor=pointer]
+                  - button "Reject" [ref=e223] [cursor=pointer]
+              - row "E2E Pending Vendor 1767675350600 https://e2etestpending.com Team Alpha Alpha Owner team1-owner@tims.local Jan 5, 2026 at 11:55 PM Approve Reject" [ref=e224]:
+                - cell "E2E Pending Vendor 1767675350600 https://e2etestpending.com" [ref=e225]:
+                  - link "E2E Pending Vendor 1767675350600" [ref=e226]:
+                    - /url: http://localhost:8080/vendors/103
+                  - generic [ref=e227]: https://e2etestpending.com
+                - cell "Team Alpha" [ref=e228]
+                - cell "Alpha Owner team1-owner@tims.local" [ref=e229]:
+                  - text: Alpha Owner
+                  - generic [ref=e230]: team1-owner@tims.local
+                - cell "Jan 5, 2026 at 11:55 PM" [ref=e231]
+                - cell "Approve Reject" [ref=e232]:
+                  - button "Approve" [ref=e233] [cursor=pointer]
+                  - button "Reject" [ref=e234] [cursor=pointer]
+              - row "E2E Pending Vendor 1767675530488 https://e2etestpending.com Team Alpha Alpha Owner team1-owner@tims.local Jan 5, 2026 at 11:58 PM Approve Reject" [ref=e235]:
+                - cell "E2E Pending Vendor 1767675530488 https://e2etestpending.com" [ref=e236]:
+                  - link "E2E Pending Vendor 1767675530488" [ref=e237]:
+                    - /url: http://localhost:8080/vendors/112
+                  - generic [ref=e238]: https://e2etestpending.com
+                - cell "Team Alpha" [ref=e239]
+                - cell "Alpha Owner team1-owner@tims.local" [ref=e240]:
+                  - text: Alpha Owner
+                  - generic [ref=e241]: team1-owner@tims.local
+                - cell "Jan 5, 2026 at 11:58 PM" [ref=e242]
+                - cell "Approve Reject" [ref=e243]:
+                  - button "Approve" [ref=e244] [cursor=pointer]
+                  - button "Reject" [ref=e245] [cursor=pointer]
+              - row "E2E Pending Vendor 1767676468226 https://e2etestpending.com Team Alpha Alpha Owner team1-owner@tims.local Jan 6, 2026 at 12:14 AM Approve Reject" [ref=e246]:
+                - cell "E2E Pending Vendor 1767676468226 https://e2etestpending.com" [ref=e247]:
+                  - link "E2E Pending Vendor 1767676468226" [ref=e248]:
+                    - /url: http://localhost:8080/vendors/116
+                  - generic [ref=e249]: https://e2etestpending.com
+                - cell "Team Alpha" [ref=e250]
+                - cell "Alpha Owner team1-owner@tims.local" [ref=e251]:
+                  - text: Alpha Owner
+                  - generic [ref=e252]: team1-owner@tims.local
+                - cell "Jan 6, 2026 at 12:14 AM" [ref=e253]
+                - cell "Approve Reject" [ref=e254]:
+                  - button "Approve" [ref=e255] [cursor=pointer]
+                  - button "Reject" [ref=e256] [cursor=pointer]
+              - row "E2E Pending Vendor 1767676657177 https://e2etestpending.com Team Alpha Alpha Owner team1-owner@tims.local Jan 6, 2026 at 12:17 AM Approve Reject" [ref=e257]:
+                - cell "E2E Pending Vendor 1767676657177 https://e2etestpending.com" [ref=e258]:
+                  - link "E2E Pending Vendor 1767676657177" [ref=e259]:
+                    - /url: http://localhost:8080/vendors/126
+                  - generic [ref=e260]: https://e2etestpending.com
+                - cell "Team Alpha" [ref=e261]
+                - cell "Alpha Owner team1-owner@tims.local" [ref=e262]:
+                  - text: Alpha Owner
+                  - generic [ref=e263]: team1-owner@tims.local
+                - cell "Jan 6, 2026 at 12:17 AM" [ref=e264]
+                - cell "Approve Reject" [ref=e265]:
+                  - button "Approve" [ref=e266] [cursor=pointer]
+                  - button "Reject" [ref=e267] [cursor=pointer]
+              - row "E2E Pending Vendor 1767676858840 https://e2etestpending.com Team Alpha Alpha Owner team1-owner@tims.local Jan 6, 2026 at 12:20 AM Approve Reject" [ref=e268]:
+                - cell "E2E Pending Vendor 1767676858840 https://e2etestpending.com" [ref=e269]:
+                  - link "E2E Pending Vendor 1767676858840" [ref=e270]:
+                    - /url: http://localhost:8080/vendors/136
+                  - generic [ref=e271]: https://e2etestpending.com
+                - cell "Team Alpha" [ref=e272]
+                - cell "Alpha Owner team1-owner@tims.local" [ref=e273]:
+                  - text: Alpha Owner
+                  - generic [ref=e274]: team1-owner@tims.local
+                - cell "Jan 6, 2026 at 12:20 AM" [ref=e275]
+                - cell "Approve Reject" [ref=e276]:
+                  - button "Approve" [ref=e277] [cursor=pointer]
+                  - button "Reject" [ref=e278] [cursor=pointer]
+        - generic [ref=e280]:
+          - heading "Global Vendors (100)" [level=3] [ref=e281]
+          - table [ref=e283]:
+            - rowgroup [ref=e284]:
+              - row "Vendor Name Website Actions" [ref=e285]:
+                - columnheader "Vendor Name" [ref=e286]
+                - columnheader "Website" [ref=e287]
+                - columnheader "Actions" [ref=e288]
+            - rowgroup [ref=e289]:
+              - row "AndyMark https://www.andymark.com Edit Revoke Global Status" [ref=e290]:
+                - cell "AndyMark" [ref=e291]:
+                  - link "AndyMark" [ref=e292]:
+                    - /url: http://localhost:8080/vendors/2
+                - cell "https://www.andymark.com" [ref=e293]:
+                  - link "https://www.andymark.com" [ref=e294]:
+                    - /url: https://www.andymark.com
+                - cell "Edit Revoke Global Status" [ref=e295]:
+                  - button "Edit" [ref=e296] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e297] [cursor=pointer]
+              - row "Duplicate Vendor 1767640466971 — Edit Revoke Global Status" [ref=e298]:
+                - cell "Duplicate Vendor 1767640466971" [ref=e299]:
+                  - link "Duplicate Vendor 1767640466971" [ref=e300]:
+                    - /url: http://localhost:8080/vendors/10
+                - cell "—" [ref=e301]
+                - cell "Edit Revoke Global Status" [ref=e302]:
+                  - button "Edit" [ref=e303] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e304] [cursor=pointer]
+              - row "Duplicate Vendor 1767640585287 — Edit Revoke Global Status" [ref=e305]:
+                - cell "Duplicate Vendor 1767640585287" [ref=e306]:
+                  - link "Duplicate Vendor 1767640585287" [ref=e307]:
+                    - /url: http://localhost:8080/vendors/18
+                - cell "—" [ref=e308]
+                - cell "Edit Revoke Global Status" [ref=e309]:
+                  - button "Edit" [ref=e310] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e311] [cursor=pointer]
+              - row "Duplicate Vendor 1767640710077 — Edit Revoke Global Status" [ref=e312]:
+                - cell "Duplicate Vendor 1767640710077" [ref=e313]:
+                  - link "Duplicate Vendor 1767640710077" [ref=e314]:
+                    - /url: http://localhost:8080/vendors/26
+                - cell "—" [ref=e315]
+                - cell "Edit Revoke Global Status" [ref=e316]:
+                  - button "Edit" [ref=e317] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e318] [cursor=pointer]
+              - row "Duplicate Vendor 1767640829280 — Edit Revoke Global Status" [ref=e319]:
+                - cell "Duplicate Vendor 1767640829280" [ref=e320]:
+                  - link "Duplicate Vendor 1767640829280" [ref=e321]:
+                    - /url: http://localhost:8080/vendors/33
+                - cell "—" [ref=e322]
+                - cell "Edit Revoke Global Status" [ref=e323]:
+                  - button "Edit" [ref=e324] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e325] [cursor=pointer]
+              - row "Duplicate Vendor 1767641169837 — Edit Revoke Global Status" [ref=e326]:
+                - cell "Duplicate Vendor 1767641169837" [ref=e327]:
+                  - link "Duplicate Vendor 1767641169837" [ref=e328]:
+                    - /url: http://localhost:8080/vendors/40
+                - cell "—" [ref=e329]
+                - cell "Edit Revoke Global Status" [ref=e330]:
+                  - button "Edit" [ref=e331] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e332] [cursor=pointer]
+              - row "Duplicate Vendor 1767672610566 — Edit Revoke Global Status" [ref=e333]:
+                - cell "Duplicate Vendor 1767672610566" [ref=e334]:
+                  - link "Duplicate Vendor 1767672610566" [ref=e335]:
+                    - /url: http://localhost:8080/vendors/46
+                - cell "—" [ref=e336]
+                - cell "Edit Revoke Global Status" [ref=e337]:
+                  - button "Edit" [ref=e338] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e339] [cursor=pointer]
+              - row "Duplicate Vendor 1767672785561 — Edit Revoke Global Status" [ref=e340]:
+                - cell "Duplicate Vendor 1767672785561" [ref=e341]:
+                  - link "Duplicate Vendor 1767672785561" [ref=e342]:
+                    - /url: http://localhost:8080/vendors/54
+                - cell "—" [ref=e343]
+                - cell "Edit Revoke Global Status" [ref=e344]:
+                  - button "Edit" [ref=e345] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e346] [cursor=pointer]
+              - row "Duplicate Vendor 1767672977135 — Edit Revoke Global Status" [ref=e347]:
+                - cell "Duplicate Vendor 1767672977135" [ref=e348]:
+                  - link "Duplicate Vendor 1767672977135" [ref=e349]:
+                    - /url: http://localhost:8080/vendors/62
+                - cell "—" [ref=e350]
+                - cell "Edit Revoke Global Status" [ref=e351]:
+                  - button "Edit" [ref=e352] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e353] [cursor=pointer]
+              - row "Duplicate Vendor 1767673145830 — Edit Revoke Global Status" [ref=e354]:
+                - cell "Duplicate Vendor 1767673145830" [ref=e355]:
+                  - link "Duplicate Vendor 1767673145830" [ref=e356]:
+                    - /url: http://localhost:8080/vendors/69
+                - cell "—" [ref=e357]
+                - cell "Edit Revoke Global Status" [ref=e358]:
+                  - button "Edit" [ref=e359] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e360] [cursor=pointer]
+              - row "Duplicate Vendor 1767673188226 — Edit Revoke Global Status" [ref=e361]:
+                - cell "Duplicate Vendor 1767673188226" [ref=e362]:
+                  - link "Duplicate Vendor 1767673188226" [ref=e363]:
+                    - /url: http://localhost:8080/vendors/75
+                - cell "—" [ref=e364]
+                - cell "Edit Revoke Global Status" [ref=e365]:
+                  - button "Edit" [ref=e366] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e367] [cursor=pointer]
+              - row "Duplicate Vendor 1767673361526 — Edit Revoke Global Status" [ref=e368]:
+                - cell "Duplicate Vendor 1767673361526" [ref=e369]:
+                  - link "Duplicate Vendor 1767673361526" [ref=e370]:
+                    - /url: http://localhost:8080/vendors/81
+                - cell "—" [ref=e371]
+                - cell "Edit Revoke Global Status" [ref=e372]:
+                  - button "Edit" [ref=e373] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e374] [cursor=pointer]
+              - row "Duplicate Vendor 1767674964376 — Edit Revoke Global Status" [ref=e375]:
+                - cell "Duplicate Vendor 1767674964376" [ref=e376]:
+                  - link "Duplicate Vendor 1767674964376" [ref=e377]:
+                    - /url: http://localhost:8080/vendors/90
+                - cell "—" [ref=e378]
+                - cell "Edit Revoke Global Status" [ref=e379]:
+                  - button "Edit" [ref=e380] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e381] [cursor=pointer]
+              - row "Duplicate Vendor 1767675155875 — Edit Revoke Global Status" [ref=e382]:
+                - cell "Duplicate Vendor 1767675155875" [ref=e383]:
+                  - link "Duplicate Vendor 1767675155875" [ref=e384]:
+                    - /url: http://localhost:8080/vendors/99
+                - cell "—" [ref=e385]
+                - cell "Edit Revoke Global Status" [ref=e386]:
+                  - button "Edit" [ref=e387] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e388] [cursor=pointer]
+              - row "Duplicate Vendor 1767675358072 — Edit Revoke Global Status" [ref=e389]:
+                - cell "Duplicate Vendor 1767675358072" [ref=e390]:
+                  - link "Duplicate Vendor 1767675358072" [ref=e391]:
+                    - /url: http://localhost:8080/vendors/108
+                - cell "—" [ref=e392]
+                - cell "Edit Revoke Global Status" [ref=e393]:
+                  - button "Edit" [ref=e394] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e395] [cursor=pointer]
+              - row "Duplicate Vendor 1767676474226 — Edit Revoke Global Status" [ref=e396]:
+                - cell "Duplicate Vendor 1767676474226" [ref=e397]:
+                  - link "Duplicate Vendor 1767676474226" [ref=e398]:
+                    - /url: http://localhost:8080/vendors/121
+                - cell "—" [ref=e399]
+                - cell "Edit Revoke Global Status" [ref=e400]:
+                  - button "Edit" [ref=e401] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e402] [cursor=pointer]
+              - row "Duplicate Vendor 1767676663744 — Edit Revoke Global Status" [ref=e403]:
+                - cell "Duplicate Vendor 1767676663744" [ref=e404]:
+                  - link "Duplicate Vendor 1767676663744" [ref=e405]:
+                    - /url: http://localhost:8080/vendors/130
+                - cell "—" [ref=e406]
+                - cell "Edit Revoke Global Status" [ref=e407]:
+                  - button "Edit" [ref=e408] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e409] [cursor=pointer]
+              - row "Duplicate Vendor 1767676864507 — Edit Revoke Global Status" [ref=e410]:
+                - cell "Duplicate Vendor 1767676864507" [ref=e411]:
+                  - link "Duplicate Vendor 1767676864507" [ref=e412]:
+                    - /url: http://localhost:8080/vendors/140
+                - cell "—" [ref=e413]
+                - cell "Edit Revoke Global Status" [ref=e414]:
+                  - button "Edit" [ref=e415] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e416] [cursor=pointer]
+              - row "E2E Approve Vendor 1767640461755 — Edit Revoke Global Status" [ref=e417]:
+                - cell "E2E Approve Vendor 1767640461755" [ref=e418]:
+                  - link "E2E Approve Vendor 1767640461755" [ref=e419]:
+                    - /url: http://localhost:8080/vendors/8
+                - cell "—" [ref=e420]
+                - cell "Edit Revoke Global Status" [ref=e421]:
+                  - button "Edit" [ref=e422] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e423] [cursor=pointer]
+              - row "E2E Approve Vendor 1767640580464 — Edit Revoke Global Status" [ref=e424]:
+                - cell "E2E Approve Vendor 1767640580464" [ref=e425]:
+                  - link "E2E Approve Vendor 1767640580464" [ref=e426]:
+                    - /url: http://localhost:8080/vendors/16
+                - cell "—" [ref=e427]
+                - cell "Edit Revoke Global Status" [ref=e428]:
+                  - button "Edit" [ref=e429] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e430] [cursor=pointer]
+              - row "E2E Approve Vendor 1767640705975 — Edit Revoke Global Status" [ref=e431]:
+                - cell "E2E Approve Vendor 1767640705975" [ref=e432]:
+                  - link "E2E Approve Vendor 1767640705975" [ref=e433]:
+                    - /url: http://localhost:8080/vendors/24
+                - cell "—" [ref=e434]
+                - cell "Edit Revoke Global Status" [ref=e435]:
+                  - button "Edit" [ref=e436] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e437] [cursor=pointer]
+              - row "E2E Approve Vendor 1767672606988 — Edit Revoke Global Status" [ref=e438]:
+                - cell "E2E Approve Vendor 1767672606988" [ref=e439]:
+                  - link "E2E Approve Vendor 1767672606988" [ref=e440]:
+                    - /url: http://localhost:8080/vendors/44
+                - cell "—" [ref=e441]
+                - cell "Edit Revoke Global Status" [ref=e442]:
+                  - button "Edit" [ref=e443] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e444] [cursor=pointer]
+              - row "E2E Approve Vendor 1767672780573 — Edit Revoke Global Status" [ref=e445]:
+                - cell "E2E Approve Vendor 1767672780573" [ref=e446]:
+                  - link "E2E Approve Vendor 1767672780573" [ref=e447]:
+                    - /url: http://localhost:8080/vendors/53
+                - cell "—" [ref=e448]
+                - cell "Edit Revoke Global Status" [ref=e449]:
+                  - button "Edit" [ref=e450] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e451] [cursor=pointer]
+              - row "E2E Approve Vendor 1767672973033 — Edit Revoke Global Status" [ref=e452]:
+                - cell "E2E Approve Vendor 1767672973033" [ref=e453]:
+                  - link "E2E Approve Vendor 1767672973033" [ref=e454]:
+                    - /url: http://localhost:8080/vendors/60
+                - cell "—" [ref=e455]
+                - cell "Edit Revoke Global Status" [ref=e456]:
+                  - button "Edit" [ref=e457] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e458] [cursor=pointer]
+              - row "E2E Approve Vendor 1767673184308 — Edit Revoke Global Status" [ref=e459]:
+                - cell "E2E Approve Vendor 1767673184308" [ref=e460]:
+                  - link "E2E Approve Vendor 1767673184308" [ref=e461]:
+                    - /url: http://localhost:8080/vendors/73
+                - cell "—" [ref=e462]
+                - cell "Edit Revoke Global Status" [ref=e463]:
+                  - button "Edit" [ref=e464] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e465] [cursor=pointer]
+              - row "E2E Approve Vendor 1767673357776 — Edit Revoke Global Status" [ref=e466]:
+                - cell "E2E Approve Vendor 1767673357776" [ref=e467]:
+                  - link "E2E Approve Vendor 1767673357776" [ref=e468]:
+                    - /url: http://localhost:8080/vendors/79
+                - cell "—" [ref=e469]
+                - cell "Edit Revoke Global Status" [ref=e470]:
+                  - button "Edit" [ref=e471] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e472] [cursor=pointer]
+              - row "E2E Approve Vendor 1767674959136 — Edit Revoke Global Status" [ref=e473]:
+                - cell "E2E Approve Vendor 1767674959136" [ref=e474]:
+                  - link "E2E Approve Vendor 1767674959136" [ref=e475]:
+                    - /url: http://localhost:8080/vendors/87
+                - cell "—" [ref=e476]
+                - cell "Edit Revoke Global Status" [ref=e477]:
+                  - button "Edit" [ref=e478] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e479] [cursor=pointer]
+              - row "E2E Approve Vendor 1767675148941 — Edit Revoke Global Status" [ref=e480]:
+                - cell "E2E Approve Vendor 1767675148941" [ref=e481]:
+                  - link "E2E Approve Vendor 1767675148941" [ref=e482]:
+                    - /url: http://localhost:8080/vendors/96
+                - cell "—" [ref=e483]
+                - cell "Edit Revoke Global Status" [ref=e484]:
+                  - button "Edit" [ref=e485] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e486] [cursor=pointer]
+              - row "E2E Approve Vendor 1767675352314 — Edit Revoke Global Status" [ref=e487]:
+                - cell "E2E Approve Vendor 1767675352314" [ref=e488]:
+                  - link "E2E Approve Vendor 1767675352314" [ref=e489]:
+                    - /url: http://localhost:8080/vendors/105
+                - cell "—" [ref=e490]
+                - cell "Edit Revoke Global Status" [ref=e491]:
+                  - button "Edit" [ref=e492] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e493] [cursor=pointer]
+              - row "E2E Approve Vendor 1767676470421 — Edit Revoke Global Status" [ref=e494]:
+                - cell "E2E Approve Vendor 1767676470421" [ref=e495]:
+                  - link "E2E Approve Vendor 1767676470421" [ref=e496]:
+                    - /url: http://localhost:8080/vendors/118
+                - cell "—" [ref=e497]
+                - cell "Edit Revoke Global Status" [ref=e498]:
+                  - button "Edit" [ref=e499] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e500] [cursor=pointer]
+              - row "E2E Approve Vendor 1767676658977 — Edit Revoke Global Status" [ref=e501]:
+                - cell "E2E Approve Vendor 1767676658977" [ref=e502]:
+                  - link "E2E Approve Vendor 1767676658977" [ref=e503]:
+                    - /url: http://localhost:8080/vendors/128
+                - cell "—" [ref=e504]
+                - cell "Edit Revoke Global Status" [ref=e505]:
+                  - button "Edit" [ref=e506] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e507] [cursor=pointer]
+              - row "E2E Approve Vendor 1767676861254 — Edit Revoke Global Status" [ref=e508]:
+                - cell "E2E Approve Vendor 1767676861254" [ref=e509]:
+                  - link "E2E Approve Vendor 1767676861254" [ref=e510]:
+                    - /url: http://localhost:8080/vendors/138
+                - cell "—" [ref=e511]
+                - cell "Edit Revoke Global Status" [ref=e512]:
+                  - button "Edit" [ref=e513] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e514] [cursor=pointer]
+              - row "E2E Direct Global 1767640462015 — Edit Revoke Global Status" [ref=e515]:
+                - cell "E2E Direct Global 1767640462015" [ref=e516]:
+                  - link "E2E Direct Global 1767640462015" [ref=e517]:
+                    - /url: http://localhost:8080/vendors/7
+                - cell "—" [ref=e518]
+                - cell "Edit Revoke Global Status" [ref=e519]:
+                  - button "Edit" [ref=e520] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e521] [cursor=pointer]
+              - row "E2E Direct Global 1767640580575 — Edit Revoke Global Status" [ref=e522]:
+                - cell "E2E Direct Global 1767640580575" [ref=e523]:
+                  - link "E2E Direct Global 1767640580575" [ref=e524]:
+                    - /url: http://localhost:8080/vendors/15
+                - cell "—" [ref=e525]
+                - cell "Edit Revoke Global Status" [ref=e526]:
+                  - button "Edit" [ref=e527] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e528] [cursor=pointer]
+              - row "E2E Direct Global 1767640706389 — Edit Revoke Global Status" [ref=e529]:
+                - cell "E2E Direct Global 1767640706389" [ref=e530]:
+                  - link "E2E Direct Global 1767640706389" [ref=e531]:
+                    - /url: http://localhost:8080/vendors/23
+                - cell "—" [ref=e532]
+                - cell "Edit Revoke Global Status" [ref=e533]:
+                  - button "Edit" [ref=e534] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e535] [cursor=pointer]
+              - row "E2E Direct Global 1767640821291 — Edit Revoke Global Status" [ref=e536]:
+                - cell "E2E Direct Global 1767640821291" [ref=e537]:
+                  - link "E2E Direct Global 1767640821291" [ref=e538]:
+                    - /url: http://localhost:8080/vendors/31
+                - cell "—" [ref=e539]
+                - cell "Edit Revoke Global Status" [ref=e540]:
+                  - button "Edit" [ref=e541] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e542] [cursor=pointer]
+              - row "E2E Direct Global 1767641162318 — Edit Revoke Global Status" [ref=e543]:
+                - cell "E2E Direct Global 1767641162318" [ref=e544]:
+                  - link "E2E Direct Global 1767641162318" [ref=e545]:
+                    - /url: http://localhost:8080/vendors/38
+                - cell "—" [ref=e546]
+                - cell "Edit Revoke Global Status" [ref=e547]:
+                  - button "Edit" [ref=e548] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e549] [cursor=pointer]
+              - row "E2E Direct Global 1767672606989 — Edit Revoke Global Status" [ref=e550]:
+                - cell "E2E Direct Global 1767672606989" [ref=e551]:
+                  - link "E2E Direct Global 1767672606989" [ref=e552]:
+                    - /url: http://localhost:8080/vendors/43
+                - cell "—" [ref=e553]
+                - cell "Edit Revoke Global Status" [ref=e554]:
+                  - button "Edit" [ref=e555] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e556] [cursor=pointer]
+              - row "E2E Direct Global 1767672781160 — Edit Revoke Global Status" [ref=e557]:
+                - cell "E2E Direct Global 1767672781160" [ref=e558]:
+                  - link "E2E Direct Global 1767672781160" [ref=e559]:
+                    - /url: http://localhost:8080/vendors/51
+                - cell "—" [ref=e560]
+                - cell "Edit Revoke Global Status" [ref=e561]:
+                  - button "Edit" [ref=e562] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e563] [cursor=pointer]
+              - row "E2E Direct Global 1767672973622 — Edit Revoke Global Status" [ref=e564]:
+                - cell "E2E Direct Global 1767672973622" [ref=e565]:
+                  - link "E2E Direct Global 1767672973622" [ref=e566]:
+                    - /url: http://localhost:8080/vendors/59
+                - cell "—" [ref=e567]
+                - cell "Edit Revoke Global Status" [ref=e568]:
+                  - button "Edit" [ref=e569] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e570] [cursor=pointer]
+              - row "E2E Direct Global 1767673137232 — Edit Revoke Global Status" [ref=e571]:
+                - cell "E2E Direct Global 1767673137232" [ref=e572]:
+                  - link "E2E Direct Global 1767673137232" [ref=e573]:
+                    - /url: http://localhost:8080/vendors/67
+                - cell "—" [ref=e574]
+                - cell "Edit Revoke Global Status" [ref=e575]:
+                  - button "Edit" [ref=e576] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e577] [cursor=pointer]
+              - row "E2E Direct Global 1767673184306 — Edit Revoke Global Status" [ref=e578]:
+                - cell "E2E Direct Global 1767673184306" [ref=e579]:
+                  - link "E2E Direct Global 1767673184306" [ref=e580]:
+                    - /url: http://localhost:8080/vendors/72
+                - cell "—" [ref=e581]
+                - cell "Edit Revoke Global Status" [ref=e582]:
+                  - button "Edit" [ref=e583] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e584] [cursor=pointer]
+              - row "E2E Direct Global 1767673357776 — Edit Revoke Global Status" [ref=e585]:
+                - cell "E2E Direct Global 1767673357776" [ref=e586]:
+                  - link "E2E Direct Global 1767673357776" [ref=e587]:
+                    - /url: http://localhost:8080/vendors/78
+                - cell "—" [ref=e588]
+                - cell "Edit Revoke Global Status" [ref=e589]:
+                  - button "Edit" [ref=e590] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e591] [cursor=pointer]
+              - row "E2E Direct Global 1767674959137 — Edit Revoke Global Status" [ref=e592]:
+                - cell "E2E Direct Global 1767674959137" [ref=e593]:
+                  - link "E2E Direct Global 1767674959137" [ref=e594]:
+                    - /url: http://localhost:8080/vendors/86
+                - cell "—" [ref=e595]
+                - cell "Edit Revoke Global Status" [ref=e596]:
+                  - button "Edit" [ref=e597] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e598] [cursor=pointer]
+              - row "E2E Direct Global 1767675148931 — Edit Revoke Global Status" [ref=e599]:
+                - cell "E2E Direct Global 1767675148931" [ref=e600]:
+                  - link "E2E Direct Global 1767675148931" [ref=e601]:
+                    - /url: http://localhost:8080/vendors/95
+                - cell "—" [ref=e602]
+                - cell "Edit Revoke Global Status" [ref=e603]:
+                  - button "Edit" [ref=e604] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e605] [cursor=pointer]
+              - row "E2E Direct Global 1767675352553 — Edit Revoke Global Status" [ref=e606]:
+                - cell "E2E Direct Global 1767675352553" [ref=e607]:
+                  - link "E2E Direct Global 1767675352553" [ref=e608]:
+                    - /url: http://localhost:8080/vendors/104
+                - cell "—" [ref=e609]
+                - cell "Edit Revoke Global Status" [ref=e610]:
+                  - button "Edit" [ref=e611] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e612] [cursor=pointer]
+              - row "E2E Direct Global 1767675532344 — Edit Revoke Global Status" [ref=e613]:
+                - cell "E2E Direct Global 1767675532344" [ref=e614]:
+                  - link "E2E Direct Global 1767675532344" [ref=e615]:
+                    - /url: http://localhost:8080/vendors/113
+                - cell "—" [ref=e616]
+                - cell "Edit Revoke Global Status" [ref=e617]:
+                  - button "Edit" [ref=e618] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e619] [cursor=pointer]
+              - row "E2E Direct Global 1767676470436 — Edit Revoke Global Status" [ref=e620]:
+                - cell "E2E Direct Global 1767676470436" [ref=e621]:
+                  - link "E2E Direct Global 1767676470436" [ref=e622]:
+                    - /url: http://localhost:8080/vendors/117
+                - cell "—" [ref=e623]
+                - cell "Edit Revoke Global Status" [ref=e624]:
+                  - button "Edit" [ref=e625] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e626] [cursor=pointer]
+              - row "E2E Direct Global 1767676658986 — Edit Revoke Global Status" [ref=e627]:
+                - cell "E2E Direct Global 1767676658986" [ref=e628]:
+                  - link "E2E Direct Global 1767676658986" [ref=e629]:
+                    - /url: http://localhost:8080/vendors/127
+                - cell "—" [ref=e630]
+                - cell "Edit Revoke Global Status" [ref=e631]:
+                  - button "Edit" [ref=e632] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e633] [cursor=pointer]
+              - row "E2E Direct Global 1767676860568 — Edit Revoke Global Status" [ref=e634]:
+                - cell "E2E Direct Global 1767676860568" [ref=e635]:
+                  - link "E2E Direct Global 1767676860568" [ref=e636]:
+                    - /url: http://localhost:8080/vendors/137
+                - cell "—" [ref=e637]
+                - cell "Edit Revoke Global Status" [ref=e638]:
+                  - button "Edit" [ref=e639] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e640] [cursor=pointer]
+              - row "Global Request Vendor 1767640471967 — Edit Revoke Global Status" [ref=e641]:
+                - cell "Global Request Vendor 1767640471967" [ref=e642]:
+                  - link "Global Request Vendor 1767640471967" [ref=e643]:
+                    - /url: http://localhost:8080/vendors/11
+                - cell "—" [ref=e644]
+                - cell "Edit Revoke Global Status" [ref=e645]:
+                  - button "Edit" [ref=e646] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e647] [cursor=pointer]
+              - row "Global Request Vendor 1767640591328 — Edit Revoke Global Status" [ref=e648]:
+                - cell "Global Request Vendor 1767640591328" [ref=e649]:
+                  - link "Global Request Vendor 1767640591328" [ref=e650]:
+                    - /url: http://localhost:8080/vendors/19
+                - cell "—" [ref=e651]
+                - cell "Edit Revoke Global Status" [ref=e652]:
+                  - button "Edit" [ref=e653] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e654] [cursor=pointer]
+              - row "Global Request Vendor 1767640715229 — Edit Revoke Global Status" [ref=e655]:
+                - cell "Global Request Vendor 1767640715229" [ref=e656]:
+                  - link "Global Request Vendor 1767640715229" [ref=e657]:
+                    - /url: http://localhost:8080/vendors/27
+                - cell "—" [ref=e658]
+                - cell "Edit Revoke Global Status" [ref=e659]:
+                  - button "Edit" [ref=e660] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e661] [cursor=pointer]
+              - row "Global Request Vendor 1767640837914 — Edit Revoke Global Status" [ref=e662]:
+                - cell "Global Request Vendor 1767640837914" [ref=e663]:
+                  - link "Global Request Vendor 1767640837914" [ref=e664]:
+                    - /url: http://localhost:8080/vendors/34
+                - cell "—" [ref=e665]
+                - cell "Edit Revoke Global Status" [ref=e666]:
+                  - button "Edit" [ref=e667] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e668] [cursor=pointer]
+              - row "Global Request Vendor 1767641178323 — Edit Revoke Global Status" [ref=e669]:
+                - cell "Global Request Vendor 1767641178323" [ref=e670]:
+                  - link "Global Request Vendor 1767641178323" [ref=e671]:
+                    - /url: http://localhost:8080/vendors/41
+                - cell "—" [ref=e672]
+                - cell "Edit Revoke Global Status" [ref=e673]:
+                  - button "Edit" [ref=e674] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e675] [cursor=pointer]
+              - row "Global Request Vendor 1767672613709 — Edit Revoke Global Status" [ref=e676]:
+                - cell "Global Request Vendor 1767672613709" [ref=e677]:
+                  - link "Global Request Vendor 1767672613709" [ref=e678]:
+                    - /url: http://localhost:8080/vendors/47
+                - cell "—" [ref=e679]
+                - cell "Edit Revoke Global Status" [ref=e680]:
+                  - button "Edit" [ref=e681] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e682] [cursor=pointer]
+              - row "Global Request Vendor 1767672788179 — Edit Revoke Global Status" [ref=e683]:
+                - cell "Global Request Vendor 1767672788179" [ref=e684]:
+                  - link "Global Request Vendor 1767672788179" [ref=e685]:
+                    - /url: http://localhost:8080/vendors/55
+                - cell "—" [ref=e686]
+                - cell "Edit Revoke Global Status" [ref=e687]:
+                  - button "Edit" [ref=e688] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e689] [cursor=pointer]
+              - row "Global Request Vendor 1767672980967 — Edit Revoke Global Status" [ref=e690]:
+                - cell "Global Request Vendor 1767672980967" [ref=e691]:
+                  - link "Global Request Vendor 1767672980967" [ref=e692]:
+                    - /url: http://localhost:8080/vendors/63
+                - cell "—" [ref=e693]
+                - cell "Edit Revoke Global Status" [ref=e694]:
+                  - button "Edit" [ref=e695] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e696] [cursor=pointer]
+              - row "Global Request Vendor 1767673154573 — Edit Revoke Global Status" [ref=e697]:
+                - cell "Global Request Vendor 1767673154573" [ref=e698]:
+                  - link "Global Request Vendor 1767673154573" [ref=e699]:
+                    - /url: http://localhost:8080/vendors/70
+                - cell "—" [ref=e700]
+                - cell "Edit Revoke Global Status" [ref=e701]:
+                  - button "Edit" [ref=e702] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e703] [cursor=pointer]
+              - row "Global Request Vendor 1767673190826 — Edit Revoke Global Status" [ref=e704]:
+                - cell "Global Request Vendor 1767673190826" [ref=e705]:
+                  - link "Global Request Vendor 1767673190826" [ref=e706]:
+                    - /url: http://localhost:8080/vendors/76
+                - cell "—" [ref=e707]
+                - cell "Edit Revoke Global Status" [ref=e708]:
+                  - button "Edit" [ref=e709] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e710] [cursor=pointer]
+              - row "Global Request Vendor 1767673365419 — Edit Revoke Global Status" [ref=e711]:
+                - cell "Global Request Vendor 1767673365419" [ref=e712]:
+                  - link "Global Request Vendor 1767673365419" [ref=e713]:
+                    - /url: http://localhost:8080/vendors/82
+                - cell "—" [ref=e714]
+                - cell "Edit Revoke Global Status" [ref=e715]:
+                  - button "Edit" [ref=e716] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e717] [cursor=pointer]
+              - row "Global Request Vendor 1767674969593 — Edit Revoke Global Status" [ref=e718]:
+                - cell "Global Request Vendor 1767674969593" [ref=e719]:
+                  - link "Global Request Vendor 1767674969593" [ref=e720]:
+                    - /url: http://localhost:8080/vendors/91
+                - cell "—" [ref=e721]
+                - cell "Edit Revoke Global Status" [ref=e722]:
+                  - button "Edit" [ref=e723] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e724] [cursor=pointer]
+              - row "Global Request Vendor 1767675160854 — Edit Revoke Global Status" [ref=e725]:
+                - cell "Global Request Vendor 1767675160854" [ref=e726]:
+                  - link "Global Request Vendor 1767675160854" [ref=e727]:
+                    - /url: http://localhost:8080/vendors/100
+                - cell "—" [ref=e728]
+                - cell "Edit Revoke Global Status" [ref=e729]:
+                  - button "Edit" [ref=e730] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e731] [cursor=pointer]
+              - row "Global Request Vendor 1767675363255 — Edit Revoke Global Status" [ref=e732]:
+                - cell "Global Request Vendor 1767675363255" [ref=e733]:
+                  - link "Global Request Vendor 1767675363255" [ref=e734]:
+                    - /url: http://localhost:8080/vendors/109
+                - cell "—" [ref=e735]
+                - cell "Edit Revoke Global Status" [ref=e736]:
+                  - button "Edit" [ref=e737] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e738] [cursor=pointer]
+              - row "Global Request Vendor 1767676477000 — Edit Revoke Global Status" [ref=e739]:
+                - cell "Global Request Vendor 1767676477000" [ref=e740]:
+                  - link "Global Request Vendor 1767676477000" [ref=e741]:
+                    - /url: http://localhost:8080/vendors/122
+                - cell "—" [ref=e742]
+                - cell "Edit Revoke Global Status" [ref=e743]:
+                  - button "Edit" [ref=e744] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e745] [cursor=pointer]
+              - row "Global Request Vendor 1767676667567 — Edit Revoke Global Status" [ref=e746]:
+                - cell "Global Request Vendor 1767676667567" [ref=e747]:
+                  - link "Global Request Vendor 1767676667567" [ref=e748]:
+                    - /url: http://localhost:8080/vendors/132
+                - cell "—" [ref=e749]
+                - cell "Edit Revoke Global Status" [ref=e750]:
+                  - button "Edit" [ref=e751] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e752] [cursor=pointer]
+              - row "Global Request Vendor 1767676867905 — Edit Revoke Global Status" [ref=e753]:
+                - cell "Global Request Vendor 1767676867905" [ref=e754]:
+                  - link "Global Request Vendor 1767676867905" [ref=e755]:
+                    - /url: http://localhost:8080/vendors/142
+                - cell "—" [ref=e756]
+                - cell "Edit Revoke Global Status" [ref=e757]:
+                  - button "Edit" [ref=e758] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e759] [cursor=pointer]
+              - row "McMaster-Carr https://www.mcmaster.com Edit Revoke Global Status" [ref=e760]:
+                - cell "McMaster-Carr" [ref=e761]:
+                  - link "McMaster-Carr" [ref=e762]:
+                    - /url: http://localhost:8080/vendors/5
+                - cell "https://www.mcmaster.com" [ref=e763]:
+                  - link "https://www.mcmaster.com" [ref=e764]:
+                    - /url: https://www.mcmaster.com
+                - cell "Edit Revoke Global Status" [ref=e765]:
+                  - button "Edit" [ref=e766] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e767] [cursor=pointer]
+              - row "REV Robotics https://www.revrobotics.com Edit Revoke Global Status" [ref=e768]:
+                - cell "REV Robotics" [ref=e769]:
+                  - link "REV Robotics" [ref=e770]:
+                    - /url: http://localhost:8080/vendors/1
+                - cell "https://www.revrobotics.com" [ref=e771]:
+                  - link "https://www.revrobotics.com" [ref=e772]:
+                    - /url: https://www.revrobotics.com
+                - cell "Edit Revoke Global Status" [ref=e773]:
+                  - button "Edit" [ref=e774] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e775] [cursor=pointer]
+              - row "Test Global Vendor 1767676461551 https://testvendor.com Edit Revoke Global Status" [ref=e776]:
+                - cell "Test Global Vendor 1767676461551" [ref=e777]:
+                  - link "Test Global Vendor 1767676461551" [ref=e778]:
+                    - /url: http://localhost:8080/vendors/115
+                - cell "https://testvendor.com" [ref=e779]:
+                  - link "https://testvendor.com" [ref=e780]:
+                    - /url: https://testvendor.com
+                - cell "Edit Revoke Global Status" [ref=e781]:
+                  - button "Edit" [ref=e782] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e783] [cursor=pointer]
+              - row "Test Global Vendor 1767676651981 https://testvendor.com Edit Revoke Global Status" [ref=e784]:
+                - cell "Test Global Vendor 1767676651981" [ref=e785]:
+                  - link "Test Global Vendor 1767676651981" [ref=e786]:
+                    - /url: http://localhost:8080/vendors/125
+                - cell "https://testvendor.com" [ref=e787]:
+                  - link "https://testvendor.com" [ref=e788]:
+                    - /url: https://testvendor.com
+                - cell "Edit Revoke Global Status" [ref=e789]:
+                  - button "Edit" [ref=e790] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e791] [cursor=pointer]
+              - row "Test Global Vendor 1767676855687 https://testvendor.com Edit Revoke Global Status" [ref=e792]:
+                - cell "Test Global Vendor 1767676855687" [ref=e793]:
+                  - link "Test Global Vendor 1767676855687" [ref=e794]:
+                    - /url: http://localhost:8080/vendors/135
+                - cell "https://testvendor.com" [ref=e795]:
+                  - link "https://testvendor.com" [ref=e796]:
+                    - /url: https://testvendor.com
+                - cell "Edit Revoke Global Status" [ref=e797]:
+                  - button "Edit" [ref=e798] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e799] [cursor=pointer]
+              - row "Test Vendor - Full Info 1767640566598 https://testvendor.com Edit Revoke Global Status" [ref=e800]:
+                - cell "Test Vendor - Full Info 1767640566598" [ref=e801]:
+                  - link "Test Vendor - Full Info 1767640566598" [ref=e802]:
+                    - /url: http://localhost:8080/vendors/13
+                - cell "https://testvendor.com" [ref=e803]:
+                  - link "https://testvendor.com" [ref=e804]:
+                    - /url: https://testvendor.com
+                - cell "Edit Revoke Global Status" [ref=e805]:
+                  - button "Edit" [ref=e806] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e807] [cursor=pointer]
+              - row "Test Vendor - Full Info 1767640693336 https://testvendor.com Edit Revoke Global Status" [ref=e808]:
+                - cell "Test Vendor - Full Info 1767640693336" [ref=e809]:
+                  - link "Test Vendor - Full Info 1767640693336" [ref=e810]:
+                    - /url: http://localhost:8080/vendors/21
+                - cell "https://testvendor.com" [ref=e811]:
+                  - link "https://testvendor.com" [ref=e812]:
+                    - /url: https://testvendor.com
+                - cell "Edit Revoke Global Status" [ref=e813]:
+                  - button "Edit" [ref=e814] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e815] [cursor=pointer]
+              - row "Test Vendor - Full Info 1767640809392 https://testvendor.com Edit Revoke Global Status" [ref=e816]:
+                - cell "Test Vendor - Full Info 1767640809392" [ref=e817]:
+                  - link "Test Vendor - Full Info 1767640809392" [ref=e818]:
+                    - /url: http://localhost:8080/vendors/29
+                - cell "https://testvendor.com" [ref=e819]:
+                  - link "https://testvendor.com" [ref=e820]:
+                    - /url: https://testvendor.com
+                - cell "Edit Revoke Global Status" [ref=e821]:
+                  - button "Edit" [ref=e822] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e823] [cursor=pointer]
+              - row "Test Vendor - Full Info 1767641152204 https://testvendor.com Edit Revoke Global Status" [ref=e824]:
+                - cell "Test Vendor - Full Info 1767641152204" [ref=e825]:
+                  - link "Test Vendor - Full Info 1767641152204" [ref=e826]:
+                    - /url: http://localhost:8080/vendors/36
+                - cell "https://testvendor.com" [ref=e827]:
+                  - link "https://testvendor.com" [ref=e828]:
+                    - /url: https://testvendor.com
+                - cell "Edit Revoke Global Status" [ref=e829]:
+                  - button "Edit" [ref=e830] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e831] [cursor=pointer]
+              - row "Test Vendor - Full Info 1767672767388 https://testvendor.com Edit Revoke Global Status" [ref=e832]:
+                - cell "Test Vendor - Full Info 1767672767388" [ref=e833]:
+                  - link "Test Vendor - Full Info 1767672767388" [ref=e834]:
+                    - /url: http://localhost:8080/vendors/49
+                - cell "https://testvendor.com" [ref=e835]:
+                  - link "https://testvendor.com" [ref=e836]:
+                    - /url: https://testvendor.com
+                - cell "Edit Revoke Global Status" [ref=e837]:
+                  - button "Edit" [ref=e838] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e839] [cursor=pointer]
+              - row "Test Vendor - Full Info 1767672962269 https://testvendor.com Edit Revoke Global Status" [ref=e840]:
+                - cell "Test Vendor - Full Info 1767672962269" [ref=e841]:
+                  - link "Test Vendor - Full Info 1767672962269" [ref=e842]:
+                    - /url: http://localhost:8080/vendors/57
+                - cell "https://testvendor.com" [ref=e843]:
+                  - link "https://testvendor.com" [ref=e844]:
+                    - /url: https://testvendor.com
+                - cell "Edit Revoke Global Status" [ref=e845]:
+                  - button "Edit" [ref=e846] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e847] [cursor=pointer]
+              - row "Test Vendor - Full Info 1767673125639 https://testvendor.com Edit Revoke Global Status" [ref=e848]:
+                - cell "Test Vendor - Full Info 1767673125639" [ref=e849]:
+                  - link "Test Vendor - Full Info 1767673125639" [ref=e850]:
+                    - /url: http://localhost:8080/vendors/65
+                - cell "https://testvendor.com" [ref=e851]:
+                  - link "https://testvendor.com" [ref=e852]:
+                    - /url: https://testvendor.com
+                - cell "Edit Revoke Global Status" [ref=e853]:
+                  - button "Edit" [ref=e854] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e855] [cursor=pointer]
+              - row "Test Vendor - Full Info 1767673520467 https://testvendor.com Edit Revoke Global Status" [ref=e856]:
+                - cell "Test Vendor - Full Info 1767673520467" [ref=e857]:
+                  - link "Test Vendor - Full Info 1767673520467" [ref=e858]:
+                    - /url: http://localhost:8080/vendors/84
+                - cell "https://testvendor.com" [ref=e859]:
+                  - link "https://testvendor.com" [ref=e860]:
+                    - /url: https://testvendor.com
+                - cell "Edit Revoke Global Status" [ref=e861]:
+                  - button "Edit" [ref=e862] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e863] [cursor=pointer]
+              - row "Test Vendor - Full Info 1767675136877 https://testvendor.com Edit Revoke Global Status" [ref=e864]:
+                - cell "Test Vendor - Full Info 1767675136877" [ref=e865]:
+                  - link "Test Vendor - Full Info 1767675136877" [ref=e866]:
+                    - /url: http://localhost:8080/vendors/93
+                - cell "https://testvendor.com" [ref=e867]:
+                  - link "https://testvendor.com" [ref=e868]:
+                    - /url: https://testvendor.com
+                - cell "Edit Revoke Global Status" [ref=e869]:
+                  - button "Edit" [ref=e870] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e871] [cursor=pointer]
+              - row "Test Vendor - Full Info 1767675340836 https://testvendor.com Edit Revoke Global Status" [ref=e872]:
+                - cell "Test Vendor - Full Info 1767675340836" [ref=e873]:
+                  - link "Test Vendor - Full Info 1767675340836" [ref=e874]:
+                    - /url: http://localhost:8080/vendors/102
+                - cell "https://testvendor.com" [ref=e875]:
+                  - link "https://testvendor.com" [ref=e876]:
+                    - /url: https://testvendor.com
+                - cell "Edit Revoke Global Status" [ref=e877]:
+                  - button "Edit" [ref=e878] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e879] [cursor=pointer]
+              - row "Test Vendor - Full Info 1767675521113 https://testvendor.com Edit Revoke Global Status" [ref=e880]:
+                - cell "Test Vendor - Full Info 1767675521113" [ref=e881]:
+                  - link "Test Vendor - Full Info 1767675521113" [ref=e882]:
+                    - /url: http://localhost:8080/vendors/111
+                - cell "https://testvendor.com" [ref=e883]:
+                  - link "https://testvendor.com" [ref=e884]:
+                    - /url: https://testvendor.com
+                - cell "Edit Revoke Global Status" [ref=e885]:
+                  - button "Edit" [ref=e886] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e887] [cursor=pointer]
+              - row "Test Vendor - Full Info 1767676645533 https://testvendor.com Edit Revoke Global Status" [ref=e888]:
+                - cell "Test Vendor - Full Info 1767676645533" [ref=e889]:
+                  - link "Test Vendor - Full Info 1767676645533" [ref=e890]:
+                    - /url: http://localhost:8080/vendors/124
+                - cell "https://testvendor.com" [ref=e891]:
+                  - link "https://testvendor.com" [ref=e892]:
+                    - /url: https://testvendor.com
+                - cell "Edit Revoke Global Status" [ref=e893]:
+                  - button "Edit" [ref=e894] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e895] [cursor=pointer]
+              - row "Test Vendor - Full Info 1767676849081 https://testvendor.com Edit Revoke Global Status" [ref=e896]:
+                - cell "Test Vendor - Full Info 1767676849081" [ref=e897]:
+                  - link "Test Vendor - Full Info 1767676849081" [ref=e898]:
+                    - /url: http://localhost:8080/vendors/134
+                - cell "https://testvendor.com" [ref=e899]:
+                  - link "https://testvendor.com" [ref=e900]:
+                    - /url: https://testvendor.com
+                - cell "Edit Revoke Global Status" [ref=e901]:
+                  - button "Edit" [ref=e902] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e903] [cursor=pointer]
+              - row "Test Vendor - Name Only 1767640566504 — Edit Revoke Global Status" [ref=e904]:
+                - cell "Test Vendor - Name Only 1767640566504" [ref=e905]:
+                  - link "Test Vendor - Name Only 1767640566504" [ref=e906]:
+                    - /url: http://localhost:8080/vendors/12
+                - cell "—" [ref=e907]
+                - cell "Edit Revoke Global Status" [ref=e908]:
+                  - button "Edit" [ref=e909] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e910] [cursor=pointer]
+              - row "Test Vendor - Name Only 1767640692377 — Edit Revoke Global Status" [ref=e911]:
+                - cell "Test Vendor - Name Only 1767640692377" [ref=e912]:
+                  - link "Test Vendor - Name Only 1767640692377" [ref=e913]:
+                    - /url: http://localhost:8080/vendors/20
+                - cell "—" [ref=e914]
+                - cell "Edit Revoke Global Status" [ref=e915]:
+                  - button "Edit" [ref=e916] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e917] [cursor=pointer]
+              - row "Test Vendor - Name Only 1767640809299 — Edit Revoke Global Status" [ref=e918]:
+                - cell "Test Vendor - Name Only 1767640809299" [ref=e919]:
+                  - link "Test Vendor - Name Only 1767640809299" [ref=e920]:
+                    - /url: http://localhost:8080/vendors/28
+                - cell "—" [ref=e921]
+                - cell "Edit Revoke Global Status" [ref=e922]:
+                  - button "Edit" [ref=e923] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e924] [cursor=pointer]
+              - row "Test Vendor - Name Only 1767641152176 — Edit Revoke Global Status" [ref=e925]:
+                - cell "Test Vendor - Name Only 1767641152176" [ref=e926]:
+                  - link "Test Vendor - Name Only 1767641152176" [ref=e927]:
+                    - /url: http://localhost:8080/vendors/35
+                - cell "—" [ref=e928]
+                - cell "Edit Revoke Global Status" [ref=e929]:
+                  - button "Edit" [ref=e930] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e931] [cursor=pointer]
+              - row "Test Vendor - Name Only 1767672767377 — Edit Revoke Global Status" [ref=e932]:
+                - cell "Test Vendor - Name Only 1767672767377" [ref=e933]:
+                  - link "Test Vendor - Name Only 1767672767377" [ref=e934]:
+                    - /url: http://localhost:8080/vendors/48
+                - cell "—" [ref=e935]
+                - cell "Edit Revoke Global Status" [ref=e936]:
+                  - button "Edit" [ref=e937] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e938] [cursor=pointer]
+              - row "Test Vendor - Name Only 1767672962265 — Edit Revoke Global Status" [ref=e939]:
+                - cell "Test Vendor - Name Only 1767672962265" [ref=e940]:
+                  - link "Test Vendor - Name Only 1767672962265" [ref=e941]:
+                    - /url: http://localhost:8080/vendors/56
+                - cell "—" [ref=e942]
+                - cell "Edit Revoke Global Status" [ref=e943]:
+                  - button "Edit" [ref=e944] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e945] [cursor=pointer]
+              - row "Test Vendor - Name Only 1767673125012 — Edit Revoke Global Status" [ref=e946]:
+                - cell "Test Vendor - Name Only 1767673125012" [ref=e947]:
+                  - link "Test Vendor - Name Only 1767673125012" [ref=e948]:
+                    - /url: http://localhost:8080/vendors/64
+                - cell "—" [ref=e949]
+                - cell "Edit Revoke Global Status" [ref=e950]:
+                  - button "Edit" [ref=e951] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e952] [cursor=pointer]
+              - row "Test Vendor - Name Only 1767673520467 — Edit Revoke Global Status" [ref=e953]:
+                - cell "Test Vendor - Name Only 1767673520467" [ref=e954]:
+                  - link "Test Vendor - Name Only 1767673520467" [ref=e955]:
+                    - /url: http://localhost:8080/vendors/83
+                - cell "—" [ref=e956]
+                - cell "Edit Revoke Global Status" [ref=e957]:
+                  - button "Edit" [ref=e958] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e959] [cursor=pointer]
+              - row "Test Vendor - Name Only 1767675134131 — Edit Revoke Global Status" [ref=e960]:
+                - cell "Test Vendor - Name Only 1767675134131" [ref=e961]:
+                  - link "Test Vendor - Name Only 1767675134131" [ref=e962]:
+                    - /url: http://localhost:8080/vendors/92
+                - cell "—" [ref=e963]
+                - cell "Edit Revoke Global Status" [ref=e964]:
+                  - button "Edit" [ref=e965] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e966] [cursor=pointer]
+              - row "Test Vendor - Name Only 1767675340848 — Edit Revoke Global Status" [ref=e967]:
+                - cell "Test Vendor - Name Only 1767675340848" [ref=e968]:
+                  - link "Test Vendor - Name Only 1767675340848" [ref=e969]:
+                    - /url: http://localhost:8080/vendors/101
+                - cell "—" [ref=e970]
+                - cell "Edit Revoke Global Status" [ref=e971]:
+                  - button "Edit" [ref=e972] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e973] [cursor=pointer]
+              - row "Test Vendor - Name Only 1767675521106 — Edit Revoke Global Status" [ref=e974]:
+                - cell "Test Vendor - Name Only 1767675521106" [ref=e975]:
+                  - link "Test Vendor - Name Only 1767675521106" [ref=e976]:
+                    - /url: http://localhost:8080/vendors/110
+                - cell "—" [ref=e977]
+                - cell "Edit Revoke Global Status" [ref=e978]:
+                  - button "Edit" [ref=e979] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e980] [cursor=pointer]
+              - row "Test Vendor - Name Only 1767676643922 — Edit Revoke Global Status" [ref=e981]:
+                - cell "Test Vendor - Name Only 1767676643922" [ref=e982]:
+                  - link "Test Vendor - Name Only 1767676643922" [ref=e983]:
+                    - /url: http://localhost:8080/vendors/123
+                - cell "—" [ref=e984]
+                - cell "Edit Revoke Global Status" [ref=e985]:
+                  - button "Edit" [ref=e986] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e987] [cursor=pointer]
+              - row "Test Vendor - Name Only 1767676849017 — Edit Revoke Global Status" [ref=e988]:
+                - cell "Test Vendor - Name Only 1767676849017" [ref=e989]:
+                  - link "Test Vendor - Name Only 1767676849017" [ref=e990]:
+                    - /url: http://localhost:8080/vendors/133
+                - cell "—" [ref=e991]
+                - cell "Edit Revoke Global Status" [ref=e992]:
+                  - button "Edit" [ref=e993] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e994] [cursor=pointer]
+              - row "VEX Robotics https://www.vexrobotics.com Edit Revoke Global Status" [ref=e995]:
+                - cell "VEX Robotics" [ref=e996]:
+                  - link "VEX Robotics" [ref=e997]:
+                    - /url: http://localhost:8080/vendors/3
+                - cell "https://www.vexrobotics.com" [ref=e998]:
+                  - link "https://www.vexrobotics.com" [ref=e999]:
+                    - /url: https://www.vexrobotics.com
+                - cell "Edit Revoke Global Status" [ref=e1000]:
+                  - button "Edit" [ref=e1001] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e1002] [cursor=pointer]
+              - row "West Coast Products https://www.wcproducts.com Edit Revoke Global Status" [ref=e1003]:
+                - cell "West Coast Products" [ref=e1004]:
+                  - link "West Coast Products" [ref=e1005]:
+                    - /url: http://localhost:8080/vendors/4
+                - cell "https://www.wcproducts.com" [ref=e1006]:
+                  - link "https://www.wcproducts.com" [ref=e1007]:
+                    - /url: https://www.wcproducts.com
+                - cell "Edit Revoke Global Status" [ref=e1008]:
+                  - button "Edit" [ref=e1009] [cursor=pointer]
+                  - button "Revoke Global Status" [ref=e1010] [cursor=pointer]
+```

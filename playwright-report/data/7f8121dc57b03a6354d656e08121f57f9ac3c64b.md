@@ -1,0 +1,430 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e4]:
+  - navigation [ref=e5]:
+    - generic [ref=e7]:
+      - generic [ref=e8]:
+        - link [ref=e10] [cursor=pointer]:
+          - /url: http://localhost:8080/dashboard
+          - img [ref=e12]
+        - generic [ref=e20]:
+          - link "Dashboard" [ref=e21] [cursor=pointer]:
+            - /url: http://localhost:8080/dashboard
+          - generic [ref=e23]:
+            - link "Team Alpha" [ref=e24] [cursor=pointer]:
+              - /url: http://localhost:8080/locations/2
+              - img [ref=e25]
+              - generic [ref=e28]: Team Alpha
+            - button "Toggle location menu" [ref=e29] [cursor=pointer]:
+              - img [ref=e30]
+          - link "Notifications 9" [ref=e32] [cursor=pointer]:
+            - /url: http://localhost:8080/notifications
+            - generic [ref=e33]:
+              - generic [ref=e34]: Notifications
+              - generic [ref=e35]: "9"
+          - link "Admin" [ref=e36] [cursor=pointer]:
+            - /url: http://localhost:8080/admin/global-vendor-requests
+      - generic [ref=e37]:
+        - button "Search items... ⌘K" [ref=e38] [cursor=pointer]:
+          - img [ref=e39]
+          - generic [ref=e41]: Search items...
+          - generic [ref=e42]: ⌘K
+        - button "System Admin" [ref=e47] [cursor=pointer]:
+          - text: System Admin
+          - img [ref=e48]
+  - banner [ref=e50]:
+    - generic [ref=e52]:
+      - link [ref=e53] [cursor=pointer]:
+        - /url: http://localhost:8080/locations/2/items/16
+        - img [ref=e54]
+      - heading "Edit 1/4-20 x 1\" Socket Head Screws (50pk)" [level=2] [ref=e56]
+  - main [ref=e57]:
+    - generic [ref=e61]:
+      - generic [ref=e62]:
+        - generic [ref=e63]:
+          - generic [ref=e64]: Name
+          - textbox "Name" [ref=e65]: 1/4-20 x 1" Socket Head Screws (50pk)
+        - generic [ref=e66]:
+          - generic [ref=e67]: SKU (Optional)
+          - textbox "SKU (Optional)" [ref=e68]
+        - generic [ref=e69]:
+          - generic [ref=e70]: Price (Optional)
+          - spinbutton "Price (Optional)" [ref=e71]: "10.00"
+          - paragraph [ref=e72]: Transfer price charged to other locations
+        - generic [ref=e73]:
+          - generic [ref=e74]: Cost (Optional)
+          - spinbutton "Cost (Optional)" [ref=e75]: "8.00"
+          - paragraph [ref=e76]: Purchase cost from vendors
+        - generic [ref=e77]:
+          - generic [ref=e78]: Quantity on Hand
+          - spinbutton "Quantity on Hand" [ref=e79]: "18"
+        - generic [ref=e80]:
+          - generic [ref=e81]: Restock Threshold (Optional)
+          - spinbutton "Restock Threshold (Optional)" [ref=e82]: "5"
+        - generic [ref=e84]:
+          - generic [ref=e85]: Storage Location (Optional)
+          - generic [ref=e86]:
+            - generic [ref=e87]: "Select from predefined locations:"
+            - generic [ref=e88]:
+              - generic [ref=e90]:
+                - button [ref=e91] [cursor=pointer]:
+                  - img [ref=e92]
+                - generic [ref=e94] [cursor=pointer]:
+                  - checkbox "Pit Area (3)" [ref=e95]
+                  - generic [ref=e96]: Pit Area
+                  - generic [ref=e97]: (3)
+              - generic [ref=e99]:
+                - button [ref=e100] [cursor=pointer]:
+                  - img [ref=e101]
+                - generic [ref=e103] [cursor=pointer]:
+                  - checkbox "Workshop (2)" [ref=e104]
+                  - generic [ref=e105]: Workshop
+                  - generic [ref=e106]: (2)
+            - generic [ref=e108]:
+              - text: Workshop > Hardware Cabinet
+              - button "×" [ref=e109] [cursor=pointer]
+          - generic [ref=e110]:
+            - generic [ref=e111]: "Or enter a custom location:"
+            - textbox "e.g., Shelf 3, Row B" [ref=e112]
+      - generic [ref=e113]:
+        - generic [ref=e114]:
+          - generic [ref=e115]: Vendors (Optional)
+          - button "+ Add Vendor" [ref=e116] [cursor=pointer]
+        - generic [ref=e118]:
+          - generic [ref=e119]:
+            - generic [ref=e120]: Vendor
+            - combobox "Vendor" [ref=e122]:
+              - option "Select..."
+              - text: Global
+              - option "AndyMark"
+              - option "Duplicate Vendor 1767640466971"
+              - option "Duplicate Vendor 1767640585287"
+              - option "Duplicate Vendor 1767640710077"
+              - option "Duplicate Vendor 1767640829280"
+              - option "Duplicate Vendor 1767641169837"
+              - option "Duplicate Vendor 1767672610566"
+              - option "Duplicate Vendor 1767672785561"
+              - option "Duplicate Vendor 1767672977135"
+              - option "Duplicate Vendor 1767673145830"
+              - option "Duplicate Vendor 1767673188226"
+              - option "Duplicate Vendor 1767673361526"
+              - option "Duplicate Vendor 1767674964376"
+              - option "Duplicate Vendor 1767675155875"
+              - option "Duplicate Vendor 1767675358072"
+              - option "Duplicate Vendor 1767676474226"
+              - option "E2E Approve Vendor 1767640461755"
+              - option "E2E Approve Vendor 1767640580464"
+              - option "E2E Approve Vendor 1767640705975"
+              - option "E2E Approve Vendor 1767672606988"
+              - option "E2E Approve Vendor 1767672780573"
+              - option "E2E Approve Vendor 1767672973033"
+              - option "E2E Approve Vendor 1767673184308"
+              - option "E2E Approve Vendor 1767673357776"
+              - option "E2E Approve Vendor 1767674959136"
+              - option "E2E Approve Vendor 1767675148941"
+              - option "E2E Approve Vendor 1767675352314"
+              - option "E2E Approve Vendor 1767676470421"
+              - option "E2E Direct Global 1767640462015"
+              - option "E2E Direct Global 1767640580575"
+              - option "E2E Direct Global 1767640706389"
+              - option "E2E Direct Global 1767640821291"
+              - option "E2E Direct Global 1767641162318"
+              - option "E2E Direct Global 1767672606989"
+              - option "E2E Direct Global 1767672781160"
+              - option "E2E Direct Global 1767672973622"
+              - option "E2E Direct Global 1767673137232"
+              - option "E2E Direct Global 1767673184306"
+              - option "E2E Direct Global 1767673357776"
+              - option "E2E Direct Global 1767674959137"
+              - option "E2E Direct Global 1767675148931"
+              - option "E2E Direct Global 1767675352553"
+              - option "E2E Direct Global 1767675532344"
+              - option "E2E Direct Global 1767676470436"
+              - option "E2E Direct Global 1767676658986"
+              - option "Global Request Vendor 1767640471967"
+              - option "Global Request Vendor 1767640591328"
+              - option "Global Request Vendor 1767640715229"
+              - option "Global Request Vendor 1767640837914"
+              - option "Global Request Vendor 1767641178323"
+              - option "Global Request Vendor 1767672613709"
+              - option "Global Request Vendor 1767672788179"
+              - option "Global Request Vendor 1767672980967"
+              - option "Global Request Vendor 1767673154573"
+              - option "Global Request Vendor 1767673190826"
+              - option "Global Request Vendor 1767673365419"
+              - option "Global Request Vendor 1767674969593"
+              - option "Global Request Vendor 1767675160854"
+              - option "Global Request Vendor 1767675363255"
+              - option "Global Request Vendor 1767676477000"
+              - option "McMaster-Carr"
+              - option "REV Robotics"
+              - option "Test Global Vendor 1767676461551"
+              - option "Test Global Vendor 1767676651981"
+              - option "Test Vendor - Full Info 1767640566598"
+              - option "Test Vendor - Full Info 1767640693336"
+              - option "Test Vendor - Full Info 1767640809392"
+              - option "Test Vendor - Full Info 1767641152204"
+              - option "Test Vendor - Full Info 1767672767388"
+              - option "Test Vendor - Full Info 1767672962269"
+              - option "Test Vendor - Full Info 1767673125639"
+              - option "Test Vendor - Full Info 1767673520467"
+              - option "Test Vendor - Full Info 1767675136877"
+              - option "Test Vendor - Full Info 1767675340836"
+              - option "Test Vendor - Full Info 1767675521113"
+              - option "Test Vendor - Full Info 1767676645533"
+              - option "Test Vendor - Name Only 1767640566504"
+              - option "Test Vendor - Name Only 1767640692377"
+              - option "Test Vendor - Name Only 1767640809299"
+              - option "Test Vendor - Name Only 1767641152176"
+              - option "Test Vendor - Name Only 1767672767377"
+              - option "Test Vendor - Name Only 1767672962265"
+              - option "Test Vendor - Name Only 1767673125012"
+              - option "Test Vendor - Name Only 1767673520467"
+              - option "Test Vendor - Name Only 1767675134131"
+              - option "Test Vendor - Name Only 1767675340848"
+              - option "Test Vendor - Name Only 1767675521106"
+              - option "Test Vendor - Name Only 1767676643922"
+              - option "VEX Robotics"
+              - option "West Coast Products"
+              - text: Local
+              - option "E2E Approve Vendor 1767676658977"
+              - option "E2E Pending Vendor 1767640459726"
+              - option "E2E Pending Vendor 1767640579568"
+              - option "E2E Pending Vendor 1767640703999"
+              - option "E2E Pending Vendor 1767640819692"
+              - option "E2E Pending Vendor 1767641159906"
+              - option "E2E Pending Vendor 1767672604852"
+              - option "E2E Pending Vendor 1767672779391"
+              - option "E2E Pending Vendor 1767672970992"
+              - option "E2E Pending Vendor 1767673133845"
+              - option "E2E Pending Vendor 1767673180741"
+              - option "E2E Pending Vendor 1767673355489"
+              - option "E2E Pending Vendor 1767674957656"
+              - option "E2E Pending Vendor 1767675147558"
+              - option "E2E Pending Vendor 1767675350600"
+              - option "E2E Pending Vendor 1767675530488"
+              - option "E2E Pending Vendor 1767676468226"
+              - option "E2E Pending Vendor 1767676657177"
+              - option "Edit Page Vendor 1767674963543"
+              - option "Edit Page Vendor 1767675153690"
+              - option "Edit Page Vendor 1767675357402"
+              - option "Edit Page Vendor 1767676474091"
+              - option "Inline Vendor 1767640463727"
+              - option "Inline Vendor 1767640582566"
+              - option "Inline Vendor 1767640708198"
+              - option "Inline Vendor 1767640823157"
+              - option "Inline Vendor 1767641163999"
+              - option "Inline Vendor 1767672609022"
+              - option "Inline Vendor 1767672783215"
+              - option "Inline Vendor 1767672976769"
+              - option "Inline Vendor 1767673139158"
+              - option "Inline Vendor 1767673186445"
+              - option "Inline Vendor 1767673361116"
+              - option "Inline Vendor 1767674961300"
+              - option "Inline Vendor 1767675152594"
+              - option "Inline Vendor 1767675354997"
+              - option "Inline Vendor 1767675535279"
+              - option "Inline Vendor 1767676472464"
+              - option "Edit Page Vendor 1767676664692" [selected]
+              - option "+ Create New Vendor"
+          - generic [ref=e123]:
+            - generic [ref=e124]: "Item #"
+            - 'textbox "Item #" [ref=e125]':
+              - /placeholder: SKU
+          - generic [ref=e126]:
+            - generic [ref=e127]: Link
+            - textbox "Link" [ref=e128]:
+              - /placeholder: https://...
+          - generic [ref=e129]:
+            - generic [ref=e130]: Pref
+            - group [ref=e132]:
+              - button "Mark as preferred vendor" [ref=e133] [cursor=pointer]:
+                - img [ref=e134]
+              - button "Mark as discouraged vendor" [ref=e136] [cursor=pointer]:
+                - img [ref=e137]
+          - button "Remove vendor" [ref=e140] [cursor=pointer]:
+            - img [ref=e141]
+        - generic [ref=e144]:
+          - generic [ref=e145]:
+            - generic [ref=e146]: Vendor
+            - combobox "Vendor" [active] [ref=e148]:
+              - option "Select..." [selected]
+              - text: Global
+              - option "AndyMark"
+              - option "Duplicate Vendor 1767640466971"
+              - option "Duplicate Vendor 1767640585287"
+              - option "Duplicate Vendor 1767640710077"
+              - option "Duplicate Vendor 1767640829280"
+              - option "Duplicate Vendor 1767641169837"
+              - option "Duplicate Vendor 1767672610566"
+              - option "Duplicate Vendor 1767672785561"
+              - option "Duplicate Vendor 1767672977135"
+              - option "Duplicate Vendor 1767673145830"
+              - option "Duplicate Vendor 1767673188226"
+              - option "Duplicate Vendor 1767673361526"
+              - option "Duplicate Vendor 1767674964376"
+              - option "Duplicate Vendor 1767675155875"
+              - option "Duplicate Vendor 1767675358072"
+              - option "Duplicate Vendor 1767676474226"
+              - option "E2E Approve Vendor 1767640461755"
+              - option "E2E Approve Vendor 1767640580464"
+              - option "E2E Approve Vendor 1767640705975"
+              - option "E2E Approve Vendor 1767672606988"
+              - option "E2E Approve Vendor 1767672780573"
+              - option "E2E Approve Vendor 1767672973033"
+              - option "E2E Approve Vendor 1767673184308"
+              - option "E2E Approve Vendor 1767673357776"
+              - option "E2E Approve Vendor 1767674959136"
+              - option "E2E Approve Vendor 1767675148941"
+              - option "E2E Approve Vendor 1767675352314"
+              - option "E2E Approve Vendor 1767676470421"
+              - option "E2E Direct Global 1767640462015"
+              - option "E2E Direct Global 1767640580575"
+              - option "E2E Direct Global 1767640706389"
+              - option "E2E Direct Global 1767640821291"
+              - option "E2E Direct Global 1767641162318"
+              - option "E2E Direct Global 1767672606989"
+              - option "E2E Direct Global 1767672781160"
+              - option "E2E Direct Global 1767672973622"
+              - option "E2E Direct Global 1767673137232"
+              - option "E2E Direct Global 1767673184306"
+              - option "E2E Direct Global 1767673357776"
+              - option "E2E Direct Global 1767674959137"
+              - option "E2E Direct Global 1767675148931"
+              - option "E2E Direct Global 1767675352553"
+              - option "E2E Direct Global 1767675532344"
+              - option "E2E Direct Global 1767676470436"
+              - option "E2E Direct Global 1767676658986"
+              - option "Global Request Vendor 1767640471967"
+              - option "Global Request Vendor 1767640591328"
+              - option "Global Request Vendor 1767640715229"
+              - option "Global Request Vendor 1767640837914"
+              - option "Global Request Vendor 1767641178323"
+              - option "Global Request Vendor 1767672613709"
+              - option "Global Request Vendor 1767672788179"
+              - option "Global Request Vendor 1767672980967"
+              - option "Global Request Vendor 1767673154573"
+              - option "Global Request Vendor 1767673190826"
+              - option "Global Request Vendor 1767673365419"
+              - option "Global Request Vendor 1767674969593"
+              - option "Global Request Vendor 1767675160854"
+              - option "Global Request Vendor 1767675363255"
+              - option "Global Request Vendor 1767676477000"
+              - option "McMaster-Carr"
+              - option "REV Robotics"
+              - option "Test Global Vendor 1767676461551"
+              - option "Test Global Vendor 1767676651981"
+              - option "Test Vendor - Full Info 1767640566598"
+              - option "Test Vendor - Full Info 1767640693336"
+              - option "Test Vendor - Full Info 1767640809392"
+              - option "Test Vendor - Full Info 1767641152204"
+              - option "Test Vendor - Full Info 1767672767388"
+              - option "Test Vendor - Full Info 1767672962269"
+              - option "Test Vendor - Full Info 1767673125639"
+              - option "Test Vendor - Full Info 1767673520467"
+              - option "Test Vendor - Full Info 1767675136877"
+              - option "Test Vendor - Full Info 1767675340836"
+              - option "Test Vendor - Full Info 1767675521113"
+              - option "Test Vendor - Full Info 1767676645533"
+              - option "Test Vendor - Name Only 1767640566504"
+              - option "Test Vendor - Name Only 1767640692377"
+              - option "Test Vendor - Name Only 1767640809299"
+              - option "Test Vendor - Name Only 1767641152176"
+              - option "Test Vendor - Name Only 1767672767377"
+              - option "Test Vendor - Name Only 1767672962265"
+              - option "Test Vendor - Name Only 1767673125012"
+              - option "Test Vendor - Name Only 1767673520467"
+              - option "Test Vendor - Name Only 1767675134131"
+              - option "Test Vendor - Name Only 1767675340848"
+              - option "Test Vendor - Name Only 1767675521106"
+              - option "Test Vendor - Name Only 1767676643922"
+              - option "VEX Robotics"
+              - option "West Coast Products"
+              - text: Local
+              - option "E2E Approve Vendor 1767676658977"
+              - option "E2E Pending Vendor 1767640459726"
+              - option "E2E Pending Vendor 1767640579568"
+              - option "E2E Pending Vendor 1767640703999"
+              - option "E2E Pending Vendor 1767640819692"
+              - option "E2E Pending Vendor 1767641159906"
+              - option "E2E Pending Vendor 1767672604852"
+              - option "E2E Pending Vendor 1767672779391"
+              - option "E2E Pending Vendor 1767672970992"
+              - option "E2E Pending Vendor 1767673133845"
+              - option "E2E Pending Vendor 1767673180741"
+              - option "E2E Pending Vendor 1767673355489"
+              - option "E2E Pending Vendor 1767674957656"
+              - option "E2E Pending Vendor 1767675147558"
+              - option "E2E Pending Vendor 1767675350600"
+              - option "E2E Pending Vendor 1767675530488"
+              - option "E2E Pending Vendor 1767676468226"
+              - option "E2E Pending Vendor 1767676657177"
+              - option "Edit Page Vendor 1767674963543"
+              - option "Edit Page Vendor 1767675153690"
+              - option "Edit Page Vendor 1767675357402"
+              - option "Edit Page Vendor 1767676474091"
+              - option "Inline Vendor 1767640463727"
+              - option "Inline Vendor 1767640582566"
+              - option "Inline Vendor 1767640708198"
+              - option "Inline Vendor 1767640823157"
+              - option "Inline Vendor 1767641163999"
+              - option "Inline Vendor 1767672609022"
+              - option "Inline Vendor 1767672783215"
+              - option "Inline Vendor 1767672976769"
+              - option "Inline Vendor 1767673139158"
+              - option "Inline Vendor 1767673186445"
+              - option "Inline Vendor 1767673361116"
+              - option "Inline Vendor 1767674961300"
+              - option "Inline Vendor 1767675152594"
+              - option "Inline Vendor 1767675354997"
+              - option "Inline Vendor 1767675535279"
+              - option "Inline Vendor 1767676472464"
+              - option "+ Create New Vendor"
+          - generic [ref=e149]:
+            - generic [ref=e150]: "Item #"
+            - 'textbox "Item #" [ref=e151]':
+              - /placeholder: SKU
+          - generic [ref=e152]:
+            - generic [ref=e153]: Link
+            - textbox "Link" [ref=e154]:
+              - /placeholder: https://...
+          - generic [ref=e155]:
+            - generic [ref=e156]: Pref
+            - group [ref=e158]:
+              - button "Mark as preferred vendor" [ref=e159] [cursor=pointer]:
+                - img [ref=e160]
+              - button "Mark as discouraged vendor" [ref=e162] [cursor=pointer]:
+                - img [ref=e163]
+          - button "Remove vendor" [ref=e166] [cursor=pointer]:
+            - img [ref=e167]
+      - generic [ref=e169]:
+        - generic [ref=e170]: Categories (Optional)
+        - generic [ref=e171]:
+          - generic [ref=e174] [cursor=pointer]:
+            - checkbox "Consumables" [ref=e175]
+            - generic [ref=e176]: Consumables
+          - generic [ref=e179] [cursor=pointer]:
+            - checkbox "Robot Parts" [checked] [ref=e180]
+            - generic [ref=e181]: Robot Parts
+          - generic [ref=e184] [cursor=pointer]:
+            - checkbox "Tools" [ref=e185]
+            - generic [ref=e186]: Tools
+        - generic [ref=e188]:
+          - text: Robot Parts
+          - button "Remove Robot Parts" [ref=e189] [cursor=pointer]:
+            - generic [ref=e190]: ×
+      - generic [ref=e191]:
+        - generic [ref=e192]: Notes (Optional)
+        - textbox "Notes (Optional)" [ref=e193]: For robot assembly
+      - generic [ref=e194]:
+        - checkbox "Consumable Item" [checked] [ref=e195]
+        - generic [ref=e196]: Consumable Item
+      - generic [ref=e197]:
+        - generic [ref=e198]:
+          - link "Cancel" [ref=e199] [cursor=pointer]:
+            - /url: http://localhost:8080/locations/2/items/16
+            - button "Cancel" [ref=e200]
+          - button "Update Item" [ref=e201] [cursor=pointer]
+        - button "Delete" [ref=e202] [cursor=pointer]
+```

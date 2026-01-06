@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, Page } from '@playwright/test';
 import {
     setMobileViewport,
     loginAsMobile,
@@ -12,18 +12,81 @@ import {
 
 /**
  * Comprehensive Mobile Optimization Tests
- * 
+ *
  * Tests all pages that have been optimized for mobile:
  * - Items Management (Index, Show, Create, Edit)
  * - Transfer Management (Index, Show, Create, Join, ConfigureReceipt)
  * - User Management (Users/Index, Users/Create, AccessRequests/Index)
  * - Category Management (Index, Show, Create, Edit)
  * - Storage Location Management (Index)
- * 
- * Prerequisites:
- * - Database must be seeded with test data
- * - Run: php artisan db:seed
+ *
+ * Note: These tests create their own test data to ensure reliability
  */
+
+// Helper functions for creating test data
+async function createTestItem(page: Page, locationId: number, itemName?: string): Promise<string> {
+    const uniqueName = itemName || `Mobile Test Item ${Date.now()}`;
+
+    await page.goto(`http://localhost:8080/locations/${locationId}/items/create`);
+    await page.waitForLoadState('networkidle');
+
+    await page.fill('#name', uniqueName);
+    await page.fill('#quantity_on_hand', '10');
+    await page.click('button:has-text("Create Item")');
+    await page.waitForLoadState('networkidle');
+
+    // Verify creation was successful
+    const url = page.url();
+    if (!url.includes('/items/')) {
+        throw new Error(`Failed to create test item: ${uniqueName}`);
+    }
+
+    return uniqueName;
+}
+
+async function createTestCategory(page: Page, locationId: number, categoryName?: string): Promise<string> {
+    const uniqueName = categoryName || `Mobile Test Category ${Date.now()}`;
+
+    await page.goto(`http://localhost:8080/locations/${locationId}/categories/create`);
+    await page.waitForLoadState('networkidle');
+
+    await page.fill('input[name="name"]', uniqueName);
+    await page.click('button:has-text("Create Category")');
+    await page.waitForLoadState('networkidle');
+
+    // Verify creation was successful
+    const successMessage = page.locator('text=Category created successfully');
+    if (!(await successMessage.isVisible({ timeout: 5000 }).catch(() => false))) {
+        throw new Error(`Failed to create test category: ${uniqueName}`);
+    }
+
+    return uniqueName;
+}
+
+async function createTestTransfer(page: Page, locationId: number): Promise<void> {
+    await page.goto(`http://localhost:8080/locations/${locationId}/transfers/create`);
+    await page.waitForLoadState('networkidle');
+
+    // Select "Ad-hoc Transfer" option
+    const adHocOption = page.locator('input[value="ad_hoc"]');
+    if (await adHocOption.count() > 0) {
+        await adHocOption.click();
+        await page.waitForTimeout(500);
+    }
+
+    // Fill notes
+    await page.fill('textarea[name="notes"]', 'Mobile test transfer');
+
+    // Submit the form
+    await page.click('button:has-text("Create Transfer")');
+    await page.waitForLoadState('networkidle');
+
+    // Verify creation was successful
+    const url = page.url();
+    if (!url.includes('/transfers/')) {
+        throw new Error('Failed to create test transfer');
+    }
+}
 
 test.describe('Mobile Optimizations - Items Management', () => {
     test.beforeEach(async ({ page }) => {
@@ -68,25 +131,29 @@ test.describe('Mobile Optimizations - Items Management', () => {
     });
 
     test('Items Show - Mobile card view for checkout history', async ({ page }) => {
-        // Skip if no items exist
+        // Create a test item to ensure we have data
+        const itemName = await createTestItem(page, 1);
+
+        // Navigate to items index
         await page.goto('http://localhost:8080/locations/1/items');
         await page.waitForLoadState('networkidle');
 
-        // Find visible item links (not hidden desktop elements)
-        const firstItem = page.locator('.md\\:hidden a[href*="/items/"], a[href*="/items/"]:visible').first();
-        if (await firstItem.count() === 0) {
-            test.skip();
-        }
+        // Find the item we just created and click on it
+        // On mobile, items can be cards or table rows with click handlers
+        const itemElement = page.locator('.cursor-pointer').filter({ hasText: itemName }).first();
 
-        await firstItem.click();
+        // Wait for the item to be visible (it should be at the top of the list)
+        await itemElement.waitFor({ state: 'visible', timeout: 10000 });
+
+        await itemElement.click();
         await page.waitForLoadState('networkidle');
-        
+
         // Check no horizontal scroll
         await checkNoHorizontalScroll(page);
-        
+
         // Check mobile card view for checkout history
         await checkMobileCardViewVisible(page);
-        
+
         // Check all buttons meet touch target requirements
         await checkAllButtonTouchTargets(page);
     });
@@ -125,25 +192,22 @@ test.describe('Mobile Optimizations - Transfer Management', () => {
     });
 
     test('Transfers Show - Mobile card view for items', async ({ page }) => {
-        // Skip if no transfers exist
-        await page.goto('http://localhost:8080/locations/1/transfers');
-        await page.waitForLoadState('networkidle');
+        // Create a test transfer to ensure we have data
+        await createTestTransfer(page, 1);
 
-        // Find visible transfer links (not hidden desktop elements)
-        const firstTransfer = page.locator('.md\\:hidden a[href*="/transfers/"]:not([href*="/create"]), a[href*="/transfers/"]:visible:not([href*="/create"])').first();
-        if (await firstTransfer.count() === 0) {
-            test.skip();
+        // We're already on the transfer show page after creation
+        // Just verify we're on the right page
+        const url = page.url();
+        if (!url.includes('/transfers/')) {
+            throw new Error('Not on transfer show page after creation');
         }
 
-        await firstTransfer.click();
-        await page.waitForLoadState('networkidle');
-        
         // Check no horizontal scroll
         await checkNoHorizontalScroll(page);
-        
+
         // Check mobile card view
         await checkMobileCardViewVisible(page);
-        
+
         // Check all buttons meet touch target requirements
         await checkAllButtonTouchTargets(page);
     });
@@ -229,17 +293,20 @@ test.describe('Mobile Optimizations - Category Management', () => {
     });
 
     test('Categories Show - Mobile card view for items', async ({ page }) => {
-        // Skip if no categories exist
+        // Create a test category to ensure we have data
+        const categoryName = await createTestCategory(page, 1);
+
+        // Navigate to categories index
         await page.goto('http://localhost:8080/locations/1/categories');
         await page.waitForLoadState('networkidle');
 
-        // Find visible category links (not hidden desktop elements or create button)
-        const firstCategory = page.locator('a[href*="/categories/"]:visible:not([href*="/create"])').first();
-        if (await firstCategory.count() === 0) {
-            test.skip();
-        }
+        // Find the category we just created and click on it
+        const categoryLink = page.locator(`a[href*="/categories/"]:has-text("${categoryName}")`).first();
 
-        await firstCategory.click();
+        // Wait for the category to be visible
+        await categoryLink.waitFor({ state: 'visible', timeout: 10000 });
+
+        await categoryLink.click();
         await page.waitForLoadState('networkidle');
 
         // Check no horizontal scroll
@@ -266,18 +333,28 @@ test.describe('Mobile Optimizations - Category Management', () => {
     });
 
     test('Categories Edit - Form optimization', async ({ page }) => {
-        // Skip if no categories exist
+        // Create a test category to ensure we have data
+        const categoryName = await createTestCategory(page, 1);
+
+        // Navigate to categories index
         await page.goto('http://localhost:8080/locations/1/categories');
         await page.waitForLoadState('networkidle');
 
-        // Find visible edit button
-        const firstEditButton = page.locator('button:has-text("Edit"):visible').first();
-        if (await firstEditButton.count() === 0) {
-            test.skip();
-        }
+        // Find the edit button for our category
+        // Categories are displayed in a hierarchical list with edit buttons
+        const editButton = page.locator('button:has-text("Edit")').first();
 
-        await firstEditButton.click();
+        // Wait for the edit button to be visible
+        await editButton.waitFor({ state: 'visible', timeout: 10000 });
+
+        await editButton.click();
         await page.waitForLoadState('networkidle');
+
+        // Verify we're on the edit page
+        const url = page.url();
+        if (!url.includes('/categories/') || !url.includes('/edit')) {
+            throw new Error('Not on category edit page');
+        }
 
         // Check no horizontal scroll
         await checkNoHorizontalScroll(page);

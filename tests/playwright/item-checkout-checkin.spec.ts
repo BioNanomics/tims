@@ -28,16 +28,17 @@ test.describe('Item Checkout and Checkin Flow', () => {
         await page.goto('http://localhost:8080/locations/1/items');
         await page.waitForLoadState('networkidle');
 
-        // Check if there are any items
-        const itemLinks = page.locator('a[href*="/locations/1/items/"]');
-        const itemCount = await itemLinks.count();
+        // Check if there are any items - on mobile, items are cards with click handlers, not links
+        // On desktop, items are table rows with click handlers
+        const itemCards = page.locator('.cursor-pointer').filter({ hasText: 'Quantity' });
+        const itemCount = await itemCards.count();
 
         if (itemCount === 0) {
             test.skip(true, 'No items available in location 1. Please seed test data.');
         }
 
-        // Click on first item
-        await itemLinks.first().click();
+        // Click on first item (works for both mobile cards and desktop table rows)
+        await itemCards.first().click();
         await page.waitForLoadState('networkidle');
 
         // Check if checkout form is visible (item must have available quantity)
@@ -70,12 +71,12 @@ test.describe('Item Checkout and Checkin Flow', () => {
         await page.goto('http://localhost:8080/locations/1/items');
         await page.waitForLoadState('networkidle');
 
-        const itemLinks = page.locator('a[href*="/locations/1/items/"]');
-        if (await itemLinks.count() === 0) {
+        const itemCards = page.locator('.cursor-pointer').filter({ hasText: 'Quantity' });
+        if (await itemCards.count() === 0) {
             test.skip(true, 'No items available');
         }
 
-        await itemLinks.first().click();
+        await itemCards.first().click();
         await page.waitForLoadState('networkidle');
 
         if (!await page.locator('#checkout_quantity').isVisible()) {
@@ -97,12 +98,12 @@ test.describe('Item Checkout and Checkin Flow', () => {
         await page.goto('http://localhost:8080/locations/1/items');
         await page.waitForLoadState('networkidle');
 
-        const itemLinks = page.locator('a[href*="/locations/1/items/"]');
-        if (await itemLinks.count() === 0) {
+        const itemCards = page.locator('.cursor-pointer').filter({ hasText: 'Quantity' });
+        if (await itemCards.count() === 0) {
             test.skip(true, 'No items available');
         }
 
-        await itemLinks.first().click();
+        await itemCards.first().click();
         await page.waitForLoadState('networkidle');
 
         if (!await page.locator('#checkout_quantity').isVisible()) {
@@ -130,12 +131,12 @@ test.describe('Item Checkout and Checkin Flow', () => {
         await page.goto('http://localhost:8080/locations/1/items');
         await page.waitForLoadState('networkidle');
 
-        const itemLinks = page.locator('a[href*="/locations/1/items/"]');
-        if (await itemLinks.count() === 0) {
+        const itemCards = page.locator('.cursor-pointer').filter({ hasText: 'Quantity' });
+        if (await itemCards.count() === 0) {
             test.skip(true, 'No items available');
         }
 
-        await itemLinks.first().click();
+        await itemCards.first().click();
         await page.waitForLoadState('networkidle');
 
         // Get the available quantity from the page
@@ -161,12 +162,12 @@ test.describe('Item Checkout and Checkin Flow', () => {
         await page.goto('http://localhost:8080/locations/1/items');
         await page.waitForLoadState('networkidle');
 
-        const itemLinks = page.locator('a[href*="/locations/1/items/"]');
-        if (await itemLinks.count() === 0) {
+        const itemCards = page.locator('.cursor-pointer').filter({ hasText: 'Quantity' });
+        if (await itemCards.count() === 0) {
             test.skip(true, 'No items available');
         }
 
-        await itemLinks.first().click();
+        await itemCards.first().click();
         await page.waitForLoadState('networkidle');
 
         const availableLocator = page.locator('text=/\\d+ available for checkout/');

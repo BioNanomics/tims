@@ -1,0 +1,911 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e4]:
+  - navigation [ref=e5]:
+    - generic [ref=e7]:
+      - link [ref=e10] [cursor=pointer]:
+        - /url: http://localhost:8080/dashboard
+        - img [ref=e12]
+      - generic [ref=e19]:
+        - generic [ref=e20]:
+          - button "Search items" [ref=e21] [cursor=pointer]:
+            - img [ref=e22]
+          - button "Scan barcode" [ref=e24] [cursor=pointer]:
+            - img [ref=e25]
+        - button [ref=e27] [cursor=pointer]:
+          - img [ref=e28]
+  - banner [ref=e30]:
+    - generic [ref=e32]:
+      - link [ref=e33] [cursor=pointer]:
+        - /url: http://localhost:8080/locations/2
+        - img [ref=e34]
+      - heading "Trust Relationships - Team Alpha" [level=2] [ref=e36]
+  - main [ref=e37]:
+    - generic [ref=e39]:
+      - generic [ref=e41]:
+        - generic [ref=e42]:
+          - heading "Invite Locations to Trust" [level=3] [ref=e43]
+          - paragraph [ref=e44]: Generate a shareable link or QR code to invite other locations to establish a trust relationship.
+          - button "Generate Invitation Link" [ref=e46] [cursor=pointer]
+        - generic [ref=e47]:
+          - heading "Active Invitation Links" [level=4] [ref=e48]
+          - generic [ref=e49]:
+            - generic [ref=e50]:
+              - generic [ref=e51]:
+                - generic [ref=e52]:
+                  - text: Created
+                  - paragraph [ref=e53]: 1/6/2026
+                  - paragraph [ref=e54]: by Alpha Owner
+                - generic [ref=e55]:
+                  - text: Expires
+                  - paragraph [ref=e56]: 1/13/2026
+                - generic [ref=e57]:
+                  - text: Uses
+                  - paragraph [ref=e58]: 0 / 5
+              - generic [ref=e59]:
+                - button "View Link/QR" [ref=e60] [cursor=pointer]
+                - button "Revoke" [ref=e61] [cursor=pointer]
+            - generic [ref=e62]:
+              - generic [ref=e63]:
+                - generic [ref=e64]:
+                  - text: Created
+                  - paragraph [ref=e65]: 1/6/2026
+                  - paragraph [ref=e66]: by Alpha Owner
+                - generic [ref=e67]:
+                  - text: Expires
+                  - paragraph [ref=e68]: 1/13/2026
+                - generic [ref=e69]:
+                  - text: Uses
+                  - paragraph [ref=e70]: 0 / 1
+              - generic [ref=e71]:
+                - button "View Link/QR" [ref=e72] [cursor=pointer]
+                - button "Revoke" [ref=e73] [cursor=pointer]
+            - generic [ref=e74]:
+              - generic [ref=e75]:
+                - generic [ref=e76]:
+                  - text: Created
+                  - paragraph [ref=e77]: 1/6/2026
+                  - paragraph [ref=e78]: by Alpha Owner
+                - generic [ref=e79]:
+                  - text: Expires
+                  - paragraph [ref=e80]: 1/13/2026
+                - generic [ref=e81]:
+                  - text: Uses
+                  - paragraph [ref=e82]: 0 / 1
+              - generic [ref=e83]:
+                - button "View Link/QR" [ref=e84] [cursor=pointer]
+                - button "Revoke" [ref=e85] [cursor=pointer]
+            - generic [ref=e86]:
+              - generic [ref=e87]:
+                - generic [ref=e88]:
+                  - text: Created
+                  - paragraph [ref=e89]: 1/6/2026
+                  - paragraph [ref=e90]: by Alpha Owner
+                - generic [ref=e91]:
+                  - text: Expires
+                  - paragraph [ref=e92]: 1/13/2026
+                - generic [ref=e93]:
+                  - text: Uses
+                  - paragraph [ref=e94]: 0 / 1
+              - generic [ref=e95]:
+                - button "View Link/QR" [ref=e96] [cursor=pointer]
+                - button "Revoke" [ref=e97] [cursor=pointer]
+            - generic [ref=e98]:
+              - generic [ref=e99]:
+                - generic [ref=e100]:
+                  - text: Created
+                  - paragraph [ref=e101]: 1/6/2026
+                  - paragraph [ref=e102]: by Alpha Owner
+                - generic [ref=e103]:
+                  - text: Expires
+                  - paragraph [ref=e104]: 1/13/2026
+                - generic [ref=e105]:
+                  - text: Uses
+                  - paragraph [ref=e106]: 0 / 5
+              - generic [ref=e107]:
+                - button "View Link/QR" [ref=e108] [cursor=pointer]
+                - button "Revoke" [ref=e109] [cursor=pointer]
+            - generic [ref=e110]:
+              - generic [ref=e111]:
+                - generic [ref=e112]:
+                  - text: Created
+                  - paragraph [ref=e113]: 1/6/2026
+                  - paragraph [ref=e114]: by Alpha Owner
+                - generic [ref=e115]:
+                  - text: Expires
+                  - paragraph [ref=e116]: 1/13/2026
+                - generic [ref=e117]:
+                  - text: Uses
+                  - paragraph [ref=e118]: 0 / 1
+              - generic [ref=e119]:
+                - button "View Link/QR" [ref=e120] [cursor=pointer]
+                - button "Revoke" [ref=e121] [cursor=pointer]
+            - generic [ref=e122]:
+              - generic [ref=e123]:
+                - generic [ref=e124]:
+                  - text: Created
+                  - paragraph [ref=e125]: 1/6/2026
+                  - paragraph [ref=e126]: by Alpha Owner
+                - generic [ref=e127]:
+                  - text: Expires
+                  - paragraph [ref=e128]: 1/13/2026
+                - generic [ref=e129]:
+                  - text: Uses
+                  - paragraph [ref=e130]: 0 / 1
+              - generic [ref=e131]:
+                - button "View Link/QR" [ref=e132] [cursor=pointer]
+                - button "Revoke" [ref=e133] [cursor=pointer]
+            - generic [ref=e134]:
+              - generic [ref=e135]:
+                - generic [ref=e136]:
+                  - text: Created
+                  - paragraph [ref=e137]: 1/6/2026
+                  - paragraph [ref=e138]: by Alpha Owner
+                - generic [ref=e139]:
+                  - text: Expires
+                  - paragraph [ref=e140]: 1/13/2026
+                - generic [ref=e141]:
+                  - text: Uses
+                  - paragraph [ref=e142]: 0 / 1
+              - generic [ref=e143]:
+                - button "View Link/QR" [ref=e144] [cursor=pointer]
+                - button "Revoke" [ref=e145] [cursor=pointer]
+            - generic [ref=e146]:
+              - generic [ref=e147]:
+                - generic [ref=e148]:
+                  - text: Created
+                  - paragraph [ref=e149]: 1/6/2026
+                  - paragraph [ref=e150]: by Alpha Owner
+                - generic [ref=e151]:
+                  - text: Expires
+                  - paragraph [ref=e152]: 1/13/2026
+                - generic [ref=e153]:
+                  - text: Uses
+                  - paragraph [ref=e154]: 0 / 5
+              - generic [ref=e155]:
+                - button "View Link/QR" [ref=e156] [cursor=pointer]
+                - button "Revoke" [ref=e157] [cursor=pointer]
+            - generic [ref=e158]:
+              - generic [ref=e159]:
+                - generic [ref=e160]:
+                  - text: Created
+                  - paragraph [ref=e161]: 1/6/2026
+                  - paragraph [ref=e162]: by Alpha Owner
+                - generic [ref=e163]:
+                  - text: Expires
+                  - paragraph [ref=e164]: 1/13/2026
+                - generic [ref=e165]:
+                  - text: Uses
+                  - paragraph [ref=e166]: 0 / 1
+              - generic [ref=e167]:
+                - button "View Link/QR" [ref=e168] [cursor=pointer]
+                - button "Revoke" [ref=e169] [cursor=pointer]
+            - generic [ref=e170]:
+              - generic [ref=e171]:
+                - generic [ref=e172]:
+                  - text: Created
+                  - paragraph [ref=e173]: 1/6/2026
+                  - paragraph [ref=e174]: by Alpha Owner
+                - generic [ref=e175]:
+                  - text: Expires
+                  - paragraph [ref=e176]: 1/13/2026
+                - generic [ref=e177]:
+                  - text: Uses
+                  - paragraph [ref=e178]: 0 / 1
+              - generic [ref=e179]:
+                - button "View Link/QR" [ref=e180] [cursor=pointer]
+                - button "Revoke" [ref=e181] [cursor=pointer]
+            - generic [ref=e182]:
+              - generic [ref=e183]:
+                - generic [ref=e184]:
+                  - text: Created
+                  - paragraph [ref=e185]: 1/6/2026
+                  - paragraph [ref=e186]: by Alpha Owner
+                - generic [ref=e187]:
+                  - text: Expires
+                  - paragraph [ref=e188]: 1/13/2026
+                - generic [ref=e189]:
+                  - text: Uses
+                  - paragraph [ref=e190]: 0 / 1
+              - generic [ref=e191]:
+                - button "View Link/QR" [ref=e192] [cursor=pointer]
+                - button "Revoke" [ref=e193] [cursor=pointer]
+            - generic [ref=e194]:
+              - generic [ref=e195]:
+                - generic [ref=e196]:
+                  - text: Created
+                  - paragraph [ref=e197]: 1/5/2026
+                  - paragraph [ref=e198]: by Alpha Owner
+                - generic [ref=e199]:
+                  - text: Expires
+                  - paragraph [ref=e200]: 1/12/2026
+                - generic [ref=e201]:
+                  - text: Uses
+                  - paragraph [ref=e202]: 0 / 1
+              - generic [ref=e203]:
+                - button "View Link/QR" [ref=e204] [cursor=pointer]
+                - button "Revoke" [ref=e205] [cursor=pointer]
+            - generic [ref=e206]:
+              - generic [ref=e207]:
+                - generic [ref=e208]:
+                  - text: Created
+                  - paragraph [ref=e209]: 1/5/2026
+                  - paragraph [ref=e210]: by Alpha Owner
+                - generic [ref=e211]:
+                  - text: Expires
+                  - paragraph [ref=e212]: 1/12/2026
+                - generic [ref=e213]:
+                  - text: Uses
+                  - paragraph [ref=e214]: 0 / 1
+              - generic [ref=e215]:
+                - button "View Link/QR" [ref=e216] [cursor=pointer]
+                - button "Revoke" [ref=e217] [cursor=pointer]
+            - generic [ref=e218]:
+              - generic [ref=e219]:
+                - generic [ref=e220]:
+                  - text: Created
+                  - paragraph [ref=e221]: 1/5/2026
+                  - paragraph [ref=e222]: by Alpha Owner
+                - generic [ref=e223]:
+                  - text: Expires
+                  - paragraph [ref=e224]: 1/12/2026
+                - generic [ref=e225]:
+                  - text: Uses
+                  - paragraph [ref=e226]: 0 / 5
+              - generic [ref=e227]:
+                - button "View Link/QR" [ref=e228] [cursor=pointer]
+                - button "Revoke" [ref=e229] [cursor=pointer]
+            - generic [ref=e230]:
+              - generic [ref=e231]:
+                - generic [ref=e232]:
+                  - text: Created
+                  - paragraph [ref=e233]: 1/5/2026
+                  - paragraph [ref=e234]: by Alpha Owner
+                - generic [ref=e235]:
+                  - text: Expires
+                  - paragraph [ref=e236]: 1/12/2026
+                - generic [ref=e237]:
+                  - text: Uses
+                  - paragraph [ref=e238]: 0 / 1
+              - generic [ref=e239]:
+                - button "View Link/QR" [ref=e240] [cursor=pointer]
+                - button "Revoke" [ref=e241] [cursor=pointer]
+            - generic [ref=e242]:
+              - generic [ref=e243]:
+                - generic [ref=e244]:
+                  - text: Created
+                  - paragraph [ref=e245]: 1/5/2026
+                  - paragraph [ref=e246]: by Alpha Owner
+                - generic [ref=e247]:
+                  - text: Expires
+                  - paragraph [ref=e248]: 1/12/2026
+                - generic [ref=e249]:
+                  - text: Uses
+                  - paragraph [ref=e250]: 0 / 1
+              - generic [ref=e251]:
+                - button "View Link/QR" [ref=e252] [cursor=pointer]
+                - button "Revoke" [ref=e253] [cursor=pointer]
+            - generic [ref=e254]:
+              - generic [ref=e255]:
+                - generic [ref=e256]:
+                  - text: Created
+                  - paragraph [ref=e257]: 1/5/2026
+                  - paragraph [ref=e258]: by Alpha Owner
+                - generic [ref=e259]:
+                  - text: Expires
+                  - paragraph [ref=e260]: 1/12/2026
+                - generic [ref=e261]:
+                  - text: Uses
+                  - paragraph [ref=e262]: 0 / 5
+              - generic [ref=e263]:
+                - button "View Link/QR" [ref=e264] [cursor=pointer]
+                - button "Revoke" [ref=e265] [cursor=pointer]
+            - generic [ref=e266]:
+              - generic [ref=e267]:
+                - generic [ref=e268]:
+                  - text: Created
+                  - paragraph [ref=e269]: 1/5/2026
+                  - paragraph [ref=e270]: by Alpha Owner
+                - generic [ref=e271]:
+                  - text: Expires
+                  - paragraph [ref=e272]: 1/12/2026
+                - generic [ref=e273]:
+                  - text: Uses
+                  - paragraph [ref=e274]: 0 / 1
+              - generic [ref=e275]:
+                - button "View Link/QR" [ref=e276] [cursor=pointer]
+                - button "Revoke" [ref=e277] [cursor=pointer]
+            - generic [ref=e278]:
+              - generic [ref=e279]:
+                - generic [ref=e280]:
+                  - text: Created
+                  - paragraph [ref=e281]: 1/5/2026
+                  - paragraph [ref=e282]: by Alpha Owner
+                - generic [ref=e283]:
+                  - text: Expires
+                  - paragraph [ref=e284]: 1/12/2026
+                - generic [ref=e285]:
+                  - text: Uses
+                  - paragraph [ref=e286]: 0 / 1
+              - generic [ref=e287]:
+                - button "View Link/QR" [ref=e288] [cursor=pointer]
+                - button "Revoke" [ref=e289] [cursor=pointer]
+            - generic [ref=e290]:
+              - generic [ref=e291]:
+                - generic [ref=e292]:
+                  - text: Created
+                  - paragraph [ref=e293]: 1/5/2026
+                  - paragraph [ref=e294]: by Alpha Owner
+                - generic [ref=e295]:
+                  - text: Expires
+                  - paragraph [ref=e296]: 1/12/2026
+                - generic [ref=e297]:
+                  - text: Uses
+                  - paragraph [ref=e298]: 0 / 5
+              - generic [ref=e299]:
+                - button "View Link/QR" [ref=e300] [cursor=pointer]
+                - button "Revoke" [ref=e301] [cursor=pointer]
+            - generic [ref=e302]:
+              - generic [ref=e303]:
+                - generic [ref=e304]:
+                  - text: Created
+                  - paragraph [ref=e305]: 1/5/2026
+                  - paragraph [ref=e306]: by Alpha Owner
+                - generic [ref=e307]:
+                  - text: Expires
+                  - paragraph [ref=e308]: 1/12/2026
+                - generic [ref=e309]:
+                  - text: Uses
+                  - paragraph [ref=e310]: 0 / 1
+              - generic [ref=e311]:
+                - button "View Link/QR" [ref=e312] [cursor=pointer]
+                - button "Revoke" [ref=e313] [cursor=pointer]
+            - generic [ref=e314]:
+              - generic [ref=e315]:
+                - generic [ref=e316]:
+                  - text: Created
+                  - paragraph [ref=e317]: 1/5/2026
+                  - paragraph [ref=e318]: by Alpha Owner
+                - generic [ref=e319]:
+                  - text: Expires
+                  - paragraph [ref=e320]: 1/12/2026
+                - generic [ref=e321]:
+                  - text: Uses
+                  - paragraph [ref=e322]: 0 / 1
+              - generic [ref=e323]:
+                - button "View Link/QR" [ref=e324] [cursor=pointer]
+                - button "Revoke" [ref=e325] [cursor=pointer]
+            - generic [ref=e326]:
+              - generic [ref=e327]:
+                - generic [ref=e328]:
+                  - text: Created
+                  - paragraph [ref=e329]: 1/5/2026
+                  - paragraph [ref=e330]: by Alpha Owner
+                - generic [ref=e331]:
+                  - text: Expires
+                  - paragraph [ref=e332]: 1/12/2026
+                - generic [ref=e333]:
+                  - text: Uses
+                  - paragraph [ref=e334]: 0 / 1
+              - generic [ref=e335]:
+                - button "View Link/QR" [ref=e336] [cursor=pointer]
+                - button "Revoke" [ref=e337] [cursor=pointer]
+            - generic [ref=e338]:
+              - generic [ref=e339]:
+                - generic [ref=e340]:
+                  - text: Created
+                  - paragraph [ref=e341]: 1/5/2026
+                  - paragraph [ref=e342]: by Alpha Owner
+                - generic [ref=e343]:
+                  - text: Expires
+                  - paragraph [ref=e344]: 1/12/2026
+                - generic [ref=e345]:
+                  - text: Uses
+                  - paragraph [ref=e346]: 0 / 5
+              - generic [ref=e347]:
+                - button "View Link/QR" [ref=e348] [cursor=pointer]
+                - button "Revoke" [ref=e349] [cursor=pointer]
+            - generic [ref=e350]:
+              - generic [ref=e351]:
+                - generic [ref=e352]:
+                  - text: Created
+                  - paragraph [ref=e353]: 1/5/2026
+                  - paragraph [ref=e354]: by Alpha Owner
+                - generic [ref=e355]:
+                  - text: Expires
+                  - paragraph [ref=e356]: 1/12/2026
+                - generic [ref=e357]:
+                  - text: Uses
+                  - paragraph [ref=e358]: 0 / 1
+              - generic [ref=e359]:
+                - button "View Link/QR" [ref=e360] [cursor=pointer]
+                - button "Revoke" [ref=e361] [cursor=pointer]
+            - generic [ref=e362]:
+              - generic [ref=e363]:
+                - generic [ref=e364]:
+                  - text: Created
+                  - paragraph [ref=e365]: 1/5/2026
+                  - paragraph [ref=e366]: by Alpha Owner
+                - generic [ref=e367]:
+                  - text: Expires
+                  - paragraph [ref=e368]: 1/12/2026
+                - generic [ref=e369]:
+                  - text: Uses
+                  - paragraph [ref=e370]: 0 / 1
+              - generic [ref=e371]:
+                - button "View Link/QR" [ref=e372] [cursor=pointer]
+                - button "Revoke" [ref=e373] [cursor=pointer]
+            - generic [ref=e374]:
+              - generic [ref=e375]:
+                - generic [ref=e376]:
+                  - text: Created
+                  - paragraph [ref=e377]: 1/5/2026
+                  - paragraph [ref=e378]: by Alpha Owner
+                - generic [ref=e379]:
+                  - text: Expires
+                  - paragraph [ref=e380]: 1/12/2026
+                - generic [ref=e381]:
+                  - text: Uses
+                  - paragraph [ref=e382]: 0 / 1
+              - generic [ref=e383]:
+                - button "View Link/QR" [ref=e384] [cursor=pointer]
+                - button "Revoke" [ref=e385] [cursor=pointer]
+            - generic [ref=e386]:
+              - generic [ref=e387]:
+                - generic [ref=e388]:
+                  - text: Created
+                  - paragraph [ref=e389]: 1/5/2026
+                  - paragraph [ref=e390]: by Alpha Owner
+                - generic [ref=e391]:
+                  - text: Expires
+                  - paragraph [ref=e392]: 1/12/2026
+                - generic [ref=e393]:
+                  - text: Uses
+                  - paragraph [ref=e394]: 0 / 5
+              - generic [ref=e395]:
+                - button "View Link/QR" [ref=e396] [cursor=pointer]
+                - button "Revoke" [ref=e397] [cursor=pointer]
+            - generic [ref=e398]:
+              - generic [ref=e399]:
+                - generic [ref=e400]:
+                  - text: Created
+                  - paragraph [ref=e401]: 1/5/2026
+                  - paragraph [ref=e402]: by Alpha Owner
+                - generic [ref=e403]:
+                  - text: Expires
+                  - paragraph [ref=e404]: 1/12/2026
+                - generic [ref=e405]:
+                  - text: Uses
+                  - paragraph [ref=e406]: 0 / 1
+              - generic [ref=e407]:
+                - button "View Link/QR" [ref=e408] [cursor=pointer]
+                - button "Revoke" [ref=e409] [cursor=pointer]
+            - generic [ref=e410]:
+              - generic [ref=e411]:
+                - generic [ref=e412]:
+                  - text: Created
+                  - paragraph [ref=e413]: 1/5/2026
+                  - paragraph [ref=e414]: by Alpha Owner
+                - generic [ref=e415]:
+                  - text: Expires
+                  - paragraph [ref=e416]: 1/12/2026
+                - generic [ref=e417]:
+                  - text: Uses
+                  - paragraph [ref=e418]: 0 / 1
+              - generic [ref=e419]:
+                - button "View Link/QR" [ref=e420] [cursor=pointer]
+                - button "Revoke" [ref=e421] [cursor=pointer]
+            - generic [ref=e422]:
+              - generic [ref=e423]:
+                - generic [ref=e424]:
+                  - text: Created
+                  - paragraph [ref=e425]: 1/5/2026
+                  - paragraph [ref=e426]: by Alpha Owner
+                - generic [ref=e427]:
+                  - text: Expires
+                  - paragraph [ref=e428]: 1/12/2026
+                - generic [ref=e429]:
+                  - text: Uses
+                  - paragraph [ref=e430]: 0 / 1
+              - generic [ref=e431]:
+                - button "View Link/QR" [ref=e432] [cursor=pointer]
+                - button "Revoke" [ref=e433] [cursor=pointer]
+            - generic [ref=e434]:
+              - generic [ref=e435]:
+                - generic [ref=e436]:
+                  - text: Created
+                  - paragraph [ref=e437]: 1/5/2026
+                  - paragraph [ref=e438]: by Alpha Owner
+                - generic [ref=e439]:
+                  - text: Expires
+                  - paragraph [ref=e440]: 1/12/2026
+                - generic [ref=e441]:
+                  - text: Uses
+                  - paragraph [ref=e442]: 0 / 5
+              - generic [ref=e443]:
+                - button "View Link/QR" [ref=e444] [cursor=pointer]
+                - button "Revoke" [ref=e445] [cursor=pointer]
+            - generic [ref=e446]:
+              - generic [ref=e447]:
+                - generic [ref=e448]:
+                  - text: Created
+                  - paragraph [ref=e449]: 1/5/2026
+                  - paragraph [ref=e450]: by Alpha Owner
+                - generic [ref=e451]:
+                  - text: Expires
+                  - paragraph [ref=e452]: 1/12/2026
+                - generic [ref=e453]:
+                  - text: Uses
+                  - paragraph [ref=e454]: 0 / 1
+              - generic [ref=e455]:
+                - button "View Link/QR" [ref=e456] [cursor=pointer]
+                - button "Revoke" [ref=e457] [cursor=pointer]
+            - generic [ref=e458]:
+              - generic [ref=e459]:
+                - generic [ref=e460]:
+                  - text: Created
+                  - paragraph [ref=e461]: 1/5/2026
+                  - paragraph [ref=e462]: by Alpha Owner
+                - generic [ref=e463]:
+                  - text: Expires
+                  - paragraph [ref=e464]: 1/12/2026
+                - generic [ref=e465]:
+                  - text: Uses
+                  - paragraph [ref=e466]: 0 / 1
+              - generic [ref=e467]:
+                - button "View Link/QR" [ref=e468] [cursor=pointer]
+                - button "Revoke" [ref=e469] [cursor=pointer]
+            - generic [ref=e470]:
+              - generic [ref=e471]:
+                - generic [ref=e472]:
+                  - text: Created
+                  - paragraph [ref=e473]: 1/5/2026
+                  - paragraph [ref=e474]: by Alpha Owner
+                - generic [ref=e475]:
+                  - text: Expires
+                  - paragraph [ref=e476]: 1/12/2026
+                - generic [ref=e477]:
+                  - text: Uses
+                  - paragraph [ref=e478]: 0 / 1
+              - generic [ref=e479]:
+                - button "View Link/QR" [ref=e480] [cursor=pointer]
+                - button "Revoke" [ref=e481] [cursor=pointer]
+            - generic [ref=e482]:
+              - generic [ref=e483]:
+                - generic [ref=e484]:
+                  - text: Created
+                  - paragraph [ref=e485]: 1/5/2026
+                  - paragraph [ref=e486]: by Alpha Owner
+                - generic [ref=e487]:
+                  - text: Expires
+                  - paragraph [ref=e488]: 1/12/2026
+                - generic [ref=e489]:
+                  - text: Uses
+                  - paragraph [ref=e490]: 0 / 5
+              - generic [ref=e491]:
+                - button "View Link/QR" [ref=e492] [cursor=pointer]
+                - button "Revoke" [ref=e493] [cursor=pointer]
+            - generic [ref=e494]:
+              - generic [ref=e495]:
+                - generic [ref=e496]:
+                  - text: Created
+                  - paragraph [ref=e497]: 1/5/2026
+                  - paragraph [ref=e498]: by Alpha Owner
+                - generic [ref=e499]:
+                  - text: Expires
+                  - paragraph [ref=e500]: 1/12/2026
+                - generic [ref=e501]:
+                  - text: Uses
+                  - paragraph [ref=e502]: 0 / 1
+              - generic [ref=e503]:
+                - button "View Link/QR" [ref=e504] [cursor=pointer]
+                - button "Revoke" [ref=e505] [cursor=pointer]
+            - generic [ref=e506]:
+              - generic [ref=e507]:
+                - generic [ref=e508]:
+                  - text: Created
+                  - paragraph [ref=e509]: 1/5/2026
+                  - paragraph [ref=e510]: by Alpha Owner
+                - generic [ref=e511]:
+                  - text: Expires
+                  - paragraph [ref=e512]: 1/12/2026
+                - generic [ref=e513]:
+                  - text: Uses
+                  - paragraph [ref=e514]: 0 / 1
+              - generic [ref=e515]:
+                - button "View Link/QR" [ref=e516] [cursor=pointer]
+                - button "Revoke" [ref=e517] [cursor=pointer]
+            - generic [ref=e518]:
+              - generic [ref=e519]:
+                - generic [ref=e520]:
+                  - text: Created
+                  - paragraph [ref=e521]: 1/5/2026
+                  - paragraph [ref=e522]: by Alpha Owner
+                - generic [ref=e523]:
+                  - text: Expires
+                  - paragraph [ref=e524]: 1/12/2026
+                - generic [ref=e525]:
+                  - text: Uses
+                  - paragraph [ref=e526]: 0 / 1
+              - generic [ref=e527]:
+                - button "View Link/QR" [ref=e528] [cursor=pointer]
+                - button "Revoke" [ref=e529] [cursor=pointer]
+            - generic [ref=e530]:
+              - generic [ref=e531]:
+                - generic [ref=e532]:
+                  - text: Created
+                  - paragraph [ref=e533]: 1/5/2026
+                  - paragraph [ref=e534]: by Alpha Owner
+                - generic [ref=e535]:
+                  - text: Expires
+                  - paragraph [ref=e536]: 1/12/2026
+                - generic [ref=e537]:
+                  - text: Uses
+                  - paragraph [ref=e538]: 0 / 5
+              - generic [ref=e539]:
+                - button "View Link/QR" [ref=e540] [cursor=pointer]
+                - button "Revoke" [ref=e541] [cursor=pointer]
+            - generic [ref=e542]:
+              - generic [ref=e543]:
+                - generic [ref=e544]:
+                  - text: Created
+                  - paragraph [ref=e545]: 1/5/2026
+                  - paragraph [ref=e546]: by Alpha Owner
+                - generic [ref=e547]:
+                  - text: Expires
+                  - paragraph [ref=e548]: 1/12/2026
+                - generic [ref=e549]:
+                  - text: Uses
+                  - paragraph [ref=e550]: 0 / 1
+              - generic [ref=e551]:
+                - button "View Link/QR" [ref=e552] [cursor=pointer]
+                - button "Revoke" [ref=e553] [cursor=pointer]
+            - generic [ref=e554]:
+              - generic [ref=e555]:
+                - generic [ref=e556]:
+                  - text: Created
+                  - paragraph [ref=e557]: 1/5/2026
+                  - paragraph [ref=e558]: by Alpha Owner
+                - generic [ref=e559]:
+                  - text: Expires
+                  - paragraph [ref=e560]: 1/12/2026
+                - generic [ref=e561]:
+                  - text: Uses
+                  - paragraph [ref=e562]: 0 / 1
+              - generic [ref=e563]:
+                - button "View Link/QR" [ref=e564] [cursor=pointer]
+                - button "Revoke" [ref=e565] [cursor=pointer]
+            - generic [ref=e566]:
+              - generic [ref=e567]:
+                - generic [ref=e568]:
+                  - text: Created
+                  - paragraph [ref=e569]: 1/5/2026
+                  - paragraph [ref=e570]: by Alpha Owner
+                - generic [ref=e571]:
+                  - text: Expires
+                  - paragraph [ref=e572]: 1/12/2026
+                - generic [ref=e573]:
+                  - text: Uses
+                  - paragraph [ref=e574]: 0 / 1
+              - generic [ref=e575]:
+                - button "View Link/QR" [ref=e576] [cursor=pointer]
+                - button "Revoke" [ref=e577] [cursor=pointer]
+            - generic [ref=e578]:
+              - generic [ref=e579]:
+                - generic [ref=e580]:
+                  - text: Created
+                  - paragraph [ref=e581]: 1/5/2026
+                  - paragraph [ref=e582]: by Alpha Owner
+                - generic [ref=e583]:
+                  - text: Expires
+                  - paragraph [ref=e584]: 1/12/2026
+                - generic [ref=e585]:
+                  - text: Uses
+                  - paragraph [ref=e586]: 0 / 5
+              - generic [ref=e587]:
+                - button "View Link/QR" [ref=e588] [cursor=pointer]
+                - button "Revoke" [ref=e589] [cursor=pointer]
+            - generic [ref=e590]:
+              - generic [ref=e591]:
+                - generic [ref=e592]:
+                  - text: Created
+                  - paragraph [ref=e593]: 1/5/2026
+                  - paragraph [ref=e594]: by Alpha Owner
+                - generic [ref=e595]:
+                  - text: Expires
+                  - paragraph [ref=e596]: 1/12/2026
+                - generic [ref=e597]:
+                  - text: Uses
+                  - paragraph [ref=e598]: 0 / 1
+              - generic [ref=e599]:
+                - button "View Link/QR" [ref=e600] [cursor=pointer]
+                - button "Revoke" [ref=e601] [cursor=pointer]
+            - generic [ref=e602]:
+              - generic [ref=e603]:
+                - generic [ref=e604]:
+                  - text: Created
+                  - paragraph [ref=e605]: 1/5/2026
+                  - paragraph [ref=e606]: by Alpha Owner
+                - generic [ref=e607]:
+                  - text: Expires
+                  - paragraph [ref=e608]: 1/12/2026
+                - generic [ref=e609]:
+                  - text: Uses
+                  - paragraph [ref=e610]: 0 / 1
+              - generic [ref=e611]:
+                - button "View Link/QR" [ref=e612] [cursor=pointer]
+                - button "Revoke" [ref=e613] [cursor=pointer]
+            - generic [ref=e614]:
+              - generic [ref=e615]:
+                - generic [ref=e616]:
+                  - text: Created
+                  - paragraph [ref=e617]: 1/5/2026
+                  - paragraph [ref=e618]: by Alpha Owner
+                - generic [ref=e619]:
+                  - text: Expires
+                  - paragraph [ref=e620]: 1/12/2026
+                - generic [ref=e621]:
+                  - text: Uses
+                  - paragraph [ref=e622]: 0 / 1
+              - generic [ref=e623]:
+                - button "View Link/QR" [ref=e624] [cursor=pointer]
+                - button "Revoke" [ref=e625] [cursor=pointer]
+            - generic [ref=e626]:
+              - generic [ref=e627]:
+                - generic [ref=e628]:
+                  - text: Created
+                  - paragraph [ref=e629]: 1/5/2026
+                  - paragraph [ref=e630]: by Alpha Owner
+                - generic [ref=e631]:
+                  - text: Expires
+                  - paragraph [ref=e632]: 1/12/2026
+                - generic [ref=e633]:
+                  - text: Uses
+                  - paragraph [ref=e634]: 0 / 1
+              - generic [ref=e635]:
+                - button "View Link/QR" [ref=e636] [cursor=pointer]
+                - button "Revoke" [ref=e637] [cursor=pointer]
+            - generic [ref=e638]:
+              - generic [ref=e639]:
+                - generic [ref=e640]:
+                  - text: Created
+                  - paragraph [ref=e641]: 1/5/2026
+                  - paragraph [ref=e642]: by Alpha Owner
+                - generic [ref=e643]:
+                  - text: Expires
+                  - paragraph [ref=e644]: 1/12/2026
+                - generic [ref=e645]:
+                  - text: Uses
+                  - paragraph [ref=e646]: 0 / 5
+              - generic [ref=e647]:
+                - button "View Link/QR" [ref=e648] [cursor=pointer]
+                - button "Revoke" [ref=e649] [cursor=pointer]
+            - generic [ref=e650]:
+              - generic [ref=e651]:
+                - generic [ref=e652]:
+                  - text: Created
+                  - paragraph [ref=e653]: 1/5/2026
+                  - paragraph [ref=e654]: by Alpha Owner
+                - generic [ref=e655]:
+                  - text: Expires
+                  - paragraph [ref=e656]: 1/12/2026
+                - generic [ref=e657]:
+                  - text: Uses
+                  - paragraph [ref=e658]: 0 / 1
+              - generic [ref=e659]:
+                - button "View Link/QR" [ref=e660] [cursor=pointer]
+                - button "Revoke" [ref=e661] [cursor=pointer]
+            - generic [ref=e662]:
+              - generic [ref=e663]:
+                - generic [ref=e664]:
+                  - text: Created
+                  - paragraph [ref=e665]: 1/5/2026
+                  - paragraph [ref=e666]: by Alpha Owner
+                - generic [ref=e667]:
+                  - text: Expires
+                  - paragraph [ref=e668]: 1/12/2026
+                - generic [ref=e669]:
+                  - text: Uses
+                  - paragraph [ref=e670]: 0 / 1
+              - generic [ref=e671]:
+                - button "View Link/QR" [ref=e672] [cursor=pointer]
+                - button "Revoke" [ref=e673] [cursor=pointer]
+            - generic [ref=e674]:
+              - generic [ref=e675]:
+                - generic [ref=e676]:
+                  - text: Created
+                  - paragraph [ref=e677]: 1/5/2026
+                  - paragraph [ref=e678]: by Alpha Owner
+                - generic [ref=e679]:
+                  - text: Expires
+                  - paragraph [ref=e680]: 1/12/2026
+                - generic [ref=e681]:
+                  - text: Uses
+                  - paragraph [ref=e682]: 0 / 5
+              - generic [ref=e683]:
+                - button "View Link/QR" [ref=e684] [cursor=pointer]
+                - button "Revoke" [ref=e685] [cursor=pointer]
+            - generic [ref=e686]:
+              - generic [ref=e687]:
+                - generic [ref=e688]:
+                  - text: Created
+                  - paragraph [ref=e689]: 1/5/2026
+                  - paragraph [ref=e690]: by Alpha Owner
+                - generic [ref=e691]:
+                  - text: Expires
+                  - paragraph [ref=e692]: 1/12/2026
+                - generic [ref=e693]:
+                  - text: Uses
+                  - paragraph [ref=e694]: 0 / 1
+              - generic [ref=e695]:
+                - button "View Link/QR" [ref=e696] [cursor=pointer]
+                - button "Revoke" [ref=e697] [cursor=pointer]
+            - generic [ref=e698]:
+              - generic [ref=e699]:
+                - generic [ref=e700]:
+                  - text: Created
+                  - paragraph [ref=e701]: 1/5/2026
+                  - paragraph [ref=e702]: by Alpha Owner
+                - generic [ref=e703]:
+                  - text: Expires
+                  - paragraph [ref=e704]: 1/12/2026
+                - generic [ref=e705]:
+                  - text: Uses
+                  - paragraph [ref=e706]: 0 / 1
+              - generic [ref=e707]:
+                - button "View Link/QR" [ref=e708] [cursor=pointer]
+                - button "Revoke" [ref=e709] [cursor=pointer]
+            - generic [ref=e710]:
+              - generic [ref=e711]:
+                - generic [ref=e712]:
+                  - text: Created
+                  - paragraph [ref=e713]: 1/5/2026
+                  - paragraph [ref=e714]: by Alpha Owner
+                - generic [ref=e715]:
+                  - text: Expires
+                  - paragraph [ref=e716]: 1/12/2026
+                - generic [ref=e717]:
+                  - text: Uses
+                  - paragraph [ref=e718]: 0 / 1
+              - generic [ref=e719]:
+                - button "View Link/QR" [ref=e720] [cursor=pointer]
+                - button "Revoke" [ref=e721] [cursor=pointer]
+      - generic [ref=e723]:
+        - heading "Trust Relationships" [level=3] [ref=e724]
+        - generic [ref=e725]:
+          - generic [ref=e726]:
+            - generic [ref=e727]:
+              - text: Partner Location
+              - paragraph [ref=e728]: Team Beta
+            - generic [ref=e729]:
+              - generic [ref=e730]:
+                - text: Date
+                - paragraph [ref=e731]: 1/3/2026
+              - generic [ref=e732]:
+                - text: Items Transferred
+                - paragraph [ref=e733]: "0"
+            - generic [ref=e734]:
+              - text: Balance
+              - paragraph [ref=e735]: —
+            - generic [ref=e736]:
+              - text: Status
+              - generic [ref=e738]: Pending
+          - generic [ref=e739] [cursor=pointer]:
+            - generic [ref=e740]:
+              - text: Partner Location
+              - paragraph [ref=e741]: Central Supply
+            - generic [ref=e742]:
+              - generic [ref=e743]:
+                - text: Date
+                - paragraph [ref=e744]: 12/7/2025
+              - generic [ref=e745]:
+                - text: Items Transferred
+                - paragraph [ref=e746]: "2"
+            - generic [ref=e747]:
+              - text: Balance
+              - paragraph [ref=e749]: They owe you $2770.00
+            - generic [ref=e750]:
+              - text: Status
+              - generic [ref=e752]: Approved
+```

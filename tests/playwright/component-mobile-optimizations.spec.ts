@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, Page } from '@playwright/test';
 import {
     setMobileViewport,
     loginAsMobile,
@@ -15,6 +15,8 @@ import {
  * 3. UrlPatternBuilder.vue
  * 4. Dropdown.vue
  * 5. Modal.vue
+ *
+ * Note: These tests create their own test data to ensure reliability
  */
 
 // Helper to check element touch target size
@@ -24,6 +26,37 @@ async function checkElementTouchTarget(element: any, minSize = 44) {
         expect(box.height).toBeGreaterThanOrEqual(minSize);
         expect(box.width).toBeGreaterThanOrEqual(minSize);
     }
+}
+
+// Helper to create a global vendor for testing UrlPatternBuilder
+async function createGlobalVendor(page: Page): Promise<string> {
+    const uniqueName = `Test Global Vendor ${Date.now()}`;
+
+    // Navigate to vendor create page (as system admin)
+    await page.goto('http://localhost:8080/vendors/create');
+    await page.waitForLoadState('networkidle');
+
+    // Fill vendor details
+    await page.fill('#name', uniqueName);
+    await page.fill('#website', 'https://testvendor.com');
+
+    // Ensure is_global is checked
+    const isGlobalCheckbox = page.locator('#is_global');
+    if (!await isGlobalCheckbox.isChecked()) {
+        await isGlobalCheckbox.check();
+    }
+
+    // Submit the form
+    await page.click('button:has-text("Create Vendor")');
+    await page.waitForLoadState('networkidle');
+
+    // Verify creation was successful
+    const url = page.url();
+    if (!url.includes('/vendors/')) {
+        throw new Error(`Failed to create global vendor: ${uniqueName}`);
+    }
+
+    return uniqueName;
 }
 
 test.describe('Component Mobile Optimizations', () => {
@@ -133,9 +166,42 @@ test.describe('Component Mobile Optimizations', () => {
 
     test.describe('UrlPatternBuilder Component', () => {
         test('All inputs have proper touch targets', async ({ page }) => {
-            // This component is used in vendor edit pages
-            // Skip this test for now as it requires specific vendor setup
-            test.skip();
+            // This component is only visible to system admins editing global vendors
+            // The beforeEach already logs in as admin, so we can skip that
+
+            // Create a global vendor
+            const vendorName = await createGlobalVendor(page);
+
+            // We're now on the vendor show page, navigate to edit
+            const currentUrl = page.url();
+            const editUrl = currentUrl + '/edit';
+            await page.goto(editUrl);
+            await page.waitForLoadState('networkidle');
+
+            // Set mobile viewport to test touch targets
+            await setMobileViewport(page, 'iphoneSE');
+
+            // Verify UrlPatternBuilder is visible (only for system admins on global vendors)
+            const patternInput = page.locator('input[placeholder*="products"]');
+            await expect(patternInput).toBeVisible();
+
+            // Check pattern input touch target
+            await checkTouchTargetSize(page, 'input[placeholder*="products"]');
+
+            // Check test URL input touch target
+            const testUrlInput = page.locator('input[placeholder*="Paste a product URL"]');
+            if (await testUrlInput.count() > 0) {
+                await checkTouchTargetSize(page, 'input[placeholder*="Paste a product URL"]');
+            }
+
+            // Check template dropdown touch target
+            const templateSelect = page.locator('select').first();
+            if (await templateSelect.count() > 0) {
+                const box = await templateSelect.boundingBox();
+                if (box) {
+                    expect(box.height).toBeGreaterThanOrEqual(44);
+                }
+            }
         });
     });
 

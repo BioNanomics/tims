@@ -1,0 +1,154 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e4]:
+  - navigation [ref=e5]:
+    - generic [ref=e7]:
+      - generic [ref=e8]:
+        - link [ref=e10]:
+          - /url: http://localhost:8080/dashboard
+          - img [ref=e12]
+        - generic [ref=e19]:
+          - link "Dashboard" [ref=e20]:
+            - /url: http://localhost:8080/dashboard
+          - generic [ref=e22]:
+            - link "Central Supply" [ref=e23] [cursor=pointer]:
+              - /url: http://localhost:8080/locations/1
+              - img [ref=e24]
+              - generic [ref=e27]: Central Supply
+            - button "Toggle location menu" [ref=e28] [cursor=pointer]:
+              - img [ref=e29]
+          - link "Notifications 9" [ref=e31]:
+            - /url: http://localhost:8080/notifications
+            - generic [ref=e32]:
+              - generic [ref=e33]: Notifications
+              - generic [ref=e34]: "9"
+          - link "Admin" [ref=e35]:
+            - /url: http://localhost:8080/admin/global-vendor-requests
+      - generic [ref=e36]:
+        - button "Search items... ⌘K" [ref=e37] [cursor=pointer]:
+          - img [ref=e38]
+          - generic [ref=e40]: Search items...
+          - generic [ref=e41]: ⌘K
+        - button "System Admin" [ref=e46] [cursor=pointer]:
+          - text: System Admin
+          - img [ref=e47]
+  - banner [ref=e49]:
+    - generic [ref=e51]:
+      - generic [ref=e52]:
+        - link [ref=e53]:
+          - /url: http://localhost:8080/locations/1
+          - img [ref=e54]
+        - heading "Categories - Central Supply" [level=2] [ref=e56]
+      - button "Add Root Category" [ref=e57] [cursor=pointer]
+  - main [ref=e58]:
+    - generic [ref=e62]:
+      - heading "Category Hierarchy" [level=3] [ref=e64]
+      - paragraph [ref=e65]:
+        - img [ref=e66]
+        - text: Drag and drop to reorder categories within the same level.
+      - generic [ref=e68]:
+        - generic [ref=e69]:
+          - generic [ref=e71]:
+            - generic [ref=e72]:
+              - img [ref=e74]
+              - generic [ref=e76]:
+                - link "Electronics" [ref=e77]:
+                  - /url: http://localhost:8080/locations/1/categories/1
+                - paragraph [ref=e78]: Electronic components and control systems
+            - generic [ref=e79]:
+              - button "+ Add Child" [ref=e80] [cursor=pointer]
+              - button "Edit" [ref=e81] [cursor=pointer]
+              - button "Delete" [ref=e82] [cursor=pointer]
+          - generic [ref=e84]:
+            - generic [ref=e87]:
+              - generic [ref=e88]:
+                - img [ref=e90]
+                - generic [ref=e92]:
+                  - link "Controllers" [ref=e93]:
+                    - /url: http://localhost:8080/locations/1/categories/4
+                  - paragraph [ref=e94]: Motor controllers and main controllers
+              - generic [ref=e95]:
+                - button "+ Add Child" [ref=e96] [cursor=pointer]
+                - button "Edit" [ref=e97] [cursor=pointer]
+                - button "Delete" [ref=e98] [cursor=pointer]
+            - generic [ref=e101]:
+              - generic [ref=e102]:
+                - img [ref=e104]
+                - generic [ref=e106]:
+                  - link "Motors" [ref=e107]:
+                    - /url: http://localhost:8080/locations/1/categories/3
+                  - paragraph [ref=e108]: Drive and mechanism motors
+              - generic [ref=e109]:
+                - button "+ Add Child" [ref=e110] [cursor=pointer]
+                - button "Edit" [ref=e111] [cursor=pointer]
+                - button "Delete" [ref=e112] [cursor=pointer]
+            - generic [ref=e115]:
+              - generic [ref=e116]:
+                - img [ref=e118]
+                - generic [ref=e120]:
+                  - link "Sensors" [ref=e121]:
+                    - /url: http://localhost:8080/locations/1/categories/2
+                  - paragraph [ref=e122]: Various sensors for robot feedback
+              - generic [ref=e123]:
+                - button "+ Add Child" [ref=e124] [cursor=pointer]
+                - button "Edit" [ref=e125] [cursor=pointer]
+                - button "Delete" [ref=e126] [cursor=pointer]
+        - generic [ref=e127]:
+          - generic [ref=e129]:
+            - generic [ref=e130]:
+              - img [ref=e132]
+              - generic [ref=e134]:
+                - link "Mechanical" [ref=e135]:
+                  - /url: http://localhost:8080/locations/1/categories/5
+                - paragraph [ref=e136]: Mechanical components and structural parts
+            - generic [ref=e137]:
+              - button "+ Add Child" [ref=e138] [cursor=pointer]
+              - button "Edit" [ref=e139] [cursor=pointer]
+              - button "Delete" [ref=e140] [cursor=pointer]
+          - generic [ref=e142]:
+            - generic [ref=e145]:
+              - generic [ref=e146]:
+                - img [ref=e148]
+                - generic [ref=e150]:
+                  - link "Fasteners" [ref=e151]:
+                    - /url: http://localhost:8080/locations/1/categories/6
+                  - paragraph [ref=e152]: Bolts, nuts, screws, and other fasteners
+              - generic [ref=e153]:
+                - button "+ Add Child" [ref=e154] [cursor=pointer]
+                - button "Edit" [ref=e155] [cursor=pointer]
+                - button "Delete" [ref=e156] [cursor=pointer]
+            - generic [ref=e159]:
+              - generic [ref=e160]:
+                - img [ref=e162]
+                - generic [ref=e164]:
+                  - link "Gears" [ref=e165]:
+                    - /url: http://localhost:8080/locations/1/categories/7
+                  - paragraph [ref=e166]: Gears and gearboxes
+              - generic [ref=e167]:
+                - button "+ Add Child" [ref=e168] [cursor=pointer]
+                - button "Edit" [ref=e169] [cursor=pointer]
+                - button "Delete" [ref=e170] [cursor=pointer]
+            - generic [ref=e173]:
+              - generic [ref=e174]:
+                - img [ref=e176]
+                - generic [ref=e178]:
+                  - link "Structural" [ref=e179]:
+                    - /url: http://localhost:8080/locations/1/categories/8
+                  - paragraph [ref=e180]: Aluminum extrusion, tubing, and plates
+              - generic [ref=e181]:
+                - button "+ Add Child" [ref=e182] [cursor=pointer]
+                - button "Edit" [ref=e183] [cursor=pointer]
+                - button "Delete" [ref=e184] [cursor=pointer]
+        - generic [ref=e187]:
+          - generic [ref=e188]:
+            - img [ref=e190]
+            - generic [ref=e192]:
+              - link "Pneumatics" [ref=e193]:
+                - /url: http://localhost:8080/locations/1/categories/9
+              - paragraph [ref=e194]: Pneumatic cylinders, valves, and fittings
+          - generic [ref=e195]:
+            - button "+ Add Child" [ref=e196] [cursor=pointer]
+            - button "Edit" [ref=e197] [cursor=pointer]
+            - button "Delete" [ref=e198] [cursor=pointer]
+```

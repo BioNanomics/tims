@@ -27,16 +27,16 @@ test.describe('Transfer Creation with Preselected Item', () => {
         await page.goto('http://localhost:8080/locations/1/items');
         await page.waitForLoadState('networkidle');
 
-        // Check if there are any items
-        const itemLinks = page.locator('a[href*="/locations/1/items/"]');
-        const itemCount = await itemLinks.count();
+        // Check if there are any items - on mobile, items are cards with click handlers
+        const itemCards = page.locator('.cursor-pointer').filter({ hasText: 'Quantity' });
+        const itemCount = await itemCards.count();
 
         if (itemCount === 0) {
             test.skip(true, 'No items available in location 1. Please seed test data.');
         }
 
         // Click on first item to go to detail page
-        await itemLinks.first().click();
+        await itemCards.first().click();
         await page.waitForLoadState('networkidle');
 
         // Get the item name for verification later
@@ -86,13 +86,13 @@ test.describe('Transfer Creation with Preselected Item', () => {
         await page.goto('http://localhost:8080/locations/1/items');
         await page.waitForLoadState('networkidle');
 
-        const itemLinks = page.locator('a[href*="/locations/1/items/"]');
-        if (await itemLinks.count() === 0) {
+        const itemCards = page.locator('.cursor-pointer').filter({ hasText: 'Quantity' });
+        if (await itemCards.count() === 0) {
             test.skip(true, 'No items available');
         }
 
         // Go to first item's detail page
-        await itemLinks.first().click();
+        await itemCards.first().click();
         await page.waitForLoadState('networkidle');
 
         // Click Transfer button
@@ -133,13 +133,13 @@ test.describe('Transfer Creation with Preselected Item', () => {
         await page.goto('http://localhost:8080/locations/1/items');
         await page.waitForLoadState('networkidle');
 
-        const itemLinks = page.locator('a[href*="/locations/1/items/"]');
-        if (await itemLinks.count() === 0) {
+        const itemCards = page.locator('.cursor-pointer').filter({ hasText: 'Quantity' });
+        if (await itemCards.count() === 0) {
             test.skip(true, 'No items available');
         }
 
         // Go to first item
-        await itemLinks.first().click();
+        await itemCards.first().click();
         await page.waitForLoadState('networkidle');
 
         // Get available quantity from the item detail page
@@ -181,13 +181,13 @@ test.describe('Transfer Creation with Preselected Item', () => {
         await page.goto('http://localhost:8080/locations/1/items');
         await page.waitForLoadState('networkidle');
 
-        const itemLinks = page.locator('a[href*="/locations/1/items/"]');
-        if (await itemLinks.count() === 0) {
+        const itemCards = page.locator('.cursor-pointer').filter({ hasText: 'Quantity' });
+        if (await itemCards.count() === 0) {
             test.skip(true, 'No items available');
         }
 
         // Go to first item
-        await itemLinks.first().click();
+        await itemCards.first().click();
         await page.waitForLoadState('networkidle');
 
         // Click Transfer button

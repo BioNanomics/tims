@@ -1,0 +1,228 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e4]:
+  - navigation [ref=e5]:
+    - generic [ref=e7]:
+      - generic [ref=e8]:
+        - link [ref=e10] [cursor=pointer]:
+          - /url: http://localhost:8080/dashboard
+          - img [ref=e12]
+        - generic [ref=e20]:
+          - link "Dashboard" [ref=e21] [cursor=pointer]:
+            - /url: http://localhost:8080/dashboard
+          - generic [ref=e23]:
+            - link "Central Supply" [ref=e24] [cursor=pointer]:
+              - /url: http://localhost:8080/locations/1
+              - img [ref=e25]
+              - generic [ref=e28]: Central Supply
+            - button "Toggle location menu" [ref=e29] [cursor=pointer]:
+              - img [ref=e30]
+          - link "Notifications 9" [ref=e32] [cursor=pointer]:
+            - /url: http://localhost:8080/notifications
+            - generic [ref=e33]:
+              - generic [ref=e34]: Notifications
+              - generic [ref=e35]: "9"
+          - link "Admin" [ref=e36] [cursor=pointer]:
+            - /url: http://localhost:8080/admin/global-vendor-requests
+      - generic [ref=e37]:
+        - button "Search items... ⌘K" [ref=e38] [cursor=pointer]:
+          - img [ref=e39]
+          - generic [ref=e41]: Search items...
+          - generic [ref=e42]: ⌘K
+        - button "System Admin" [ref=e47] [cursor=pointer]:
+          - text: System Admin
+          - img [ref=e48]
+  - banner [ref=e50]:
+    - generic [ref=e52]:
+      - generic [ref=e53]:
+        - link [ref=e54] [cursor=pointer]:
+          - /url: http://localhost:8080/locations/1
+          - img [ref=e55]
+        - heading "Items - Central Supply" [level=2] [ref=e57]
+      - generic [ref=e58]:
+        - link "Import" [ref=e59] [cursor=pointer]:
+          - /url: http://localhost:8080/locations/1/items/import
+          - button "Import" [ref=e60]:
+            - img [ref=e61]
+            - text: Import
+        - link "Create Item" [ref=e63] [cursor=pointer]:
+          - /url: http://localhost:8080/locations/1/items/create
+          - button "Create Item" [ref=e64]
+  - main [ref=e65]:
+    - generic [ref=e67]:
+      - generic [ref=e68]:
+        - generic [ref=e69]: 25 items
+        - button "Filters" [ref=e70] [cursor=pointer]:
+          - img [ref=e71]
+          - text: Filters
+      - generic [ref=e75]:
+        - table [ref=e77]:
+          - rowgroup [ref=e78]:
+            - row "Item SKU Categories Quantity Price Type" [ref=e79]:
+              - columnheader "Item" [ref=e80]
+              - columnheader "SKU" [ref=e81]
+              - columnheader "Categories" [ref=e82]
+              - columnheader "Quantity" [ref=e83]
+              - columnheader "Price" [ref=e84]
+              - columnheader "Type" [ref=e85]
+          - rowgroup [ref=e86]:
+            - row "1/2\" Flanged Ball Bearings (2pk) BEARING-FLANGE-05 Structural 2 $12.00 Durable" [ref=e87] [cursor=pointer]:
+              - cell "1/2\" Flanged Ball Bearings (2pk)" [ref=e88]
+              - cell "BEARING-FLANGE-05" [ref=e89]
+              - cell "Structural" [ref=e90]:
+                - generic "Mechanical > Structural" [ref=e92]: Structural
+              - cell "2" [ref=e93]
+              - cell "$12.00" [ref=e94]
+              - cell "Durable" [ref=e95]
+            - row "10-32 x 1/2\" Button Head Screws (100pk) MCM-92095A115 Fasteners 25 $12.00 Consumable" [ref=e96] [cursor=pointer]:
+              - cell "10-32 x 1/2\" Button Head Screws (100pk)" [ref=e97]
+              - cell "MCM-92095A115" [ref=e98]
+              - cell "Fasteners" [ref=e99]:
+                - generic "Mechanical > Fasteners" [ref=e101]: Fasteners
+              - cell "25" [ref=e102]
+              - cell "$12.00" [ref=e103]
+              - cell "Consumable" [ref=e104]
+            - row "20 Tooth Gear - 20DP VEX-276-2164 Gears 40 $3.50 Durable" [ref=e105] [cursor=pointer]:
+              - cell "20 Tooth Gear - 20DP" [ref=e106]
+              - cell "VEX-276-2164" [ref=e107]
+              - cell "Gears" [ref=e108]:
+                - generic "Mechanical > Gears" [ref=e110]: Gears
+              - cell "40" [ref=e111]
+              - cell "$3.50" [ref=e112]
+              - cell "Durable" [ref=e113]
+            - row "60 Tooth Gear - 20DP VEX-276-2166 Gears 25 $8.00 Durable" [ref=e114] [cursor=pointer]:
+              - cell "60 Tooth Gear - 20DP" [ref=e115]
+              - cell "VEX-276-2166" [ref=e116]
+              - cell "Gears" [ref=e117]:
+                - generic "Mechanical > Gears" [ref=e119]: Gears
+              - cell "25" [ref=e120]
+              - cell "$8.00" [ref=e121]
+              - cell "Durable" [ref=e122]
+            - row "Aluminum Extrusion 1x1 - 48\" Length WCP-0001 Structural 50 $18.00 Durable" [ref=e123] [cursor=pointer]:
+              - cell "Aluminum Extrusion 1x1 - 48\" Length" [ref=e124]
+              - cell "WCP-0001" [ref=e125]
+              - cell "Structural" [ref=e126]:
+                - generic "Mechanical > Structural" [ref=e128]: Structural
+              - cell "50" [ref=e129]
+              - cell "$18.00" [ref=e130]
+              - cell "Durable" [ref=e131]
+            - row "Color Sensor V3 REV-31-1557 Sensors 12 $35.00 Durable" [ref=e132] [cursor=pointer]:
+              - cell "Color Sensor V3" [ref=e133]
+              - cell "REV-31-1557" [ref=e134]
+              - cell "Sensors" [ref=e135]:
+                - generic "Electronics > Sensors" [ref=e137]: Sensors
+              - cell "12" [ref=e138]
+              - cell "$35.00" [ref=e139]
+              - cell "Durable" [ref=e140]
+            - row "Falcon 500 Motor am-6515 Motors 15 $140.00 Durable" [ref=e141] [cursor=pointer]:
+              - cell "Falcon 500 Motor" [ref=e142]
+              - cell "am-6515" [ref=e143]
+              - cell "Motors" [ref=e144]:
+                - generic "Electronics > Motors" [ref=e146]: Motors
+              - cell "15" [ref=e147]
+              - cell "$140.00" [ref=e148]
+              - cell "Durable" [ref=e149]
+            - row "Heavy Duty Cable Ties 12\" (50pk) ZIP-HEAVY-12 Fasteners 1 $8.00 Consumable" [ref=e150] [cursor=pointer]:
+              - cell "Heavy Duty Cable Ties 12\" (50pk)" [ref=e151]
+              - cell "ZIP-HEAVY-12" [ref=e152]
+              - cell "Fasteners" [ref=e153]:
+                - generic "Mechanical > Fasteners" [ref=e155]: Fasteners
+              - cell "1" [ref=e156]
+              - cell "$8.00" [ref=e157]
+              - cell "Consumable" [ref=e158]
+            - row "Mobile Test Item 1767675015764 — — 10 — Consumable" [ref=e159] [cursor=pointer]:
+              - cell "Mobile Test Item 1767675015764" [ref=e160]
+              - cell "—" [ref=e161]
+              - cell "—" [ref=e162]
+              - cell "10" [ref=e163]
+              - cell "—" [ref=e164]
+              - cell "Consumable" [ref=e165]
+            - row "Mobile Test Item 1767675209491 — — 10 — Consumable" [ref=e166] [cursor=pointer]:
+              - cell "Mobile Test Item 1767675209491" [ref=e167]
+              - cell "—" [ref=e168]
+              - cell "—" [ref=e169]
+              - cell "10" [ref=e170]
+              - cell "—" [ref=e171]
+              - cell "Consumable" [ref=e172]
+            - row "Mobile Test Item 1767675408396 — — 10 — Consumable" [ref=e173] [cursor=pointer]:
+              - cell "Mobile Test Item 1767675408396" [ref=e174]
+              - cell "—" [ref=e175]
+              - cell "—" [ref=e176]
+              - cell "10" [ref=e177]
+              - cell "—" [ref=e178]
+              - cell "Consumable" [ref=e179]
+            - row "Mobile Test Item 1767675562710 — — 10 — Consumable" [ref=e180] [cursor=pointer]:
+              - cell "Mobile Test Item 1767675562710" [ref=e181]
+              - cell "—" [ref=e182]
+              - cell "—" [ref=e183]
+              - cell "10" [ref=e184]
+              - cell "—" [ref=e185]
+              - cell "Consumable" [ref=e186]
+            - row "Mobile Test Item 1767675605103 — — 10 — Consumable" [ref=e187] [cursor=pointer]:
+              - cell "Mobile Test Item 1767675605103" [ref=e188]
+              - cell "—" [ref=e189]
+              - cell "—" [ref=e190]
+              - cell "10" [ref=e191]
+              - cell "—" [ref=e192]
+              - cell "Consumable" [ref=e193]
+            - row "Mobile Test Item 1767675648619 — — 10 — Consumable" [ref=e194] [cursor=pointer]:
+              - cell "Mobile Test Item 1767675648619" [ref=e195]
+              - cell "—" [ref=e196]
+              - cell "—" [ref=e197]
+              - cell "10" [ref=e198]
+              - cell "—" [ref=e199]
+              - cell "Consumable" [ref=e200]
+            - row "Mobile Test Item 1767675688678 — — 10 — Consumable" [ref=e201] [cursor=pointer]:
+              - cell "Mobile Test Item 1767675688678" [ref=e202]
+              - cell "—" [ref=e203]
+              - cell "—" [ref=e204]
+              - cell "10" [ref=e205]
+              - cell "—" [ref=e206]
+              - cell "Consumable" [ref=e207]
+            - row "Mobile Test Item 1767675729993 — — 10 — Consumable" [ref=e208] [cursor=pointer]:
+              - cell "Mobile Test Item 1767675729993" [ref=e209]
+              - cell "—" [ref=e210]
+              - cell "—" [ref=e211]
+              - cell "10" [ref=e212]
+              - cell "—" [ref=e213]
+              - cell "Consumable" [ref=e214]
+            - row "Mobile Test Item 1767675769523 — — 10 — Consumable" [ref=e215] [cursor=pointer]:
+              - cell "Mobile Test Item 1767675769523" [ref=e216]
+              - cell "—" [ref=e217]
+              - cell "—" [ref=e218]
+              - cell "10" [ref=e219]
+              - cell "—" [ref=e220]
+              - cell "Consumable" [ref=e221]
+            - row "Mobile Test Item 1767676524353 — — 10 — Consumable" [ref=e222] [cursor=pointer]:
+              - cell "Mobile Test Item 1767676524353" [ref=e223]
+              - cell "—" [ref=e224]
+              - cell "—" [ref=e225]
+              - cell "10" [ref=e226]
+              - cell "—" [ref=e227]
+              - cell "Consumable" [ref=e228]
+            - row "NEO Brushless Motor REV-21-1650 Motors 25 $60.00 Durable" [ref=e229] [cursor=pointer]:
+              - cell "NEO Brushless Motor" [ref=e230]
+              - cell "REV-21-1650" [ref=e231]
+              - cell "Motors" [ref=e232]:
+                - generic "Electronics > Motors" [ref=e234]: Motors
+              - cell "25" [ref=e235]
+              - cell "$60.00" [ref=e236]
+              - cell "Durable" [ref=e237]
+            - row "Pneumatic Cylinder - 1.5\" Bore x 2\" Stroke AM-3551 Pneumatics 12 $45.00 Durable" [ref=e238] [cursor=pointer]:
+              - cell "Pneumatic Cylinder - 1.5\" Bore x 2\" Stroke" [ref=e239]
+              - cell "AM-3551" [ref=e240]
+              - cell "Pneumatics" [ref=e241]:
+                - generic "Pneumatics" [ref=e243]
+              - cell "12" [ref=e244]
+              - cell "$45.00" [ref=e245]
+              - cell "Durable" [ref=e246]
+        - navigation "Pagination" [ref=e248]:
+          - generic [ref=e249]: « Previous
+          - link "1" [ref=e250] [cursor=pointer]:
+            - /url: http://localhost:8080/locations/1/items?page=1
+          - link "2" [ref=e251] [cursor=pointer]:
+            - /url: http://localhost:8080/locations/1/items?page=2
+          - link "Next »" [ref=e252] [cursor=pointer]:
+            - /url: http://localhost:8080/locations/1/items?page=2
+```

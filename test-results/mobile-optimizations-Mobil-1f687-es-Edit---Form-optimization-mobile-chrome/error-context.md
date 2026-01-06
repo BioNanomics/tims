@@ -1,0 +1,55 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e4]:
+  - navigation [ref=e5]:
+    - generic [ref=e7]:
+      - link [ref=e10] [cursor=pointer]:
+        - /url: http://localhost:8080/dashboard
+        - img [ref=e12]
+      - generic [ref=e19]:
+        - generic [ref=e20]:
+          - button "Search items" [ref=e21] [cursor=pointer]:
+            - img [ref=e22]
+          - button "Scan barcode" [ref=e24] [cursor=pointer]:
+            - img [ref=e25]
+        - button [ref=e27] [cursor=pointer]:
+          - img [ref=e28]
+  - banner [ref=e30]:
+    - generic [ref=e32]:
+      - link [ref=e33] [cursor=pointer]:
+        - /url: http://localhost:8080/locations/1/categories
+        - img [ref=e34]
+      - heading "Create Category" [level=2] [ref=e36]
+  - main [ref=e37]:
+    - generic [ref=e41]:
+      - generic [ref=e42]:
+        - generic [ref=e43]: Name
+        - textbox "Name" [active] [ref=e44]
+      - generic [ref=e45]:
+        - generic [ref=e46]: Description
+        - textbox "Description" [ref=e47]
+      - generic [ref=e48]:
+        - generic [ref=e49]: Parent Category (Optional)
+        - combobox "Parent Category (Optional)" [ref=e50]:
+          - option "None (Root Category)" [selected]
+          - option "Electronics"
+          - option "Sensors"
+          - option "Motors"
+          - option "Controllers"
+          - option "Mechanical"
+          - option "Fasteners"
+          - option "Gears"
+          - option "Structural"
+          - option "Pneumatics"
+      - generic [ref=e52]:
+        - generic [ref=e53]:
+          - generic [ref=e54]: Custom Fields
+          - button "+ Add Custom Field" [ref=e55] [cursor=pointer]
+        - generic [ref=e56]: No custom fields defined. Click "Add Custom Field" to define fields for items in this category.
+      - generic [ref=e57]:
+        - link "Cancel" [ref=e58] [cursor=pointer]:
+          - /url: http://localhost:8080/locations/1/categories
+          - button "Cancel" [ref=e59]
+        - button "Create Category" [ref=e60] [cursor=pointer]
+```

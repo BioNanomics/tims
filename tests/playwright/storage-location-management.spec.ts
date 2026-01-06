@@ -90,8 +90,8 @@ test.describe('Storage Location Management', () => {
         await submitButton.click();
         console.log('Clicked Add button');
 
-        // Wait a bit for the request to be made
-        await page.waitForTimeout(3000);
+        // Wait for network to be idle after form submission
+        await page.waitForLoadState('networkidle');
 
         // Take screenshot after submit
         await page.screenshot({ path: 'test-results/storage-after-submit.png' });
@@ -114,8 +114,8 @@ test.describe('Storage Location Management', () => {
         console.log(`Form still visible: ${formStillVisible}`);
 
         // Wait for the location to appear (indicates successful submission)
-        // The form might stay open, so we just wait for the location to be created
-        await expect(page.locator('span.font-medium', { hasText: uniqueName })).toBeVisible({ timeout: 10000 });
+        // Look for the location name in the hierarchy
+        await expect(page.getByText(uniqueName)).toBeVisible({ timeout: 10000 });
     });
 
     test('should create a nested storage location', async ({ page }) => {
@@ -124,14 +124,15 @@ test.describe('Storage Location Management', () => {
 
         // First create a parent
         await page.click('button:has-text("Add Root Location")');
-        await page.waitForLoadState('networkidle');
+        await page.waitForTimeout(500);
 
         const parentName = `Parent ${Date.now()}`;
         await page.fill('#add-name', parentName);
         await page.locator('button[type="submit"]:has-text("Add")').click();
+        await page.waitForLoadState('networkidle');
 
         // Wait for the parent to appear
-        await expect(page.locator('span.font-medium', { hasText: parentName })).toBeVisible({ timeout: 10000 });
+        await expect(page.getByText(parentName)).toBeVisible({ timeout: 10000 });
 
         // Now create a child under the parent
         // Find the parent location's row and click "+ Add Child" button
@@ -143,9 +144,10 @@ test.describe('Storage Location Management', () => {
         const childName = `Shelf ${Date.now()}`;
         await page.fill('#add-name', childName);
         await page.locator('button[type="submit"]:has-text("Add")').click();
+        await page.waitForLoadState('networkidle');
 
         // Verify the child appears
-        await expect(page.locator('span.font-medium', { hasText: childName })).toBeVisible({ timeout: 10000 });
+        await expect(page.getByText(childName)).toBeVisible({ timeout: 10000 });
     });
 
     test('should update a storage location name', async ({ page }) => {
@@ -154,14 +156,15 @@ test.describe('Storage Location Management', () => {
 
         // Create a location first
         await page.click('button:has-text("Add Root Location")');
-        await page.waitForLoadState('networkidle');
+        await page.waitForTimeout(500);
 
         const originalName = `Original ${Date.now()}`;
         await page.fill('#add-name', originalName);
         await page.locator('button[type="submit"]:has-text("Add")').click();
+        await page.waitForLoadState('networkidle');
 
         // Wait for the location to appear
-        await expect(page.locator('span.font-medium', { hasText: originalName })).toBeVisible({ timeout: 10000 });
+        await expect(page.getByText(originalName)).toBeVisible({ timeout: 10000 });
 
         // Click edit button for the location
         const locationRow = page.locator('div.bg-gray-50').filter({ hasText: originalName });
@@ -177,11 +180,11 @@ test.describe('Storage Location Management', () => {
 
         // Click the Save button (also outside locationRow)
         await page.locator('button[type="submit"]:has-text("Save")').click();
-        await page.waitForTimeout(1000);
+        await page.waitForLoadState('networkidle');
 
         // Verify the new name appears
-        await expect(page.locator('span.font-medium', { hasText: newName })).toBeVisible({ timeout: 10000 });
-        await expect(page.locator('span.font-medium', { hasText: originalName })).not.toBeVisible();
+        await expect(page.getByText(newName)).toBeVisible({ timeout: 10000 });
+        await expect(page.getByText(originalName)).not.toBeVisible();
     });
 
     test('should delete a storage location', async ({ page }) => {
@@ -190,14 +193,15 @@ test.describe('Storage Location Management', () => {
 
         // Create a location to delete
         await page.click('button:has-text("Add Root Location")');
-        await page.waitForLoadState('networkidle');
+        await page.waitForTimeout(500);
 
         const locationName = `ToDelete ${Date.now()}`;
         await page.fill('#add-name', locationName);
         await page.locator('button[type="submit"]:has-text("Add")').click();
+        await page.waitForLoadState('networkidle');
 
         // Wait for the location to appear
-        await expect(page.locator('span.font-medium', { hasText: locationName })).toBeVisible({ timeout: 10000 });
+        await expect(page.getByText(locationName)).toBeVisible({ timeout: 10000 });
 
         // Click delete button
         const locationRow = page.locator('div.bg-gray-50').filter({ hasText: locationName });
@@ -209,10 +213,10 @@ test.describe('Storage Location Management', () => {
         });
 
         await locationRow.locator('button', { hasText: 'Delete' }).click();
-        await page.waitForTimeout(1000);
+        await page.waitForLoadState('networkidle');
 
         // Verify it's gone
-        await expect(page.locator('span.font-medium', { hasText: locationName })).not.toBeVisible();
+        await expect(page.getByText(locationName)).not.toBeVisible();
     });
 
     test('should display hierarchical path for nested locations', async ({ page }) => {
@@ -221,14 +225,15 @@ test.describe('Storage Location Management', () => {
 
         // Create parent
         await page.click('button:has-text("Add Root Location")');
-        await page.waitForLoadState('networkidle');
+        await page.waitForTimeout(500);
 
         const parentName = `Building ${Date.now()}`;
         await page.fill('#add-name', parentName);
         await page.locator('button[type="submit"]:has-text("Add")').click();
+        await page.waitForLoadState('networkidle');
 
         // Wait for the parent to appear
-        await expect(page.locator('span.font-medium', { hasText: parentName })).toBeVisible({ timeout: 10000 });
+        await expect(page.getByText(parentName)).toBeVisible({ timeout: 10000 });
 
         // Create child
         const parentRow = page.locator('div.bg-gray-50').filter({ hasText: parentName });
@@ -238,10 +243,11 @@ test.describe('Storage Location Management', () => {
         const childName = `Room ${Date.now()}`;
         await page.fill('#add-name', childName);
         await page.locator('button[type="submit"]:has-text("Add")').click();
+        await page.waitForLoadState('networkidle');
 
         // Verify both parent and child are visible (they're displayed in a hierarchy, not as a path string)
-        await expect(page.locator('span.font-medium', { hasText: parentName })).toBeVisible({ timeout: 10000 });
-        await expect(page.locator('span.font-medium', { hasText: childName })).toBeVisible({ timeout: 10000 });
+        await expect(page.getByText(parentName)).toBeVisible({ timeout: 10000 });
+        await expect(page.getByText(childName)).toBeVisible({ timeout: 10000 });
     });
 });
 

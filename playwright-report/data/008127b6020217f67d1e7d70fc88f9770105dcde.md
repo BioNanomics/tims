@@ -1,0 +1,66 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e4]:
+  - navigation [ref=e5]:
+    - generic [ref=e7]:
+      - generic [ref=e8]:
+        - link [ref=e10] [cursor=pointer]:
+          - /url: http://localhost:8080/dashboard
+          - img [ref=e12]
+        - generic [ref=e20]:
+          - link "Dashboard" [ref=e21] [cursor=pointer]:
+            - /url: http://localhost:8080/dashboard
+          - generic [ref=e23]:
+            - link "Central Supply" [ref=e24] [cursor=pointer]:
+              - /url: http://localhost:8080/locations/1
+              - img [ref=e25]
+              - generic [ref=e28]: Central Supply
+            - button "Toggle location menu" [ref=e29] [cursor=pointer]:
+              - img [ref=e30]
+          - link "Notifications 9" [ref=e32] [cursor=pointer]:
+            - /url: http://localhost:8080/notifications
+            - generic [ref=e33]:
+              - generic [ref=e34]: Notifications
+              - generic [ref=e35]: "9"
+          - link "Admin" [ref=e36] [cursor=pointer]:
+            - /url: http://localhost:8080/admin/global-vendor-requests
+      - generic [ref=e37]:
+        - button "Search items... ⌘K" [ref=e38] [cursor=pointer]:
+          - img [ref=e39]
+          - generic [ref=e41]: Search items...
+          - generic [ref=e42]: ⌘K
+        - button "System Admin" [ref=e47] [cursor=pointer]:
+          - text: System Admin
+          - img [ref=e48]
+  - banner [ref=e50]:
+    - generic [ref=e52]:
+      - generic [ref=e53]:
+        - link [ref=e54] [cursor=pointer]:
+          - /url: http://localhost:8080/locations/1
+          - img [ref=e55]
+        - heading "Central Supply - Members" [level=2] [ref=e57]
+      - generic [ref=e58]:
+        - button "Create Join Link" [ref=e59] [cursor=pointer]
+        - button "Invite by Email" [ref=e60] [cursor=pointer]
+        - link "Add Member" [ref=e61] [cursor=pointer]:
+          - /url: http://localhost:8080/locations/1/users/create
+          - button "Add Member" [ref=e62]
+  - main [ref=e63]:
+    - generic [ref=e65]:
+      - navigation [ref=e67]:
+        - button "Members (1)" [ref=e68] [cursor=pointer]
+        - button "Pending Joins (14)" [ref=e69] [cursor=pointer]
+        - button "Join Links (26)" [ref=e70] [cursor=pointer]
+        - button "Audit Log" [ref=e71] [cursor=pointer]
+      - generic [ref=e73]:
+        - heading "Active Members" [level=3] [ref=e75]
+        - list [ref=e76]:
+          - listitem [ref=e77]:
+            - generic [ref=e78]:
+              - img "Supply Manager" [ref=e79]
+              - generic [ref=e80]:
+                - paragraph [ref=e81]: Supply Manager
+                - paragraph [ref=e82]: supplier-owner@tims.local
+            - generic [ref=e84]: Owner
+```

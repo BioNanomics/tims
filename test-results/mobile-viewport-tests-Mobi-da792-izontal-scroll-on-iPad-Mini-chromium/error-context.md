@@ -1,0 +1,79 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e4]:
+  - navigation [ref=e5]:
+    - generic [ref=e7]:
+      - generic [ref=e8]:
+        - link [ref=e10] [cursor=pointer]:
+          - /url: http://localhost:8080/dashboard
+          - img [ref=e12]
+        - generic [ref=e19]:
+          - link "Dashboard" [ref=e20] [cursor=pointer]:
+            - /url: http://localhost:8080/dashboard
+          - generic [ref=e22]:
+            - link "Central Supply" [ref=e23] [cursor=pointer]:
+              - /url: http://localhost:8080/locations/1
+              - img [ref=e24]
+              - generic [ref=e27]: Central Supply
+            - button "Toggle location menu" [ref=e28] [cursor=pointer]:
+              - img [ref=e29]
+          - link "Notifications 9" [ref=e31] [cursor=pointer]:
+            - /url: http://localhost:8080/notifications
+            - generic [ref=e32]:
+              - generic [ref=e33]: Notifications
+              - generic [ref=e34]: "9"
+          - link "Admin" [ref=e35] [cursor=pointer]:
+            - /url: http://localhost:8080/admin/global-vendor-requests
+      - generic [ref=e36]:
+        - button "Search items... ⌘K" [ref=e37] [cursor=pointer]:
+          - img [ref=e38]
+          - generic [ref=e40]: Search items...
+          - generic [ref=e41]: ⌘K
+        - button "System Admin" [ref=e46] [cursor=pointer]:
+          - text: System Admin
+          - img [ref=e47]
+  - banner [ref=e49]:
+    - generic [ref=e51]:
+      - link [ref=e52] [cursor=pointer]:
+        - /url: http://localhost:8080/locations/1/transfers
+        - img [ref=e53]
+      - heading "Create Transfer" [level=2] [ref=e55]
+  - main [ref=e56]:
+    - generic [ref=e61]:
+      - generic [ref=e62]:
+        - generic [ref=e63]: Transfer Direction *
+        - generic [ref=e64]:
+          - button "Request Items (from another location)" [ref=e65] [cursor=pointer]:
+            - img [ref=e66]
+            - generic [ref=e68]: Request Items
+            - generic [ref=e69]: (from another location)
+          - button "Send Items (to another location)" [ref=e70] [cursor=pointer]:
+            - img [ref=e71]
+            - generic [ref=e73]: Send Items
+            - generic [ref=e74]: (to another location)
+      - generic [ref=e75]:
+        - generic [ref=e76]: Transfer Mode
+        - generic [ref=e77]:
+          - button "Trusted Location Auto-approved transfer" [ref=e78] [cursor=pointer]:
+            - img [ref=e79]
+            - generic [ref=e81]: Trusted Location
+            - generic [ref=e82]: Auto-approved transfer
+          - button "Use Pairing Code For new or untrusted locations" [ref=e83] [cursor=pointer]:
+            - img [ref=e84]
+            - generic [ref=e86]: Use Pairing Code
+            - generic [ref=e87]: For new or untrusted locations
+      - generic [ref=e88]:
+        - generic [ref=e89]: Request From *
+        - combobox "Request From *" [ref=e90]:
+          - option "Select a trusted location" [selected]
+          - option "Team Alpha"
+          - option "Team Beta"
+        - paragraph [ref=e91]:
+          - img [ref=e92]
+          - text: Transfers to trusted locations are auto-approved.
+      - generic [ref=e94]:
+        - generic [ref=e95]: Notes
+        - textbox "Notes" [ref=e96]
+      - button "Request Transfer" [ref=e98] [cursor=pointer]
+```

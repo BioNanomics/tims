@@ -1,0 +1,371 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e4]:
+  - navigation [ref=e5]:
+    - generic [ref=e7]:
+      - link [ref=e10] [cursor=pointer]:
+        - /url: http://localhost:8080/dashboard
+        - img [ref=e12]
+      - generic [ref=e19]:
+        - generic [ref=e20]:
+          - button "Search items" [ref=e21] [cursor=pointer]:
+            - img [ref=e22]
+          - button "Scan barcode" [ref=e24] [cursor=pointer]:
+            - img [ref=e25]
+        - button [ref=e27] [cursor=pointer]:
+          - img [ref=e28]
+  - banner [ref=e30]:
+    - generic [ref=e33]:
+      - link [ref=e34] [cursor=pointer]:
+        - /url: http://localhost:8080/locations/2
+        - img [ref=e35]
+      - heading "Items - Team Alpha" [level=2] [ref=e37]
+  - main [ref=e38]:
+    - generic [ref=e40]:
+      - link "Create Item" [ref=e42] [cursor=pointer]:
+        - /url: http://localhost:8080/locations/2/items/create
+        - button "Create Item" [ref=e43]
+      - generic [ref=e44]:
+        - generic [ref=e45]: 62 items
+        - button "Filters" [ref=e46] [cursor=pointer]:
+          - img [ref=e47]
+          - text: Filters
+      - generic [ref=e51]:
+        - generic [ref=e52]:
+          - generic [ref=e53] [cursor=pointer]:
+            - generic [ref=e54]:
+              - heading "1/4-20 x 1\" Socket Head Screws (50pk)" [level=3] [ref=e56]
+              - img [ref=e58]
+            - generic "Robot Parts" [ref=e62]
+            - generic [ref=e63]:
+              - generic [ref=e64]:
+                - text: Quantity
+                - paragraph [ref=e65]: "18"
+              - generic [ref=e66]:
+                - text: Price
+                - paragraph [ref=e67]: $10.00
+              - generic [ref=e68]:
+                - text: Type
+                - paragraph [ref=e69]: Consumable
+          - generic [ref=e70] [cursor=pointer]:
+            - generic [ref=e71]:
+              - generic [ref=e72]:
+                - heading "1/4\" Push-to-Connect Fittings (10pk)" [level=3] [ref=e73]
+                - paragraph [ref=e74]: "SKU: FITTING-PTC-025"
+              - img [ref=e76]
+            - generic "Unknown" [ref=e80]: Pneumatics
+            - generic [ref=e81]:
+              - generic [ref=e82]:
+                - text: Quantity
+                - paragraph [ref=e83]: "0"
+              - generic [ref=e84]:
+                - text: Price
+                - paragraph [ref=e85]: $15.00
+              - generic [ref=e86]:
+                - text: Type
+                - paragraph [ref=e87]: Consumable
+          - generic [ref=e88] [cursor=pointer]:
+            - generic [ref=e89]:
+              - generic [ref=e90]:
+                - heading "Aluminum Plate 12x12x0.25\"" [level=3] [ref=e91]
+                - paragraph [ref=e92]: "SKU: WCP-0250"
+              - img [ref=e94]
+            - generic "Robot Parts" [ref=e98]
+            - generic [ref=e99]:
+              - generic [ref=e100]:
+                - text: Quantity
+                - paragraph [ref=e101]: "8"
+              - generic [ref=e102]:
+                - text: Price
+                - paragraph [ref=e103]: $25.00
+              - generic [ref=e104]:
+                - text: Type
+                - paragraph [ref=e105]: Durable
+          - generic [ref=e106] [cursor=pointer]:
+            - generic [ref=e107]:
+              - generic [ref=e108]:
+                - heading "Cable Ties 8\" (100pk)" [level=3] [ref=e109]
+                - paragraph [ref=e110]: "SKU: MCM-7130K13"
+              - img [ref=e112]
+            - generic "Consumables" [ref=e116]
+            - generic [ref=e117]:
+              - generic [ref=e118]:
+                - text: Quantity
+                - paragraph [ref=e119]: "25"
+              - generic [ref=e120]:
+                - text: Price
+                - paragraph [ref=e121]: $6.00
+              - generic [ref=e122]:
+                - text: Type
+                - paragraph [ref=e123]: Consumable
+          - generic [ref=e124] [cursor=pointer]:
+            - generic [ref=e125]:
+              - generic [ref=e126]:
+                - heading "Drill Bit Set - Metric" [level=3] [ref=e127]
+                - paragraph [ref=e128]: "SKU: DEWALT-DW1177"
+              - img [ref=e130]
+            - generic "Tools" [ref=e134]
+            - generic [ref=e135]:
+              - generic [ref=e136]:
+                - text: Quantity
+                - paragraph [ref=e137]: "2"
+              - generic [ref=e138]:
+                - text: Price
+                - paragraph [ref=e139]: $45.00
+              - generic [ref=e140]:
+                - text: Type
+                - paragraph [ref=e141]: Durable
+          - generic [ref=e142] [cursor=pointer]:
+            - generic [ref=e143]:
+              - generic [ref=e144]:
+                - heading "Import Test 1767640482442 A" [level=3] [ref=e145]
+                - paragraph [ref=e146]: "SKU: PARTIAL-TEST-1767640482442-A"
+              - img [ref=e148]
+            - generic [ref=e150]:
+              - generic [ref=e151]:
+                - text: Quantity
+                - paragraph [ref=e152]: "10"
+              - generic [ref=e153]:
+                - text: Price
+                - paragraph [ref=e154]: $19.99
+              - generic [ref=e155]:
+                - text: Type
+                - paragraph [ref=e156]: Durable
+          - generic [ref=e157] [cursor=pointer]:
+            - generic [ref=e158]:
+              - generic [ref=e159]:
+                - heading "Import Test 1767640482442 C" [level=3] [ref=e160]
+                - paragraph [ref=e161]: "SKU: PARTIAL-TEST-1767640482442-C"
+              - img [ref=e163]
+            - generic [ref=e165]:
+              - generic [ref=e166]:
+                - text: Quantity
+                - paragraph [ref=e167]: "30"
+              - generic [ref=e168]:
+                - text: Price
+                - paragraph [ref=e169]: $39.99
+              - generic [ref=e170]:
+                - text: Type
+                - paragraph [ref=e171]: Durable
+          - generic [ref=e172] [cursor=pointer]:
+            - generic [ref=e173]:
+              - generic [ref=e174]:
+                - heading "Import Test 1767640482442 E" [level=3] [ref=e175]
+                - paragraph [ref=e176]: "SKU: PARTIAL-TEST-1767640482442-E"
+              - img [ref=e178]
+            - generic [ref=e180]:
+              - generic [ref=e181]:
+                - text: Quantity
+                - paragraph [ref=e182]: "50"
+              - generic [ref=e183]:
+                - text: Price
+                - paragraph [ref=e184]: $59.99
+              - generic [ref=e185]:
+                - text: Type
+                - paragraph [ref=e186]: Durable
+          - generic [ref=e187] [cursor=pointer]:
+            - generic [ref=e188]:
+              - generic [ref=e189]:
+                - heading "Import Test 1767640725507 A" [level=3] [ref=e190]
+                - paragraph [ref=e191]: "SKU: PARTIAL-TEST-1767640725507-A"
+              - img [ref=e193]
+            - generic [ref=e195]:
+              - generic [ref=e196]:
+                - text: Quantity
+                - paragraph [ref=e197]: "10"
+              - generic [ref=e198]:
+                - text: Price
+                - paragraph [ref=e199]: $19.99
+              - generic [ref=e200]:
+                - text: Type
+                - paragraph [ref=e201]: Durable
+          - generic [ref=e202] [cursor=pointer]:
+            - generic [ref=e203]:
+              - generic [ref=e204]:
+                - heading "Import Test 1767640725507 C" [level=3] [ref=e205]
+                - paragraph [ref=e206]: "SKU: PARTIAL-TEST-1767640725507-C"
+              - img [ref=e208]
+            - generic [ref=e210]:
+              - generic [ref=e211]:
+                - text: Quantity
+                - paragraph [ref=e212]: "30"
+              - generic [ref=e213]:
+                - text: Price
+                - paragraph [ref=e214]: $39.99
+              - generic [ref=e215]:
+                - text: Type
+                - paragraph [ref=e216]: Durable
+          - generic [ref=e217] [cursor=pointer]:
+            - generic [ref=e218]:
+              - generic [ref=e219]:
+                - heading "Import Test 1767640725507 E" [level=3] [ref=e220]
+                - paragraph [ref=e221]: "SKU: PARTIAL-TEST-1767640725507-E"
+              - img [ref=e223]
+            - generic [ref=e225]:
+              - generic [ref=e226]:
+                - text: Quantity
+                - paragraph [ref=e227]: "50"
+              - generic [ref=e228]:
+                - text: Price
+                - paragraph [ref=e229]: $59.99
+              - generic [ref=e230]:
+                - text: Type
+                - paragraph [ref=e231]: Durable
+          - generic [ref=e232] [cursor=pointer]:
+            - generic [ref=e233]:
+              - generic [ref=e234]:
+                - heading "Import Test 1767672651946 A" [level=3] [ref=e235]
+                - paragraph [ref=e236]: "SKU: PARTIAL-TEST-1767672651946-A"
+              - img [ref=e238]
+            - generic [ref=e240]:
+              - generic [ref=e241]:
+                - text: Quantity
+                - paragraph [ref=e242]: "10"
+              - generic [ref=e243]:
+                - text: Price
+                - paragraph [ref=e244]: $19.99
+              - generic [ref=e245]:
+                - text: Type
+                - paragraph [ref=e246]: Durable
+          - generic [ref=e247] [cursor=pointer]:
+            - generic [ref=e248]:
+              - generic [ref=e249]:
+                - heading "Import Test 1767672651946 C" [level=3] [ref=e250]
+                - paragraph [ref=e251]: "SKU: PARTIAL-TEST-1767672651946-C"
+              - img [ref=e253]
+            - generic [ref=e255]:
+              - generic [ref=e256]:
+                - text: Quantity
+                - paragraph [ref=e257]: "30"
+              - generic [ref=e258]:
+                - text: Price
+                - paragraph [ref=e259]: $39.99
+              - generic [ref=e260]:
+                - text: Type
+                - paragraph [ref=e261]: Durable
+          - generic [ref=e262] [cursor=pointer]:
+            - generic [ref=e263]:
+              - generic [ref=e264]:
+                - heading "Import Test 1767672651946 E" [level=3] [ref=e265]
+                - paragraph [ref=e266]: "SKU: PARTIAL-TEST-1767672651946-E"
+              - img [ref=e268]
+            - generic [ref=e270]:
+              - generic [ref=e271]:
+                - text: Quantity
+                - paragraph [ref=e272]: "50"
+              - generic [ref=e273]:
+                - text: Price
+                - paragraph [ref=e274]: $59.99
+              - generic [ref=e275]:
+                - text: Type
+                - paragraph [ref=e276]: Durable
+          - generic [ref=e277] [cursor=pointer]:
+            - generic [ref=e278]:
+              - generic [ref=e279]:
+                - heading "Import Test 1767672829839 A" [level=3] [ref=e280]
+                - paragraph [ref=e281]: "SKU: PARTIAL-TEST-1767672829839-A"
+              - img [ref=e283]
+            - generic [ref=e285]:
+              - generic [ref=e286]:
+                - text: Quantity
+                - paragraph [ref=e287]: "10"
+              - generic [ref=e288]:
+                - text: Price
+                - paragraph [ref=e289]: $19.99
+              - generic [ref=e290]:
+                - text: Type
+                - paragraph [ref=e291]: Durable
+          - generic [ref=e292] [cursor=pointer]:
+            - generic [ref=e293]:
+              - generic [ref=e294]:
+                - heading "Import Test 1767672829839 C" [level=3] [ref=e295]
+                - paragraph [ref=e296]: "SKU: PARTIAL-TEST-1767672829839-C"
+              - img [ref=e298]
+            - generic [ref=e300]:
+              - generic [ref=e301]:
+                - text: Quantity
+                - paragraph [ref=e302]: "30"
+              - generic [ref=e303]:
+                - text: Price
+                - paragraph [ref=e304]: $39.99
+              - generic [ref=e305]:
+                - text: Type
+                - paragraph [ref=e306]: Durable
+          - generic [ref=e307] [cursor=pointer]:
+            - generic [ref=e308]:
+              - generic [ref=e309]:
+                - heading "Import Test 1767672829839 E" [level=3] [ref=e310]
+                - paragraph [ref=e311]: "SKU: PARTIAL-TEST-1767672829839-E"
+              - img [ref=e313]
+            - generic [ref=e315]:
+              - generic [ref=e316]:
+                - text: Quantity
+                - paragraph [ref=e317]: "50"
+              - generic [ref=e318]:
+                - text: Price
+                - paragraph [ref=e319]: $59.99
+              - generic [ref=e320]:
+                - text: Type
+                - paragraph [ref=e321]: Durable
+          - generic [ref=e322] [cursor=pointer]:
+            - generic [ref=e323]:
+              - generic [ref=e324]:
+                - heading "Import Test 1767673019073 A" [level=3] [ref=e325]
+                - paragraph [ref=e326]: "SKU: PARTIAL-TEST-1767673019073-A"
+              - img [ref=e328]
+            - generic [ref=e330]:
+              - generic [ref=e331]:
+                - text: Quantity
+                - paragraph [ref=e332]: "10"
+              - generic [ref=e333]:
+                - text: Price
+                - paragraph [ref=e334]: $19.99
+              - generic [ref=e335]:
+                - text: Type
+                - paragraph [ref=e336]: Durable
+          - generic [ref=e337] [cursor=pointer]:
+            - generic [ref=e338]:
+              - generic [ref=e339]:
+                - heading "Import Test 1767673019073 C" [level=3] [ref=e340]
+                - paragraph [ref=e341]: "SKU: PARTIAL-TEST-1767673019073-C"
+              - img [ref=e343]
+            - generic [ref=e345]:
+              - generic [ref=e346]:
+                - text: Quantity
+                - paragraph [ref=e347]: "30"
+              - generic [ref=e348]:
+                - text: Price
+                - paragraph [ref=e349]: $39.99
+              - generic [ref=e350]:
+                - text: Type
+                - paragraph [ref=e351]: Durable
+          - generic [ref=e352] [cursor=pointer]:
+            - generic [ref=e353]:
+              - generic [ref=e354]:
+                - heading "Import Test 1767673019073 E" [level=3] [ref=e355]
+                - paragraph [ref=e356]: "SKU: PARTIAL-TEST-1767673019073-E"
+              - img [ref=e358]
+            - generic [ref=e360]:
+              - generic [ref=e361]:
+                - text: Quantity
+                - paragraph [ref=e362]: "50"
+              - generic [ref=e363]:
+                - text: Price
+                - paragraph [ref=e364]: $59.99
+              - generic [ref=e365]:
+                - text: Type
+                - paragraph [ref=e366]: Durable
+        - navigation "Pagination" [ref=e368]:
+          - generic [ref=e369]: « Previous
+          - link "1" [ref=e370] [cursor=pointer]:
+            - /url: http://localhost:8080/locations/2/items?page=1
+          - link "2" [ref=e371] [cursor=pointer]:
+            - /url: http://localhost:8080/locations/2/items?page=2
+          - link "3" [ref=e372] [cursor=pointer]:
+            - /url: http://localhost:8080/locations/2/items?page=3
+          - link "4" [ref=e373] [cursor=pointer]:
+            - /url: http://localhost:8080/locations/2/items?page=4
+          - link "Next »" [ref=e374] [cursor=pointer]:
+            - /url: http://localhost:8080/locations/2/items?page=2
+```

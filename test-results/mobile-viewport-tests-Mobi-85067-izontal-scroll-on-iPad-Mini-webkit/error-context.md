@@ -1,0 +1,73 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e4]:
+  - navigation [ref=e5]:
+    - generic [ref=e7]:
+      - generic [ref=e8]:
+        - link [ref=e10]:
+          - /url: http://localhost:8080/dashboard
+          - img [ref=e12]
+        - generic [ref=e19]:
+          - link "Dashboard" [ref=e20]:
+            - /url: http://localhost:8080/dashboard
+          - generic [ref=e22]:
+            - link "Central Supply" [ref=e23] [cursor=pointer]:
+              - /url: http://localhost:8080/locations/1
+              - img [ref=e24]
+              - generic [ref=e27]: Central Supply
+            - button "Toggle location menu" [ref=e28] [cursor=pointer]:
+              - img [ref=e29]
+          - link "Notifications 9" [ref=e31]:
+            - /url: http://localhost:8080/notifications
+            - generic [ref=e32]:
+              - generic [ref=e33]: Notifications
+              - generic [ref=e34]: "9"
+          - link "Admin" [ref=e35]:
+            - /url: http://localhost:8080/admin/global-vendor-requests
+      - generic [ref=e36]:
+        - button "Search items... ⌘K" [ref=e37] [cursor=pointer]:
+          - img [ref=e38]
+          - generic [ref=e40]: Search items...
+          - generic [ref=e41]: ⌘K
+        - button "System Admin" [ref=e46] [cursor=pointer]:
+          - text: System Admin
+          - img [ref=e47]
+  - banner [ref=e49]:
+    - generic [ref=e51]:
+      - link [ref=e52]:
+        - /url: http://localhost:8080/locations/1/categories
+        - img [ref=e53]
+      - heading "Create Category" [level=2] [ref=e55]
+  - main [ref=e56]:
+    - generic [ref=e60]:
+      - generic [ref=e61]:
+        - generic [ref=e62]: Name
+        - textbox "Name" [active] [ref=e63]
+      - generic [ref=e64]:
+        - generic [ref=e65]: Description
+        - textbox "Description" [ref=e66]
+      - generic [ref=e67]:
+        - generic [ref=e68]: Parent Category (Optional)
+        - combobox "Parent Category (Optional)" [ref=e69]:
+          - option "None (Root Category)" [selected]
+          - option "Electronics"
+          - option "Sensors"
+          - option "Motors"
+          - option "Controllers"
+          - option "Mechanical"
+          - option "Fasteners"
+          - option "Gears"
+          - option "Structural"
+          - option "Pneumatics"
+      - generic [ref=e71]:
+        - generic [ref=e72]:
+          - generic [ref=e73]: Custom Fields
+          - button "+ Add Custom Field" [ref=e74] [cursor=pointer]
+        - generic [ref=e75]: No custom fields defined. Click "Add Custom Field" to define fields for items in this category.
+      - generic [ref=e76]:
+        - link "Cancel" [ref=e77]:
+          - /url: http://localhost:8080/locations/1/categories
+          - button "Cancel" [ref=e78] [cursor=pointer]
+        - button "Create Category" [ref=e79] [cursor=pointer]
+```

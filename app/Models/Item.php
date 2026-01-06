@@ -210,11 +210,57 @@ class Item extends Model
     }
 
     /**
+     * Get the available quantity excluding a specific transfer.
+     * This is useful when validating if a pending transfer can be approved,
+     * to avoid counting the transfer being approved against itself.
+     *
+     * @param int $excludeTransferId The transfer ID to exclude from pending calculations
+     * @return int
+     */
+    public function getAvailableQuantityExcludingTransfer(int $excludeTransferId): int
+    {
+        $pendingTransferQuantity = $this->getPendingTransferQuantityExcludingTransfer($excludeTransferId);
+
+        return $this->quantity_on_hand - $this->checked_out_quantity - $pendingTransferQuantity;
+    }
+
+    /**
+     * Get the quantity committed to pending outgoing transfers, excluding a specific transfer.
+     *
+     * @param int $excludeTransferId The transfer ID to exclude
+     * @return int
+     */
+    protected function getPendingTransferQuantityExcludingTransfer(int $excludeTransferId): int
+    {
+        return TransferItem::where('source_item_id', $this->id)
+            ->whereHas('transfer', function ($query) use ($excludeTransferId) {
+                $query->whereIn('status', ['pending', 'approved'])
+                      ->where('id', '!=', $excludeTransferId);
+            })
+            ->where(function ($query) {
+                // Include permanent transfers
+                $query->where('transfer_type', 'permanent')
+                    // Or loans that haven't been returned
+                    ->orWhere(function ($q) {
+                        $q->where('transfer_type', 'loan')
+                          ->whereNull('actual_return_at');
+                    });
+            })
+            ->get()
+            ->sum(function ($transferItem) {
+                // Use approved quantity if set, otherwise use requested quantity
+                return $transferItem->quantity_approved ?? $transferItem->quantity;
+            });
+    }
+
+    /**
      * Get the quantity committed to pending outgoing transfers.
      *
      * Counts items in transfers with status 'pending' or 'approved' where this item's
      * location is the source location. Only counts permanent transfers and loans that
      * haven't been returned yet.
+     *
+     * This prevents inventory overbooking when multiple transfers are created simultaneously.
      */
     protected function getPendingTransferQuantity(): int
     {

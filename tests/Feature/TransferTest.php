@@ -1255,7 +1255,7 @@ class TransferTest extends TestCase
             'transfer_type' => 'permanent',
         ]);
 
-        // Reduce available quantity to 5 (e.g., by checking out 5 units)
+        // Reduce available quantity (e.g., by checking out 5 units)
         $item->checkouts()->create([
             'user_id' => $user->id,
             'quantity' => 5,
@@ -1263,10 +1263,13 @@ class TransferTest extends TestCase
         ]);
 
         // Refresh item to get updated available_quantity
+        // Available = 10 - 5 (checkout) - 8 (pending transfer) = -3
         $item->refresh();
-        $this->assertEquals(5, $item->available_quantity);
+        $this->assertEquals(-3, $item->available_quantity);
 
-        // Try to approve 8 units (more than the 5 available)
+        // Try to approve 8 units (more than available when excluding this transfer)
+        // When excluding this transfer: available = 10 - 5 (checkout) = 5
+        // So approving 8 units should fail
         $response = $this->actingAs($user)->post(route('locations.transfers.approve', [$locationA, $transfer]), [
             'quantity_approved' => 8,
         ]);
@@ -1310,7 +1313,7 @@ class TransferTest extends TestCase
             'transfer_type' => 'permanent',
         ]);
 
-        // Reduce available quantity to 5 (e.g., by checking out 5 units)
+        // Reduce available quantity (e.g., by checking out 5 units)
         $item->checkouts()->create([
             'user_id' => $user->id,
             'quantity' => 5,
@@ -1318,10 +1321,13 @@ class TransferTest extends TestCase
         ]);
 
         // Refresh item to get updated available_quantity
+        // Available = 10 - 5 (checkout) - 8 (pending transfer) = -3
         $item->refresh();
-        $this->assertEquals(5, $item->available_quantity);
+        $this->assertEquals(-3, $item->available_quantity);
 
         // Try to sender approve (which would auto-complete the transfer)
+        // When excluding this transfer: available = 10 - 5 (checkout) = 5
+        // So approving 8 units should fail
         $response = $this->actingAs($user)->post(route('locations.transfers.sender-approve', [$locationA, $transfer]));
 
         $response->assertSessionHasErrors('error');

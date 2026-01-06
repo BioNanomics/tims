@@ -268,17 +268,28 @@ class TransferController extends Controller
         if ($isAdHoc) {
             // Ad-hoc transfer - no destination/source location required
             if ($isMultiItem) {
-                $validated = $request->validate([
+                $rules = [
                     'direction' => 'required|in:outgoing,incoming',
                     'use_pairing_code' => 'required|boolean',
-                    'items' => 'required_if:direction,outgoing|array|min:1',
+                    'items' => [
+                        'required_if:direction,outgoing',
+                        'nullable',
+                        'array',
+                        function ($attribute, $value, $fail) use ($request) {
+                            // Only require min:1 for outgoing transfers
+                            if ($request->input('direction') === 'outgoing' && (!is_array($value) || count($value) < 1)) {
+                                $fail('The items field must have at least 1 items.');
+                            }
+                        },
+                    ],
                     'items.*.item_id' => 'required|exists:items,id',
                     'items.*.quantity' => 'required|integer|min:1',
                     // Per-item transfer type
                     'items.*.transfer_type' => 'required|in:permanent,loan',
                     'items.*.expected_return_at' => 'nullable|date|after:now',
                     'notes' => 'nullable|string',
-                ]);
+                ];
+                $validated = $request->validate($rules);
             } else {
                 $validated = $request->validate([
                     'direction' => 'required|in:outgoing,incoming',
@@ -1165,10 +1176,12 @@ class TransferController extends Controller
         ]);
 
         // Validate that the approved quantity is available
+        // Exclude the current transfer from the pending count to avoid circular dependency
         $transferItem = $transfer->transferItems->first();
         $sourceItem = $transferItem->sourceItem;
-        if ($sourceItem->available_quantity < $validated['quantity_approved']) {
-            return back()->withErrors(['quantity_approved' => "Cannot approve {$validated['quantity_approved']} units. Only {$sourceItem->available_quantity} units available in stock."]);
+        $availableQty = $sourceItem->getAvailableQuantityExcludingTransfer($transfer->id);
+        if ($availableQty < $validated['quantity_approved']) {
+            return back()->withErrors(['quantity_approved' => "Cannot approve {$validated['quantity_approved']} units. Only {$availableQty} units available in stock."]);
         }
 
         DB::beginTransaction();
@@ -1180,10 +1193,11 @@ class TransferController extends Controller
                 'approved_by_user_id' => $request->user()->id,
             ]);
 
-            // Update transfer items
+            // Update transfer items with approved quantity
             foreach ($transfer->transferItems as $transferItem) {
                 $transferItem->update([
                     'quantity' => $validated['quantity_approved'],
+                    'quantity_approved' => $validated['quantity_approved'],
                 ]);
             }
 
@@ -1438,10 +1452,14 @@ class TransferController extends Controller
         }
 
         // Validate that the requested quantity is still available for all items
+        // Exclude the current transfer from the pending count to avoid circular dependency
         foreach ($transfer->transferItems as $transferItem) {
             $sourceItem = $transferItem->sourceItem;
-            if ($sourceItem && $sourceItem->available_quantity < $transferItem->quantity) {
-                return back()->withErrors(['error' => "Cannot approve transfer. Item '{$sourceItem->name}' has only {$sourceItem->available_quantity} units available, but {$transferItem->quantity} requested."]);
+            if ($sourceItem) {
+                $availableQty = $sourceItem->getAvailableQuantityExcludingTransfer($transfer->id);
+                if ($availableQty < $transferItem->quantity) {
+                    return back()->withErrors(['error' => "Cannot approve transfer. Item '{$sourceItem->name}' has only {$availableQty} units available, but {$transferItem->quantity} requested."]);
+                }
             }
         }
 
@@ -2812,20 +2830,22 @@ class TransferController extends Controller
 
     /**
      * Join a transfer using a join token or pairing code.
+     *
+     * Supports both single-item (legacy) and multi-item formats:
+     * - Legacy: item_id + quantity (single item)
+     * - Multi-item: items[] array with each item having item_id, quantity, and transfer type
      */
     public function joinWithPairingCode(Request $request, Location $location)
     {
         Gate::authorize('manageInventory', $location);
 
+        // Determine if multi-item format is being used
+        $isMultiItem = $request->has('items') && is_array($request->input('items'));
+
         // Accept either token (new 64-char) or pairing_code (old 6-char) for backward compatibility
-        $validated = $request->validate([
+        $rules = [
             'token' => 'nullable|string|min:6',
             'pairing_code' => 'nullable|string|size:6',
-            'item_id' => 'nullable|exists:items,id',
-            'quantity' => 'nullable|integer|min:1',
-            // Per-item transfer type (for joining as sender)
-            'transfer_type' => 'nullable|in:permanent,loan',
-            'expected_return_at' => 'nullable|date|after:now',
             // Receipt configuration (for joining as receiver)
             'completion_option' => 'nullable|in:merge_suggested,merge_manual,create_new',
             'merge_with_item_id' => 'nullable|exists:items,id',
@@ -2833,7 +2853,34 @@ class TransferController extends Controller
             'new_item_sku' => 'nullable|string|max:255',
             'new_item_price' => 'nullable|numeric|min:0',
             'new_item_notes' => 'nullable|string',
-        ]);
+        ];
+
+        if ($isMultiItem) {
+            // Multi-item format
+            $rules['items'] = 'nullable|array';
+            $rules['items.*.item_id'] = 'required|exists:items,id';
+            $rules['items.*.quantity'] = 'required|integer|min:1';
+            $rules['items.*.transfer_type'] = 'required|in:permanent,loan';
+            $rules['items.*.expected_return_at'] = 'nullable|date|after:now';
+        } else {
+            // Legacy single-item format
+            $rules['item_id'] = 'nullable|exists:items,id';
+            $rules['quantity'] = 'nullable|integer|min:1';
+            $rules['transfer_type'] = 'nullable|in:permanent,loan';
+            $rules['expected_return_at'] = 'nullable|date|after:now';
+        }
+
+        $validated = $request->validate($rules);
+
+        // Convert legacy format to items array for unified processing
+        if (!$isMultiItem && isset($validated['item_id']) && isset($validated['quantity'])) {
+            $validated['items'] = [[
+                'item_id' => $validated['item_id'],
+                'quantity' => $validated['quantity'],
+                'transfer_type' => $validated['transfer_type'] ?? 'permanent',
+                'expected_return_at' => $validated['expected_return_at'] ?? null,
+            ]];
+        }
 
         // Use token if provided, otherwise fall back to pairing_code
         $token = $validated['token'] ?? strtoupper($validated['pairing_code'] ?? '');
@@ -2864,45 +2911,69 @@ class TransferController extends Controller
         try {
             if ($needsSource) {
                 // Receiver-initiated transfer: this location becomes the source (sender)
-                // Sender needs to provide item and quantity
-                if (!$validated['item_id'] || !$validated['quantity']) {
-                    return back()->withErrors(['item_id' => 'Please select an item and quantity to send.']);
+                // Sender needs to provide items and quantities
+                $items = $validated['items'] ?? [];
+
+                if (empty($items)) {
+                    return back()->withErrors(['item_id' => 'Please select at least one item to send.']);
                 }
 
-                $item = Item::findOrFail($validated['item_id']);
-                if ($item->location_id !== $location->id) {
-                    return back()->withErrors(['item_id' => 'Item does not belong to this location.']);
-                }
-                if ($item->available_quantity < $validated['quantity']) {
-                    return back()->withErrors(['quantity' => "Cannot transfer {$validated['quantity']} units. Only {$item->available_quantity} units available in stock."]);
+                // Validate all items first
+                $totalQuantity = 0;
+                $validatedItems = [];
+                $usedLegacyFormat = !$isMultiItem;
+
+                foreach ($items as $index => $itemData) {
+                    $item = Item::findOrFail($itemData['item_id']);
+
+                    // Use legacy error keys if legacy format was used
+                    $itemIdKey = $usedLegacyFormat ? 'item_id' : "items.{$index}.item_id";
+                    $quantityKey = $usedLegacyFormat ? 'quantity' : "items.{$index}.quantity";
+
+                    if ($item->location_id !== $location->id) {
+                        return back()->withErrors([$itemIdKey => "Item '{$item->name}' does not belong to this location."]);
+                    }
+                    if ($item->available_quantity < $itemData['quantity']) {
+                        return back()->withErrors([$quantityKey => "Cannot transfer {$itemData['quantity']} units of '{$item->name}'. Only {$item->available_quantity} units available."]);
+                    }
+
+                    $validatedItems[] = [
+                        'item' => $item,
+                        'quantity' => $itemData['quantity'],
+                        'transfer_type' => $itemData['transfer_type'] ?? 'permanent',
+                        'expected_return_at' => $itemData['expected_return_at'] ?? null,
+                    ];
+                    $totalQuantity += $itemData['quantity'];
                 }
 
-                // Set this location as source and add the items
+                // Set this location as source
                 $transfer->update([
                     'source_location_id' => $location->id,
-                    'quantity_requested' => $validated['quantity'],
+                    'quantity_requested' => $totalQuantity,
                     'sender_approved_at' => now(),
                     'sender_approved_by_user_id' => $request->user()->id,
                 ]);
 
-                // Create transfer item with per-item transfer type
-                TransferItem::create([
-                    'transfer_id' => $transfer->id,
-                    'source_item_id' => $item->id,
-                    'quantity' => $validated['quantity'],
-                    'transfer_type' => $validated['transfer_type'] ?? 'permanent',
-                    'expected_return_at' => $validated['expected_return_at'] ?? null,
-                ]);
+                // Create transfer items
+                foreach ($validatedItems as $validatedItem) {
+                    TransferItem::create([
+                        'transfer_id' => $transfer->id,
+                        'source_item_id' => $validatedItem['item']->id,
+                        'quantity' => $validatedItem['quantity'],
+                        'transfer_type' => $validatedItem['transfer_type'],
+                        'expected_return_at' => $validatedItem['expected_return_at'],
+                    ]);
 
-                // Log history
-                ItemHistory::log(
-                    $item,
-                    'transfer_joined',
-                    $request->user(),
-                    null,
-                    "{$location->name} joined as sender via pairing code",
-                    ['transfer_id' => $transfer->id]
-                );
+                    // Log history for each item
+                    ItemHistory::log(
+                        $validatedItem['item'],
+                        'transfer_joined',
+                        $request->user(),
+                        null,
+                        "{$location->name} joined as sender via pairing code",
+                        ['transfer_id' => $transfer->id]
+                    );
+                }
 
                 // Notify destination location managers about the new transfer request
                 // Sender joined a receiver-initiated transfer, so receiver needs to approve
@@ -2986,9 +3057,12 @@ class TransferController extends Controller
                     'status' => 'approved',
                 ]);
 
-                // Update transfer items
+                // Update transfer items with approved quantity
                 foreach ($transfer->transferItems as $transferItem) {
-                    $transferItem->update(['quantity' => $transfer->quantity_requested]);
+                    $transferItem->update([
+                        'quantity' => $transfer->quantity_requested,
+                        'quantity_approved' => $transfer->quantity_requested,
+                    ]);
                 }
 
                 $transfer->refresh();

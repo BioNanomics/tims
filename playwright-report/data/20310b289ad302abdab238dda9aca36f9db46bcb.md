@@ -1,0 +1,58 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e4]:
+  - navigation [ref=e5]:
+    - generic [ref=e7]:
+      - link [ref=e10] [cursor=pointer]:
+        - /url: http://localhost:8080/dashboard
+        - img [ref=e12]
+      - generic [ref=e20]:
+        - button [ref=e21] [cursor=pointer]:
+          - img [ref=e22]
+        - button [ref=e24] [cursor=pointer]:
+          - img [ref=e25]
+  - banner [ref=e27]:
+    - generic [ref=e29]:
+      - link [ref=e30] [cursor=pointer]:
+        - /url: http://localhost:8080/locations/1/transfers
+        - img [ref=e31]
+      - heading "Create Transfer" [level=2] [ref=e33]
+  - main [ref=e34]:
+    - generic [ref=e39]:
+      - generic [ref=e40]:
+        - generic [ref=e41]: Transfer Direction *
+        - generic [ref=e42]:
+          - button "Request Items (from another location)" [ref=e43] [cursor=pointer]:
+            - img
+            - generic [ref=e44]: Request Items
+            - generic [ref=e45]: (from another location)
+          - button "Send Items (to another location)" [ref=e46] [cursor=pointer]:
+            - img [ref=e47]
+            - generic [ref=e49]: Send Items
+            - generic [ref=e50]: (to another location)
+      - generic [ref=e51]:
+        - generic [ref=e52]: Transfer Mode
+        - generic [ref=e53]:
+          - button "Trusted Location Auto-approved transfer" [ref=e54] [cursor=pointer]:
+            - img [ref=e55]
+            - generic [ref=e57]: Trusted Location
+            - generic [ref=e58]: Auto-approved transfer
+          - button "Use Pairing Code For new or untrusted locations" [ref=e59] [cursor=pointer]:
+            - img [ref=e60]
+            - generic [ref=e62]: Use Pairing Code
+            - generic [ref=e63]: For new or untrusted locations
+      - generic [ref=e64]:
+        - generic [ref=e65]: Request From *
+        - combobox "Request From *" [ref=e66]:
+          - option "Select a trusted location" [selected]
+          - option "Team Alpha"
+          - option "Team Beta"
+        - paragraph [ref=e67]:
+          - img [ref=e68]
+          - text: Transfers to trusted locations are auto-approved.
+      - generic [ref=e70]:
+        - generic [ref=e71]: Notes
+        - textbox "Notes" [ref=e72]
+      - button "Request Transfer" [ref=e74] [cursor=pointer]
+```
