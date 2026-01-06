@@ -472,6 +472,7 @@ class ItemController extends Controller
             'vendors' => $vendors,
             'storageLocations' => $storageLocations,
             'storageLocationMode' => $location->storage_location_mode,
+            'canCreateVendor' => Gate::allows('createVendor', $location),
         ]);
     }
 
@@ -667,6 +668,7 @@ class ItemController extends Controller
             'vendors' => $vendors,
             'storageLocations' => $storageLocations,
             'storageLocationMode' => $location->storage_location_mode,
+            'canCreateVendor' => Gate::allows('createVendor', $location),
         ]);
     }
 

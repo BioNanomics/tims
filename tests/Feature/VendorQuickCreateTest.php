@@ -12,11 +12,11 @@ class VendorQuickCreateTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_member_can_create_local_vendor_via_quick_endpoint(): void
+    public function test_inventory_manager_can_create_local_vendor_via_quick_endpoint(): void
     {
         $user = User::factory()->create(['is_admin' => false]);
         $location = Location::factory()->create();
-        $location->addUser($user, 'member');
+        $location->addUser($user, 'inventory_manager');
 
         $response = $this->actingAs($user)->postJson(
             route('locations.vendors.store-quick', $location),
@@ -75,11 +75,11 @@ class VendorQuickCreateTest extends TestCase
         ]);
     }
 
-    public function test_member_can_request_global_status_via_quick_endpoint(): void
+    public function test_inventory_manager_can_request_global_status_via_quick_endpoint(): void
     {
         $user = User::factory()->create(['is_admin' => false]);
         $location = Location::factory()->create();
-        $location->addUser($user, 'member');
+        $location->addUser($user, 'inventory_manager');
 
         $response = $this->actingAs($user)->postJson(
             route('locations.vendors.store-quick', $location),
@@ -109,7 +109,7 @@ class VendorQuickCreateTest extends TestCase
     {
         $user = User::factory()->create(['is_admin' => false]);
         $location = Location::factory()->create();
-        $location->addUser($user, 'member');
+        $location->addUser($user, 'inventory_manager');
 
         $response = $this->actingAs($user)->postJson(
             route('locations.vendors.store-quick', $location),
@@ -126,7 +126,7 @@ class VendorQuickCreateTest extends TestCase
     {
         $user = User::factory()->create(['is_admin' => false]);
         $location = Location::factory()->create();
-        $location->addUser($user, 'member');
+        $location->addUser($user, 'inventory_manager');
 
         // Create existing local vendor
         Vendor::create([
@@ -152,7 +152,7 @@ class VendorQuickCreateTest extends TestCase
     {
         $user = User::factory()->create(['is_admin' => false]);
         $location = Location::factory()->create();
-        $location->addUser($user, 'member');
+        $location->addUser($user, 'inventory_manager');
 
         // Create existing local vendor
         Vendor::create([
@@ -178,7 +178,7 @@ class VendorQuickCreateTest extends TestCase
     {
         $user = User::factory()->create(['is_admin' => false]);
         $location = Location::factory()->create();
-        $location->addUser($user, 'member');
+        $location->addUser($user, 'inventory_manager');
 
         // Create existing global vendor
         Vendor::create([
@@ -220,7 +220,7 @@ class VendorQuickCreateTest extends TestCase
     {
         $user = User::factory()->create(['is_admin' => false]);
         $location = Location::factory()->create();
-        $location->addUser($user, 'member');
+        $location->addUser($user, 'inventory_manager');
 
         $response = $this->actingAs($user)->postJson(
             route('locations.vendors.store-quick', $location),
@@ -241,6 +241,26 @@ class VendorQuickCreateTest extends TestCase
             'name' => 'Minimal Vendor',
             'is_global' => false,
             'location_id' => $location->id,
+        ]);
+    }
+
+    public function test_member_cannot_create_vendor_via_quick_endpoint(): void
+    {
+        $user = User::factory()->create(['is_admin' => false]);
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $response = $this->actingAs($user)->postJson(
+            route('locations.vendors.store-quick', $location),
+            [
+                'name' => 'Test Vendor',
+            ]
+        );
+
+        $response->assertForbidden();
+
+        $this->assertDatabaseMissing('vendors', [
+            'name' => 'Test Vendor',
         ]);
     }
 }

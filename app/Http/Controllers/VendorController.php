@@ -42,6 +42,7 @@ class VendorController extends Controller
         return Inertia::render('Locations/Vendors/Index', [
             'location' => $location,
             'vendors' => $vendors,
+            'canCreateVendor' => Gate::allows('createVendor', $location),
         ]);
     }
 
@@ -260,14 +261,23 @@ class VendorController extends Controller
             ->orderBy('name')
             ->get();
 
-        // If viewing from a location context, load location-specific data
+        // If viewing from a location context, check authorization for private data
         $locationId = $request->query('location_id') ? (int) $request->query('location_id') : null;
         $locationNote = null;
         $locationContacts = [];
+        $canViewPrivateData = false;
 
         if ($locationId) {
-            $locationNote = $vendor->noteForLocation($locationId);
-            $locationContacts = $vendor->contactsForLocation($locationId);
+            $location = Location::findOrFail($locationId);
+
+            // Check if user can view private vendor data (contacts and notes)
+            $canViewPrivateData = Gate::check('viewVendorPrivateData', $location);
+
+            // Only load private data if authorized
+            if ($canViewPrivateData) {
+                $locationNote = $vendor->noteForLocation($locationId);
+                $locationContacts = $vendor->contactsForLocation($locationId);
+            }
         }
 
         // Determine if user can edit this vendor
@@ -288,6 +298,7 @@ class VendorController extends Controller
             'locationId' => $locationId,
             'can' => [
                 'edit' => $canEdit,
+                'viewPrivateData' => $canViewPrivateData,
             ],
         ]);
     }

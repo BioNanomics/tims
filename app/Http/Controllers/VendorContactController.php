@@ -12,10 +12,11 @@ class VendorContactController extends Controller
 {
     /**
      * Store a new vendor contact for a location.
+     * Requires inventory_manager+ role to manage private vendor data.
      */
     public function store(Request $request, Location $location, Vendor $vendor)
     {
-        Gate::authorize('manageInventory', $location);
+        Gate::authorize('viewVendorPrivateData', $location);
 
         // Use validation rules from VendorContact model
         $validated = $request->validate(VendorContact::validationRules());
@@ -31,10 +32,11 @@ class VendorContactController extends Controller
 
     /**
      * Update a vendor contact.
+     * Requires inventory_manager+ role to manage private vendor data.
      */
     public function update(Request $request, Location $location, Vendor $vendor, VendorContact $contact)
     {
-        Gate::authorize('manageInventory', $location);
+        Gate::authorize('viewVendorPrivateData', $location);
 
         // Ensure the contact belongs to this location and vendor
         abort_if($contact->location_id !== $location->id || $contact->vendor_id !== $vendor->id, 404);
@@ -49,10 +51,11 @@ class VendorContactController extends Controller
 
     /**
      * Delete a vendor contact.
+     * Requires inventory_manager+ role to manage private vendor data.
      */
     public function destroy(Location $location, Vendor $vendor, VendorContact $contact)
     {
-        Gate::authorize('manageInventory', $location);
+        Gate::authorize('viewVendorPrivateData', $location);
 
         // Ensure the contact belongs to this location and vendor
         abort_if($contact->location_id !== $location->id || $contact->vendor_id !== $vendor->id, 404);

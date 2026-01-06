@@ -12,10 +12,11 @@ class LocationVendorNoteController extends Controller
 {
     /**
      * Store or update a location's note for a vendor.
+     * Requires inventory_manager+ role to manage private vendor data.
      */
     public function store(Request $request, Location $location, Vendor $vendor)
     {
-        Gate::authorize('manageInventory', $location);
+        Gate::authorize('viewVendorPrivateData', $location);
 
         $validated = $request->validate([
             'notes' => 'nullable|string',
@@ -34,10 +35,11 @@ class LocationVendorNoteController extends Controller
 
     /**
      * Delete a location's note for a vendor.
+     * Requires inventory_manager+ role to manage private vendor data.
      */
     public function destroy(Location $location, Vendor $vendor)
     {
-        Gate::authorize('manageInventory', $location);
+        Gate::authorize('viewVendorPrivateData', $location);
 
         LocationVendorNote::where('location_id', $location->id)
             ->where('vendor_id', $vendor->id)

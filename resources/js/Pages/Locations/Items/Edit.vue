@@ -78,6 +78,7 @@ const props = defineProps<{
     storageLocations: StorageLocationNode[];
     storageLocationMode: 'freeform' | 'hierarchy' | 'both';
     selectedStorageLocationIds: number[];
+    canCreateVendor: boolean;
 }>();
 
 // Local vendors list that can be updated when new vendors are created
@@ -306,6 +307,7 @@ const deleteItem = () => {
                                             v-model="vendorAssoc.vendor_id"
                                             :vendors="getAvailableVendors(index)"
                                             :location-id="location.id"
+                                            :can-create-vendor="canCreateVendor"
                                             :required="true"
                                             select-class="mt-1 block w-full text-sm border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
                                             @vendor-created="handleVendorCreated"

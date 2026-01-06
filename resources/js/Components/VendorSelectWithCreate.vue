@@ -15,6 +15,7 @@ const props = defineProps<{
     modelValue: number | string;
     vendors: Vendor[];
     locationId: number;
+    canCreateVendor?: boolean;
     disabled?: boolean;
     required?: boolean;
     id?: string;
@@ -101,8 +102,8 @@ const closeModal = () => {
                 </option>
             </optgroup>
             
-            <!-- Create New Option -->
-            <option :value="CREATE_NEW_VALUE" class="font-semibold">
+            <!-- Create New Option (only if user has permission) -->
+            <option v-if="canCreateVendor !== false" :value="CREATE_NEW_VALUE" class="font-semibold">
                 + Create New Vendor
             </option>
         </select>

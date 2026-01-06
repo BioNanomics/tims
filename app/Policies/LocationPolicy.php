@@ -132,12 +132,23 @@ class LocationPolicy
     /**
      * Determine whether the user can create vendors.
      * Global admins can create vendors at any location.
-     * Location-level: any member (including basic members) can create vendors.
-     * Basic members can create local vendors and request global vendor status.
+     * Location-level: inventory_manager role or higher (inventory_manager, admin, co_owner, owner) can create vendors.
+     * Members cannot create vendors.
      */
     public function createVendor(User $user, Location $location): bool
     {
-        return $user->isAdmin() || $location->userHasRole($user, 'member');
+        return $user->isAdmin() || $location->userHasRole($user, 'inventory_manager');
+    }
+
+    /**
+     * Determine whether the user can view private vendor data (contacts and notes).
+     * Global admins can view private vendor data at any location.
+     * Location-level: inventory_manager role or higher can view private vendor data.
+     * Members cannot view private vendor data.
+     */
+    public function viewVendorPrivateData(User $user, Location $location): bool
+    {
+        return $user->isAdmin() || $location->userHasRole($user, 'inventory_manager');
     }
 
     /**

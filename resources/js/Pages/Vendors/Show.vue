@@ -67,6 +67,7 @@ const props = defineProps<{
     locationId?: number | null;
     can?: {
         edit: boolean;
+        viewPrivateData: boolean;
     };
 }>();
 
@@ -293,8 +294,8 @@ const hasVendorInformation = computed(() => {
                     </div>
                 </div>
 
-                <!-- Location-Specific Notes (only shown when viewing from location context) -->
-                <div v-if="locationId" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <!-- Location-Specific Notes (only shown when viewing from location context with proper authorization) -->
+                <div v-if="locationId && can?.viewPrivateData" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <div class="flex items-center justify-between mb-4">
                             <h3 class="text-lg font-medium text-gray-900">Location Notes (Private)</h3>
@@ -311,7 +312,7 @@ const hasVendorInformation = computed(() => {
                         <!-- View mode -->
                         <div v-if="!editingNotes">
                             <div v-if="locationNote?.notes" class="text-sm text-gray-700 whitespace-pre-wrap">
-                                {{ locationNote.notes }}
+                                {{ locationNote?.notes }}
                             </div>
                             <div v-else class="text-sm text-gray-500 italic">
                                 No location-specific notes for this vendor.
@@ -338,8 +339,8 @@ const hasVendorInformation = computed(() => {
                     </div>
                 </div>
 
-                <!-- Location-Specific Contacts (only shown when viewing from location context) -->
-                <div v-if="locationId" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <!-- Location-Specific Contacts (only shown when viewing from location context with proper authorization) -->
+                <div v-if="locationId && can?.viewPrivateData" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <div class="flex items-center justify-between mb-4">
                             <div>
@@ -435,7 +436,7 @@ const hasVendorInformation = computed(() => {
                         </div>
 
                         <!-- Contacts List -->
-                        <div v-if="!locationContacts || locationContacts.length === 0" class="text-sm text-gray-500 italic">
+                        <div v-if="!locationContacts || locationContacts?.length === 0" class="text-sm text-gray-500 italic">
                             No location-specific contacts for this vendor.
                         </div>
 

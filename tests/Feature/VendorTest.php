@@ -78,27 +78,24 @@ class VendorTest extends TestCase
         ]);
     }
 
-    public function test_member_can_create_vendor_and_request_global_status(): void
+    public function test_member_cannot_create_vendor(): void
     {
         $user = User::factory()->create(['is_admin' => false]);
         $location = Location::factory()->create();
         $location->addUser($user, 'member');
 
-        // Members can now create vendors and request global status
+        // Members cannot create vendors
         $response = $this->actingAs($user)->post(route('vendors.store'), [
-            'name' => 'Global Vendor Inc',
-            'is_global' => true,
+            'name' => 'Test Vendor Inc',
+            'is_global' => false,
             'location_id' => $location->id,
         ]);
 
-        $response->assertRedirect(route('locations.vendors.index', $location));
+        $response->assertForbidden();
 
-        // Vendor is created as local with pending approval
-        $this->assertDatabaseHas('vendors', [
-            'name' => 'Global Vendor Inc',
-            'is_global' => false,
-            'location_id' => $location->id,
-            'global_approval_status' => 'pending',
+        // Vendor should not be created
+        $this->assertDatabaseMissing('vendors', [
+            'name' => 'Test Vendor Inc',
         ]);
     }
 
@@ -345,8 +342,8 @@ class VendorTest extends TestCase
         $user = User::factory()->create(['is_admin' => false]);
         $location1 = Location::factory()->create();
         $location2 = Location::factory()->create();
-        $location1->addUser($user, 'member');
-        $location2->addUser($user, 'member');
+        $location1->addUser($user, 'inventory_manager');
+        $location2->addUser($user, 'inventory_manager');
 
         // Create a local vendor at location 1
         $existingVendor = Vendor::create([
@@ -373,7 +370,7 @@ class VendorTest extends TestCase
     {
         $user = User::factory()->create(['is_admin' => false]);
         $location = Location::factory()->create();
-        $location->addUser($user, 'member');
+        $location->addUser($user, 'inventory_manager');
 
         // Create a local vendor at the location
         $existingVendor = Vendor::create([
@@ -406,7 +403,7 @@ class VendorTest extends TestCase
     {
         $user = User::factory()->create(['is_admin' => false]);
         $location = Location::factory()->create();
-        $location->addUser($user, 'member');
+        $location->addUser($user, 'inventory_manager');
 
         // Create a local vendor at the location
         $existingVendor = Vendor::create([

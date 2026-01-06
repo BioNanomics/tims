@@ -19,6 +19,7 @@ interface Vendor {
 defineProps<{
     location: Location;
     vendors: Vendor[];
+    canCreateVendor: boolean;
 }>();
 
 const navigateToVendor = (vendorId: number, locationId: number) => {
@@ -35,7 +36,7 @@ const navigateToVendor = (vendorId: number, locationId: number) => {
                     Vendors - {{ location.name }}
                 </h2>
                 <!-- Desktop button (hidden on mobile) -->
-                <Link :href="route('vendors.create', { location_id: location.id })" class="hidden md:block">
+                <Link v-if="canCreateVendor" :href="route('vendors.create', { location_id: location.id })" class="hidden md:block">
                     <PrimaryButton>Create Vendor</PrimaryButton>
                 </Link>
             </div>
@@ -43,7 +44,7 @@ const navigateToVendor = (vendorId: number, locationId: number) => {
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
                 <!-- Mobile Action Button (visible only on mobile) -->
-                <div class="md:hidden mb-4 px-4">
+                <div v-if="canCreateVendor" class="md:hidden mb-4 px-4">
                     <Link :href="route('vendors.create', { location_id: location.id })" class="block">
                         <PrimaryButton class="w-full justify-center">Create Vendor</PrimaryButton>
                     </Link>
@@ -57,8 +58,9 @@ const navigateToVendor = (vendorId: number, locationId: number) => {
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
                             </svg>
                             <h3 class="mt-2 text-sm font-medium text-gray-900">No vendors</h3>
-                            <p class="mt-1 text-sm text-gray-500">Get started by creating a new vendor.</p>
-                            <div class="mt-6">
+                            <p v-if="canCreateVendor" class="mt-1 text-sm text-gray-500">Get started by creating a new vendor.</p>
+                            <p v-else class="mt-1 text-sm text-gray-500">No vendors have been created yet.</p>
+                            <div v-if="canCreateVendor" class="mt-6">
                                 <Link :href="route('vendors.create', { location_id: location.id })">
                                     <PrimaryButton>Create Vendor</PrimaryButton>
                                 </Link>
