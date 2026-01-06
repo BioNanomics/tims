@@ -7,26 +7,23 @@ This guide provides comprehensive information about testing the TIMS application
 - [Overview](#overview)
 - [Backend Testing (PHPUnit)](#backend-testing-phpunit)
 - [Frontend Testing (Vitest)](#frontend-testing-vitest)
-- [End-to-End Testing (Playwright)](#end-to-end-testing-playwright)
 - [Test Data and Seeding](#test-data-and-seeding)
 - [Continuous Integration](#continuous-integration)
 - [Best Practices](#best-practices)
 
 ## Overview
 
-TIMS uses a comprehensive testing strategy with three complementary frameworks:
+TIMS uses a comprehensive testing strategy with two complementary frameworks:
 
 | Framework | Purpose | Test Location | Run Command |
 |-----------|---------|---------------|-------------|
 | **PHPUnit** | Backend unit & integration tests | `tests/Unit/`, `tests/Feature/` | `./vendor/bin/sail test` |
 | **Vitest** | Frontend component tests | `resources/js/**/*.{test,spec}.ts` | `npm run test` |
-| **Playwright** | End-to-end browser tests | `tests/playwright/` | `npx playwright test` |
 
 ### Testing Philosophy
 
 - **Unit Tests**: Test individual classes and methods in isolation
 - **Feature Tests**: Test HTTP endpoints and complete workflows
-- **E2E Tests**: Test complete user journeys from the browser perspective
 - **Frontend Tests**: Test Vue components and TypeScript utilities
 
 ## Backend Testing (PHPUnit)
@@ -217,153 +214,6 @@ describe('MyComponent', () => {
 });
 ```
 
-## End-to-End Testing (Playwright)
-
-### Prerequisites
-
-Before running E2E tests:
-
-1. **Docker Desktop must be running**
-2. **Application must be accessible** at `http://localhost:8080`
-3. **Database should be seeded** with test data
-
-```bash
-# Start the application
-./vendor/bin/sail up -d
-
-# Seed the database
-./vendor/bin/sail artisan migrate:fresh --seed
-
-# Verify application is accessible
-curl http://localhost:8080
-```
-
-### Test Organization
-
-```
-tests/playwright/
-├── item-checkout-checkin.spec.ts           # Item checkout/checkin flows
-├── item-import-validation.spec.ts          # Bulk item import
-├── trust-balance-adjustment-approval.spec.ts # Trust balance adjustments
-├── trust-invitation-link.spec.ts           # Trust relationship invitations
-├── member-invitation-flow.spec.ts          # User invitations
-├── storage-location-management.spec.ts     # Storage location CRUD
-├── global-vendor-approval.spec.ts          # Global vendor workflow
-├── inline-vendor-creation.spec.ts          # Quick vendor creation
-├── vendor-refactor.spec.ts                 # Vendor management
-├── transfer-preselected-item.spec.ts       # Transfer workflows
-├── trusted-inventory-browsing.spec.ts      # Browse trusted inventory
-├── mobile-*.spec.ts                        # Mobile responsiveness tests
-└── utils/                                  # Shared test utilities
-```
-
-### Running E2E Tests
-
-```bash
-# Run all tests (default: chromium)
-npx playwright test
-
-# Run specific browser
-npx playwright test --project=chromium
-npx playwright test --project=firefox
-npx playwright test --project=webkit
-
-# Mobile viewports
-npx playwright test --project=mobile-chrome
-npx playwright test --project=mobile-safari
-npx playwright test --project=tablet
-
-# Specific test file
-npx playwright test tests/playwright/item-checkout-checkin.spec.ts
-
-# Specific test by name
-npx playwright test -g "should checkout an item"
-
-# Interactive UI mode (best for debugging)
-npx playwright test --ui
-
-# Headed mode (see browser)
-npx playwright test --headed
-
-# Slow motion (helpful for debugging)
-npx playwright test --headed --slow-mo=1000
-
-# Debug mode (pause on failure)
-npx playwright test --debug
-
-# Update snapshots
-npx playwright test --update-snapshots
-```
-
-### Viewing Test Results
-
-```bash
-# View last test report
-npx playwright show-report
-
-# View trace for failed tests
-npx playwright show-trace trace.zip
-```
-
-### Writing E2E Tests
-
-Example test structure:
-
-```typescript
-import { test, expect } from '@playwright/test';
-
-test.describe('Item Checkout', () => {
-    test.beforeEach(async ({ page }) => {
-        // Login
-        await page.goto('/login');
-        await page.fill('input[name="email"]', 'team1-admin@tims.local');
-        await page.fill('input[name="password"]', 'password');
-        await page.click('button[type="submit"]');
-        await page.waitForURL('/dashboard');
-    });
-
-    test('should checkout an item with expected return date', async ({ page }) => {
-        // Navigate to items
-        await page.goto('/locations/1/items');
-
-        // Find and click checkout button
-        await page.click('button:has-text("Checkout")');
-
-        // Fill checkout form
-        await page.fill('input[name="quantity"]', '2');
-        await page.fill('input[name="expected_return_date"]', '2024-12-31');
-
-        // Submit
-        await page.click('button:has-text("Confirm Checkout")');
-
-        // Verify success
-        await expect(page.locator('.success-message')).toBeVisible();
-    });
-});
-```
-
-### E2E Test Best Practices
-
-1. **Use data-testid attributes** for stable selectors
-2. **Wait for specific elements** instead of arbitrary timeouts
-3. **Clean up test data** or use database transactions
-4. **Use Page Object Model** for complex pages
-5. **Take screenshots on failure** for debugging
-
-```typescript
-// Good: Wait for specific element
-await page.waitForSelector('[data-testid="item-list"]');
-
-// Bad: Arbitrary timeout
-await page.waitForTimeout(5000);
-
-// Good: Specific selector
-await page.click('[data-testid="checkout-button"]');
-
-// Bad: Fragile selector
-await page.click('div > button:nth-child(3)');
-```
-
 ## Test Data and Seeding
 
 ### Database Seeder
@@ -536,21 +386,7 @@ chmod -R 775 storage bootstrap/cache
 - Check CI environment variables match local `.env.testing`
 - Ensure database is seeded in CI pipeline
 - Verify all dependencies are installed
-- Check for timing issues (add waits in E2E tests)
 - Review CI logs for specific error messages
-
-#### Playwright browser not installed
-
-**Cause:** Playwright browsers not downloaded.
-
-**Solution:**
-```bash
-# Install Playwright browsers
-npx playwright install
-
-# Install with dependencies (Linux)
-npx playwright install --with-deps
-```
 
 ### Debugging Tips
 
@@ -569,28 +405,6 @@ npx playwright install --with-deps
 
 # Use Ray for debugging (if installed)
 ray($variable);
-```
-
-#### Playwright Debugging
-
-```bash
-# UI mode (best for debugging)
-npx playwright test --ui
-
-# Debug mode (pauses on failure)
-npx playwright test --debug
-
-# Headed + slow motion
-npx playwright test --headed --slow-mo=1000
-
-# Generate trace
-npx playwright test --trace on
-
-# View trace
-npx playwright show-trace trace.zip
-
-# Screenshot on failure (add to test)
-await page.screenshot({ path: 'screenshot.png' });
 ```
 
 #### Vitest Debugging
@@ -638,7 +452,7 @@ jobs:
           DB_CONNECTION: sqlite
           DB_DATABASE: ':memory:'
 
-  playwright:
+  vitest:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v3
@@ -651,23 +465,8 @@ jobs:
       - name: Install Dependencies
         run: npm ci
 
-      - name: Install Playwright Browsers
-        run: npx playwright install --with-deps
-
-      - name: Start Application
-        run: |
-          ./vendor/bin/sail up -d
-          ./vendor/bin/sail artisan migrate:fresh --seed
-
-      - name: Run E2E Tests
-        run: npx playwright test
-
-      - name: Upload Test Results
-        if: always()
-        uses: actions/upload-artifact@v3
-        with:
-          name: playwright-report
-          path: playwright-report/
+      - name: Run Frontend Tests
+        run: npm run test
 ```
 
 ### Pre-commit Hooks
@@ -733,33 +532,11 @@ $this->assertEquals('pending', $transfer->status);
 $this->assertTrue($transfer->status == 'pending');
 ```
 
-### E2E Best Practices
-
-```typescript
-// Good: Use data-testid
-await page.click('[data-testid="submit-button"]');
-
-// Bad: Fragile CSS selectors
-await page.click('div.container > form > button:nth-child(2)');
-
-// Good: Wait for specific condition
-await page.waitForSelector('[data-testid="success-message"]');
-
-// Bad: Arbitrary timeout
-await page.waitForTimeout(3000);
-
-// Good: Descriptive test names
-test('should allow admin to approve pending transfer', async ({ page }) => {
-
-// Bad: Vague test names
-test('test transfer', async ({ page }) => {
-```
-
 ### Code Coverage Goals
 
 - **Unit Tests**: Aim for 80%+ coverage of business logic
 - **Feature Tests**: Cover all HTTP endpoints and workflows
-- **E2E Tests**: Cover critical user journeys and happy paths
+- **Frontend Tests**: Cover critical component logic and interactions
 
 ### When to Write Each Type of Test
 
@@ -768,8 +545,7 @@ test('test transfer', async ({ page }) => {
 | Testing a utility function | Unit | Fast, isolated, no dependencies |
 | Testing a model method | Unit | Business logic, no HTTP needed |
 | Testing an API endpoint | Feature | Integration test, verifies HTTP layer |
-| Testing a complete workflow | E2E | User perspective, catches integration issues |
-| Testing UI interactions | E2E | Browser-based, verifies actual UX |
+| Testing a complete workflow | Feature | Verifies end-to-end business logic |
 | Testing a Vue component | Frontend | Component logic, props, events |
 
 ### Test Maintenance
@@ -784,7 +560,6 @@ test('test transfer', async ({ page }) => {
 
 - [Laravel Testing Documentation](https://laravel.com/docs/testing)
 - [PHPUnit Documentation](https://phpunit.de/documentation.html)
-- [Playwright Documentation](https://playwright.dev/)
 - [Vitest Documentation](https://vitest.dev/)
 - [Vue Test Utils](https://test-utils.vuejs.org/)
 
@@ -802,19 +577,12 @@ test('test transfer', async ({ page }) => {
 npm run test                                     # Run once
 npm run test:watch                               # Watch mode
 
-# E2E tests
-npx playwright test                              # All E2E tests
-npx playwright test --ui                         # UI mode
-npx playwright test --headed                     # See browser
-npx playwright show-report                       # View results
-
 # Database
 ./vendor/bin/sail artisan migrate:fresh --seed   # Reset & seed
 ./vendor/bin/sail artisan db:seed                # Seed only
 
 # Debugging
 ./vendor/bin/sail test --stop-on-failure         # Stop on first fail
-npx playwright test --debug                      # Debug E2E tests
 ```
 
 ---
