@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, useForm, usePage } from '@inertiajs/vue3';
+import BackButton from '@/Components/BackButton.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import TextInput from '@/Components/TextInput.vue';
@@ -67,7 +68,10 @@ const deleteVendor = () => {
     <Head :title="`Edit ${vendor.name}`" />
     <AuthenticatedLayout>
         <template #header>
-            <h2 class="text-xl font-semibold leading-tight text-gray-800">Edit Vendor</h2>
+            <div class="flex items-center gap-4">
+                <BackButton :href="route('vendors.show', vendor.id)" aria-label="Back to vendor details" />
+                <h2 class="text-xl font-semibold leading-tight text-gray-800">Edit Vendor</h2>
+            </div>
         </template>
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">

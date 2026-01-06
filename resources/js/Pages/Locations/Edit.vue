@@ -2,6 +2,7 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, useForm, router } from '@inertiajs/vue3';
 import { ref } from 'vue';
+import BackButton from '@/Components/BackButton.vue';
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
@@ -120,9 +121,12 @@ const cancelContactEdit = () => {
 
     <AuthenticatedLayout>
         <template #header>
-            <h2 class="text-xl font-semibold leading-tight text-gray-800">
-                Edit Location
-            </h2>
+            <div class="flex items-center gap-4">
+                <BackButton :href="route('locations.show', location.id)" aria-label="Back to location details" />
+                <h2 class="text-xl font-semibold leading-tight text-gray-800">
+                    Edit Location
+                </h2>
+            </div>
         </template>
 
         <div class="py-12">

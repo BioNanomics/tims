@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, useForm, router } from '@inertiajs/vue3';
+import BackButton from '@/Components/BackButton.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import DangerButton from '@/Components/DangerButton.vue';
@@ -174,14 +175,10 @@ const hasVendorInformation = computed(() => {
         <template #header>
             <div class="flex items-center justify-between">
                 <div class="flex items-center gap-4">
-                    <Link
+                    <BackButton
                         :href="locationId ? route('locations.vendors.index', locationId) : route('vendors.index')"
-                        class="text-gray-500 hover:text-gray-700"
-                    >
-                        <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
-                        </svg>
-                    </Link>
+                        :aria-label="locationId ? 'Back to location vendors' : 'Back to vendors'"
+                    />
                     <h2 class="text-xl font-semibold leading-tight text-gray-800">
                         {{ vendor.name }}
                         <span v-if="vendor.is_global" class="ml-2 text-sm font-normal text-gray-500">(Global)</span>

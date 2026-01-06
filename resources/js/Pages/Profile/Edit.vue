@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import BackButton from '@/Components/BackButton.vue';
 import DeleteUserForm from './Partials/DeleteUserForm.vue';
 import UpdatePasswordForm from './Partials/UpdatePasswordForm.vue';
 import UpdateProfileInformationForm from './Partials/UpdateProfileInformationForm.vue';
@@ -16,11 +17,14 @@ defineProps<{
 
     <AuthenticatedLayout>
         <template #header>
-            <h2
-                class="text-xl font-semibold leading-tight text-gray-800"
-            >
-                Profile
-            </h2>
+            <div class="flex items-center gap-4">
+                <BackButton :href="route('dashboard')" aria-label="Back to dashboard" />
+                <h2
+                    class="text-xl font-semibold leading-tight text-gray-800"
+                >
+                    Profile
+                </h2>
+            </div>
         </template>
 
         <div class="py-12">

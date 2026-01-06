@@ -4,6 +4,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, useForm, router } from '@inertiajs/vue3';
 import axios from 'axios';
 import draggable from 'vuedraggable';
+import BackButton from '@/Components/BackButton.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import InputLabel from '@/Components/InputLabel.vue';
@@ -71,11 +72,11 @@ const onDragEnd = async () => {
 
 // Handle drag end for child categories
 const onChildDragEnd = async (parentId: number) => {
-    const parent = allCategories.value.find(c => c.id === parentId);
+    const parent = localCategories.value.find((c: Category) => c.id === parentId);
     if (!parent || !parent.children) return;
 
     isSaving.value = true;
-    const items = parent.children.map((cat, index) => ({
+    const items = parent.children.map((cat: Category, index: number) => ({
         id: cat.id,
         sort_order: index,
     }));
@@ -98,11 +99,7 @@ const onChildDragEnd = async (parentId: number) => {
         <template #header>
             <div class="flex items-center justify-between">
                 <div class="flex items-center gap-4">
-                    <Link :href="route('locations.show', location.id)" class="text-gray-500 hover:text-gray-700">
-                        <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
-                        </svg>
-                    </Link>
+                    <BackButton :href="route('locations.show', location.id)" aria-label="Back to location" />
                     <h2 class="text-xl font-semibold leading-tight text-gray-800">
                         Categories - {{ location.name }}
                     </h2>
