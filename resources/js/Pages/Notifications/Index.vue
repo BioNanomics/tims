@@ -22,14 +22,14 @@ const handleNotificationClick = (notification: any) => {
             preserveScroll: true,
             onSuccess: () => {
                 // Navigate to the URL if it exists
-                if (notification.data.url) {
+                if (notification.data?.url) {
                     router.visit(notification.data.url);
                 }
             }
         });
     } else {
         // Already read, just navigate
-        if (notification.data.url) {
+        if (notification.data?.url) {
             router.visit(notification.data.url);
         }
     }
@@ -71,7 +71,7 @@ const handleNotificationClick = (notification: any) => {
                                     <button
                                         v-if="notification.data.url"
                                         @click="handleNotificationClick(notification)"
-                                        class="flex-1 text-left p-4 hover:bg-gray-50 transition-colors cursor-pointer"
+                                        class="flex-1 text-left p-4 hover:bg-gray-50 active:bg-gray-100 transition-colors cursor-pointer"
                                     >
                                         <p class="font-medium text-gray-900">{{ notification.data.title || 'Notification' }}</p>
                                         <p class="text-sm text-gray-600 mt-1">{{ notification.data.message || JSON.stringify(notification.data) }}</p>
@@ -96,7 +96,7 @@ const handleNotificationClick = (notification: any) => {
                                     <button
                                         v-if="notification.data.url"
                                         @click="handleNotificationClick(notification)"
-                                        class="w-full text-left p-4 hover:bg-gray-50 transition-colors"
+                                        class="w-full text-left p-4 hover:bg-gray-50 active:bg-gray-100 transition-colors cursor-pointer"
                                     >
                                         <p class="font-medium text-gray-900">{{ notification.data.title || 'Notification' }}</p>
                                         <p class="text-sm text-gray-600 mt-1">{{ notification.data.message || JSON.stringify(notification.data) }}</p>

@@ -144,6 +144,9 @@ class NotificationIntegrationTest extends TestCase
         $this->assertEquals($location->id, $array['location_id']);
         $this->assertEquals($location->name, $array['location_name']);
         $this->assertEquals('member', $array['role']);
+        $this->assertArrayHasKey('url', $array);
+        $this->assertStringContainsString('/locations/invitations/', $array['url']);
+        $this->assertStringContainsString($invitation->token, $array['url']);
     }
 
     public function test_invitation_notification_includes_invitation_url(): void
@@ -170,6 +173,37 @@ class NotificationIntegrationTest extends TestCase
         // Verify the mail message contains an action URL
         $this->assertNotNull($mailMessage->actionUrl);
         $this->assertStringContainsString($invitation->token, $mailMessage->actionUrl);
+    }
+
+    public function test_invitation_notification_stored_in_database_contains_url(): void
+    {
+        $admin = User::factory()->create();
+        $invitedUser = User::factory()->create(['email' => 'invited@example.com']);
+        $location = Location::factory()->create();
+        $location->addUser($admin, 'admin');
+
+        $invitation = LocationPendingJoin::create([
+            'location_id' => $location->id,
+            'type' => 'email_invitation',
+            'email' => 'invited@example.com',
+            'token' => LocationPendingJoin::generateToken(),
+            'invited_by_user_id' => $admin->id,
+            'user_id' => $invitedUser->id,
+            'role' => 'member',
+            'status' => 'pending',
+            'expires_at' => now()->addDays(7),
+        ]);
+
+        // Send the notification
+        $invitedUser->notify(new LocationMemberInvitationNotification($invitation));
+
+        // Retrieve the notification from the database
+        $dbNotification = $invitedUser->notifications()->first();
+
+        $this->assertNotNull($dbNotification);
+        $this->assertArrayHasKey('url', $dbNotification->data);
+        $this->assertStringContainsString('/locations/invitations/', $dbNotification->data['url']);
+        $this->assertStringContainsString($invitation->token, $dbNotification->data['url']);
     }
 }
 
