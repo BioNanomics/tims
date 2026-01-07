@@ -298,8 +298,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Item checkout routes
     Route::get('/locations/{location}/checkouts', [ItemCheckoutController::class, 'index'])
         ->name('locations.checkouts.index');
-    Route::get('/locations/{location}/checkouts/overdue', [ItemCheckoutController::class, 'overdue'])
-        ->name('locations.checkouts.overdue');
     Route::post('/locations/{location}/items/{item}/checkout', [ItemCheckoutController::class, 'checkout'])
         ->name('locations.items.checkout');
     Route::post('/locations/{location}/items/{item}/checkouts/{checkout}/checkin', [ItemCheckoutController::class, 'checkin'])

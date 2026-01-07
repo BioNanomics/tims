@@ -23,7 +23,7 @@ class DashboardController extends Controller
             $locations = Location::withCount('items')
                 ->get()
                 ->map(function ($location) use ($user) {
-                    $location->pivot = (object) ['role' => $location->getUserRole($user) ?? 'system_admin'];
+                    $location->pivot = (object) ['role' => $location->getUserRole($user) ?? 'admin'];
                     return $location;
                 });
         } else {
@@ -34,6 +34,15 @@ class DashboardController extends Controller
         }
 
         $locationIds = $locations->pluck('id');
+
+        // Get location IDs where user is inventory manager or admin (for overdue checkouts from managed locations)
+        $managedLocationIds = $isGlobalAdmin
+            ? $locationIds
+            : $user->locations()
+                ->wherePivotIn('role', ['admin', 'inventory_manager'])
+                ->pluck('locations.id');
+
+        $isManager = $managedLocationIds->isNotEmpty();
 
         // Get item IDs for user's locations
         $itemIds = Item::whereIn('location_id', $locationIds)->pluck('id');
@@ -127,6 +136,52 @@ class DashboardController extends Controller
         // Unread notifications count
         $unreadNotifications = $user->unreadNotifications()->count();
 
+        // Overdue checkouts data (only for inventory managers and admins)
+        $myOverdueCheckouts = [];
+        $locationOverdueCheckouts = [];
+
+        if ($isManager) {
+            // User's own overdue checkouts
+            $myOverdueCheckouts = ItemCheckout::with(['item.location'])
+                ->where('user_id', $user->id)
+                ->overdue()
+                ->orderBy('expected_return_at')
+                ->limit(5)
+                ->get()
+                ->map(fn ($checkout) => [
+                    'id' => $checkout->id,
+                    'item_id' => $checkout->item_id,
+                    'item_name' => $checkout->item->name,
+                    'location_id' => $checkout->item->location_id,
+                    'location_name' => $checkout->item->location->name,
+                    'quantity' => $checkout->quantity,
+                    'expected_return_at' => $checkout->expected_return_at,
+                    'days_overdue' => now()->diffInDays($checkout->expected_return_at),
+                ]);
+
+            // Overdue checkouts from managed locations (excluding user's own)
+            $managedItemIds = Item::whereIn('location_id', $managedLocationIds)->pluck('id');
+
+            $locationOverdueCheckouts = ItemCheckout::with(['item.location', 'user'])
+                ->whereIn('item_id', $managedItemIds)
+                ->where('user_id', '!=', $user->id)
+                ->overdue()
+                ->orderBy('expected_return_at')
+                ->limit(5)
+                ->get()
+                ->map(fn ($checkout) => [
+                    'id' => $checkout->id,
+                    'item_id' => $checkout->item_id,
+                    'item_name' => $checkout->item->name,
+                    'user_name' => $checkout->user->name,
+                    'location_id' => $checkout->item->location_id,
+                    'location_name' => $checkout->item->location->name,
+                    'quantity' => $checkout->quantity,
+                    'expected_return_at' => $checkout->expected_return_at,
+                    'days_overdue' => now()->diffInDays($checkout->expected_return_at),
+                ]);
+        }
+
         return Inertia::render('Dashboard', [
             'stats' => $stats,
             'locations' => $locations,
@@ -135,6 +190,9 @@ class DashboardController extends Controller
             'lowStockItems' => $lowStockItems,
             'unreadNotifications' => $unreadNotifications,
             'isGlobalAdmin' => $isGlobalAdmin,
+            'isManager' => $isManager,
+            'myOverdueCheckouts' => $myOverdueCheckouts,
+            'locationOverdueCheckouts' => $locationOverdueCheckouts,
         ]);
     }
 }

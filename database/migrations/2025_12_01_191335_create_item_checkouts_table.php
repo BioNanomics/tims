@@ -20,6 +20,7 @@ return new class extends Migration
             $table->timestamp('expected_return_at')->nullable();
             $table->timestamp('returned_at')->nullable();
             $table->text('notes')->nullable();
+            $table->timestamp('overdue_notification_sent_at')->nullable();
             $table->timestamps();
 
             $table->index(['item_id', 'returned_at']);

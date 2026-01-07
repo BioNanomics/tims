@@ -1,0 +1,83 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Models\ItemCheckout;
+use App\Notifications\CheckoutOverdueNotification;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Notification;
+
+class GenerateOverdueCheckoutNotifications extends Command
+{
+    /**
+     * The name and signature of the console command.
+     *
+     * @var string
+     */
+    protected $signature = 'notifications:generate-overdue-checkouts';
+
+    /**
+     * The console command description.
+     *
+     * @var string
+     */
+    protected $description = 'Generate notifications for overdue item checkouts';
+
+    /**
+     * Execute the console command.
+     */
+    public function handle(): int
+    {
+        $this->info('Checking for overdue checkouts...');
+
+        // Find all overdue checkouts that haven't been notified yet
+        $overdueCheckouts = ItemCheckout::overdue()
+            ->whereNull('overdue_notification_sent_at')
+            ->with(['item.location.users', 'user'])
+            ->get();
+
+        if ($overdueCheckouts->isEmpty()) {
+            $this->info('No new overdue checkouts found.');
+            return Command::SUCCESS;
+        }
+
+        $this->info("Found {$overdueCheckouts->count()} overdue checkouts to notify.");
+
+        $notificationCount = 0;
+
+        foreach ($overdueCheckouts as $checkout) {
+            $recipients = collect();
+
+            // Add the user who checked out the item
+            $recipients->push($checkout->user);
+
+            // Add all inventory managers and admins of the location
+            $locationManagers = $checkout->item->location->users()
+                ->wherePivotIn('role', ['admin', 'inventory_manager'])
+                ->get();
+
+            $recipients = $recipients->merge($locationManagers)->unique('id');
+
+            if ($recipients->isEmpty()) {
+                $this->warn("No recipients found for checkout ID: {$checkout->id}");
+                continue;
+            }
+
+            // Send notification to all recipients
+            Notification::send($recipients, new CheckoutOverdueNotification($checkout));
+
+            // Mark the checkout as notified
+            $checkout->update(['overdue_notification_sent_at' => now()]);
+
+            $notificationCount += $recipients->count();
+
+            $daysOverdue = now()->diffInDays($checkout->expected_return_at);
+            $this->line("Sent notification for: {$checkout->item->name} ({$daysOverdue} days overdue) to {$recipients->count()} users");
+        }
+
+        $this->info("Successfully sent {$notificationCount} notifications for {$overdueCheckouts->count()} overdue checkouts.");
+
+        return Command::SUCCESS;
+    }
+}
+

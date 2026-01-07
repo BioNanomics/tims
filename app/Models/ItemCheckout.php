@@ -19,6 +19,7 @@ class ItemCheckout extends Model
         'expected_return_at',
         'returned_at',
         'notes',
+        'overdue_notification_sent_at',
     ];
 
     protected $casts = [
@@ -26,6 +27,7 @@ class ItemCheckout extends Model
         'checked_out_at' => 'datetime',
         'expected_return_at' => 'datetime',
         'returned_at' => 'datetime',
+        'overdue_notification_sent_at' => 'datetime',
     ];
 
     /**

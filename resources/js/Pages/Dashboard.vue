@@ -19,6 +19,18 @@ interface Checkout {
     is_overdue: boolean;
 }
 
+interface OverdueCheckout {
+    id: number;
+    item_id: number;
+    item_name: string;
+    user_name?: string;
+    location_id: number;
+    location_name: string;
+    quantity: number;
+    expected_return_at: string;
+    days_overdue: number;
+}
+
 interface Transfer {
     id: number;
     item_name: string;
@@ -56,6 +68,9 @@ const props = defineProps<{
     lowStockItems: LowStockItem[];
     unreadNotifications: number;
     isGlobalAdmin: boolean;
+    isManager: boolean;
+    myOverdueCheckouts: OverdueCheckout[];
+    locationOverdueCheckouts: OverdueCheckout[];
 }>();
 
 function formatDate(dateString: string): string {
@@ -64,6 +79,13 @@ function formatDate(dateString: string): string {
         day: 'numeric',
         hour: 'numeric',
         minute: '2-digit',
+    });
+}
+
+function formatShortDate(dateString: string): string {
+    return new Date(dateString).toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
     });
 }
 </script>
@@ -187,6 +209,61 @@ function formatDate(dateString: string): string {
                                 </Link>
                             </div>
                         </div>
+                    </div>
+                </div>
+
+                <!-- Overdue Checkouts (only visible to inventory managers and admins) -->
+                <div v-if="isManager && (myOverdueCheckouts.length > 0 || locationOverdueCheckouts.length > 0)" class="mt-8 grid gap-8 lg:grid-cols-2">
+                    <!-- My Overdue Checkouts -->
+                    <div v-if="myOverdueCheckouts.length > 0" class="rounded-lg bg-white shadow-sm ring-1 ring-red-200">
+                        <div class="border-b border-red-200 bg-red-50 px-6 py-4 rounded-t-lg">
+                            <div class="flex items-center gap-2">
+                                <svg class="h-5 w-5 text-red-600" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+                                </svg>
+                                <h3 class="text-lg font-semibold text-red-800">Items I've Borrowed (Overdue)</h3>
+                            </div>
+                        </div>
+                        <ul class="divide-y divide-gray-200">
+                            <li v-for="checkout in myOverdueCheckouts" :key="checkout.id">
+                                <Link :href="route('locations.items.show', [checkout.location_id, checkout.item_id])" class="flex items-center justify-between px-6 py-4 hover:bg-red-50">
+                                    <div>
+                                        <div class="font-medium text-gray-900">{{ checkout.item_name }}</div>
+                                        <div class="text-sm text-gray-500">{{ checkout.location_name }} · Qty: {{ checkout.quantity }}</div>
+                                    </div>
+                                    <div class="text-right">
+                                        <div class="text-sm font-semibold text-red-600">{{ checkout.days_overdue }} days overdue</div>
+                                        <div class="text-xs text-gray-400">Due {{ formatShortDate(checkout.expected_return_at) }}</div>
+                                    </div>
+                                </Link>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <!-- Overdue Items from Managed Locations -->
+                    <div v-if="locationOverdueCheckouts.length > 0" class="rounded-lg bg-white shadow-sm ring-1 ring-amber-200">
+                        <div class="border-b border-amber-200 bg-amber-50 px-6 py-4 rounded-t-lg">
+                            <div class="flex items-center gap-2">
+                                <svg class="h-5 w-5 text-amber-600" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
+                                </svg>
+                                <h3 class="text-lg font-semibold text-amber-800">Overdue Items from My Locations</h3>
+                            </div>
+                        </div>
+                        <ul class="divide-y divide-gray-200">
+                            <li v-for="checkout in locationOverdueCheckouts" :key="checkout.id">
+                                <Link :href="route('locations.items.show', [checkout.location_id, checkout.item_id])" class="flex items-center justify-between px-6 py-4 hover:bg-amber-50">
+                                    <div>
+                                        <div class="font-medium text-gray-900">{{ checkout.item_name }}</div>
+                                        <div class="text-sm text-gray-500">{{ checkout.user_name }} · {{ checkout.location_name }}</div>
+                                    </div>
+                                    <div class="text-right">
+                                        <div class="text-sm font-semibold text-amber-600">{{ checkout.days_overdue }} days overdue</div>
+                                        <div class="text-xs text-gray-400">Due {{ formatShortDate(checkout.expected_return_at) }}</div>
+                                    </div>
+                                </Link>
+                            </li>
+                        </ul>
                     </div>
                 </div>
 

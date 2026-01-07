@@ -15,56 +15,44 @@ use Inertia\Response;
 class ItemCheckoutController extends Controller
 {
     /**
-     * Display all active checkouts for a location.
+     * Display all active checkouts for a location with optional overdue filter.
      */
-    public function index(Location $location): Response
+    public function index(Request $request, Location $location): Response
     {
         Gate::authorize('view', $location);
 
-        $checkouts = ItemCheckout::whereHas('item', function ($query) use ($location) {
+        $overdueOnly = $request->boolean('overdue_only');
+
+        $query = ItemCheckout::whereHas('item', function ($query) use ($location) {
             $query->where('location_id', $location->id);
         })
-        ->with(['item', 'user'])
-        ->active()
-        ->orderBy('checked_out_at', 'desc')
-        ->paginate(20);
+        ->with(['item', 'user']);
 
-        // Add authorization info for each checkout
+        if ($overdueOnly) {
+            $query->overdue()->orderBy('expected_return_at');
+        } else {
+            $query->active()->orderBy('checked_out_at', 'desc');
+        }
+
+        $checkouts = $query->paginate(20)->withQueryString();
+
+        // Add authorization info and overdue status for each checkout
         $checkouts->getCollection()->transform(function ($checkout) {
             $checkout->can_checkin = Auth::user()->can('checkin', $checkout);
+            $checkout->is_overdue = $checkout->isOverdue();
             return $checkout;
         });
+
+        // Count overdue checkouts for the badge
+        $overdueCount = ItemCheckout::whereHas('item', function ($query) use ($location) {
+            $query->where('location_id', $location->id);
+        })->overdue()->count();
 
         return Inertia::render('Locations/Checkouts/Index', [
             'location' => $location,
             'checkouts' => $checkouts,
-        ]);
-    }
-
-    /**
-     * Display overdue checkouts for a location.
-     */
-    public function overdue(Location $location): Response
-    {
-        Gate::authorize('view', $location);
-
-        $checkouts = ItemCheckout::whereHas('item', function ($query) use ($location) {
-            $query->where('location_id', $location->id);
-        })
-        ->with(['item', 'user'])
-        ->overdue()
-        ->orderBy('expected_return_at')
-        ->paginate(20);
-
-        // Add authorization info for each checkout
-        $checkouts->getCollection()->transform(function ($checkout) {
-            $checkout->can_checkin = Auth::user()->can('checkin', $checkout);
-            return $checkout;
-        });
-
-        return Inertia::render('Locations/Checkouts/Overdue', [
-            'location' => $location,
-            'checkouts' => $checkouts,
+            'overdueOnly' => $overdueOnly,
+            'overdueCount' => $overdueCount,
         ]);
     }
 

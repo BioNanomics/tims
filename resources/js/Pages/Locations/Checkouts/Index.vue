@@ -2,7 +2,6 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import BackButton from '@/Components/BackButton.vue';
-import PrimaryButton from '@/Components/PrimaryButton.vue';
 
 interface Item {
     id: number;
@@ -24,6 +23,7 @@ interface Checkout {
     expected_return_at: string | null;
     notes: string | null;
     can_checkin: boolean;
+    is_overdue: boolean;
 }
 
 interface PaginatedCheckouts {
@@ -36,6 +36,8 @@ interface PaginatedCheckouts {
 const props = defineProps<{
     location: any;
     checkouts: PaginatedCheckouts;
+    overdueOnly: boolean;
+    overdueCount: number;
 }>();
 
 const checkin = (itemId: number, checkoutId: number) => {
@@ -48,29 +50,59 @@ const formatDate = (date: string) => {
     return new Date(date).toLocaleDateString();
 };
 
-const isOverdue = (expectedReturn: string | null) => {
-    if (!expectedReturn) return false;
-    return new Date(expectedReturn) < new Date();
+const toggleFilter = (overdueOnly: boolean) => {
+    router.get(route('locations.checkouts.index', props.location.id),
+        { overdue_only: overdueOnly ? 1 : undefined },
+        { preserveState: true }
+    );
 };
 </script>
 
 <template>
-    <Head :title="`Active Checkouts - ${location.name}`" />
+    <Head :title="`${overdueOnly ? 'Overdue' : 'Active'} Checkouts - ${location.name}`" />
     <AuthenticatedLayout>
         <template #header>
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div class="flex items-center gap-4">
                     <BackButton :href="route('locations.show', location.id)" aria-label="Back to location" />
-                    <h2 class="text-xl font-semibold leading-tight text-gray-800">Active Checkouts</h2>
+                    <h2 class="text-xl font-semibold leading-tight text-gray-800">
+                        {{ overdueOnly ? 'Overdue Checkouts' : 'Active Checkouts' }}
+                    </h2>
                 </div>
-                <!-- Desktop button -->
-                <Link :href="route('locations.checkouts.overdue', location.id)" class="hidden sm:block">
-                    <PrimaryButton class="min-h-[44px]">View Overdue</PrimaryButton>
-                </Link>
-                <!-- Mobile button -->
-                <Link :href="route('locations.checkouts.overdue', location.id)" class="sm:hidden w-full">
-                    <PrimaryButton class="w-full justify-center min-h-[44px]">View Overdue</PrimaryButton>
-                </Link>
+                <!-- Toggle buttons -->
+                <div class="flex rounded-lg overflow-hidden border border-gray-300">
+                    <button
+                        @click="toggleFilter(false)"
+                        :class="[
+                            'px-4 py-2 text-sm font-medium min-h-[44px] transition-colors',
+                            !overdueOnly
+                                ? 'bg-indigo-600 text-white'
+                                : 'bg-white text-gray-700 hover:bg-gray-50'
+                        ]"
+                    >
+                        All Active
+                    </button>
+                    <button
+                        @click="toggleFilter(true)"
+                        :class="[
+                            'px-4 py-2 text-sm font-medium min-h-[44px] transition-colors flex items-center gap-2',
+                            overdueOnly
+                                ? 'bg-red-600 text-white'
+                                : 'bg-white text-gray-700 hover:bg-gray-50'
+                        ]"
+                    >
+                        Overdue Only
+                        <span
+                            v-if="overdueCount > 0"
+                            :class="[
+                                'inline-flex items-center justify-center px-2 py-0.5 text-xs font-bold rounded-full',
+                                overdueOnly ? 'bg-white text-red-600' : 'bg-red-100 text-red-800'
+                            ]"
+                        >
+                            {{ overdueCount }}
+                        </span>
+                    </button>
+                </div>
             </div>
         </template>
         <div class="py-12">
@@ -78,7 +110,9 @@ const isOverdue = (expectedReturn: string | null) => {
                 <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <div v-if="checkouts.data.length === 0" class="text-center py-12">
-                            <p class="text-gray-600">No active checkouts.</p>
+                            <p class="text-gray-600">
+                                {{ overdueOnly ? 'No overdue checkouts.' : 'No active checkouts.' }}
+                            </p>
                         </div>
 
                         <div v-else>
@@ -113,8 +147,11 @@ const isOverdue = (expectedReturn: string | null) => {
                                                 {{ formatDate(checkout.checked_out_at) }}
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-sm">
-                                                <span v-if="checkout.expected_return_at" :class="isOverdue(checkout.expected_return_at) ? 'text-red-600 font-medium' : 'text-gray-900'">
+                                                <span v-if="checkout.expected_return_at" :class="checkout.is_overdue ? 'text-red-600 font-medium' : 'text-gray-900'">
                                                     {{ formatDate(checkout.expected_return_at) }}
+                                                    <span v-if="checkout.is_overdue" class="ml-2 inline-flex items-center rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800">
+                                                        Overdue
+                                                    </span>
                                                 </span>
                                                 <span v-else class="text-gray-400">-</span>
                                             </td>
@@ -168,7 +205,7 @@ const isOverdue = (expectedReturn: string | null) => {
                                         </div>
                                         <div>
                                             <span class="text-gray-500 text-xs">Expected Return</span>
-                                            <p v-if="checkout.expected_return_at" :class="['font-medium', isOverdue(checkout.expected_return_at) ? 'text-red-600' : 'text-gray-900']">
+                                            <p v-if="checkout.expected_return_at" :class="['font-medium', checkout.is_overdue ? 'text-red-600' : 'text-gray-900']">
                                                 {{ formatDate(checkout.expected_return_at) }}
                                             </p>
                                             <p v-else class="text-gray-400">-</p>
@@ -176,7 +213,7 @@ const isOverdue = (expectedReturn: string | null) => {
                                     </div>
 
                                     <!-- Overdue Badge -->
-                                    <div v-if="checkout.expected_return_at && isOverdue(checkout.expected_return_at)" class="mb-3">
+                                    <div v-if="checkout.is_overdue" class="mb-3">
                                         <span class="inline-flex items-center rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-medium text-red-800">
                                             Overdue
                                         </span>
