@@ -13,9 +13,11 @@ return new class extends Migration
     public function up(): void
     {
         // First, migrate existing data from items table to item_vendor pivot table
+        // Use database-agnostic timestamp function
+        $now = now()->format('Y-m-d H:i:s');
         DB::statement("
             INSERT INTO item_vendor (item_id, vendor_id, item_number, product_link, created_at, updated_at)
-            SELECT id, vendor_id, item_number, product_link, NOW(), NOW()
+            SELECT id, vendor_id, item_number, product_link, '{$now}', '{$now}'
             FROM items
             WHERE vendor_id IS NOT NULL
             AND NOT EXISTS (

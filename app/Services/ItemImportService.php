@@ -1335,7 +1335,8 @@ class ItemImportService
 
         foreach ($fieldMappings as $importField => $dbField) {
             if (isset($mappedRow[$importField]) && $mappedRow[$importField] !== '') {
-                $data[$dbField] = $mappedRow[$importField];
+                // Sanitize string values to prevent XSS attacks
+                $data[$dbField] = $this->sanitizeStringValue($mappedRow[$importField]);
             }
         }
 
@@ -1366,7 +1367,8 @@ class ItemImportService
         foreach ($mappedRow as $field => $value) {
             if (str_starts_with($field, 'custom:') && $value !== '') {
                 $fieldName = str_replace('custom:', '', $field);
-                $customFields[$fieldName] = $value;
+                // Sanitize custom field values to prevent XSS attacks
+                $customFields[$fieldName] = is_string($value) ? $this->sanitizeStringValue($value) : $value;
             }
         }
 
@@ -1381,6 +1383,24 @@ class ItemImportService
         }
 
         return $data;
+    }
+
+    /**
+     * Sanitize a string value to prevent XSS attacks.
+     * Strips HTML tags and potentially dangerous content from imported data.
+     *
+     * @param string $value The value to sanitize
+     * @return string The sanitized value
+     */
+    protected function sanitizeStringValue(string $value): string
+    {
+        // Strip HTML tags to prevent XSS
+        $sanitized = strip_tags($value);
+
+        // Trim whitespace
+        $sanitized = trim($sanitized);
+
+        return $sanitized;
     }
 }
 

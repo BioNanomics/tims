@@ -60,6 +60,8 @@ class LocationController extends Controller
      */
     public function create(): Response
     {
+        Gate::authorize('create', Location::class);
+
         return Inertia::render('Locations/Create');
     }
 
@@ -68,6 +70,8 @@ class LocationController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
+        Gate::authorize('create', Location::class);
+
         // Use validation rules from Location model
         $validated = $request->validate(Location::validationRules());
 

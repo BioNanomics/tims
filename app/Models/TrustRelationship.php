@@ -13,6 +13,13 @@ class TrustRelationship extends Model
 {
     use HasFactory;
 
+    /**
+     * The attributes that are mass assignable.
+     *
+     * Note: 'balance' is intentionally excluded from $fillable to prevent mass assignment
+     * of financial data. Balance should only be modified through the credit() and debit() methods
+     * which provide proper auditing and transaction safety.
+     */
     protected $fillable = [
         'requester_location_id',
         'requested_location_id',
@@ -22,7 +29,6 @@ class TrustRelationship extends Model
         'responded_at',
         'revoked_at',
         'revoked_by_location_id',
-        'balance',
         'requester_charge_setting',
         'requested_charge_setting',
         'requester_auto_approve_incoming',

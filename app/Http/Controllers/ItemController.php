@@ -20,6 +20,17 @@ use Inertia\Response;
 class ItemController extends Controller
 {
     /**
+     * Maximum number of unique values to display in a filter dropdown.
+     * If a field has more unique values than this, it will use a range/search filter instead.
+     */
+    private const MAX_UNIQUE_VALUES_FOR_FILTER_LIST = 15;
+
+    /**
+     * Maximum depth to traverse when building category hierarchy.
+     * Prevents infinite loops in case of circular references.
+     */
+    private const MAX_CATEGORY_DEPTH = 20;
+    /**
      * Validate custom field values against category field definitions.
      *
      * @param array $categoryIds The selected category IDs
@@ -192,7 +203,16 @@ class ItemController extends Controller
                 }
             }
 
+            // Get valid field names to prevent SQL injection via JSON path manipulation
+            $validFieldNames = array_keys($fieldTypes);
+
             foreach ($customFieldFilters as $fieldName => $filter) {
+                // Security: Skip field names that don't exist in category definitions
+                // This prevents JSON path injection attacks via malicious field names
+                if (!in_array($fieldName, $validFieldNames, true)) {
+                    continue;
+                }
+
                 $fieldType = $fieldTypes[$fieldName] ?? 'text';
 
                 if (is_array($filter)) {
@@ -370,7 +390,6 @@ class ItemController extends Controller
 
         // For number fields, get unique values from items if there are few distinct values
         // Group equivalent fractional/decimal values together
-        $maxUniqueValuesForList = 15;
         foreach ($allCustomFields as $fieldName => &$field) {
             if ($field['type'] === 'number') {
                 // Query all stored values for this number field
@@ -416,8 +435,8 @@ class ItemController extends Controller
                     ];
                 }, $valueGroups);
 
-                // Only provide unique values if there are 15 or fewer distinct values
-                if (count($uniqueValues) > 0 && count($uniqueValues) <= $maxUniqueValuesForList) {
+                // Only provide unique values if there are few distinct values
+                if (count($uniqueValues) > 0 && count($uniqueValues) <= self::MAX_UNIQUE_VALUES_FOR_FILTER_LIST) {
                     $field['unique_values'] = array_values($uniqueValues);
                 }
             }
@@ -922,8 +941,8 @@ class ItemController extends Controller
                 $pathParts[] = $parent->name;
                 $currentId = $parent->parent_id;
                 $depth++;
-                // Safety: prevent infinite loops
-                if ($depth > 20) {
+                // Safety: prevent infinite loops in case of circular references
+                if ($depth > self::MAX_CATEGORY_DEPTH) {
                     break;
                 }
             }

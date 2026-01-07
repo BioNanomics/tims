@@ -303,48 +303,50 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/locations/{location}/items/{item}/checkouts/{checkout}/checkin', [ItemCheckoutController::class, 'checkin'])
         ->name('locations.items.checkin');
 
-    // Transfer routes
+    // Transfer routes - GET routes (no rate limiting needed)
     Route::get('/locations/{location}/transfers', [TransferController::class, 'index'])
         ->name('locations.transfers.index');
     Route::get('/locations/{location}/transfers/create', [TransferController::class, 'create'])
         ->name('locations.transfers.create');
     Route::get('/locations/{location}/transfers/join', [TransferController::class, 'showJoinForm'])
         ->name('locations.transfers.join');
-    Route::post('/locations/{location}/transfers/join', [TransferController::class, 'joinWithPairingCode'])
-        ->name('locations.transfers.join.submit');
-    Route::post('/locations/{location}/transfers/lookup-code', [TransferController::class, 'lookupPairingCode'])
-        ->name('locations.transfers.lookup-code');
     Route::get('/locations/{location}/transfers/items-from/{sourceLocation}', [TransferController::class, 'getItemsFromLocation'])
         ->name('locations.transfers.items-from');
-    Route::post('/locations/{location}/transfers/suggested-matches', [TransferController::class, 'getSuggestedMatches'])
-        ->name('locations.transfers.suggested-matches');
-    Route::post('/locations/{location}/transfers', [TransferController::class, 'store'])
-        ->name('locations.transfers.store');
     Route::get('/locations/{location}/transfers/{transfer}', [TransferController::class, 'show'])
         ->name('locations.transfers.show');
-    // Dedicated receipt configuration step (destination users)
     Route::get('/locations/{location}/transfers/{transfer}/configure-receipt', [TransferController::class, 'configureReceipt'])
         ->name('locations.transfers.configure-receipt');
 
-    Route::post('/locations/{location}/transfers/{transfer}/approve', [TransferController::class, 'approve'])
-        ->name('locations.transfers.approve');
-    Route::post('/locations/{location}/transfers/{transfer}/sender-approve', [TransferController::class, 'senderApprove'])
-        ->name('locations.transfers.sender-approve');
-    Route::post('/locations/{location}/transfers/{transfer}/receiver-approve', [TransferController::class, 'receiverApprove'])
-        ->name('locations.transfers.receiver-approve');
-    Route::post('/locations/{location}/transfers/{transfer}/reject', [TransferController::class, 'reject'])
-        ->name('locations.transfers.reject');
-    Route::post('/locations/{location}/transfers/{transfer}/cancel', [TransferController::class, 'cancel'])
-        ->name('locations.transfers.cancel');
-    Route::post('/locations/{location}/transfers/{transfer}/complete', [TransferController::class, 'complete'])
-        ->name('locations.transfers.complete');
-    Route::post('/locations/{location}/transfers/{transfer}/return', [TransferController::class, 'returnLoan'])
-        ->name('locations.transfers.return');
-    // Price override approval routes
-    Route::post('/locations/{location}/transfers/{transfer}/approve-price-override', [TransferController::class, 'approvePriceOverride'])
-        ->name('locations.transfers.approve-price-override');
-    Route::post('/locations/{location}/transfers/{transfer}/reject-price-override', [TransferController::class, 'rejectPriceOverride'])
-        ->name('locations.transfers.reject-price-override');
+    // Transfer routes - POST routes with rate limiting (60 requests per minute)
+    // These perform complex database operations and should be rate limited
+    Route::middleware(['throttle:60,1'])->group(function () {
+        Route::post('/locations/{location}/transfers/join', [TransferController::class, 'joinWithPairingCode'])
+            ->name('locations.transfers.join.submit');
+        Route::post('/locations/{location}/transfers/lookup-code', [TransferController::class, 'lookupPairingCode'])
+            ->name('locations.transfers.lookup-code');
+        Route::post('/locations/{location}/transfers/suggested-matches', [TransferController::class, 'getSuggestedMatches'])
+            ->name('locations.transfers.suggested-matches');
+        Route::post('/locations/{location}/transfers', [TransferController::class, 'store'])
+            ->name('locations.transfers.store');
+        Route::post('/locations/{location}/transfers/{transfer}/approve', [TransferController::class, 'approve'])
+            ->name('locations.transfers.approve');
+        Route::post('/locations/{location}/transfers/{transfer}/sender-approve', [TransferController::class, 'senderApprove'])
+            ->name('locations.transfers.sender-approve');
+        Route::post('/locations/{location}/transfers/{transfer}/receiver-approve', [TransferController::class, 'receiverApprove'])
+            ->name('locations.transfers.receiver-approve');
+        Route::post('/locations/{location}/transfers/{transfer}/reject', [TransferController::class, 'reject'])
+            ->name('locations.transfers.reject');
+        Route::post('/locations/{location}/transfers/{transfer}/cancel', [TransferController::class, 'cancel'])
+            ->name('locations.transfers.cancel');
+        Route::post('/locations/{location}/transfers/{transfer}/complete', [TransferController::class, 'complete'])
+            ->name('locations.transfers.complete');
+        Route::post('/locations/{location}/transfers/{transfer}/return', [TransferController::class, 'returnLoan'])
+            ->name('locations.transfers.return');
+        Route::post('/locations/{location}/transfers/{transfer}/approve-price-override', [TransferController::class, 'approvePriceOverride'])
+            ->name('locations.transfers.approve-price-override');
+        Route::post('/locations/{location}/transfers/{transfer}/reject-price-override', [TransferController::class, 'rejectPriceOverride'])
+            ->name('locations.transfers.reject-price-override');
+    });
 
     // Notification routes
     Route::get('/notifications', [NotificationController::class, 'index'])

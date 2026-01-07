@@ -26,7 +26,10 @@ class TransferController extends Controller
     protected function getDestinationItemsWithVendors(int $locationId): array
     {
         return Item::where('location_id', $locationId)
-            ->with('vendors:id,name')
+            ->with(['vendors' => function ($query) {
+                $query->select('vendors.id', 'vendors.name')
+                      ->withPivot('item_number');
+            }])
             ->select(['id', 'name', 'sku', 'quantity_on_hand', 'price'])
             ->orderBy('name')
             ->get()
@@ -720,7 +723,8 @@ class TransferController extends Controller
                 ->with('success', $successMessage);
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()->withErrors(['error' => 'Failed to create transfer: ' . $e->getMessage()]);
+            \Log::error('Failed to create transfer', ['exception' => $e, 'location_id' => $location->id]);
+            return back()->withErrors(['error' => 'Failed to create transfer. Please try again.']);
         }
     }
 
@@ -1217,9 +1221,9 @@ class TransferController extends Controller
             return redirect()->route('locations.transfers.show', [$location, $transfer])
                 ->with('success', 'Transfer approved successfully.');
         } catch (\Exception $e) {
-
             DB::rollBack();
-            return back()->withErrors(['error' => 'Failed to approve transfer: ' . $e->getMessage()]);
+            \Log::error('Failed to approve transfer', ['exception' => $e, 'transfer_id' => $transfer->id]);
+            return back()->withErrors(['error' => 'Failed to approve transfer. Please try again.']);
         }
     }
 
@@ -1620,7 +1624,8 @@ class TransferController extends Controller
                 ->with('success', $message);
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()->withErrors(['error' => 'Failed to approve transfer: ' . $e->getMessage()]);
+            \Log::error('Failed to approve transfer (sender)', ['exception' => $e, 'transfer_id' => $transfer->id]);
+            return back()->withErrors(['error' => 'Failed to approve transfer. Please try again.']);
         }
     }
 
@@ -1743,7 +1748,8 @@ class TransferController extends Controller
                 ->with('success', $message);
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()->withErrors(['error' => 'Failed to approve transfer: ' . $e->getMessage()]);
+            \Log::error('Failed to approve transfer (receiver)', ['exception' => $e, 'transfer_id' => $transfer->id]);
+            return back()->withErrors(['error' => 'Failed to approve transfer. Please try again.']);
         }
     }
 
@@ -1847,7 +1853,8 @@ class TransferController extends Controller
                 ->with('success', $message);
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()->withErrors(['error' => 'Failed to approve price override: ' . $e->getMessage()]);
+            \Log::error('Failed to approve price override', ['exception' => $e, 'transfer_id' => $transfer->id]);
+            return back()->withErrors(['error' => 'Failed to approve price override. Please try again.']);
         }
     }
 
@@ -1905,7 +1912,8 @@ class TransferController extends Controller
                 ->with('success', 'Price override rejected. Transfer has been cancelled.');
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()->withErrors(['error' => 'Failed to reject price override: ' . $e->getMessage()]);
+            \Log::error('Failed to reject price override', ['exception' => $e, 'transfer_id' => $transfer->id]);
+            return back()->withErrors(['error' => 'Failed to reject price override. Please try again.']);
         }
     }
 
@@ -1957,7 +1965,8 @@ class TransferController extends Controller
                 ->with('success', 'Transfer rejected.');
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()->withErrors(['error' => 'Failed to reject transfer: ' . $e->getMessage()]);
+            \Log::error('Failed to reject transfer', ['exception' => $e, 'transfer_id' => $transfer->id]);
+            return back()->withErrors(['error' => 'Failed to reject transfer. Please try again.']);
         }
     }
 
@@ -2012,7 +2021,8 @@ class TransferController extends Controller
                 ->with('success', 'Transfer cancelled.');
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()->withErrors(['error' => 'Failed to cancel transfer: ' . $e->getMessage()]);
+            \Log::error('Failed to cancel transfer', ['exception' => $e, 'transfer_id' => $transfer->id]);
+            return back()->withErrors(['error' => 'Failed to cancel transfer. Please try again.']);
         }
     }
 
@@ -2297,7 +2307,8 @@ class TransferController extends Controller
                 }
             } catch (\Exception $e) {
                 DB::rollBack();
-                return back()->withErrors(['error' => 'Failed to save receipt settings: ' . $e->getMessage()]);
+                \Log::error('Failed to save receipt settings', ['exception' => $e, 'transfer_id' => $transfer->id]);
+                return back()->withErrors(['error' => 'Failed to save receipt settings. Please try again.']);
             }
         }
 
@@ -2505,7 +2516,8 @@ class TransferController extends Controller
                 ->with('success', "Transfer completed successfully. {$itemText} transferred.");
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()->withErrors(['error' => 'Failed to complete transfer: ' . $e->getMessage()]);
+            \Log::error('Failed to complete transfer', ['exception' => $e, 'transfer_id' => $transfer->id]);
+            return back()->withErrors(['error' => 'Failed to complete transfer. Please try again.']);
         }
     }
 
@@ -2565,7 +2577,8 @@ class TransferController extends Controller
                 ->with('success', 'Loan returned successfully.');
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()->withErrors(['error' => 'Failed to return loan: ' . $e->getMessage()]);
+            \Log::error('Failed to return loan', ['exception' => $e, 'transfer_id' => $transfer->id]);
+            return back()->withErrors(['error' => 'Failed to return loan. Please try again.']);
         }
     }
 
@@ -3098,7 +3111,8 @@ class TransferController extends Controller
                 ->with('success', $message);
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()->withErrors(['error' => 'Failed to join transfer: ' . $e->getMessage()]);
+            \Log::error('Failed to join transfer', ['exception' => $e, 'transfer_id' => $transfer->id]);
+            return back()->withErrors(['error' => 'Failed to join transfer. Please try again.']);
         }
     }
 
