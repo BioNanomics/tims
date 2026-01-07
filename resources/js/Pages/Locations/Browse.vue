@@ -12,7 +12,7 @@ interface Location {
 }
 
 defineProps<{
-    locations: Location[];
+    browseableLocations: Location[];
 }>();
 
 const requestAccess = (locationId: number) => {
@@ -40,7 +40,7 @@ const requestAccess = (locationId: number) => {
 
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
-                <div v-if="locations.length === 0" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="browseableLocations.length === 0" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6 text-center text-gray-500">
                         No locations available to join.
                     </div>
@@ -48,7 +48,7 @@ const requestAccess = (locationId: number) => {
 
                 <div v-else class="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
                     <div
-                        v-for="location in locations"
+                        v-for="location in browseableLocations"
                         :key="location.id"
                         class="overflow-hidden bg-white shadow-sm sm:rounded-lg"
                     >

@@ -50,7 +50,7 @@ class LocationController extends Controller
         }
 
         return Inertia::render('Locations/Index', [
-            'locations' => $locations,
+            'userLocations' => $locations,
             'isGlobalAdmin' => $user->isAdmin(),
         ]);
     }

@@ -13,7 +13,7 @@ interface Location {
 }
 
 defineProps<{
-    locations: Location[];
+    userLocations: Location[];
     isGlobalAdmin?: boolean;
 }>();
 
@@ -49,7 +49,7 @@ const roleColors: Record<string, string> = {
 
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
-                <div v-if="locations.length === 0" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="userLocations.length === 0" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6 text-center text-gray-500">
                         <p class="mb-4">You don't have any locations yet.</p>
                         <Link :href="route('locations.create')">
@@ -60,7 +60,7 @@ const roleColors: Record<string, string> = {
 
                 <div v-else class="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
                     <Link
-                        v-for="location in locations"
+                        v-for="location in userLocations"
                         :key="location.id"
                         :href="route('locations.show', location.id)"
                         class="block overflow-hidden bg-white shadow-sm sm:rounded-lg hover:shadow-md transition-shadow"

@@ -188,7 +188,7 @@ class DashboardController extends Controller
 
         return Inertia::render('Dashboard', [
             'stats' => $stats,
-            'locations' => $locations,
+            'dashboardLocations' => $locations,
             'recentCheckouts' => $recentCheckouts,
             'pendingTransfers' => $pendingTransfers,
             'lowStockItems' => $lowStockItems,

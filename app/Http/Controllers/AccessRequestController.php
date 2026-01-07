@@ -148,7 +148,7 @@ class AccessRequestController extends Controller
             ]);
 
         return Inertia::render('Locations/Browse', [
-            'locations' => $locations,
+            'browseableLocations' => $locations,
         ]);
     }
 }

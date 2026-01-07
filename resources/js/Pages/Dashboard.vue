@@ -66,7 +66,7 @@ interface Stats {
 
 const props = defineProps<{
     stats: Stats;
-    locations: Location[];
+    dashboardLocations: Location[];
     recentCheckouts: Checkout[];
     pendingTransfers: Transfer[];
     lowStockItems: LowStockItem[];
@@ -157,14 +157,14 @@ function formatShortDate(dateString: string): string {
                                     </Link>
                                 </div>
                             </div>
-                            <div v-if="locations.length === 0" class="p-6 text-center text-gray-500">
+                            <div v-if="dashboardLocations.length === 0" class="p-6 text-center text-gray-500">
                                 <p>You don't have any locations yet.</p>
                                 <Link :href="route('locations.create')" class="mt-2 inline-block text-indigo-600 hover:text-indigo-500">
                                     Create your first location
                                 </Link>
                             </div>
                             <ul v-else class="divide-y divide-gray-200">
-                                <li v-for="location in locations" :key="location.id">
+                                <li v-for="location in dashboardLocations" :key="location.id">
                                     <Link :href="route('locations.show', location.id)" class="flex items-center justify-between px-6 py-4 min-h-[60px] hover:bg-gray-50 active:bg-gray-100">
                                         <div>
                                             <div class="font-medium text-gray-900">{{ location.name }}</div>
