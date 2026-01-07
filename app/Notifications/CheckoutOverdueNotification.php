@@ -46,7 +46,7 @@ class CheckoutOverdueNotification extends Notification implements ShouldQueue
      */
     public function toMail(object $notifiable): MailMessage
     {
-        $daysOverdue = now()->diffInDays($this->checkout->expected_return_at);
+        $daysOverdue = (int) abs(now()->diffInDays($this->checkout->expected_return_at));
 
         return (new MailMessage)
             ->subject("Overdue Checkout: {$this->checkout->item->name}")
@@ -75,7 +75,7 @@ class CheckoutOverdueNotification extends Notification implements ShouldQueue
             'location_id' => $this->checkout->item->location_id,
             'quantity' => $this->checkout->quantity,
             'expected_return_at' => $this->checkout->expected_return_at->toDateTimeString(),
-            'days_overdue' => now()->diffInDays($this->checkout->expected_return_at),
+            'days_overdue' => (int) abs(now()->diffInDays($this->checkout->expected_return_at)),
             'message' => "Overdue checkout for {$this->checkout->item->name}",
             'url' => url('/locations/' . $this->checkout->item->location_id . '/items/' . $this->checkout->item_id),
         ];

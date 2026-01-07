@@ -71,7 +71,7 @@ class GenerateOverdueCheckoutNotifications extends Command
 
             $notificationCount += $recipients->count();
 
-            $daysOverdue = now()->diffInDays($checkout->expected_return_at);
+            $daysOverdue = (int) abs(now()->diffInDays($checkout->expected_return_at));
             $this->line("Sent notification for: {$checkout->item->name} ({$daysOverdue} days overdue) to {$recipients->count()} users");
         }
 

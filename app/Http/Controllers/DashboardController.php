@@ -156,7 +156,7 @@ class DashboardController extends Controller
                     'location_name' => $checkout->item->location->name,
                     'quantity' => $checkout->quantity,
                     'expected_return_at' => $checkout->expected_return_at,
-                    'days_overdue' => now()->diffInDays($checkout->expected_return_at),
+                    'days_overdue' => (int) abs(now()->diffInDays($checkout->expected_return_at)),
                 ]);
 
             // Overdue checkouts from managed locations (excluding user's own)
@@ -178,7 +178,7 @@ class DashboardController extends Controller
                     'location_name' => $checkout->item->location->name,
                     'quantity' => $checkout->quantity,
                     'expected_return_at' => $checkout->expected_return_at,
-                    'days_overdue' => now()->diffInDays($checkout->expected_return_at),
+                    'days_overdue' => (int) abs(now()->diffInDays($checkout->expected_return_at)),
                 ]);
         }
 
