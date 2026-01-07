@@ -37,6 +37,7 @@ interface Can {
     manageCategories: boolean;
     viewTransfers: boolean;
     viewTrustRelationships: boolean;
+    manageStorageLocations: boolean;
 }
 
 const props = defineProps<{
@@ -81,7 +82,7 @@ const hasLocationDetails = computed(() => {
 
 // Check if Location Settings section should be displayed
 const hasSettingsAccess = computed(() => {
-    return props.can.manageUsers || props.can.manageCategories || props.can.viewTrustRelationships || props.can.update;
+    return props.can.manageUsers || props.can.manageCategories || props.can.viewTrustRelationships || props.can.manageStorageLocations || props.can.update;
 });
 </script>
 
@@ -265,7 +266,7 @@ const hasSettingsAccess = computed(() => {
                                 </svg>
                                 <span class="text-sm font-medium text-gray-900">Trust Relationships</span>
                             </Link>
-                            <Link v-if="can.update" :href="route('locations.storage-locations.index', location.id)" class="flex flex-col items-center p-4 rounded-lg border border-gray-200 hover:border-indigo-500 hover:bg-indigo-50 transition-colors">
+                            <Link v-if="can.manageStorageLocations" :href="route('locations.storage-locations.index', location.id)" class="flex flex-col items-center p-4 rounded-lg border border-gray-200 hover:border-indigo-500 hover:bg-indigo-50 transition-colors">
                                 <svg class="h-8 w-8 text-indigo-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
                                 </svg>

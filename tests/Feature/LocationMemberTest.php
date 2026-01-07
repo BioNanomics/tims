@@ -87,20 +87,18 @@ class LocationMemberTest extends TestCase
         $this->assertFalse($location->fresh()->isUserSuspended($member));
     }
 
-    public function test_cannot_suspend_owner(): void
+    public function test_admin_cannot_suspend_self(): void
     {
         $admin = User::factory()->create();
-        $owner = User::factory()->create();
         $location = Location::factory()->create();
-        $location->addUser($owner, 'owner');
         $location->addUser($admin, 'admin');
 
-        $response = $this->actingAs($admin)->post("/locations/{$location->id}/users/{$owner->id}/suspend");
+        $response = $this->actingAs($admin)->post("/locations/{$location->id}/users/{$admin->id}/suspend");
 
-        // Controller returns validation error for owner suspension attempt
+        // Controller returns validation error for self suspension attempt
         $response->assertRedirect();
         $response->assertSessionHasErrors('user');
-        $this->assertFalse($location->fresh()->isUserSuspended($owner));
+        $this->assertFalse($location->fresh()->isUserSuspended($admin));
     }
 
     public function test_member_cannot_suspend_other_member(): void
@@ -151,22 +149,21 @@ class LocationMemberTest extends TestCase
         $this->assertEquals('inventory_manager', $location->fresh()->getUserRole($member));
     }
 
-    public function test_cannot_change_owner_role(): void
+    public function test_admin_can_change_other_admin_role(): void
     {
-        $admin = User::factory()->create();
-        $owner = User::factory()->create();
+        $admin1 = User::factory()->create();
+        $admin2 = User::factory()->create();
         $location = Location::factory()->create();
-        $location->addUser($owner, 'owner');
-        $location->addUser($admin, 'admin');
+        $location->addUser($admin1, 'admin');
+        $location->addUser($admin2, 'admin');
 
-        $response = $this->actingAs($admin)->patch("/locations/{$location->id}/users/{$owner->id}", [
+        $response = $this->actingAs($admin1)->patch("/locations/{$location->id}/users/{$admin2->id}", [
             'role' => 'member',
         ]);
 
-        // Controller returns validation error for owner role change attempt
+        // Admin can change another admin's role
         $response->assertRedirect();
-        $response->assertSessionHasErrors('role');
-        $this->assertEquals('owner', $location->fresh()->getUserRole($owner));
+        $this->assertEquals('member', $location->fresh()->getUserRole($admin2));
     }
 
     // ========== JOIN LINK TESTS ==========
@@ -642,12 +639,12 @@ class LocationMemberTest extends TestCase
 
     public function test_member_addition_is_logged(): void
     {
-        $owner = User::factory()->create();
+        $admin = User::factory()->create();
         $newMember = User::factory()->create(['email' => 'new@example.com']);
         $location = Location::factory()->create();
-        $location->addUser($owner, 'owner');
+        $location->addUser($admin, 'admin');
 
-        $this->actingAs($owner)->post("/locations/{$location->id}/users", [
+        $this->actingAs($admin)->post("/locations/{$location->id}/users", [
             'email' => 'new@example.com',
             'role' => 'member',
         ]);
@@ -656,7 +653,7 @@ class LocationMemberTest extends TestCase
             'location_id' => $location->id,
             'action' => 'member_added',
             'target_user_id' => $newMember->id,
-            'actor_user_id' => $owner->id,
+            'actor_user_id' => $admin->id,
         ]);
     }
 

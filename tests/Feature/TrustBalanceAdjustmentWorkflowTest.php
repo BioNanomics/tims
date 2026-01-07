@@ -55,7 +55,7 @@ class TrustBalanceAdjustmentWorkflowTest extends TestCase
         ]);
 
         // Verify notification was sent to location2 managers
-        $location2Managers = $location2->users()->wherePivotIn('role', ['owner', 'co_owner', 'admin', 'inventory_manager'])->get();
+        $location2Managers = $location2->users()->wherePivotIn('role', ['admin', 'inventory_manager'])->get();
         Notification::assertSentTo($location2Managers, TrustBalanceAdjustmentRequestNotification::class);
     }
 

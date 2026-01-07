@@ -857,11 +857,11 @@ class ItemController extends Controller
 
         // If item crossed into low stock, send notifications to location managers
         if ($wasAboveThreshold && $item->isLowStock()) {
-            $managersAndOwners = $location->users()
-                ->wherePivotIn('role', ['owner', 'co_owner', 'admin', 'inventory_manager'])
+            $managers = $location->users()
+                ->wherePivotIn('role', ['admin', 'inventory_manager'])
                 ->get();
 
-            foreach ($managersAndOwners as $member) {
+            foreach ($managers as $member) {
                 $member->notify(new \App\Notifications\LowStockNotification($item));
             }
         }

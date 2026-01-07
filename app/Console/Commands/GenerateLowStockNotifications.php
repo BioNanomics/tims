@@ -48,7 +48,7 @@ class GenerateLowStockNotifications extends Command
         foreach ($lowStockItems as $item) {
             // Get all managers and admins for the location
             $recipients = $item->location->users()
-                ->wherePivotIn('role', ['owner', 'co_owner', 'admin', 'inventory_manager'])
+                ->wherePivotIn('role', ['admin', 'inventory_manager'])
                 ->get();
 
             if ($recipients->isEmpty()) {

@@ -28,7 +28,7 @@ class ItemImportServiceTest extends TestCase
         $this->service = new ItemImportService();
         $this->user = User::factory()->create();
         $this->location = Location::factory()->create();
-        $this->location->users()->attach($this->user->id, ['role' => 'owner']);
+        $this->location->users()->attach($this->user->id, ['role' => 'admin']);
     }
 
     public function test_returns_importable_fields(): void

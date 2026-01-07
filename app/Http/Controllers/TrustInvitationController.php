@@ -158,13 +158,13 @@ class TrustInvitationController extends Controller
             return $trustRelationship;
         });
 
-        // Notify owners/co-owners of the invited location about the trust request
+        // Notify admins of the invited location about the trust request
         $invitingLocation = $invitationToken->location;
-        $ownersAndCoOwners = $invitingLocation->users()
-            ->wherePivotIn('role', ['owner', 'co_owner'])
+        $admins = $invitingLocation->users()
+            ->wherePivotIn('role', ['admin'])
             ->get();
 
-        foreach ($ownersAndCoOwners as $user) {
+        foreach ($admins as $user) {
             $user->notify(new TrustRequestNotification($trustRelationship));
         }
 

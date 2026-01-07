@@ -99,6 +99,7 @@ const props = defineProps<{
     transactions: PaginatedTransactions;
     can: {
         manageTrustRelationshipLifecycle: boolean;
+        viewTrustRelationshipSettings: boolean;
         manageTrustRelationshipSettings: boolean;
     };
 }>();
@@ -356,7 +357,7 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                     </div>
 
                     <!-- Trust Relationship Settings Section -->
-                    <div v-if="can.manageTrustRelationshipSettings" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div v-if="can.viewTrustRelationshipSettings" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                         <div class="border-b border-gray-200 bg-gray-50 px-6 py-4">
                             <h3 class="text-lg font-medium text-gray-900">Trust Relationship Settings</h3>
                         </div>
@@ -376,7 +377,7 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                         {{ allowInventoryBrowsing ? 'Partner can browse your inventory' : 'Partner cannot browse your inventory' }}
                                     </dd>
                                 </div>
-                                <div>
+                                <div v-if="can.manageTrustRelationshipSettings">
                                     <button
                                         @click="showSettingsForm = true"
                                         class="rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 min-h-[44px]"
@@ -386,8 +387,8 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                 </div>
                             </div>
 
-                            <!-- Settings Form -->
-                            <form v-else @submit.prevent="submitSettings" class="space-y-4">
+                            <!-- Settings Form (only for users with manage permission) -->
+                            <form v-else-if="can.manageTrustRelationshipSettings" @submit.prevent="submitSettings" class="space-y-4">
                                 <div>
                                     <InputLabel for="charge_setting" value="Charge Setting (when you send items)" />
                                     <select

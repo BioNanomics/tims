@@ -27,7 +27,7 @@ class LocationJoinRequestNotificationTest extends TestCase
         $requester = User::factory()->create();
 
         $location = Location::factory()->create();
-        $location->addUser($owner, 'owner');
+        $location->addUser($owner, 'admin');
         $location->addUser($admin, 'admin');
         $location->addUser($manager, 'inventory_manager');
         $location->addUser($member, 'member');
@@ -65,7 +65,7 @@ class LocationJoinRequestNotificationTest extends TestCase
         $owner = User::factory()->create();
         $requester = User::factory()->create(['name' => 'John Doe']);
         $location = Location::factory()->create(['name' => 'Test Location']);
-        $location->addUser($owner, 'owner');
+        $location->addUser($owner, 'admin');
 
         $pendingJoin = LocationPendingJoin::create([
             'location_id' => $location->id,
@@ -99,7 +99,7 @@ class LocationJoinRequestNotificationTest extends TestCase
         $owner = User::factory()->create();
         $requester = User::factory()->create(['name' => 'Jane Smith']);
         $location = Location::factory()->create(['name' => 'Engineering Lab']);
-        $location->addUser($owner, 'owner');
+        $location->addUser($owner, 'admin');
 
         $pendingJoin = LocationPendingJoin::create([
             'location_id' => $location->id,
@@ -125,7 +125,7 @@ class LocationJoinRequestNotificationTest extends TestCase
         $owner = User::factory()->create();
         $requester = User::factory()->create();
         $location = Location::factory()->create();
-        $location->addUser($owner, 'owner');
+        $location->addUser($owner, 'admin');
 
         $joinToken = LocationJoinToken::create([
             'location_id' => $location->id,

@@ -189,7 +189,7 @@ class LocationJoinController extends Controller
 
         // Notify location admins and managers about the join request
         $adminsAndManagers = $location->users()
-            ->wherePivotIn('role', ['owner', 'co_owner', 'admin', 'inventory_manager'])
+            ->wherePivotIn('role', ['admin', 'inventory_manager'])
             ->get();
 
         foreach ($adminsAndManagers as $admin) {

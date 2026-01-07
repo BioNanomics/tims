@@ -47,8 +47,6 @@ class LocationJoinRequestNotification extends Notification implements ShouldQueu
     public function toMail(object $notifiable): MailMessage
     {
         $roleLabels = [
-            'owner' => 'Owner',
-            'co_owner' => 'Co-Owner',
             'admin' => 'Admin',
             'inventory_manager' => 'Inventory Manager',
             'member' => 'Member',
@@ -72,8 +70,6 @@ class LocationJoinRequestNotification extends Notification implements ShouldQueu
     public function toArray(object $notifiable): array
     {
         $roleLabels = [
-            'owner' => 'Owner',
-            'co_owner' => 'Co-Owner',
             'admin' => 'Admin',
             'inventory_manager' => 'Inventory Manager',
             'member' => 'Member',

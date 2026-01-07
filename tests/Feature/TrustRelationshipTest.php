@@ -20,7 +20,7 @@ class TrustRelationshipTest extends TestCase
         $location1 = Location::factory()->create();
         $location2 = Location::factory()->create();
 
-        $location1->addUser($user, 'owner');
+        $location1->addUser($user, 'admin');
 
         $response = $this->actingAs($user)->post(route('locations.trust-requests.store', $location1), [
             'requested_location_id' => $location2->id,
@@ -40,7 +40,7 @@ class TrustRelationshipTest extends TestCase
         $location1 = Location::factory()->create();
         $location2 = Location::factory()->create();
 
-        $location2->addUser($user, 'owner');
+        $location2->addUser($user, 'admin');
 
         $trustRelationship = TrustRelationship::create([
             'requester_location_id' => $location1->id,
@@ -70,7 +70,7 @@ class TrustRelationshipTest extends TestCase
         $location1 = Location::factory()->create();
         $location2 = Location::factory()->create();
 
-        $location2->addUser($user, 'owner');
+        $location2->addUser($user, 'admin');
 
         $trustRelationship = TrustRelationship::create([
             'requester_location_id' => $location1->id,
@@ -93,7 +93,7 @@ class TrustRelationshipTest extends TestCase
         $location1 = Location::factory()->create();
         $location2 = Location::factory()->create();
 
-        $location1->addUser($user, 'owner');
+        $location1->addUser($user, 'admin');
 
         $trustRelationship = TrustRelationship::create([
             'requester_location_id' => $location1->id,
@@ -136,7 +136,7 @@ class TrustRelationshipTest extends TestCase
         $location1 = Location::factory()->create();
         $location2 = Location::factory()->create();
 
-        $location1->addUser($user, 'owner');
+        $location1->addUser($user, 'admin');
 
         $trustRelationship = TrustRelationship::create([
             'requester_location_id' => $location1->id,
@@ -179,7 +179,7 @@ class TrustRelationshipTest extends TestCase
         $location1 = Location::factory()->create();
         $location2 = Location::factory()->create();
 
-        $location1->addUser($user, 'owner');
+        $location1->addUser($user, 'admin');
 
         $trustRelationship = TrustRelationship::create([
             'requester_location_id' => $location1->id,
@@ -215,7 +215,7 @@ class TrustRelationshipTest extends TestCase
         $location1 = Location::factory()->create();
         $location2 = Location::factory()->create();
 
-        $location1->addUser($user, 'owner');
+        $location1->addUser($user, 'admin');
 
         TrustRelationship::create([
             'requester_location_id' => $location1->id,
@@ -244,7 +244,7 @@ class TrustRelationshipTest extends TestCase
         $location1 = Location::factory()->create();
         $location2 = Location::factory()->create();
 
-        $location1->addUser($user, 'owner');
+        $location1->addUser($user, 'admin');
 
         TrustRelationship::create([
             'requester_location_id' => $location1->id,
@@ -443,84 +443,6 @@ class TrustRelationshipTest extends TestCase
         $response->assertForbidden();
     }
 
-    public function test_admin_cannot_create_trust_request(): void
-    {
-        $user = User::factory()->create();
-        $location1 = Location::factory()->create();
-        $location2 = Location::factory()->create();
-
-        $location1->addUser($user, 'admin');
-
-        $response = $this->actingAs($user)->post(route('locations.trust-requests.store', $location1), [
-            'requested_location_id' => $location2->id,
-        ]);
-
-        $response->assertForbidden();
-    }
-
-    public function test_admin_cannot_approve_trust_request(): void
-    {
-        $user = User::factory()->create();
-        $location1 = Location::factory()->create();
-        $location2 = Location::factory()->create();
-
-        $location2->addUser($user, 'admin');
-
-        $trustRelationship = TrustRelationship::create([
-            'requester_location_id' => $location1->id,
-            'requested_location_id' => $location2->id,
-            'status' => 'pending',
-        ]);
-
-        $response = $this->actingAs($user)->patch(route('trust-relationships.approve', $trustRelationship), [
-            'charge_setting' => 'ask',
-            'auto_approve_incoming' => false,
-        ]);
-
-        $response->assertForbidden();
-    }
-
-    public function test_admin_cannot_reject_trust_request(): void
-    {
-        $user = User::factory()->create();
-        $location1 = Location::factory()->create();
-        $location2 = Location::factory()->create();
-
-        $location2->addUser($user, 'admin');
-
-        $trustRelationship = TrustRelationship::create([
-            'requester_location_id' => $location1->id,
-            'requested_location_id' => $location2->id,
-            'status' => 'pending',
-        ]);
-
-        $response = $this->actingAs($user)->patch(route('trust-relationships.reject', $trustRelationship));
-
-        $response->assertForbidden();
-    }
-
-    public function test_admin_cannot_revoke_trust_relationship(): void
-    {
-        $user = User::factory()->create();
-        $location1 = Location::factory()->create();
-        $location2 = Location::factory()->create();
-
-        $location1->addUser($user, 'admin');
-
-        $trustRelationship = TrustRelationship::create([
-            'requester_location_id' => $location1->id,
-            'requested_location_id' => $location2->id,
-            'status' => 'approved',
-        ]);
-
-        $response = $this->actingAs($user)->delete(route('locations.trust-relationships.destroy', [
-            'location' => $location1,
-            'trustRelationship' => $trustRelationship,
-        ]));
-
-        $response->assertForbidden();
-    }
-
     public function test_admin_can_credit_trust_relationship(): void
     {
         $user = User::factory()->create();
@@ -632,7 +554,7 @@ class TrustRelationshipTest extends TestCase
             'contact_phone' => '555-222-2222',
         ]);
 
-        $location1->addUser($user, 'owner');
+        $location1->addUser($user, 'admin');
 
         $trustRelationship = TrustRelationship::create([
             'requester_location_id' => $location1->id,
@@ -670,7 +592,7 @@ class TrustRelationshipTest extends TestCase
             'contact_phone' => '555-222-2222',
         ]);
 
-        $location2->addUser($user, 'owner');
+        $location2->addUser($user, 'admin');
 
         $trustRelationship = TrustRelationship::create([
             'requester_location_id' => $location1->id,
@@ -700,7 +622,7 @@ class TrustRelationshipTest extends TestCase
         $location1 = Location::factory()->create();
         $location2 = Location::factory()->create();
 
-        $location1->addUser($user, 'owner');
+        $location1->addUser($user, 'admin');
 
         // Create contacts for location2 (the partner location)
         $visibleContact1 = LocationContact::create([
@@ -752,7 +674,7 @@ class TrustRelationshipTest extends TestCase
         $location1 = Location::factory()->create();
         $location2 = Location::factory()->create();
 
-        $location1->addUser($user, 'owner');
+        $location1->addUser($user, 'admin');
 
         // Create only hidden contacts for location2
         LocationContact::create([
@@ -795,7 +717,7 @@ class TrustRelationshipTest extends TestCase
     {
         $user = User::factory()->create();
         $location = Location::factory()->create();
-        $location->addUser($user, 'owner');
+        $location->addUser($user, 'admin');
 
         $response = $this->actingAs($user)->post(route('locations.trust-invitation-tokens.store', $location), [
             'expires_in_days' => 7,
@@ -809,24 +731,6 @@ class TrustRelationshipTest extends TestCase
             'max_uses' => 1,
             'uses_count' => 0,
             'is_active' => true,
-        ]);
-    }
-
-    public function test_co_owner_can_create_invitation_token(): void
-    {
-        $user = User::factory()->create();
-        $location = Location::factory()->create();
-        $location->addUser($user, 'co_owner');
-
-        $response = $this->actingAs($user)->post(route('locations.trust-invitation-tokens.store', $location), [
-            'expires_in_days' => 7,
-            // max_uses not provided = defaults to single use (1)
-        ]);
-
-        $response->assertRedirect();
-        $this->assertDatabaseHas('trust_relationship_invitation_tokens', [
-            'location_id' => $location->id,
-            'max_uses' => 1, // Default single use
         ]);
     }
 
@@ -848,7 +752,7 @@ class TrustRelationshipTest extends TestCase
     {
         $user = User::factory()->create();
         $location = Location::factory()->create();
-        $location->addUser($user, 'owner');
+        $location->addUser($user, 'admin');
 
         $token = TrustRelationshipInvitationToken::factory()->create([
             'location_id' => $location->id,
@@ -871,7 +775,7 @@ class TrustRelationshipTest extends TestCase
     {
         $invitingUser = User::factory()->create();
         $invitingLocation = Location::factory()->create();
-        $invitingLocation->addUser($invitingUser, 'owner');
+        $invitingLocation->addUser($invitingUser, 'admin');
 
         $token = TrustRelationshipInvitationToken::factory()->create([
             'location_id' => $invitingLocation->id,
@@ -880,7 +784,7 @@ class TrustRelationshipTest extends TestCase
 
         $requestingUser = User::factory()->create();
         $requestingLocation = Location::factory()->create();
-        $requestingLocation->addUser($requestingUser, 'owner');
+        $requestingLocation->addUser($requestingUser, 'admin');
 
         $response = $this->actingAs($requestingUser)->get(route('trust-invitations.show', $token->token));
 
@@ -897,7 +801,7 @@ class TrustRelationshipTest extends TestCase
     {
         $invitingUser = User::factory()->create();
         $invitingLocation = Location::factory()->create();
-        $invitingLocation->addUser($invitingUser, 'owner');
+        $invitingLocation->addUser($invitingUser, 'admin');
 
         $token = TrustRelationshipInvitationToken::factory()->create([
             'location_id' => $invitingLocation->id,
@@ -906,7 +810,7 @@ class TrustRelationshipTest extends TestCase
 
         $requestingUser = User::factory()->create();
         $requestingLocation = Location::factory()->create();
-        $requestingLocation->addUser($requestingUser, 'owner');
+        $requestingLocation->addUser($requestingUser, 'admin');
 
         $response = $this->actingAs($requestingUser)->post(route('trust-invitations.request', $token->token), [
             'requesting_location_id' => $requestingLocation->id,
@@ -931,7 +835,7 @@ class TrustRelationshipTest extends TestCase
     {
         $invitingUser = User::factory()->create();
         $invitingLocation = Location::factory()->create();
-        $invitingLocation->addUser($invitingUser, 'owner');
+        $invitingLocation->addUser($invitingUser, 'admin');
 
         $token = TrustRelationshipInvitationToken::factory()->expired()->create([
             'location_id' => $invitingLocation->id,
@@ -940,7 +844,7 @@ class TrustRelationshipTest extends TestCase
 
         $requestingUser = User::factory()->create();
         $requestingLocation = Location::factory()->create();
-        $requestingLocation->addUser($requestingUser, 'owner');
+        $requestingLocation->addUser($requestingUser, 'admin');
 
         $response = $this->actingAs($requestingUser)->get(route('trust-invitations.show', $token->token));
 
@@ -956,7 +860,7 @@ class TrustRelationshipTest extends TestCase
     {
         $invitingUser = User::factory()->create();
         $invitingLocation = Location::factory()->create();
-        $invitingLocation->addUser($invitingUser, 'owner');
+        $invitingLocation->addUser($invitingUser, 'admin');
 
         $token = TrustRelationshipInvitationToken::factory()->fullyUsed()->create([
             'location_id' => $invitingLocation->id,
@@ -965,7 +869,7 @@ class TrustRelationshipTest extends TestCase
 
         $requestingUser = User::factory()->create();
         $requestingLocation = Location::factory()->create();
-        $requestingLocation->addUser($requestingUser, 'owner');
+        $requestingLocation->addUser($requestingUser, 'admin');
 
         $response = $this->actingAs($requestingUser)->get(route('trust-invitations.show', $token->token));
 
@@ -980,7 +884,7 @@ class TrustRelationshipTest extends TestCase
     {
         $user = User::factory()->create();
         $location = Location::factory()->create();
-        $location->addUser($user, 'owner');
+        $location->addUser($user, 'admin');
 
         $token = TrustRelationshipInvitationToken::factory()->create([
             'location_id' => $location->id,
@@ -1005,7 +909,7 @@ class TrustRelationshipTest extends TestCase
     {
         $invitingUser = User::factory()->create();
         $invitingLocation = Location::factory()->create();
-        $invitingLocation->addUser($invitingUser, 'owner');
+        $invitingLocation->addUser($invitingUser, 'admin');
 
         $token = TrustRelationshipInvitationToken::factory()->create([
             'location_id' => $invitingLocation->id,
@@ -1014,7 +918,7 @@ class TrustRelationshipTest extends TestCase
 
         $requestingUser = User::factory()->create();
         $requestingLocation = Location::factory()->create();
-        $requestingLocation->addUser($requestingUser, 'owner');
+        $requestingLocation->addUser($requestingUser, 'admin');
 
         // Create existing relationship
         TrustRelationship::create([
@@ -1039,7 +943,7 @@ class TrustRelationshipTest extends TestCase
         $location1 = Location::factory()->create();
         $location2 = Location::factory()->create();
 
-        $location1->addUser($user, 'owner');
+        $location1->addUser($user, 'admin');
 
         $trustRelationship = TrustRelationship::create([
             'requester_location_id' => $location1->id,
@@ -1178,7 +1082,7 @@ class TrustRelationshipTest extends TestCase
         $location1 = Location::factory()->create(['name' => 'Location One']);
         $location2 = Location::factory()->create(['name' => 'Location Two']);
 
-        $location1->addUser($user, 'owner');
+        $location1->addUser($user, 'admin');
 
         $this->actingAs($user)->post(route('locations.trust-requests.store', $location1), [
             'requested_location_id' => $location2->id,
@@ -1210,7 +1114,7 @@ class TrustRelationshipTest extends TestCase
         $location1 = Location::factory()->create(['name' => 'Location One']);
         $location2 = Location::factory()->create(['name' => 'Location Two']);
 
-        $location2->addUser($user, 'owner');
+        $location2->addUser($user, 'admin');
 
         $trustRelationship = TrustRelationship::create([
             'requester_location_id' => $location1->id,
@@ -1243,7 +1147,7 @@ class TrustRelationshipTest extends TestCase
         $location1 = Location::factory()->create(['name' => 'Location One']);
         $location2 = Location::factory()->create(['name' => 'Location Two']);
 
-        $location2->addUser($user, 'owner');
+        $location2->addUser($user, 'admin');
 
         $trustRelationship = TrustRelationship::create([
             'requester_location_id' => $location1->id,
@@ -1271,7 +1175,7 @@ class TrustRelationshipTest extends TestCase
         $location1 = Location::factory()->create(['name' => 'Location One']);
         $location2 = Location::factory()->create(['name' => 'Location Two']);
 
-        $location1->addUser($user, 'owner');
+        $location1->addUser($user, 'admin');
 
         $trustRelationship = TrustRelationship::create([
             'requester_location_id' => $location1->id,
@@ -1304,7 +1208,7 @@ class TrustRelationshipTest extends TestCase
         $location1 = Location::factory()->create();
         $location2 = Location::factory()->create();
 
-        $location1->addUser($user, 'owner');
+        $location1->addUser($user, 'admin');
 
         $trustRelationship = TrustRelationship::create([
             'requester_location_id' => $location1->id,
@@ -1351,7 +1255,7 @@ class TrustRelationshipTest extends TestCase
         $location1 = Location::factory()->create();
         $location2 = Location::factory()->create();
 
-        $location1->addUser($user, 'owner');
+        $location1->addUser($user, 'admin');
 
         $trustRelationship = TrustRelationship::create([
             'requester_location_id' => $location1->id,
@@ -1396,8 +1300,8 @@ class TrustRelationshipTest extends TestCase
         $invitingLocation = Location::factory()->create(['name' => 'Inviting Location']);
         $requestingLocation = Location::factory()->create(['name' => 'Requesting Location']);
 
-        $invitingLocation->addUser($invitingUser, 'owner');
-        $requestingLocation->addUser($requestingUser, 'owner');
+        $invitingLocation->addUser($invitingUser, 'admin');
+        $requestingLocation->addUser($requestingUser, 'admin');
 
         $token = TrustRelationshipInvitationToken::factory()->create([
             'location_id' => $invitingLocation->id,

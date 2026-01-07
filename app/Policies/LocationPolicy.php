@@ -261,6 +261,17 @@ class LocationPolicy
     }
 
     /**
+     * Determine whether the user can view trust relationship settings (read-only).
+     * This includes viewing charge settings, emergency override, notes, and balance.
+     * Global admins can view trust relationship settings at any location.
+     * Location-level: inventory_manager and above can view trust relationship settings.
+     */
+    public function viewTrustRelationshipSettings(User $user, Location $location): bool
+    {
+        return $user->isAdmin() || $location->userHasRole($user, 'inventory_manager');
+    }
+
+    /**
      * Determine whether the user can manage trust relationship settings and balance.
      * This includes editing settings (charge settings, emergency override, notes)
      * and creating balance adjustment requests (credit/debit).
@@ -270,6 +281,16 @@ class LocationPolicy
     public function manageTrustRelationshipSettings(User $user, Location $location): bool
     {
         return $user->isAdmin() || $location->userHasRole($user, 'admin');
+    }
+
+    /**
+     * Determine whether the user can manage storage locations.
+     * Global admins can manage storage locations at any location.
+     * Location-level: inventory_manager and above can manage storage locations.
+     */
+    public function manageStorageLocations(User $user, Location $location): bool
+    {
+        return $user->isAdmin() || $location->userHasRole($user, 'inventory_manager');
     }
 
     /**

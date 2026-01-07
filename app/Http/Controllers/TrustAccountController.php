@@ -52,7 +52,7 @@ class TrustAccountController extends Controller
         // Notify counterparty location managers
         $counterpartyLocation = $adjustmentRequest->getCounterpartyLocation();
         $managers = $counterpartyLocation->users()
-            ->wherePivotIn('role', ['owner', 'co_owner', 'admin', 'inventory_manager'])
+            ->wherePivotIn('role', ['admin', 'inventory_manager'])
             ->get();
 
         foreach ($managers as $manager) {
@@ -101,7 +101,7 @@ class TrustAccountController extends Controller
         // Notify counterparty location managers
         $counterpartyLocation = $adjustmentRequest->getCounterpartyLocation();
         $managers = $counterpartyLocation->users()
-            ->wherePivotIn('role', ['owner', 'co_owner', 'admin', 'inventory_manager'])
+            ->wherePivotIn('role', ['admin', 'inventory_manager'])
             ->get();
 
         foreach ($managers as $manager) {

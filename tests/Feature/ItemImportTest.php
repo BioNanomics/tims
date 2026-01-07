@@ -30,7 +30,7 @@ class ItemImportTest extends TestCase
         $this->location = Location::factory()->create();
 
         // Owner has inventory management permissions
-        $this->location->users()->attach($this->owner->id, ['role' => 'owner']);
+        $this->location->users()->attach($this->owner->id, ['role' => 'admin']);
         // Member does not have inventory management permissions
         $this->location->users()->attach($this->member->id, ['role' => 'member']);
     }

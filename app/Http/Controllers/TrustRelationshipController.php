@@ -346,6 +346,7 @@ class TrustRelationshipController extends Controller
             'transactions' => $transactions,
             'can' => [
                 'manageTrustRelationshipLifecycle' => Gate::allows('manageTrustRelationshipLifecycle', $location),
+                'viewTrustRelationshipSettings' => Gate::allows('viewTrustRelationshipSettings', $location),
                 'manageTrustRelationshipSettings' => Gate::allows('manageTrustRelationshipSettings', $location),
             ],
         ]);

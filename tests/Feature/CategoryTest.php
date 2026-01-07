@@ -154,7 +154,7 @@ class CategoryTest extends TestCase
         $response->assertForbidden();
     }
 
-    public function test_inventory_manager_cannot_create_category(): void
+    public function test_inventory_manager_can_create_category(): void
     {
         $user = User::factory()->create();
         $location = Location::factory()->create();
@@ -164,10 +164,14 @@ class CategoryTest extends TestCase
             'name' => 'Electronics',
         ]);
 
-        $response->assertForbidden();
+        $response->assertRedirect();
+        $this->assertDatabaseHas('categories', [
+            'location_id' => $location->id,
+            'name' => 'Electronics',
+        ]);
     }
 
-    public function test_inventory_manager_cannot_edit_category(): void
+    public function test_inventory_manager_can_edit_category(): void
     {
         $user = User::factory()->create();
         $location = Location::factory()->create();
@@ -183,10 +187,14 @@ class CategoryTest extends TestCase
             'name' => 'Electronic Components',
         ]);
 
-        $response->assertForbidden();
+        $response->assertRedirect();
+        $this->assertDatabaseHas('categories', [
+            'id' => $category->id,
+            'name' => 'Electronic Components',
+        ]);
     }
 
-    public function test_inventory_manager_cannot_delete_category(): void
+    public function test_inventory_manager_can_delete_category(): void
     {
         $user = User::factory()->create();
         $location = Location::factory()->create();
@@ -200,7 +208,10 @@ class CategoryTest extends TestCase
 
         $response = $this->actingAs($user)->delete(route('locations.categories.destroy', [$location, $category]));
 
-        $response->assertForbidden();
+        $response->assertRedirect();
+        $this->assertDatabaseMissing('categories', [
+            'id' => $category->id,
+        ]);
     }
 
     public function test_user_can_create_category_with_custom_fields(): void

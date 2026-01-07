@@ -56,8 +56,6 @@ class LocationMemberInvitationNotification extends Notification
     public function toMail(object $notifiable): MailMessage
     {
         $roleLabels = [
-            'owner' => 'Owner',
-            'co_owner' => 'Co-Owner',
             'admin' => 'Admin',
             'inventory_manager' => 'Inventory Manager',
             'member' => 'Member',

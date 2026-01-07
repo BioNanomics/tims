@@ -18,7 +18,7 @@ class LocationContactTest extends TestCase
     {
         $user = User::factory()->create();
         $location = Location::factory()->create();
-        $location->addUser($user, 'owner');
+        $location->addUser($user, 'admin');
 
         $response = $this->actingAs($user)->post(route('locations.contacts.store', $location), [
             'name' => 'John Doe',
@@ -212,7 +212,7 @@ class LocationContactTest extends TestCase
     {
         $user = User::factory()->create();
         $location = Location::factory()->create();
-        $location->addUser($user, 'owner');
+        $location->addUser($user, 'admin');
 
         $contact = LocationContact::create([
             'location_id' => $location->id,
@@ -330,7 +330,7 @@ class LocationContactTest extends TestCase
     {
         $user = User::factory()->create();
         $location = Location::factory()->create();
-        $location->addUser($user, 'owner');
+        $location->addUser($user, 'admin');
 
         $contact = LocationContact::create([
             'location_id' => $location->id,

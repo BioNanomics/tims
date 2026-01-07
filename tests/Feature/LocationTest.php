@@ -30,14 +30,14 @@ class LocationTest extends TestCase
 
         $location = Location::where('name', 'Test Location')->first();
         $this->assertTrue($location->hasUser($user));
-        $this->assertEquals('owner', $location->getUserRole($user));
+        $this->assertEquals('admin', $location->getUserRole($user));
     }
 
     public function test_user_can_view_their_locations(): void
     {
         $user = User::factory()->create();
         $location = Location::factory()->create();
-        $location->addUser($user, 'owner');
+        $location->addUser($user, 'admin');
 
         $response = $this->actingAs($user)->get('/locations');
 
@@ -82,32 +82,32 @@ class LocationTest extends TestCase
         $response->assertForbidden();
     }
 
-    public function test_only_owner_can_delete_location(): void
+    public function test_only_admin_can_delete_location(): void
     {
-        $owner = User::factory()->create();
         $admin = User::factory()->create();
+        $member = User::factory()->create();
         $location = Location::factory()->create();
-        $location->addUser($owner, 'owner');
         $location->addUser($admin, 'admin');
+        $location->addUser($member, 'member');
 
-        // Admin cannot delete
-        $response = $this->actingAs($admin)->delete("/locations/{$location->id}");
+        // Member cannot delete
+        $response = $this->actingAs($member)->delete("/locations/{$location->id}");
         $response->assertForbidden();
 
-        // Owner can delete
-        $response = $this->actingAs($owner)->delete("/locations/{$location->id}");
+        // Admin can delete
+        $response = $this->actingAs($admin)->delete("/locations/{$location->id}");
         $response->assertRedirect();
         $this->assertSoftDeleted('locations', ['id' => $location->id]);
     }
 
     public function test_user_can_add_member_to_location(): void
     {
-        $owner = User::factory()->create();
+        $admin = User::factory()->create();
         $newMember = User::factory()->create(['email' => 'member@example.com']);
         $location = Location::factory()->create();
-        $location->addUser($owner, 'owner');
+        $location->addUser($admin, 'admin');
 
-        $response = $this->actingAs($owner)->post("/locations/{$location->id}/users", [
+        $response = $this->actingAs($admin)->post("/locations/{$location->id}/users", [
             'email' => 'member@example.com',
             'role' => 'member',
         ]);
@@ -142,8 +142,8 @@ class LocationTest extends TestCase
         // Create locations that the global admin is NOT a member of
         $location1 = Location::factory()->create(['name' => 'Location 1']);
         $location2 = Location::factory()->create(['name' => 'Location 2']);
-        $location1->addUser($regularUser, 'owner');
-        $location2->addUser($regularUser, 'owner');
+        $location1->addUser($regularUser, 'admin');
+        $location2->addUser($regularUser, 'admin');
 
         // Global admin should see all locations
         $response = $this->actingAs($globalAdmin)->get('/locations');
@@ -163,7 +163,7 @@ class LocationTest extends TestCase
 
         // Create a location that the global admin is NOT a member of
         $location = Location::factory()->create(['name' => 'Test Location']);
-        $location->addUser($regularUser, 'owner');
+        $location->addUser($regularUser, 'admin');
 
         // Global admin should be able to view the location
         $response = $this->actingAs($globalAdmin)->get("/locations/{$location->id}");

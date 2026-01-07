@@ -32,7 +32,7 @@ class NotificationTest extends TestCase
 
         $user = User::factory()->create();
         $location = Location::factory()->create();
-        $location->users()->attach($user->id, ['role' => 'owner']);
+        $location->users()->attach($user->id, ['role' => 'admin']);
 
         $item = Item::factory()->create([
             'location_id' => $location->id,
@@ -56,8 +56,8 @@ class NotificationTest extends TestCase
         $sourceLocation = Location::factory()->create();
         $destLocation = Location::factory()->create();
 
-        $sourceLocation->users()->attach($sourceUser->id, ['role' => 'owner']);
-        $destLocation->users()->attach($destUser->id, ['role' => 'owner']);
+        $sourceLocation->users()->attach($sourceUser->id, ['role' => 'admin']);
+        $destLocation->users()->attach($destUser->id, ['role' => 'admin']);
 
         // Create trust relationship
         $trust = TrustRelationship::factory()->create([
@@ -137,7 +137,7 @@ class NotificationTest extends TestCase
         $requester = User::factory()->create();
 
         $location = Location::factory()->create();
-        $location->users()->attach($owner->id, ['role' => 'owner']);
+        $location->users()->attach($owner->id, ['role' => 'admin']);
 
         $accessRequest = AccessRequest::factory()->create([
             'user_id' => $requester->id,

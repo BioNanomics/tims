@@ -23,7 +23,7 @@ class LocationUserController extends Controller
         Gate::authorize('view', $location);
 
         $location->load(['users' => function ($query) {
-            $query->orderByRaw("FIELD(location_user.role, 'owner', 'co_owner', 'admin', 'inventory_manager', 'member')");
+            $query->orderByRaw("FIELD(location_user.role, 'admin', 'inventory_manager', 'member')");
         }]);
 
         // Get pending email invitations
@@ -220,9 +220,7 @@ class LocationUserController extends Controller
             abort(404);
         }
 
-
-
-        $removedRole = $currentRole;
+        $removedRole = $location->getUserRole($user);
         $location->removeUser($user);
 
         // Log the action

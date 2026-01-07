@@ -18,16 +18,16 @@ class AccessRequestNotificationTest extends TestCase
     {
         Notification::fake();
 
-        // Create location with owner, admin, and manager
-        $owner = User::factory()->create();
-        $admin = User::factory()->create();
+        // Create location with admins, manager, and member
+        $admin1 = User::factory()->create();
+        $admin2 = User::factory()->create();
         $manager = User::factory()->create();
         $member = User::factory()->create();
         $requester = User::factory()->create();
 
         $location = Location::factory()->create();
-        $location->addUser($owner, 'owner');
-        $location->addUser($admin, 'admin');
+        $location->addUser($admin1, 'admin');
+        $location->addUser($admin2, 'admin');
         $location->addUser($manager, 'inventory_manager');
         $location->addUser($member, 'member');
 
@@ -39,10 +39,12 @@ class AccessRequestNotificationTest extends TestCase
         $response->assertRedirect();
         $response->assertSessionHas('success');
 
-        // Verify notification was sent to owner, admin, and manager
-        Notification::assertSentTo($owner, AccessRequestNotification::class);
-        Notification::assertSentTo($admin, AccessRequestNotification::class);
-        Notification::assertSentTo($manager, AccessRequestNotification::class);
+        // Verify notification was sent to admins
+        Notification::assertSentTo($admin1, AccessRequestNotification::class);
+        Notification::assertSentTo($admin2, AccessRequestNotification::class);
+
+        // Verify notification was NOT sent to inventory manager (only admins handle access requests)
+        Notification::assertNotSentTo($manager, AccessRequestNotification::class);
 
         // Verify notification was NOT sent to regular member
         Notification::assertNotSentTo($member, AccessRequestNotification::class);
@@ -56,7 +58,7 @@ class AccessRequestNotificationTest extends TestCase
         $owner = User::factory()->create();
         $requester = User::factory()->create(['name' => 'John Doe']);
         $location = Location::factory()->create(['name' => 'Test Location']);
-        $location->addUser($owner, 'owner');
+        $location->addUser($owner, 'admin');
 
         $accessRequest = AccessRequest::create([
             'user_id' => $requester->id,
@@ -83,7 +85,7 @@ class AccessRequestNotificationTest extends TestCase
         $owner = User::factory()->create();
         $requester = User::factory()->create(['name' => 'Jane Smith']);
         $location = Location::factory()->create(['name' => 'Engineering Lab']);
-        $location->addUser($owner, 'owner');
+        $location->addUser($owner, 'admin');
 
         $accessRequest = AccessRequest::create([
             'user_id' => $requester->id,
@@ -104,7 +106,7 @@ class AccessRequestNotificationTest extends TestCase
         $owner = User::factory()->create();
         $requester = User::factory()->create();
         $location = Location::factory()->create();
-        $location->addUser($owner, 'owner');
+        $location->addUser($owner, 'admin');
 
         $this->actingAs($requester)->post(route('locations.access-requests.store', $location), [
             'message' => 'Please let me join!',
@@ -123,7 +125,7 @@ class AccessRequestNotificationTest extends TestCase
         $owner = User::factory()->create();
         $requester = User::factory()->create();
         $location = Location::factory()->create();
-        $location->addUser($owner, 'owner');
+        $location->addUser($owner, 'admin');
 
         // First request
         $this->actingAs($requester)->post(route('locations.access-requests.store', $location), [
@@ -143,7 +145,7 @@ class AccessRequestNotificationTest extends TestCase
         $owner = User::factory()->create();
         $member = User::factory()->create();
         $location = Location::factory()->create();
-        $location->addUser($owner, 'owner');
+        $location->addUser($owner, 'admin');
         $location->addUser($member, 'member');
 
         $response = $this->actingAs($member)->post(route('locations.access-requests.store', $location), [

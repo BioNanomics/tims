@@ -24,14 +24,14 @@ class UserSeeder extends Seeder
 
         // Team Alpha users
         User::create([
-            'name' => 'Alpha Owner',
+            'name' => 'Alpha Admin',
             'email' => 'team1-owner@tims.local',
             'password' => Hash::make('password'),
             'email_verified_at' => now(),
         ]);
 
         User::create([
-            'name' => 'Alpha Admin',
+            'name' => 'Alpha Admin 2',
             'email' => 'team1-admin@tims.local',
             'password' => Hash::make('password'),
             'email_verified_at' => now(),
@@ -46,7 +46,7 @@ class UserSeeder extends Seeder
 
         // Team Beta users
         User::create([
-            'name' => 'Beta Owner',
+            'name' => 'Beta Admin',
             'email' => 'team2-owner@tims.local',
             'password' => Hash::make('password'),
             'email_verified_at' => now(),

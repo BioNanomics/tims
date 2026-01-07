@@ -3124,7 +3124,7 @@ class TransferController extends Controller
             }
 
             $managers = $location->users()
-                ->wherePivotIn('role', ['owner', 'co_owner', 'admin', 'inventory_manager'])
+                ->wherePivotIn('role', ['admin', 'inventory_manager'])
                 ->get();
 
         } else {
@@ -3139,7 +3139,7 @@ class TransferController extends Controller
             }
 
             $managers = $location->users()
-                ->wherePivotIn('role', ['owner', 'co_owner', 'admin', 'inventory_manager'])
+                ->wherePivotIn('role', ['admin', 'inventory_manager'])
                 ->get();
         }
 

@@ -41,19 +41,19 @@ class LocationSeeder extends Seeder
         ]);
 
         // Assign users to locations
-        $supplierOwner = User::where('email', 'supplier-owner@tims.local')->first();
-        $supplier->addUser($supplierOwner, 'owner');
+        $supplierAdmin = User::where('email', 'supplier-owner@tims.local')->first();
+        $supplier->addUser($supplierAdmin, 'admin');
 
-        $team1Owner = User::where('email', 'team1-owner@tims.local')->first();
-        $team1Admin = User::where('email', 'team1-admin@tims.local')->first();
+        $team1Admin = User::where('email', 'team1-owner@tims.local')->first();
+        $team1Admin2 = User::where('email', 'team1-admin@tims.local')->first();
         $team1Member = User::where('email', 'team1-member@tims.local')->first();
-        $teamAlpha->addUser($team1Owner, 'owner');
         $teamAlpha->addUser($team1Admin, 'admin');
+        $teamAlpha->addUser($team1Admin2, 'admin');
         $teamAlpha->addUser($team1Member, 'member');
 
-        $team2Owner = User::where('email', 'team2-owner@tims.local')->first();
+        $team2Admin = User::where('email', 'team2-owner@tims.local')->first();
         $team2Member = User::where('email', 'team2-member@tims.local')->first();
-        $teamBeta->addUser($team2Owner, 'owner');
+        $teamBeta->addUser($team2Admin, 'admin');
         $teamBeta->addUser($team2Member, 'member');
     }
 }

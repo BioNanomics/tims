@@ -172,7 +172,7 @@ class ItemTest extends TestCase
         ]);
     }
 
-    public function test_inventory_manager_cannot_adjust_item_quantity(): void
+    public function test_inventory_manager_can_adjust_item_quantity(): void
     {
         $user = User::factory()->create();
         $location = Location::factory()->create();
@@ -189,17 +189,17 @@ class ItemTest extends TestCase
             'reason' => 'Restock',
         ]);
 
-        // Should be forbidden - only admin+ can adjust stock
-        $response->assertForbidden();
+        // All location members can adjust stock
+        $response->assertRedirect();
 
-        // Quantity should remain unchanged
+        // Quantity should be updated
         $this->assertDatabaseHas('items', [
             'id' => $item->id,
-            'quantity_on_hand' => 10,
+            'quantity_on_hand' => 15,
         ]);
     }
 
-    public function test_member_cannot_adjust_item_quantity(): void
+    public function test_member_can_adjust_item_quantity(): void
     {
         $user = User::factory()->create();
         $location = Location::factory()->create();
@@ -216,13 +216,13 @@ class ItemTest extends TestCase
             'reason' => 'Restock',
         ]);
 
-        // Should be forbidden - only admin+ can adjust stock
-        $response->assertForbidden();
+        // All location members can adjust stock
+        $response->assertRedirect();
 
-        // Quantity should remain unchanged
+        // Quantity should be updated
         $this->assertDatabaseHas('items', [
             'id' => $item->id,
-            'quantity_on_hand' => 10,
+            'quantity_on_hand' => 15,
         ]);
     }
 
@@ -232,7 +232,7 @@ class ItemTest extends TestCase
         $globalAdmin = User::factory()->create(['is_admin' => true]);
         $locationOwner = User::factory()->create();
         $location = Location::factory()->create();
-        $location->addUser($locationOwner, 'owner');
+        $location->addUser($locationOwner, 'admin');
 
         $item = $location->items()->create([
             'name' => 'Test Item',
