@@ -228,5 +228,86 @@ class ItemHistoryIntegrationTest extends TestCase
             $this->assertEquals($user->id, $entry->user_id);
         }
     }
+
+    public function test_global_admin_can_view_transaction_history_without_location_role(): void
+    {
+        $globalAdmin = User::factory()->create(['is_admin' => true]);
+        $locationAdmin = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($locationAdmin, 'admin');
+
+        $item = $location->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Create some history
+        ItemHistory::log($item, 'created', $locationAdmin);
+        ItemHistory::log($item, 'stock_adjustment', $locationAdmin, 5, 'Restock');
+
+        // Global admin (not a member of this location) should see transaction history
+        $response = $this->actingAs($globalAdmin)->get(route('locations.items.show', [$location, $item]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Items/Show')
+            ->where('canViewHistory', true)
+            ->has('history')
+            ->has('history.data', 2)
+        );
+    }
+
+    public function test_inventory_manager_can_view_transaction_history(): void
+    {
+        $inventoryManager = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($inventoryManager, 'inventory_manager');
+
+        $item = $location->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Create some history
+        ItemHistory::log($item, 'created', $inventoryManager);
+
+        // Inventory manager should see transaction history
+        $response = $this->actingAs($inventoryManager)->get(route('locations.items.show', [$location, $item]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Items/Show')
+            ->where('canViewHistory', true)
+            ->has('history')
+        );
+    }
+
+    public function test_regular_member_cannot_view_transaction_history(): void
+    {
+        $member = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($member, 'member');
+
+        $item = $location->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Create some history
+        ItemHistory::log($item, 'created', $member);
+
+        // Regular member should NOT see transaction history
+        $response = $this->actingAs($member)->get(route('locations.items.show', [$location, $item]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Items/Show')
+            ->where('canViewHistory', false)
+            ->where('history', null)
+        );
+    }
 }
 

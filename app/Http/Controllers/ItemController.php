@@ -729,8 +729,8 @@ class ItemController extends Controller
             }
         ]);
 
-        // Check if user can view transaction history (inventory_manager+ role)
-        $canViewHistory = $location->userHasRole(Auth::user(), 'inventory_manager');
+        // Check if user can view transaction history (inventory_manager+ role or global admin)
+        $canViewHistory = Auth::user()->isAdmin() || $location->userHasRole(Auth::user(), 'inventory_manager');
 
         // Load transaction history only for users with inventory_manager+ role
         $history = null;
