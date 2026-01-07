@@ -21,9 +21,9 @@ class TransferSeeder extends Seeder
         $teamAlpha = Location::where('name', 'Team Alpha')->first();
         $teamBeta = Location::where('name', 'Team Beta')->first();
 
-        $team1Owner = User::where('email', 'team1-owner@tims.local')->first();
-        $team2Owner = User::where('email', 'team2-owner@tims.local')->first();
-        $supplierOwner = User::where('email', 'supplier-owner@tims.local')->first();
+        $alphaAdmin = User::where('email', 'alpha-admin@tims.local')->first();
+        $betaAdmin = User::where('email', 'beta-admin@tims.local')->first();
+        $supplyAdmin = User::where('email', 'supply-admin@tims.local')->first();
 
         $swerve = Item::where('name', 'Swerve Drive Module')->first();
         $neo = Item::where('name', 'NEO Brushless Motor')->first();
@@ -33,7 +33,7 @@ class TransferSeeder extends Seeder
         $transfer1 = Transfer::create([
             'source_location_id' => $supplier->id,
             'destination_location_id' => $teamAlpha->id,
-            'requested_by_user_id' => $team1Owner->id,
+            'requested_by_user_id' => $alphaAdmin->id,
             'quantity_requested' => 2,
             'status' => 'pending',
             'notes' => 'Need swerve modules for competition robot',
@@ -51,8 +51,8 @@ class TransferSeeder extends Seeder
         $transfer2 = Transfer::create([
             'source_location_id' => $supplier->id,
             'destination_location_id' => $teamBeta->id,
-            'requested_by_user_id' => $team2Owner->id,
-            'approved_by_user_id' => $supplierOwner->id,
+            'requested_by_user_id' => $betaAdmin->id,
+            'approved_by_user_id' => $supplyAdmin->id,
             'quantity_requested' => 4,
             'quantity_approved' => 4,
             'status' => 'approved',
@@ -71,8 +71,8 @@ class TransferSeeder extends Seeder
         $transfer3 = Transfer::create([
             'source_location_id' => $supplier->id,
             'destination_location_id' => $teamAlpha->id,
-            'requested_by_user_id' => $team1Owner->id,
-            'approved_by_user_id' => $supplierOwner->id,
+            'requested_by_user_id' => $alphaAdmin->id,
+            'approved_by_user_id' => $supplyAdmin->id,
             'quantity_requested' => 2,
             'quantity_approved' => 2,
             'status' => 'completed',
@@ -137,8 +137,8 @@ class TransferSeeder extends Seeder
         $transfer4 = Transfer::create([
             'source_location_id' => $supplier->id,
             'destination_location_id' => $teamAlpha->id,
-            'requested_by_user_id' => $team1Owner->id,
-            'approved_by_user_id' => $supplierOwner->id,
+            'requested_by_user_id' => $alphaAdmin->id,
+            'approved_by_user_id' => $supplyAdmin->id,
             'quantity_requested' => 1,
             'quantity_approved' => 1,
             'status' => 'completed',
@@ -177,8 +177,8 @@ class TransferSeeder extends Seeder
         $transfer5 = Transfer::create([
             'source_location_id' => $supplier->id,
             'destination_location_id' => $teamBeta->id,
-            'requested_by_user_id' => $team2Owner->id,
-            'approved_by_user_id' => $supplierOwner->id,
+            'requested_by_user_id' => $betaAdmin->id,
+            'approved_by_user_id' => $supplyAdmin->id,
             'quantity_requested' => 10,
             'quantity_approved' => 10,
             'status' => 'completed',
@@ -217,8 +217,8 @@ class TransferSeeder extends Seeder
         $transfer6 = Transfer::create([
             'source_location_id' => $supplier->id,
             'destination_location_id' => $teamAlpha->id,
-            'requested_by_user_id' => $team1Owner->id,
-            'approved_by_user_id' => $supplierOwner->id,
+            'requested_by_user_id' => $alphaAdmin->id,
+            'approved_by_user_id' => $supplyAdmin->id,
             'quantity_requested' => 10,
             'quantity_approved' => 0,
             'status' => 'rejected',
@@ -240,8 +240,8 @@ class TransferSeeder extends Seeder
         $transfer7 = Transfer::create([
             'source_location_id' => $supplier->id,
             'destination_location_id' => $teamBeta->id,
-            'requested_by_user_id' => $team2Owner->id,
-            'approved_by_user_id' => $supplierOwner->id,
+            'requested_by_user_id' => $betaAdmin->id,
+            'approved_by_user_id' => $supplyAdmin->id,
             'quantity_requested' => 5,
             'quantity_approved' => 5,
             'status' => 'completed',
@@ -298,8 +298,8 @@ class TransferSeeder extends Seeder
         $transfer8 = Transfer::create([
             'source_location_id' => $supplier->id,
             'destination_location_id' => $teamAlpha->id,
-            'requested_by_user_id' => $team1Owner->id,
-            'approved_by_user_id' => $supplierOwner->id,
+            'requested_by_user_id' => $alphaAdmin->id,
+            'approved_by_user_id' => $supplyAdmin->id,
             'quantity_requested' => 6,
             'quantity_approved' => 3, // Only approved half
             'status' => 'approved',

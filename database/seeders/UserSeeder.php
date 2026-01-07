@@ -10,10 +10,18 @@ class UserSeeder extends Seeder
 {
     /**
      * Seed users for testing.
+     *
+     * Creates:
+     * - 1 Global Admin (system-wide access)
+     * - Location Admins (manage users, inventory, transfers, trust relationships)
+     * - Inventory Managers (manage inventory and transfers)
+     * - Members (view inventory, checkout items)
      */
     public function run(): void
     {
-        // Global Admin
+        // =====================================================
+        // GLOBAL ADMIN
+        // =====================================================
         User::create([
             'name' => 'System Admin',
             'email' => 'admin@tims.local',
@@ -22,47 +30,125 @@ class UserSeeder extends Seeder
             'email_verified_at' => now(),
         ]);
 
-        // Team Alpha users
+        // =====================================================
+        // CENTRAL SUPPLY USERS
+        // =====================================================
+        // Admin
+        User::create([
+            'name' => 'Supply Admin',
+            'email' => 'supply-admin@tims.local',
+            'password' => Hash::make('password'),
+            'email_verified_at' => now(),
+        ]);
+
+        // Inventory Manager
+        User::create([
+            'name' => 'Supply Inventory Manager',
+            'email' => 'supply-invmgr@tims.local',
+            'password' => Hash::make('password'),
+            'email_verified_at' => now(),
+        ]);
+
+        // Member
+        User::create([
+            'name' => 'Supply Member',
+            'email' => 'supply-member@tims.local',
+            'password' => Hash::make('password'),
+            'email_verified_at' => now(),
+        ]);
+
+        // =====================================================
+        // TEAM ALPHA USERS
+        // =====================================================
+        // Admins
         User::create([
             'name' => 'Alpha Admin',
-            'email' => 'team1-owner@tims.local',
+            'email' => 'alpha-admin@tims.local',
             'password' => Hash::make('password'),
             'email_verified_at' => now(),
         ]);
 
         User::create([
             'name' => 'Alpha Admin 2',
-            'email' => 'team1-admin@tims.local',
+            'email' => 'alpha-admin2@tims.local',
             'password' => Hash::make('password'),
             'email_verified_at' => now(),
         ]);
 
+        // Inventory Managers
+        User::create([
+            'name' => 'Alpha Inventory Manager',
+            'email' => 'alpha-invmgr@tims.local',
+            'password' => Hash::make('password'),
+            'email_verified_at' => now(),
+        ]);
+
+        User::create([
+            'name' => 'Alpha Inventory Manager 2',
+            'email' => 'alpha-invmgr2@tims.local',
+            'password' => Hash::make('password'),
+            'email_verified_at' => now(),
+        ]);
+
+        // Members
         User::create([
             'name' => 'Alpha Member',
-            'email' => 'team1-member@tims.local',
+            'email' => 'alpha-member@tims.local',
             'password' => Hash::make('password'),
             'email_verified_at' => now(),
         ]);
 
-        // Team Beta users
+        User::create([
+            'name' => 'Alpha Member 2',
+            'email' => 'alpha-member2@tims.local',
+            'password' => Hash::make('password'),
+            'email_verified_at' => now(),
+        ]);
+
+        // =====================================================
+        // TEAM BETA USERS
+        // =====================================================
+        // Admins
         User::create([
             'name' => 'Beta Admin',
-            'email' => 'team2-owner@tims.local',
+            'email' => 'beta-admin@tims.local',
             'password' => Hash::make('password'),
             'email_verified_at' => now(),
         ]);
 
+        User::create([
+            'name' => 'Beta Admin 2',
+            'email' => 'beta-admin2@tims.local',
+            'password' => Hash::make('password'),
+            'email_verified_at' => now(),
+        ]);
+
+        // Inventory Managers
+        User::create([
+            'name' => 'Beta Inventory Manager',
+            'email' => 'beta-invmgr@tims.local',
+            'password' => Hash::make('password'),
+            'email_verified_at' => now(),
+        ]);
+
+        User::create([
+            'name' => 'Beta Inventory Manager 2',
+            'email' => 'beta-invmgr2@tims.local',
+            'password' => Hash::make('password'),
+            'email_verified_at' => now(),
+        ]);
+
+        // Members
         User::create([
             'name' => 'Beta Member',
-            'email' => 'team2-member@tims.local',
+            'email' => 'beta-member@tims.local',
             'password' => Hash::make('password'),
             'email_verified_at' => now(),
         ]);
 
-        // Supplier users
         User::create([
-            'name' => 'Supply Manager',
-            'email' => 'supplier-owner@tims.local',
+            'name' => 'Beta Member 2',
+            'email' => 'beta-member2@tims.local',
             'password' => Hash::make('password'),
             'email_verified_at' => now(),
         ]);

@@ -18,9 +18,9 @@ class ItemCheckoutSeeder extends Seeder
         $teamAlpha = Location::where('name', 'Team Alpha')->first();
         $teamBeta = Location::where('name', 'Team Beta')->first();
 
-        $team1Member = User::where('email', 'team1-member@tims.local')->first();
-        $team1Admin = User::where('email', 'team1-admin@tims.local')->first();
-        $team2Member = User::where('email', 'team2-member@tims.local')->first();
+        $alphaMember = User::where('email', 'alpha-member@tims.local')->first();
+        $alphaAdmin = User::where('email', 'alpha-admin@tims.local')->first();
+        $betaMember = User::where('email', 'beta-member@tims.local')->first();
 
         // Get some items from Team Alpha
         $drillBits = Item::where('name', 'Drill Bit Set - Metric')
@@ -39,7 +39,7 @@ class ItemCheckoutSeeder extends Seeder
         // Active checkout 1 - Drill bits checked out by member
         ItemCheckout::create([
             'item_id' => $drillBits->id,
-            'user_id' => $team1Member->id,
+            'user_id' => $alphaMember->id,
             'quantity' => 1,
             'checked_out_at' => now()->subDays(3),
             'expected_return_at' => now()->addDays(4),
@@ -49,7 +49,7 @@ class ItemCheckoutSeeder extends Seeder
         // Active checkout 2 - Screws checked out by admin
         ItemCheckout::create([
             'item_id' => $teamScrews->id,
-            'user_id' => $team1Admin->id,
+            'user_id' => $alphaAdmin->id,
             'quantity' => 2,
             'checked_out_at' => now()->subDays(1),
             'expected_return_at' => now()->addDays(6),
@@ -59,7 +59,7 @@ class ItemCheckoutSeeder extends Seeder
         // Active checkout 3 - Aluminum plate, no expected return date
         ItemCheckout::create([
             'item_id' => $teamAluminumPlate->id,
-            'user_id' => $team1Member->id,
+            'user_id' => $alphaMember->id,
             'quantity' => 1,
             'checked_out_at' => now()->subHours(12),
             'expected_return_at' => null,
@@ -73,7 +73,7 @@ class ItemCheckoutSeeder extends Seeder
         // Overdue checkout 1 - Zip ties, 5 days overdue
         ItemCheckout::create([
             'item_id' => $zipTies->id,
-            'user_id' => $team1Member->id,
+            'user_id' => $alphaMember->id,
             'quantity' => 3,
             'checked_out_at' => now()->subDays(12),
             'expected_return_at' => now()->subDays(5),
@@ -83,7 +83,7 @@ class ItemCheckoutSeeder extends Seeder
         // Overdue checkout 2 - Aluminum plate, 2 days overdue
         ItemCheckout::create([
             'item_id' => $teamAluminumPlate->id,
-            'user_id' => $team1Admin->id,
+            'user_id' => $alphaAdmin->id,
             'quantity' => 2,
             'checked_out_at' => now()->subDays(10),
             'expected_return_at' => now()->subDays(2),
@@ -97,7 +97,7 @@ class ItemCheckoutSeeder extends Seeder
         // Returned checkout 1 - Drill bits returned on time
         ItemCheckout::create([
             'item_id' => $drillBits->id,
-            'user_id' => $team1Admin->id,
+            'user_id' => $alphaAdmin->id,
             'quantity' => 1,
             'checked_out_at' => now()->subDays(20),
             'expected_return_at' => now()->subDays(13),
@@ -108,7 +108,7 @@ class ItemCheckoutSeeder extends Seeder
         // Returned checkout 2 - Screws returned late
         ItemCheckout::create([
             'item_id' => $teamScrews->id,
-            'user_id' => $team1Member->id,
+            'user_id' => $alphaMember->id,
             'quantity' => 1,
             'checked_out_at' => now()->subDays(30),
             'expected_return_at' => now()->subDays(23),
@@ -119,7 +119,7 @@ class ItemCheckoutSeeder extends Seeder
         // Returned checkout 3 - Zip ties, no expected return date, returned
         ItemCheckout::create([
             'item_id' => $zipTies->id,
-            'user_id' => $team1Admin->id,
+            'user_id' => $alphaAdmin->id,
             'quantity' => 2,
             'checked_out_at' => now()->subDays(15),
             'expected_return_at' => null,
@@ -130,7 +130,7 @@ class ItemCheckoutSeeder extends Seeder
         // Returned checkout 4 - Aluminum plate returned early
         ItemCheckout::create([
             'item_id' => $teamAluminumPlate->id,
-            'user_id' => $team1Member->id,
+            'user_id' => $alphaMember->id,
             'quantity' => 1,
             'checked_out_at' => now()->subDays(25),
             'expected_return_at' => now()->subDays(18),

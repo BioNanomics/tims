@@ -40,21 +40,50 @@ class LocationSeeder extends Seeder
             'storage_location_mode' => 'freeform',
         ]);
 
-        // Assign users to locations
-        $supplierAdmin = User::where('email', 'supplier-owner@tims.local')->first();
-        $supplier->addUser($supplierAdmin, 'admin');
+        // =====================================================
+        // ASSIGN USERS TO CENTRAL SUPPLY
+        // =====================================================
+        $supplyAdmin = User::where('email', 'supply-admin@tims.local')->first();
+        $supplyInvMgr = User::where('email', 'supply-invmgr@tims.local')->first();
+        $supplyMember = User::where('email', 'supply-member@tims.local')->first();
 
-        $team1Admin = User::where('email', 'team1-owner@tims.local')->first();
-        $team1Admin2 = User::where('email', 'team1-admin@tims.local')->first();
-        $team1Member = User::where('email', 'team1-member@tims.local')->first();
-        $teamAlpha->addUser($team1Admin, 'admin');
-        $teamAlpha->addUser($team1Admin2, 'admin');
-        $teamAlpha->addUser($team1Member, 'member');
+        $supplier->addUser($supplyAdmin, 'admin');
+        $supplier->addUser($supplyInvMgr, 'inventory_manager');
+        $supplier->addUser($supplyMember, 'member');
 
-        $team2Admin = User::where('email', 'team2-owner@tims.local')->first();
-        $team2Member = User::where('email', 'team2-member@tims.local')->first();
-        $teamBeta->addUser($team2Admin, 'admin');
-        $teamBeta->addUser($team2Member, 'member');
+        // =====================================================
+        // ASSIGN USERS TO TEAM ALPHA
+        // =====================================================
+        $alphaAdmin = User::where('email', 'alpha-admin@tims.local')->first();
+        $alphaAdmin2 = User::where('email', 'alpha-admin2@tims.local')->first();
+        $alphaInvMgr = User::where('email', 'alpha-invmgr@tims.local')->first();
+        $alphaInvMgr2 = User::where('email', 'alpha-invmgr2@tims.local')->first();
+        $alphaMember = User::where('email', 'alpha-member@tims.local')->first();
+        $alphaMember2 = User::where('email', 'alpha-member2@tims.local')->first();
+
+        $teamAlpha->addUser($alphaAdmin, 'admin');
+        $teamAlpha->addUser($alphaAdmin2, 'admin');
+        $teamAlpha->addUser($alphaInvMgr, 'inventory_manager');
+        $teamAlpha->addUser($alphaInvMgr2, 'inventory_manager');
+        $teamAlpha->addUser($alphaMember, 'member');
+        $teamAlpha->addUser($alphaMember2, 'member');
+
+        // =====================================================
+        // ASSIGN USERS TO TEAM BETA
+        // =====================================================
+        $betaAdmin = User::where('email', 'beta-admin@tims.local')->first();
+        $betaAdmin2 = User::where('email', 'beta-admin2@tims.local')->first();
+        $betaInvMgr = User::where('email', 'beta-invmgr@tims.local')->first();
+        $betaInvMgr2 = User::where('email', 'beta-invmgr2@tims.local')->first();
+        $betaMember = User::where('email', 'beta-member@tims.local')->first();
+        $betaMember2 = User::where('email', 'beta-member2@tims.local')->first();
+
+        $teamBeta->addUser($betaAdmin, 'admin');
+        $teamBeta->addUser($betaAdmin2, 'admin');
+        $teamBeta->addUser($betaInvMgr, 'inventory_manager');
+        $teamBeta->addUser($betaInvMgr2, 'inventory_manager');
+        $teamBeta->addUser($betaMember, 'member');
+        $teamBeta->addUser($betaMember2, 'member');
     }
 }
 

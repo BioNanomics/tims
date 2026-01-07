@@ -19,9 +19,9 @@ class AccessRequestSeeder extends Seeder
         $teamBeta = Location::where('name', 'Team Beta')->first();
 
         $admin = User::where('email', 'admin@tims.local')->first();
-        $team1Owner = User::where('email', 'team1-owner@tims.local')->first();
-        $team2Owner = User::where('email', 'team2-owner@tims.local')->first();
-        $supplierOwner = User::where('email', 'supplier-owner@tims.local')->first();
+        $alphaAdmin = User::where('email', 'alpha-admin@tims.local')->first();
+        $betaAdmin = User::where('email', 'beta-admin@tims.local')->first();
+        $supplyAdmin = User::where('email', 'supply-admin@tims.local')->first();
 
         // Create some additional users who will request access
         $newUser1 = User::create([
@@ -77,7 +77,7 @@ class AccessRequestSeeder extends Seeder
             'location_id' => $teamBeta->id,
             'status' => 'approved',
             'message' => 'I\'m joining Team Beta as a mentor. Need access to help manage inventory.',
-            'responded_by' => $team2Owner->id,
+            'responded_by' => $betaAdmin->id,
             'responded_at' => now()->subDays(5),
             'created_at' => now()->subDays(7),
         ]);
@@ -97,7 +97,7 @@ class AccessRequestSeeder extends Seeder
             'location_id' => $teamAlpha->id,
             'status' => 'approved',
             'message' => 'Parent volunteer - would like to help track parts for the team.',
-            'responded_by' => $team1Owner->id,
+            'responded_by' => $alphaAdmin->id,
             'responded_at' => now()->subDays(15),
             'created_at' => now()->subDays(18),
         ]);
@@ -120,7 +120,7 @@ class AccessRequestSeeder extends Seeder
             'location_id' => $teamAlpha->id,
             'status' => 'rejected',
             'message' => 'I want to see what parts you have.',
-            'responded_by' => $team1Owner->id,
+            'responded_by' => $alphaAdmin->id,
             'responded_at' => now()->subDays(10),
             'created_at' => now()->subDays(12),
         ]);
@@ -131,7 +131,7 @@ class AccessRequestSeeder extends Seeder
             'location_id' => $teamBeta->id,
             'status' => 'rejected',
             'message' => 'Need access to Team Beta inventory.',
-            'responded_by' => $team2Owner->id,
+            'responded_by' => $betaAdmin->id,
             'responded_at' => now()->subDays(20),
             'created_at' => now()->subDays(22),
         ]);
