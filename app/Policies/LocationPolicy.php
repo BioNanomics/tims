@@ -228,6 +228,28 @@ class LocationPolicy
     }
 
     /**
+     * Determine whether the user can view transfers.
+     * Global admins can view transfers at any location.
+     * Location-level: inventory_manager and above can view transfers.
+     * Members (level 1) cannot view transfers.
+     */
+    public function viewTransfers(User $user, Location $location): bool
+    {
+        return $user->isAdmin() || $location->userHasRole($user, 'inventory_manager');
+    }
+
+    /**
+     * Determine whether the user can view trust relationships.
+     * Global admins can view trust relationships at any location.
+     * Location-level: inventory_manager and above can view trust relationships.
+     * Members (level 1) cannot view trust relationships.
+     */
+    public function viewTrustRelationships(User $user, Location $location): bool
+    {
+        return $user->isAdmin() || $location->userHasRole($user, 'inventory_manager');
+    }
+
+    /**
      * Determine whether the user can manage trust relationship lifecycle.
      * This includes creating, approving, rejecting, and revoking trust relationships.
      * Global admins can manage trust relationship lifecycle at any location.

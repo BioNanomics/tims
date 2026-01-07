@@ -97,22 +97,24 @@ onMounted(() => document.addEventListener('keydown', closeOnEscape));
 onUnmounted(() => document.removeEventListener('keydown', closeOnEscape));
 
 const subMenuItems = [
-    { key: 'items', label: 'Items', route: 'locations.items.index' },
-    { key: 'vendors', label: 'Vendors', route: 'locations.vendors.index' },
-    { key: 'checkouts', label: 'Checkouts', route: 'locations.checkouts.index' },
-    { key: 'transfers', label: 'Transfers', route: 'locations.transfers.index' },
+    { key: 'items', label: 'Items', route: 'locations.items.index', minRole: 'member' },
+    { key: 'vendors', label: 'Vendors', route: 'locations.vendors.index', minRole: 'member' },
+    { key: 'checkouts', label: 'Checkouts', route: 'locations.checkouts.index', minRole: 'member' },
+    { key: 'transfers', label: 'Transfers', route: 'locations.transfers.index', minRole: 'inventory_manager' },
 ];
 
 const settingsMenuItems = [
     { key: 'members', label: 'Members', route: 'locations.users.index', minRole: 'admin' },
     { key: 'categories', label: 'Categories', route: 'locations.categories.index', minRole: 'inventory_manager' },
-    { key: 'trust', label: 'Trust Relationships', route: 'locations.trust-relationships.index', minRole: 'admin' },
+    { key: 'trust', label: 'Trust Relationships', route: 'locations.trust-relationships.index', minRole: 'inventory_manager' },
     { key: 'storage', label: 'Storage Locations', route: 'locations.storage-locations.index', minRole: 'inventory_manager' },
 ];
 
 // Role hierarchy for permission checking
 const roleHierarchy: Record<string, number> = {
     'global_admin': 99,
+    'owner': 5,
+    'co_owner': 4,
     'admin': 3,
     'inventory_manager': 2,
     'member': 1,
@@ -125,6 +127,11 @@ const hasRole = (location: Location, minRole: string): boolean => {
 
     const userRole = location.role || 'member';
     return (roleHierarchy[userRole] || 0) >= (roleHierarchy[minRole] || 0);
+};
+
+// Filter sub-menu items based on user's role for a location
+const getSubMenuItems = (location: Location) => {
+    return subMenuItems.filter(item => hasRole(location, item.minRole));
 };
 
 // Filter settings menu items based on user's role for a location
@@ -248,7 +255,7 @@ const getSettingsMenuItems = (location: Location) => {
                             <div v-show="expandedLocationId === location.id" class="overflow-hidden bg-gray-50">
                                 <!-- Main menu items -->
                                 <Link
-                                    v-for="item in subMenuItems"
+                                    v-for="item in getSubMenuItems(location)"
                                     :key="item.key"
                                     :href="route(item.route, location.id)"
                                     @click="closeDropdown"

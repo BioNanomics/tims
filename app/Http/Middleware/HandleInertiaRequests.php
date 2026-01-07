@@ -74,8 +74,9 @@ class HandleInertiaRequests extends Middleware
                 ->toArray();
         }
 
-        // Regular users see their associated locations
+        // Regular users see their associated locations (non-suspended)
         return $user->locations()
+            ->wherePivotNull('suspended_at')
             ->orderBy('name')
             ->get(['locations.id', 'locations.name'])
             ->map(fn ($location) => [

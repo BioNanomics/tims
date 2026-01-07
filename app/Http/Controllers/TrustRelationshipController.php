@@ -18,7 +18,7 @@ class TrustRelationshipController extends Controller
      */
     public function index(Location $location): Response
     {
-        Gate::authorize('view', $location);
+        Gate::authorize('viewTrustRelationships', $location);
 
         // Get all trust relationships (both outgoing and incoming)
         $outgoing = $location->outgoingTrustRequests()
@@ -274,7 +274,7 @@ class TrustRelationshipController extends Controller
      */
     public function show(Location $location, TrustRelationship $trustRelationship): Response
     {
-        Gate::authorize('view', $location);
+        Gate::authorize('viewTrustRelationships', $location);
 
         // Verify the location is part of this trust relationship
         if ($trustRelationship->requester_location_id !== $location->id &&

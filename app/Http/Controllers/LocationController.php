@@ -111,6 +111,8 @@ class LocationController extends Controller
                 'manageInventory' => $isGlobalAdmin || Gate::allows('manageInventory', $location),
                 'adjustStock' => $isGlobalAdmin || Gate::allows('adjustStock', $location),
                 'manageCategories' => $isGlobalAdmin || Gate::allows('manageCategories', $location),
+                'viewTransfers' => $isGlobalAdmin || Gate::allows('viewTransfers', $location),
+                'viewTrustRelationships' => $isGlobalAdmin || Gate::allows('viewTrustRelationships', $location),
             ],
         ]);
     }

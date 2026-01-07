@@ -35,6 +35,8 @@ interface Can {
     manageInventory: boolean;
     adjustStock: boolean;
     manageCategories: boolean;
+    viewTransfers: boolean;
+    viewTrustRelationships: boolean;
 }
 
 const props = defineProps<{
@@ -75,6 +77,11 @@ const hasLocationDetails = computed(() => {
         (props.location.contact_phone && props.location.contact_phone.trim() !== '') ||
         (props.contacts && props.contacts.length > 0)
     );
+});
+
+// Check if Location Settings section should be displayed
+const hasSettingsAccess = computed(() => {
+    return props.can.manageUsers || props.can.manageCategories || props.can.viewTrustRelationships || props.can.update;
 });
 </script>
 
@@ -205,7 +212,7 @@ const hasLocationDetails = computed(() => {
                                 </svg>
                                 <span class="text-sm font-medium text-gray-900">Items</span>
                             </Link>
-                            <Link :href="route('locations.transfers.index', location.id)" class="flex flex-col items-center p-4 min-h-[100px] rounded-lg border border-gray-200 hover:border-indigo-500 hover:bg-indigo-50 active:bg-indigo-100 transition-colors">
+                            <Link v-if="can.viewTransfers" :href="route('locations.transfers.index', location.id)" class="flex flex-col items-center p-4 min-h-[100px] rounded-lg border border-gray-200 hover:border-indigo-500 hover:bg-indigo-50 active:bg-indigo-100 transition-colors">
                                 <svg class="h-8 w-8 text-indigo-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
                                 </svg>
@@ -228,7 +235,7 @@ const hasLocationDetails = computed(() => {
                 </div>
 
                 <!-- Location Settings -->
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="hasSettingsAccess" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">
                             <span class="flex items-center">
@@ -252,7 +259,7 @@ const hasLocationDetails = computed(() => {
                                 </svg>
                                 <span class="text-sm font-medium text-gray-900">Categories</span>
                             </Link>
-                            <Link :href="route('locations.trust-relationships.index', location.id)" class="flex flex-col items-center p-4 rounded-lg border border-gray-200 hover:border-indigo-500 hover:bg-indigo-50 transition-colors">
+                            <Link v-if="can.viewTrustRelationships" :href="route('locations.trust-relationships.index', location.id)" class="flex flex-col items-center p-4 rounded-lg border border-gray-200 hover:border-indigo-500 hover:bg-indigo-50 transition-colors">
                                 <svg class="h-8 w-8 text-indigo-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
                                 </svg>

@@ -52,7 +52,7 @@ class TransferController extends Controller
      */
     public function index(Request $request, Location $location): Response
     {
-        Gate::authorize('view', $location);
+        Gate::authorize('viewTransfers', $location);
 
         $query = Transfer::query()
             ->where(function ($q) use ($location) {
@@ -194,7 +194,7 @@ class TransferController extends Controller
      */
     public function getItemsFromLocation(Location $location, Location $sourceLocation): \Illuminate\Http\JsonResponse
     {
-        Gate::authorize('view', $location);
+        Gate::authorize('manageInventory', $location);
 
         // Verify trust relationship exists between these locations
         $hasTrust = \App\Models\TrustRelationship::where(function ($q) use ($location, $sourceLocation) {
@@ -730,7 +730,7 @@ class TransferController extends Controller
      */
     public function configureReceipt(Location $location, Transfer $transfer): Response|\Illuminate\Http\RedirectResponse
     {
-        Gate::authorize('view', $location);
+        Gate::authorize('manageInventory', $location);
 
         // Must involve this location
         $involvesLocation = $transfer->source_location_id === $location->id
@@ -876,7 +876,7 @@ class TransferController extends Controller
      */
     public function show(Location $location, Transfer $transfer): Response
     {
-        Gate::authorize('view', $location);
+        Gate::authorize('viewTransfers', $location);
 
         // Verify transfer involves this location
         // For ad-hoc transfers, one location may be null (awaiting pairing code)
