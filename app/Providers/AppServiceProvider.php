@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -21,5 +22,21 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Vite::prefetch(concurrency: 3);
+
+        // Configure default password validation rules
+        Password::defaults(function () {
+            $rule = Password::min(8)
+                ->letters()           // Require at least one letter
+                ->mixedCase()         // Require both uppercase and lowercase
+                ->numbers()           // Require at least one number
+                ->symbols();          // Require at least one special character
+
+            // Only check for compromised passwords in production
+            if (app()->environment('production')) {
+                $rule->uncompromised();
+            }
+
+            return $rule;
+        });
     }
 }
