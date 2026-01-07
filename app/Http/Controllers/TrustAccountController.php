@@ -14,6 +14,26 @@ use Illuminate\Support\Facades\Gate;
 class TrustAccountController extends Controller
 {
     /**
+     * Find an active trust relationship between two locations.
+     *
+     * @throws \Illuminate\Database\Eloquent\ModelNotFoundException
+     */
+    protected function findActiveTrustRelationship(Location $location, Location $trustedLocation): TrustRelationship
+    {
+        return TrustRelationship::where(function ($query) use ($location, $trustedLocation) {
+            $query->where('requester_location_id', $location->id)
+                ->where('requested_location_id', $trustedLocation->id);
+        })
+            ->orWhere(function ($query) use ($location, $trustedLocation) {
+                $query->where('requester_location_id', $trustedLocation->id)
+                    ->where('requested_location_id', $location->id);
+            })
+            ->where('status', 'approved')
+            ->whereNull('revoked_at')
+            ->firstOrFail();
+    }
+
+    /**
      * Credit a trust relationship balance (creates an adjustment request).
      */
     public function credit(Request $request, Location $location, Location $trustedLocation): RedirectResponse
@@ -25,18 +45,7 @@ class TrustAccountController extends Controller
             'description' => 'required|string|max:500|min:3',
         ]);
 
-        // Find the trust relationship
-        $trustRelationship = TrustRelationship::where(function ($query) use ($location, $trustedLocation) {
-            $query->where('requester_location_id', $location->id)
-                ->where('requested_location_id', $trustedLocation->id);
-        })
-            ->orWhere(function ($query) use ($location, $trustedLocation) {
-                $query->where('requester_location_id', $trustedLocation->id)
-                    ->where('requested_location_id', $location->id);
-            })
-            ->where('status', 'approved')
-            ->whereNull('revoked_at')
-            ->firstOrFail();
+        $trustRelationship = $this->findActiveTrustRelationship($location, $trustedLocation);
 
         // Create the adjustment request
         $adjustmentRequest = TrustBalanceAdjustmentRequest::create([
@@ -74,18 +83,7 @@ class TrustAccountController extends Controller
             'description' => 'required|string|max:500|min:3',
         ]);
 
-        // Find the trust relationship
-        $trustRelationship = TrustRelationship::where(function ($query) use ($location, $trustedLocation) {
-            $query->where('requester_location_id', $location->id)
-                ->where('requested_location_id', $trustedLocation->id);
-        })
-            ->orWhere(function ($query) use ($location, $trustedLocation) {
-                $query->where('requester_location_id', $trustedLocation->id)
-                    ->where('requested_location_id', $location->id);
-            })
-            ->where('status', 'approved')
-            ->whereNull('revoked_at')
-            ->firstOrFail();
+        $trustRelationship = $this->findActiveTrustRelationship($location, $trustedLocation);
 
         // Create the adjustment request
         $adjustmentRequest = TrustBalanceAdjustmentRequest::create([
@@ -126,17 +124,7 @@ class TrustAccountController extends Controller
             'auto_approve_incoming' => 'sometimes|boolean',
         ]);
 
-        // Find the trust relationship
-        $trustRelationship = TrustRelationship::where(function ($query) use ($location, $trustedLocation) {
-            $query->where('requester_location_id', $location->id)
-                ->where('requested_location_id', $trustedLocation->id);
-        })
-            ->orWhere(function ($query) use ($location, $trustedLocation) {
-                $query->where('requester_location_id', $trustedLocation->id)
-                    ->where('requested_location_id', $location->id);
-            })
-            ->where('status', 'approved')
-            ->firstOrFail();
+        $trustRelationship = $this->findActiveTrustRelationship($location, $trustedLocation);
 
         // Capture old values for change tracking
         $oldValues = [

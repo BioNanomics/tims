@@ -94,8 +94,16 @@ class LocationMemberInvitationController extends Controller
             abort(404);
         }
 
+        // Check if already processed (not pending)
         if ($invitation->status !== 'pending') {
-            return back()->withErrors(['invitation' => 'This invitation cannot be cancelled.']);
+            return back()->withErrors(['invitation' => 'This invitation cannot be cancelled. It has already been processed.']);
+        }
+
+        // Check if already expired - still allow cancellation but inform user
+        if ($invitation->expires_at && $invitation->expires_at->isPast()) {
+            $invitation->update(['status' => 'expired']);
+            return redirect()->route('locations.users.index', $location)
+                ->with('info', 'Invitation was already expired and has been removed.');
         }
 
         $invitation->update(['status' => 'expired']);

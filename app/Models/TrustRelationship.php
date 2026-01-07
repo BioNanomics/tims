@@ -285,6 +285,38 @@ class TrustRelationship extends Model
     }
 
     /**
+     * Check if this relationship is pending approval.
+     */
+    public function isPending(): bool
+    {
+        return $this->status === 'pending';
+    }
+
+    /**
+     * Check if this relationship has been approved.
+     */
+    public function isApproved(): bool
+    {
+        return $this->status === 'approved';
+    }
+
+    /**
+     * Check if this relationship has been rejected.
+     */
+    public function isRejected(): bool
+    {
+        return $this->status === 'rejected';
+    }
+
+    /**
+     * Check if this relationship has been revoked.
+     */
+    public function isRevoked(): bool
+    {
+        return $this->revoked_at !== null;
+    }
+
+    /**
      * Check if a location has granted inventory browsing to their partner.
      */
     public function allowsInventoryBrowsingBy(int $viewerLocationId): bool

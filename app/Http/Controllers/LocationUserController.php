@@ -38,10 +38,10 @@ class LocationUserController extends Controller
             ->with('invitedBy')
             ->get();
 
-        // Get pending join link requests
+        // Get pending join link requests (uses pending() scope to filter expired)
         $pendingJoinRequests = $location->pendingJoins()
             ->joinLinkRequests()
-            ->where('status', 'pending')
+            ->pending()
             ->with(['user', 'joinToken'])
             ->orderBy('created_at', 'desc')
             ->get();
@@ -318,9 +318,9 @@ class LocationUserController extends Controller
             abort(404);
         }
 
-        // Ensure it's a join link request and is pending
-        if ($pendingJoin->type !== 'join_link_request' || $pendingJoin->status !== 'pending') {
-            return back()->withErrors(['request' => 'This request cannot be approved.']);
+        // Ensure it's a join link request and is valid (pending and not expired)
+        if ($pendingJoin->type !== 'join_link_request' || !$pendingJoin->isValid()) {
+            return back()->withErrors(['request' => 'This request cannot be approved. It may have expired or already been processed.']);
         }
 
         // Approve the request (this also adds the user to the location and logs the action)
@@ -342,9 +342,9 @@ class LocationUserController extends Controller
             abort(404);
         }
 
-        // Ensure it's a join link request and is pending
-        if ($pendingJoin->type !== 'join_link_request' || $pendingJoin->status !== 'pending') {
-            return back()->withErrors(['request' => 'This request cannot be rejected.']);
+        // Ensure it's a join link request and is valid (pending and not expired)
+        if ($pendingJoin->type !== 'join_link_request' || !$pendingJoin->isValid()) {
+            return back()->withErrors(['request' => 'This request cannot be rejected. It may have expired or already been processed.']);
         }
 
         // Reject the request (this also logs the action)

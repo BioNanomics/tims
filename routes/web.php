@@ -121,53 +121,62 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::patch('/access-requests/{accessRequest}/reject', [AccessRequestController::class, 'reject'])
         ->name('access-requests.reject');
 
-    // Trust relationship routes
+    // Trust relationship routes - GET routes (no rate limiting needed)
     Route::get('/locations/{location}/trust-relationships', [TrustRelationshipController::class, 'index'])
         ->name('locations.trust-relationships.index');
     Route::get('/locations/{location}/trust-relationships/{trustRelationship}', [TrustRelationshipController::class, 'show'])
         ->name('locations.trust-relationships.show');
     Route::get('/locations/{location}/trust-requests/pending', [TrustRelationshipController::class, 'pending'])
         ->name('locations.trust-requests.pending');
-    Route::post('/locations/{location}/trust-requests', [TrustRelationshipController::class, 'store'])
-        ->name('locations.trust-requests.store');
-    Route::patch('/trust-relationships/{trustRelationship}/approve', [TrustRelationshipController::class, 'approve'])
-        ->name('trust-relationships.approve');
-    Route::patch('/trust-relationships/{trustRelationship}/reject', [TrustRelationshipController::class, 'reject'])
-        ->name('trust-relationships.reject');
-    Route::delete('/locations/{location}/trust-relationships/{trustRelationship}', [TrustRelationshipController::class, 'destroy'])
-        ->name('locations.trust-relationships.destroy');
 
-    // Trust invitation token routes
+    // Trust relationship routes - POST/PATCH/DELETE routes with rate limiting (30 requests per minute)
+    // These are sensitive operations that should be rate limited
+    Route::middleware(['throttle:30,1'])->group(function () {
+        Route::post('/locations/{location}/trust-requests', [TrustRelationshipController::class, 'store'])
+            ->name('locations.trust-requests.store');
+        Route::patch('/trust-relationships/{trustRelationship}/approve', [TrustRelationshipController::class, 'approve'])
+            ->name('trust-relationships.approve');
+        Route::patch('/trust-relationships/{trustRelationship}/reject', [TrustRelationshipController::class, 'reject'])
+            ->name('trust-relationships.reject');
+        Route::delete('/locations/{location}/trust-relationships/{trustRelationship}', [TrustRelationshipController::class, 'destroy'])
+            ->name('locations.trust-relationships.destroy');
+
+        // Trust invitation token routes (rate limited)
+        Route::post('/locations/{location}/trust-invitation-tokens', [TrustInvitationTokenController::class, 'store'])
+            ->name('locations.trust-invitation-tokens.store');
+        Route::delete('/locations/{location}/trust-invitation-tokens/{token}', [TrustInvitationTokenController::class, 'destroy'])
+            ->name('locations.trust-invitation-tokens.destroy');
+
+        // Trust invitation public routes - POST (rate limited)
+        Route::post('/trust-invitations/{token}/request', [TrustInvitationController::class, 'request'])
+            ->name('trust-invitations.request');
+
+        // Trust account action routes (balance management - rate limited)
+        Route::post('/locations/{location}/trust-accounts/{trustedLocation}/credit', [TrustAccountController::class, 'credit'])
+            ->name('locations.trust-accounts.credit');
+        Route::post('/locations/{location}/trust-accounts/{trustedLocation}/debit', [TrustAccountController::class, 'debit'])
+            ->name('locations.trust-accounts.debit');
+        Route::patch('/locations/{location}/trust-accounts/{trustedLocation}', [TrustAccountController::class, 'update'])
+            ->name('locations.trust-accounts.update');
+
+        // Trust balance adjustment request routes (rate limited)
+        Route::post('/locations/{location}/trust-balance-adjustment-requests/{trustedLocation}/request-credit', [TrustBalanceAdjustmentRequestController::class, 'requestCredit'])
+            ->name('locations.trust-balance-adjustment-requests.request-credit');
+        Route::post('/locations/{location}/trust-balance-adjustment-requests/{trustedLocation}/request-debit', [TrustBalanceAdjustmentRequestController::class, 'requestDebit'])
+            ->name('locations.trust-balance-adjustment-requests.request-debit');
+        Route::post('/locations/{location}/trust-balance-adjustment-requests/{adjustmentRequest}/approve', [TrustBalanceAdjustmentRequestController::class, 'approve'])
+            ->name('locations.trust-balance-adjustment-requests.approve');
+        Route::post('/locations/{location}/trust-balance-adjustment-requests/{adjustmentRequest}/reject', [TrustBalanceAdjustmentRequestController::class, 'reject'])
+            ->name('locations.trust-balance-adjustment-requests.reject');
+    });
+
+    // Trust invitation token routes - GET (no rate limiting)
     Route::get('/locations/{location}/trust-invitation-tokens', [TrustInvitationTokenController::class, 'index'])
         ->name('locations.trust-invitation-tokens.index');
-    Route::post('/locations/{location}/trust-invitation-tokens', [TrustInvitationTokenController::class, 'store'])
-        ->name('locations.trust-invitation-tokens.store');
-    Route::delete('/locations/{location}/trust-invitation-tokens/{token}', [TrustInvitationTokenController::class, 'destroy'])
-        ->name('locations.trust-invitation-tokens.destroy');
 
-    // Trust invitation public routes (viewing and requesting via invitation link)
+    // Trust invitation public routes - GET (no rate limiting)
     Route::get('/trust-invitations/{token}', [TrustInvitationController::class, 'show'])
         ->name('trust-invitations.show');
-    Route::post('/trust-invitations/{token}/request', [TrustInvitationController::class, 'request'])
-        ->name('trust-invitations.request');
-
-    // Trust account action routes (balance management integrated into trust-relationships page)
-    Route::post('/locations/{location}/trust-accounts/{trustedLocation}/credit', [TrustAccountController::class, 'credit'])
-        ->name('locations.trust-accounts.credit');
-    Route::post('/locations/{location}/trust-accounts/{trustedLocation}/debit', [TrustAccountController::class, 'debit'])
-        ->name('locations.trust-accounts.debit');
-    Route::patch('/locations/{location}/trust-accounts/{trustedLocation}', [TrustAccountController::class, 'update'])
-        ->name('locations.trust-accounts.update');
-
-    // Trust balance adjustment request routes (new approval workflow)
-    Route::post('/locations/{location}/trust-balance-adjustment-requests/{trustedLocation}/request-credit', [TrustBalanceAdjustmentRequestController::class, 'requestCredit'])
-        ->name('locations.trust-balance-adjustment-requests.request-credit');
-    Route::post('/locations/{location}/trust-balance-adjustment-requests/{trustedLocation}/request-debit', [TrustBalanceAdjustmentRequestController::class, 'requestDebit'])
-        ->name('locations.trust-balance-adjustment-requests.request-debit');
-    Route::post('/locations/{location}/trust-balance-adjustment-requests/{adjustmentRequest}/approve', [TrustBalanceAdjustmentRequestController::class, 'approve'])
-        ->name('locations.trust-balance-adjustment-requests.approve');
-    Route::post('/locations/{location}/trust-balance-adjustment-requests/{adjustmentRequest}/reject', [TrustBalanceAdjustmentRequestController::class, 'reject'])
-        ->name('locations.trust-balance-adjustment-requests.reject');
 
     // Trusted inventory browsing routes
     Route::get('/trusted-inventory/{trustedLocation}', [TrustedInventoryController::class, 'index'])
@@ -193,49 +202,53 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::patch('/locations/{location}/categories/{category}/move', [CategoryController::class, 'move'])
         ->name('locations.categories.move');
 
-    // Vendor routes
+    // Vendor routes - GET (no rate limiting)
     Route::get('/vendors', [VendorController::class, 'index'])
         ->name('vendors.index');
     Route::get('/vendors/create', [VendorController::class, 'create'])
         ->name('vendors.create');
-    Route::post('/vendors', [VendorController::class, 'store'])
-        ->name('vendors.store');
     Route::get('/vendors/{vendor}', [VendorController::class, 'show'])
         ->name('vendors.show');
     Route::get('/vendors/{vendor}/edit', [VendorController::class, 'edit'])
         ->name('vendors.edit');
-    Route::patch('/vendors/{vendor}', [VendorController::class, 'update'])
-        ->name('vendors.update');
-    Route::delete('/vendors/{vendor}', [VendorController::class, 'destroy'])
-        ->name('vendors.destroy');
-
-    // Location-specific vendor routes
     Route::get('/locations/{location}/vendors', [VendorController::class, 'forLocation'])
         ->name('locations.vendors.index');
-    Route::post('/locations/{location}/vendors/quick', [VendorController::class, 'storeQuick'])
-        ->name('locations.vendors.store-quick');
 
-    // Location-specific vendor notes
-    Route::post('/locations/{location}/vendors/{vendor}/notes', [LocationVendorNoteController::class, 'store'])
-        ->name('locations.vendors.notes.store');
-    Route::delete('/locations/{location}/vendors/{vendor}/notes', [LocationVendorNoteController::class, 'destroy'])
-        ->name('locations.vendors.notes.destroy');
+    // Vendor routes - POST/PATCH/DELETE with rate limiting (30 requests per minute)
+    Route::middleware(['throttle:30,1'])->group(function () {
+        Route::post('/vendors', [VendorController::class, 'store'])
+            ->name('vendors.store');
+        Route::patch('/vendors/{vendor}', [VendorController::class, 'update'])
+            ->name('vendors.update');
+        Route::delete('/vendors/{vendor}', [VendorController::class, 'destroy'])
+            ->name('vendors.destroy');
 
-    // Location-specific vendor contacts
-    Route::post('/locations/{location}/vendors/{vendor}/contacts', [VendorContactController::class, 'store'])
-        ->name('locations.vendors.contacts.store');
-    Route::put('/locations/{location}/vendors/{vendor}/contacts/{contact}', [VendorContactController::class, 'update'])
-        ->name('locations.vendors.contacts.update');
-    Route::delete('/locations/{location}/vendors/{vendor}/contacts/{contact}', [VendorContactController::class, 'destroy'])
-        ->name('locations.vendors.contacts.destroy');
+        // Location-specific vendor routes (rate limited)
+        Route::post('/locations/{location}/vendors/quick', [VendorController::class, 'storeQuick'])
+            ->name('locations.vendors.store-quick');
 
-    // Location contacts
-    Route::post('/locations/{location}/contacts', [LocationContactController::class, 'store'])
-        ->name('locations.contacts.store');
-    Route::put('/locations/{location}/contacts/{contact}', [LocationContactController::class, 'update'])
-        ->name('locations.contacts.update');
-    Route::delete('/locations/{location}/contacts/{contact}', [LocationContactController::class, 'destroy'])
-        ->name('locations.contacts.destroy');
+        // Location-specific vendor notes (rate limited)
+        Route::post('/locations/{location}/vendors/{vendor}/notes', [LocationVendorNoteController::class, 'store'])
+            ->name('locations.vendors.notes.store');
+        Route::delete('/locations/{location}/vendors/{vendor}/notes', [LocationVendorNoteController::class, 'destroy'])
+            ->name('locations.vendors.notes.destroy');
+
+        // Location-specific vendor contacts (rate limited)
+        Route::post('/locations/{location}/vendors/{vendor}/contacts', [VendorContactController::class, 'store'])
+            ->name('locations.vendors.contacts.store');
+        Route::put('/locations/{location}/vendors/{vendor}/contacts/{contact}', [VendorContactController::class, 'update'])
+            ->name('locations.vendors.contacts.update');
+        Route::delete('/locations/{location}/vendors/{vendor}/contacts/{contact}', [VendorContactController::class, 'destroy'])
+            ->name('locations.vendors.contacts.destroy');
+
+        // Location contacts (rate limited)
+        Route::post('/locations/{location}/contacts', [LocationContactController::class, 'store'])
+            ->name('locations.contacts.store');
+        Route::put('/locations/{location}/contacts/{contact}', [LocationContactController::class, 'update'])
+            ->name('locations.contacts.update');
+        Route::delete('/locations/{location}/contacts/{contact}', [LocationContactController::class, 'destroy'])
+            ->name('locations.contacts.destroy');
+    });
 
     // Storage location routes
     Route::get('/locations/{location}/storage-locations', [StorageLocationController::class, 'index'])

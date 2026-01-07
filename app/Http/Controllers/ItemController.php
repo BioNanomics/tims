@@ -30,8 +30,10 @@ class ItemController extends Controller
      * Prevents infinite loops in case of circular references.
      */
     private const MAX_CATEGORY_DEPTH = 20;
+
     /**
      * Validate custom field values against category field definitions.
+     * Validates both required fields and type constraints.
      *
      * @param array $categoryIds The selected category IDs
      * @param array $customFieldValues The submitted custom field values
@@ -47,32 +49,103 @@ class ItemController extends Controller
 
         // Get all custom field definitions from selected categories
         $categories = Category::whereIn('id', $categoryIds)->get();
-        $requiredFields = [];
+        $allFields = [];
 
         foreach ($categories as $category) {
             if (is_array($category->custom_fields)) {
                 foreach ($category->custom_fields as $field) {
-                    if (!empty($field['required'])) {
-                        $fieldName = $field['name'];
-                        // Track required fields (if same field is in multiple categories, required wins)
-                        if (!isset($requiredFields[$fieldName]) || $field['required']) {
-                            $requiredFields[$fieldName] = $field;
-                        }
+                    $fieldName = $field['name'];
+                    // Track all fields (if same field in multiple categories, use first definition)
+                    // but if any instance is required, mark as required
+                    if (!isset($allFields[$fieldName])) {
+                        $allFields[$fieldName] = $field;
+                    } elseif (!empty($field['required'])) {
+                        $allFields[$fieldName]['required'] = true;
                     }
                 }
             }
         }
 
-        // Validate required fields
-        foreach ($requiredFields as $fieldName => $field) {
+        // Validate each field
+        foreach ($allFields as $fieldName => $field) {
             $value = $customFieldValues[$fieldName] ?? null;
+            $type = $field['type'] ?? 'text';
+            $isRequired = !empty($field['required']);
+            $options = $field['options'] ?? [];
 
-            if ($value === null || $value === '' || (is_array($value) && empty($value))) {
-                $errors["custom_field_values.{$fieldName}"] = "The {$fieldName} field is required.";
+            // Check required fields
+            if ($isRequired) {
+                $isEmpty = $value === null || $value === '' || (is_array($value) && empty($value));
+                if ($isEmpty) {
+                    $errors["custom_field_values.{$fieldName}"] = "The {$fieldName} field is required.";
+                    continue; // Skip type validation for empty required fields
+                }
+            }
+
+            // Skip type validation if value is empty and not required
+            if ($value === null || $value === '') {
+                continue;
+            }
+
+            // Type-specific validation
+            switch ($type) {
+                case 'number':
+                    if (!is_numeric($value)) {
+                        $errors["custom_field_values.{$fieldName}"] = "The {$fieldName} field must be a number.";
+                    }
+                    break;
+
+                case 'date':
+                    if (!$this->isValidDate($value)) {
+                        $errors["custom_field_values.{$fieldName}"] = "The {$fieldName} field must be a valid date.";
+                    }
+                    break;
+
+                case 'boolean':
+                    if (!is_bool($value) && !in_array($value, [0, 1, '0', '1', true, false], true)) {
+                        $errors["custom_field_values.{$fieldName}"] = "The {$fieldName} field must be true or false.";
+                    }
+                    break;
+
+                case 'select':
+                    if (!empty($options) && !in_array($value, $options, true)) {
+                        $errors["custom_field_values.{$fieldName}"] = "The {$fieldName} field must be one of: " . implode(', ', $options) . '.';
+                    }
+                    break;
+
+                case 'multiselect':
+                    if (!is_array($value)) {
+                        $errors["custom_field_values.{$fieldName}"] = "The {$fieldName} field must be an array.";
+                    } elseif (!empty($options)) {
+                        $invalidValues = array_diff($value, $options);
+                        if (!empty($invalidValues)) {
+                            $errors["custom_field_values.{$fieldName}"] = "The {$fieldName} field contains invalid options: " . implode(', ', $invalidValues) . '.';
+                        }
+                    }
+                    break;
+
+                case 'text':
+                default:
+                    if (!is_string($value) && !is_numeric($value)) {
+                        $errors["custom_field_values.{$fieldName}"] = "The {$fieldName} field must be text.";
+                    }
+                    break;
             }
         }
 
         return $errors;
+    }
+
+    /**
+     * Check if a string is a valid date.
+     */
+    private function isValidDate(mixed $value): bool
+    {
+        if (!is_string($value)) {
+            return false;
+        }
+        $timestamp = strtotime($value);
+        return $timestamp !== false;
     }
     /**
      * Display a listing of items for a location.
@@ -961,6 +1034,7 @@ class ItemController extends Controller
 
     /**
      * Get categories with hierarchy data for tree display.
+     * Uses memoization to compute paths efficiently in a single pass.
      *
      * @return \Illuminate\Support\Collection
      */
@@ -975,30 +1049,53 @@ class ItemController extends Controller
         // Build hierarchy data: compute depth and full_path for each category
         $categoryMap = $categories->keyBy('id');
 
-        return $categories->map(function ($category) use ($categoryMap) {
-            // Compute depth and full_path by traversing up the tree
-            $depth = 0;
-            $pathParts = [$category->name];
-            $currentId = $category->parent_id;
+        // Memoization cache for computed paths: [id => ['depth' => int, 'path_parts' => array]]
+        $pathCache = [];
 
-            while ($currentId !== null && isset($categoryMap[$currentId])) {
-                $parent = $categoryMap[$currentId];
-                $pathParts[] = $parent->name;
-                $currentId = $parent->parent_id;
-                $depth++;
-                // Safety: prevent infinite loops in case of circular references
-                if ($depth > self::MAX_CATEGORY_DEPTH) {
-                    break;
-                }
+        // Helper function to compute path with memoization
+        $computePath = function ($categoryId) use ($categoryMap, &$pathCache, &$computePath) {
+            // Return cached result if available
+            if (isset($pathCache[$categoryId])) {
+                return $pathCache[$categoryId];
             }
+
+            $category = $categoryMap[$categoryId] ?? null;
+            if (!$category) {
+                return ['depth' => 0, 'path_parts' => []];
+            }
+
+            // Base case: no parent
+            if ($category->parent_id === null || !isset($categoryMap[$category->parent_id])) {
+                $pathCache[$categoryId] = ['depth' => 0, 'path_parts' => [$category->name]];
+                return $pathCache[$categoryId];
+            }
+
+            // Recursive case: get parent's path and extend it
+            $parentPath = $computePath($category->parent_id);
+
+            // Safety check for max depth (prevents infinite loops from circular references)
+            if ($parentPath['depth'] >= self::MAX_CATEGORY_DEPTH) {
+                $pathCache[$categoryId] = ['depth' => $parentPath['depth'], 'path_parts' => [$category->name]];
+                return $pathCache[$categoryId];
+            }
+
+            $pathCache[$categoryId] = [
+                'depth' => $parentPath['depth'] + 1,
+                'path_parts' => array_merge($parentPath['path_parts'], [$category->name]),
+            ];
+            return $pathCache[$categoryId];
+        };
+
+        return $categories->map(function ($category) use ($computePath) {
+            $pathData = $computePath($category->id);
 
             return [
                 'id' => $category->id,
                 'name' => $category->name,
                 'parent_id' => $category->parent_id,
                 'custom_fields' => $category->custom_fields,
-                'depth' => $depth,
-                'full_path' => implode(' > ', array_reverse($pathParts)),
+                'depth' => $pathData['depth'],
+                'full_path' => implode(' > ', $pathData['path_parts']),
             ];
         })->sortBy('full_path')->values();
     }

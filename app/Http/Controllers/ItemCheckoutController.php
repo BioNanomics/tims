@@ -61,7 +61,7 @@ class ItemCheckoutController extends Controller
      */
     public function checkout(Request $request, Location $location, Item $item)
     {
-        Gate::authorize('view', $location);
+        Gate::authorize('checkoutItems', $location);
 
         abort_if($item->location_id !== $location->id, 404);
 

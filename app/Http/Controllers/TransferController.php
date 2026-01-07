@@ -62,7 +62,14 @@ class TransferController extends Controller
                 $q->where('source_location_id', $location->id)
                   ->orWhere('destination_location_id', $location->id);
             })
-            ->with(['sourceLocation', 'destinationLocation', 'requestedBy', 'approvedBy', 'transferItems.sourceItem']);
+            ->with([
+                'sourceLocation',
+                'destinationLocation',
+                'requestedBy',
+                'approvedBy',
+                'transferItems.sourceItem',
+                'transferItems.destinationItem',
+            ]);
 
         // Filter by status
         if ($request->filled('status')) {
@@ -366,7 +373,9 @@ class TransferController extends Controller
                 ];
             }
 
-            $validated = $request->validate($rules);
+            $validated = $request->validate($rules, [
+                'other_location_id.different' => 'Cannot transfer items to the same location. Please select a different destination.',
+            ]);
 
             // Convert legacy format to items array
             if (!$isMultiItem && isset($validated['item_id']) && isset($validated['quantity'])) {
@@ -1295,8 +1304,10 @@ class TransferController extends Controller
                     ]);
                 }
 
-                // Copy storage locations
-                $newItem->storageLocations()->attach($sourceItem->storageLocations->pluck('id'));
+                // Note: Storage locations are NOT copied because they are location-specific.
+                // The destination location should assign their own storage locations to the new item.
+                // Matching storage locations by name could be done, but would require destination location
+                // to have identically-named storage locations, which is unlikely.
 
                 // Update transfer item with item names for traceability
                 $transferItem->update([
@@ -2010,16 +2021,18 @@ class TransferController extends Controller
         try {
             $transfer->update(['status' => 'cancelled']);
 
-            // Log history
-            $sourceItem = $transfer->transferItems->first()->sourceItem;
-            ItemHistory::log(
-                $sourceItem,
-                'transfer_cancelled',
-                $request->user(),
-                null,
-                "Transfer cancelled by {$location->name}",
-                ['transfer_id' => $transfer->id]
-            );
+            // Log history (if source item exists - may be null for receiver-initiated transfers)
+            $firstTransferItem = $transfer->transferItems->first();
+            if ($firstTransferItem && $firstTransferItem->sourceItem) {
+                ItemHistory::log(
+                    $firstTransferItem->sourceItem,
+                    'transfer_cancelled',
+                    $request->user(),
+                    null,
+                    "Transfer cancelled by {$location->name}",
+                    ['transfer_id' => $transfer->id]
+                );
+            }
 
             DB::commit();
 

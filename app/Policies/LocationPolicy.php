@@ -168,6 +168,16 @@ class LocationPolicy
     }
 
     /**
+     * Determine whether the user can checkout/checkin items.
+     * Global admins can checkout items at any location.
+     * Location-level: member role and above can checkout items.
+     */
+    public function checkoutItems(User $user, Location $location): bool
+    {
+        return $user->isAdmin() || $location->userHasRole($user, 'member');
+    }
+
+    /**
      * Determine whether the user can manage members (suspend, change roles, etc.).
      * Global admins can manage members at any location.
      * Location-level: owner, co-owner, or admin can manage members.

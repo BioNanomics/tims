@@ -12,6 +12,21 @@ class Location extends Model
 {
     use HasFactory, SoftDeletes;
 
+    /**
+     * Role constants for location membership.
+     */
+    public const ROLE_ADMIN = 'admin';
+    public const ROLE_INVENTORY_MANAGER = 'inventory_manager';
+    public const ROLE_MEMBER = 'member';
+
+    /**
+     * Role hierarchy levels for permission checking.
+     * Higher numbers indicate more permissions.
+     */
+    public const ROLE_LEVEL_ADMIN = 3;
+    public const ROLE_LEVEL_INVENTORY_MANAGER = 2;
+    public const ROLE_LEVEL_MEMBER = 1;
+
     protected $fillable = [
         'name',
         'description',
@@ -302,6 +317,7 @@ class Location extends Model
     public function addUser(User $user, string $role = 'member'): void
     {
         $this->users()->attach($user->id, ['role' => $role]);
+        $this->clearUserMembershipCache($user);
     }
 
     /**
@@ -310,6 +326,7 @@ class Location extends Model
     public function removeUser(User $user): void
     {
         $this->users()->detach($user->id);
+        $this->clearUserMembershipCache($user);
     }
 
     /**
@@ -318,6 +335,48 @@ class Location extends Model
     public function updateUserRole(User $user, string $role): void
     {
         $this->users()->updateExistingPivot($user->id, ['role' => $role]);
+        $this->clearUserMembershipCache($user);
+    }
+
+    /**
+     * Cache for user membership data to avoid repeated queries.
+     * @var array<string, object|null>
+     */
+    private static array $membershipCache = [];
+
+    /**
+     * Get a user's membership data (pivot) with caching.
+     * This avoids multiple database queries when checking hasUser, getUserRole, isUserSuspended.
+     *
+     * @return object|null The pivot data with role, suspended_at, etc.
+     */
+    public function getUserMembership(User $user): ?object
+    {
+        $cacheKey = "{$this->id}:{$user->id}";
+
+        if (!array_key_exists($cacheKey, self::$membershipCache)) {
+            $pivot = $this->users()->where('user_id', $user->id)->first();
+            self::$membershipCache[$cacheKey] = $pivot?->pivot;
+        }
+
+        return self::$membershipCache[$cacheKey];
+    }
+
+    /**
+     * Clear the membership cache (useful for testing or after role changes).
+     */
+    public static function clearMembershipCache(): void
+    {
+        self::$membershipCache = [];
+    }
+
+    /**
+     * Clear a specific user's membership cache entry.
+     */
+    public function clearUserMembershipCache(User $user): void
+    {
+        $cacheKey = "{$this->id}:{$user->id}";
+        unset(self::$membershipCache[$cacheKey]);
     }
 
     /**
@@ -325,7 +384,7 @@ class Location extends Model
      */
     public function hasUser(User $user): bool
     {
-        return $this->users()->where('user_id', $user->id)->exists();
+        return $this->getUserMembership($user) !== null;
     }
 
     /**
@@ -333,8 +392,7 @@ class Location extends Model
      */
     public function getUserRole(User $user): ?string
     {
-        $pivot = $this->users()->where('user_id', $user->id)->first();
-        return $pivot?->pivot?->role;
+        return $this->getUserMembership($user)?->role;
     }
 
     /**
@@ -342,18 +400,13 @@ class Location extends Model
      */
     public function userHasRole(User $user, string $minimumRole): bool
     {
-        $roleHierarchy = [
-            'admin' => 3,
-            'inventory_manager' => 2,
-            'member' => 1,
-        ];
-
         $userRole = $this->getUserRole($user);
         if (!$userRole) {
             return false;
         }
 
-        return ($roleHierarchy[$userRole] ?? 0) >= ($roleHierarchy[$minimumRole] ?? 0);
+        $hierarchy = self::getRoleHierarchy();
+        return ($hierarchy[$userRole] ?? 0) >= ($hierarchy[$minimumRole] ?? 0);
     }
 
     /**
@@ -361,8 +414,7 @@ class Location extends Model
      */
     public function isUserSuspended(User $user): bool
     {
-        $pivot = $this->users()->where('user_id', $user->id)->first();
-        return $pivot?->pivot?->suspended_at !== null;
+        return $this->getUserMembership($user)?->suspended_at !== null;
     }
 
     /**
@@ -374,6 +426,7 @@ class Location extends Model
             'suspended_at' => now(),
             'suspended_by' => $suspendedBy->id,
         ]);
+        $this->clearUserMembershipCache($user);
     }
 
     /**
@@ -385,6 +438,7 @@ class Location extends Model
             'suspended_at' => null,
             'suspended_by' => null,
         ]);
+        $this->clearUserMembershipCache($user);
     }
 
     /**
@@ -393,9 +447,9 @@ class Location extends Model
     public static function getAvailableRoles(): array
     {
         return [
-            'admin' => 'Admin',
-            'inventory_manager' => 'Inventory Manager',
-            'member' => 'Member',
+            self::ROLE_ADMIN => 'Admin',
+            self::ROLE_INVENTORY_MANAGER => 'Inventory Manager',
+            self::ROLE_MEMBER => 'Member',
         ];
     }
 
@@ -405,9 +459,9 @@ class Location extends Model
     public static function getRoleHierarchy(): array
     {
         return [
-            'admin' => 3,
-            'inventory_manager' => 2,
-            'member' => 1,
+            self::ROLE_ADMIN => self::ROLE_LEVEL_ADMIN,
+            self::ROLE_INVENTORY_MANAGER => self::ROLE_LEVEL_INVENTORY_MANAGER,
+            self::ROLE_MEMBER => self::ROLE_LEVEL_MEMBER,
         ];
     }
 }

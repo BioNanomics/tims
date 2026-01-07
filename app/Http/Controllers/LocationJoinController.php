@@ -145,11 +145,11 @@ class LocationJoinController extends Controller
                 ->with('info', 'You are already a member of this location.');
         }
 
-        // Check if there's already a pending request from this user
+        // Check if there's already a pending request from this user (not expired)
         $existingRequest = LocationPendingJoin::where('location_id', $location->id)
             ->where('user_id', $user->id)
             ->where('type', 'join_link_request')
-            ->where('status', 'pending')
+            ->pending()
             ->first();
 
         if ($existingRequest) {
