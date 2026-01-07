@@ -34,8 +34,9 @@ return new class extends Migration
             $table->timestamp('expected_return_at')->nullable();
             $table->timestamp('actual_return_at')->nullable();
 
-            // Trust account integration
-            $table->foreignId('trust_account_transaction_id')->nullable()->constrained('trust_account_transactions')->onDelete('set null');
+            // Note: trust_account_transaction_id was deprecated and removed in migration
+            // 2025_12_18_051241_drop_deprecated_trust_accounts_tables.php
+            // The column is no longer created to avoid SQLite compatibility issues
 
             // Additional info
             $table->text('notes')->nullable();

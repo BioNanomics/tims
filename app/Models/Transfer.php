@@ -20,7 +20,6 @@ class Transfer extends Model
         'quantity_approved',
         'requested_by_user_id',
         'approved_by_user_id',
-        'trust_account_transaction_id',
         'trust_relationship_transaction_id',
         'charge_applied',
         'charge_amount',
@@ -127,14 +126,6 @@ class Transfer extends Model
     public function receiverApprovedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'receiver_approved_by_user_id');
-    }
-
-    /**
-     * Get the trust account transaction.
-     */
-    public function trustAccountTransaction(): BelongsTo
-    {
-        return $this->belongsTo(TrustAccountTransaction::class);
     }
 
     /**

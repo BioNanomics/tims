@@ -5,6 +5,7 @@ import {
     extractProductNumber,
     extractProductNumberWithPattern,
     parseVendorUrl,
+    isPatternSafe,
 } from './vendorUrlParser';
 
 describe('extractDomain', () => {
@@ -299,6 +300,132 @@ describe('vendor-provided patterns', () => {
         );
         expect(result.vendor?.id).toBe(1);
         expect(result.productNumber).toBeNull();
+    });
+});
+
+describe('isPatternSafe', () => {
+    describe('accepts safe patterns', () => {
+        it('accepts simple patterns', () => {
+            expect(isPatternSafe('\\/products\\/(\\d+)')).toBe(true);
+        });
+
+        it('accepts patterns with basic quantifiers', () => {
+            expect(isPatternSafe('\\/items\\/([a-z]+)')).toBe(true);
+        });
+
+        it('accepts patterns with character classes', () => {
+            expect(isPatternSafe('\\/(SKU-[A-Z0-9]+)\\/?')).toBe(true);
+        });
+
+        it('accepts patterns with alternation', () => {
+            expect(isPatternSafe('\\/(item|product)\\/(\\d+)')).toBe(true);
+        });
+
+        it('accepts patterns with non-capturing groups', () => {
+            expect(isPatternSafe('\\/([a-z]+-\\d+-\\d+)\\/?(?:\\?|$)')).toBe(true);
+        });
+
+        it('accepts patterns with small repetition bounds', () => {
+            expect(isPatternSafe('\\/([A-Z]{2,10})')).toBe(true);
+        });
+    });
+
+    describe('rejects dangerous patterns (ReDoS prevention)', () => {
+        it('rejects patterns exceeding max length', () => {
+            const longPattern = 'a'.repeat(201);
+            expect(isPatternSafe(longPattern)).toBe(false);
+        });
+
+        it('rejects lookahead patterns', () => {
+            expect(isPatternSafe('(?=.*foo)')).toBe(false);
+        });
+
+        it('rejects lookbehind patterns', () => {
+            expect(isPatternSafe('(?<=foo)bar')).toBe(false);
+        });
+
+        it('rejects negative lookahead patterns', () => {
+            expect(isPatternSafe('(?!foo)bar')).toBe(false);
+        });
+
+        it('rejects nested quantifiers (++)', () => {
+            expect(isPatternSafe('a++')).toBe(false);
+        });
+
+        it('rejects nested quantifiers (*+)', () => {
+            expect(isPatternSafe('a*+')).toBe(false);
+        });
+
+        it('rejects nested quantifiers (+*)', () => {
+            expect(isPatternSafe('a+*')).toBe(false);
+        });
+
+        it('rejects nested quantifiers (**)', () => {
+            expect(isPatternSafe('a**')).toBe(false);
+        });
+
+        it('rejects (.*)+', () => {
+            expect(isPatternSafe('(.*)+x')).toBe(false);
+        });
+
+        it('rejects (.+)+', () => {
+            expect(isPatternSafe('(.+)+x')).toBe(false);
+        });
+
+        it('rejects (.*)*', () => {
+            expect(isPatternSafe('(.*)*x')).toBe(false);
+        });
+
+        it('rejects (.+)*', () => {
+            expect(isPatternSafe('(.+)*x')).toBe(false);
+        });
+
+        it('rejects unbounded repetition {5,}', () => {
+            expect(isPatternSafe('a{5,}')).toBe(false);
+        });
+
+        it('rejects large repetition bounds', () => {
+            expect(isPatternSafe('a{1,200}')).toBe(false);
+        });
+
+        it('rejects wide repetition ranges', () => {
+            expect(isPatternSafe('a{10,100}')).toBe(false);
+        });
+    });
+
+    describe('edge cases', () => {
+        it('accepts pattern at exact max length', () => {
+            const exactLengthPattern = 'a'.repeat(200);
+            expect(isPatternSafe(exactLengthPattern)).toBe(true);
+        });
+
+        it('accepts small repetition ranges', () => {
+            expect(isPatternSafe('a{1,10}')).toBe(true);
+        });
+
+        it('accepts empty pattern', () => {
+            expect(isPatternSafe('')).toBe(true);
+        });
+    });
+});
+
+describe('extractProductNumberWithPattern ReDoS protection', () => {
+    it('rejects unsafe patterns and returns null', () => {
+        const url = 'https://example.com/products/12345';
+        const unsafePattern = '(.*)+x';
+        expect(extractProductNumberWithPattern(url, unsafePattern)).toBeNull();
+    });
+
+    it('rejects patterns over max length', () => {
+        const url = 'https://example.com/products/12345';
+        const longPattern = '\\/products\\/(' + 'a'.repeat(200) + ')';
+        expect(extractProductNumberWithPattern(url, longPattern)).toBeNull();
+    });
+
+    it('processes safe patterns normally', () => {
+        const url = 'https://example.com/products/12345';
+        const safePattern = '\\/products\\/(\\d+)';
+        expect(extractProductNumberWithPattern(url, safePattern)).toBe('12345');
     });
 });
 

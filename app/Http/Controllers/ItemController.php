@@ -223,22 +223,12 @@ class ItemController extends Controller
                     if ($hasMin || $hasMax) {
                         if ($fieldType === 'number') {
                             // For number fields, we need to parse fractions for comparison
-                            // Get all item IDs that match the numeric range
                             $minValue = $hasMin ? FractionParser::parse($filter['min']) : null;
                             $maxValue = $hasMax ? FractionParser::parse($filter['max']) : null;
 
-                            $query->where(function ($q) use ($fieldName, $minValue, $maxValue) {
-                                $q->whereNotNull('custom_field_values')
-                                  ->whereRaw("JSON_EXTRACT(custom_field_values, ?) IS NOT NULL", ['$."' . $fieldName . '"']);
-
-                                // We'll filter in PHP since MySQL can't parse fractions
-                                // Get matching item IDs and use whereIn
-                            });
-
-                            // Get all items with this field and filter in PHP
+                            // Filter in PHP for database compatibility and fraction parsing
                             $matchingIds = $location->items()
                                 ->whereNotNull('custom_field_values')
-                                ->whereRaw("JSON_EXTRACT(custom_field_values, ?) IS NOT NULL", ['$."' . $fieldName . '"'])
                                 ->get()
                                 ->filter(function ($item) use ($fieldName, $minValue, $maxValue) {
                                     $storedValue = $item->custom_field_values[$fieldName] ?? null;
@@ -259,32 +249,40 @@ class ItemController extends Controller
 
                             $query->whereIn('id', $matchingIds ?: [0]); // [0] ensures empty result if no matches
                         } else {
-                            // For date/other fields, use string comparison
-                            if ($hasMin) {
-                                $query->whereRaw(
-                                    "JSON_UNQUOTE(JSON_EXTRACT(custom_field_values, ?)) >= ?",
-                                    ['$."' . $fieldName . '"', $filter['min']]
-                                );
-                            }
-                            if ($hasMax) {
-                                $query->whereRaw(
-                                    "JSON_UNQUOTE(JSON_EXTRACT(custom_field_values, ?)) <= ?",
-                                    ['$."' . $fieldName . '"', $filter['max']]
-                                );
-                            }
+                            // For date/other fields, filter in PHP for database compatibility
+                            $minFilter = $hasMin ? $filter['min'] : null;
+                            $maxFilter = $hasMax ? $filter['max'] : null;
+                            $matchingIds = $location->items()
+                                ->whereNotNull('custom_field_values')
+                                ->get()
+                                ->filter(function ($item) use ($fieldName, $minFilter, $maxFilter) {
+                                    $storedValue = $item->custom_field_values[$fieldName] ?? null;
+                                    if ($storedValue === null) {
+                                        return false;
+                                    }
+                                    if ($minFilter !== null && $storedValue < $minFilter) {
+                                        return false;
+                                    }
+                                    if ($maxFilter !== null && $storedValue > $maxFilter) {
+                                        return false;
+                                    }
+                                    return true;
+                                })
+                                ->pluck('id')
+                                ->all();
+                            $query->whereIn('id', $matchingIds ?: [0]);
                         }
                     }
 
                     // Multi-select: check if any of the selected values match
                     if (isset($filter['values']) && is_array($filter['values']) && !empty($filter['values'])) {
                         if ($fieldType === 'number') {
-                            // For number fields, match by parsed decimal value
+                            // For number fields, match by parsed decimal value - filter in PHP for database compatibility
                             $targetDecimals = array_map(fn($v) => FractionParser::parse($v), $filter['values']);
                             $targetDecimals = array_filter($targetDecimals, fn($v) => $v !== null);
 
                             $matchingIds = $location->items()
                                 ->whereNotNull('custom_field_values')
-                                ->whereRaw("JSON_EXTRACT(custom_field_values, ?) IS NOT NULL", ['$."' . $fieldName . '"'])
                                 ->get()
                                 ->filter(function ($item) use ($fieldName, $targetDecimals) {
                                     $storedValue = $item->custom_field_values[$fieldName] ?? null;
@@ -305,36 +303,64 @@ class ItemController extends Controller
 
                             $query->whereIn('id', $matchingIds ?: [0]);
                         } else {
-                            // For non-number fields, use exact string match
-                            $query->where(function ($q) use ($fieldName, $filter) {
-                                foreach ($filter['values'] as $value) {
-                                    $q->orWhereRaw(
-                                        "JSON_UNQUOTE(JSON_EXTRACT(custom_field_values, ?)) = ?",
-                                        ['$."' . $fieldName . '"', $value]
-                                    );
-                                    // Also check if value is in a JSON array (for multiselect field values)
-                                    $q->orWhereRaw(
-                                        "JSON_CONTAINS(JSON_EXTRACT(custom_field_values, ?), ?)",
-                                        ['$."' . $fieldName . '"', json_encode($value)]
-                                    );
-                                }
-                            });
+                            // For non-number fields, use exact string match - filter in PHP for database compatibility
+                            $filterValues = $filter['values'];
+                            $matchingIds = $location->items()
+                                ->whereNotNull('custom_field_values')
+                                ->get()
+                                ->filter(function ($item) use ($fieldName, $filterValues) {
+                                    $storedValue = $item->custom_field_values[$fieldName] ?? null;
+                                    if ($storedValue === null) {
+                                        return false;
+                                    }
+                                    // Check if storedValue is an array (multiselect) or single value
+                                    if (is_array($storedValue)) {
+                                        // Check if any of the filter values exist in the stored array
+                                        return count(array_intersect($filterValues, $storedValue)) > 0;
+                                    } else {
+                                        // Check if stored value matches any filter value
+                                        return in_array($storedValue, $filterValues, true);
+                                    }
+                                })
+                                ->pluck('id')
+                                ->all();
+                            $query->whereIn('id', $matchingIds ?: [0]);
                         }
                     }
                 } elseif ($filter !== '' && $filter !== null) {
                     // Boolean filter
                     if ($filter === 'true' || $filter === 'false' || is_bool($filter)) {
                         $boolValue = $filter === 'true' || $filter === true;
-                        $query->whereRaw(
-                            "JSON_UNQUOTE(JSON_EXTRACT(custom_field_values, ?)) = ?",
-                            ['$."' . $fieldName . '"', $boolValue ? 'true' : 'false']
-                        );
+                        // Filter in PHP for database compatibility
+                        $matchingIds = $location->items()
+                            ->whereNotNull('custom_field_values')
+                            ->get()
+                            ->filter(function ($item) use ($fieldName, $boolValue) {
+                                $storedValue = $item->custom_field_values[$fieldName] ?? null;
+                                if ($storedValue === null) {
+                                    return false;
+                                }
+                                return (bool) $storedValue === $boolValue;
+                            })
+                            ->pluck('id')
+                            ->all();
+                        $query->whereIn('id', $matchingIds ?: [0]);
                     } else {
-                        // Text search (partial match)
-                        $query->whereRaw(
-                            "JSON_UNQUOTE(JSON_EXTRACT(custom_field_values, ?)) LIKE ?",
-                            ['$."' . $fieldName . '"', '%' . $filter . '%']
-                        );
+                        // Text search (partial match) - filter in PHP for database compatibility
+                        $matchingIds = $location->items()
+                            ->whereNotNull('custom_field_values')
+                            ->get()
+                            ->filter(function ($item) use ($fieldName, $filter) {
+                                $storedValue = $item->custom_field_values[$fieldName] ?? null;
+                                if ($storedValue === null) {
+                                    return false;
+                                }
+                                // Case-insensitive partial match
+                                return stripos((string) $storedValue, $filter) !== false;
+                            })
+                            ->pluck('id')
+                            ->all();
+                        $query->whereIn('id', $matchingIds ?: [0]);
                     }
                 }
             }
@@ -392,12 +418,11 @@ class ItemController extends Controller
         // Group equivalent fractional/decimal values together
         foreach ($allCustomFields as $fieldName => &$field) {
             if ($field['type'] === 'number') {
-                // Query all stored values for this number field
+                // Get all stored values for this number field - use PHP for database compatibility
                 $storedValues = $location->items()
                     ->whereNotNull('custom_field_values')
-                    ->selectRaw("JSON_UNQUOTE(JSON_EXTRACT(custom_field_values, ?)) as field_value", ['$."' . $fieldName . '"'])
-                    ->whereRaw("JSON_EXTRACT(custom_field_values, ?) IS NOT NULL", ['$."' . $fieldName . '"'])
-                    ->pluck('field_value')
+                    ->get()
+                    ->map(fn($item) => $item->custom_field_values[$fieldName] ?? null)
                     ->filter(fn($v) => $v !== null && $v !== '' && $v !== 'null')
                     ->all();
 
@@ -508,9 +533,19 @@ class ItemController extends Controller
                 'nullable',
                 'string',
                 'max:255',
-                Rule::unique('items')
-                    ->where('location_id', $location->id)
-                    ->whereNull('deleted_at'),
+                // Case-insensitive unique check using LOWER() for database compatibility
+                function ($attribute, $value, $fail) use ($location) {
+                    if ($value === null) {
+                        return;
+                    }
+                    $exists = Item::where('location_id', $location->id)
+                        ->whereNull('deleted_at')
+                        ->whereRaw('LOWER(sku) = ?', [strtolower($value)])
+                        ->exists();
+                    if ($exists) {
+                        $fail('This SKU is already used by another item in this location.');
+                    }
+                },
             ],
             'price' => 'nullable|numeric|min:0',
             'cost' => 'nullable|numeric|min:0',
@@ -706,10 +741,20 @@ class ItemController extends Controller
                 'nullable',
                 'string',
                 'max:255',
-                Rule::unique('items')
-                    ->where('location_id', $location->id)
-                    ->whereNull('deleted_at')
-                    ->ignore($item->id),
+                // Case-insensitive unique check using LOWER() for database compatibility
+                function ($attribute, $value, $fail) use ($location, $item) {
+                    if ($value === null) {
+                        return;
+                    }
+                    $exists = Item::where('location_id', $location->id)
+                        ->whereNull('deleted_at')
+                        ->where('id', '!=', $item->id)
+                        ->whereRaw('LOWER(sku) = ?', [strtolower($value)])
+                        ->exists();
+                    if ($exists) {
+                        $fail('This SKU is already used by another item in this location.');
+                    }
+                },
             ],
             'price' => 'nullable|numeric|min:0',
             'cost' => 'nullable|numeric|min:0',

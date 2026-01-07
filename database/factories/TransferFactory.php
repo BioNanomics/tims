@@ -25,7 +25,6 @@ class TransferFactory extends Factory
             'quantity_approved' => null,
             'status' => 'pending',
             'notes' => fake()->optional()->sentence(),
-            'trust_account_transaction_id' => null,
         ];
     }
 }

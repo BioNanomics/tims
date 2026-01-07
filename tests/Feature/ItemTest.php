@@ -1195,6 +1195,14 @@ class ItemTest extends TestCase
         $location = Location::factory()->create();
         $location->addUser($user, 'admin');
 
+        // Create category with custom field definition (required for filter to work)
+        $location->categories()->create([
+            'name' => 'Electronics',
+            'custom_fields' => [
+                ['name' => 'Serial Number', 'type' => 'text', 'required' => false, 'options' => []],
+            ],
+        ]);
+
         $location->items()->create([
             'name' => 'Device 1',
             'quantity_on_hand' => 10,
@@ -1226,6 +1234,14 @@ class ItemTest extends TestCase
         $user = User::factory()->create();
         $location = Location::factory()->create();
         $location->addUser($user, 'admin');
+
+        // Create category with custom field definition (required for filter to work)
+        $location->categories()->create([
+            'name' => 'Equipment',
+            'custom_fields' => [
+                ['name' => 'Condition', 'type' => 'select', 'required' => false, 'options' => ['New', 'Used', 'Refurbished']],
+            ],
+        ]);
 
         $location->items()->create([
             'name' => 'New Device',

@@ -407,9 +407,11 @@ class TransferController extends Controller
                         $quantityKey = $usedLegacyFormat ? 'quantity' : "items.{$index}.quantity";
 
                         if ($item->location_id !== $location->id) {
+                            DB::rollBack();
                             return back()->withErrors([$itemIdKey => "Item '{$item->name}' does not belong to this location."]);
                         }
                         if ($item->available_quantity < $itemData['quantity']) {
+                            DB::rollBack();
                             return back()->withErrors([$quantityKey => "Cannot transfer {$itemData['quantity']} units of '{$item->name}'. Only {$item->available_quantity} units available."]);
                         }
 
@@ -513,9 +515,11 @@ class TransferController extends Controller
                     $quantityKey = $usedLegacyFormat ? 'quantity' : "items.{$index}.quantity";
 
                     if ($item->location_id !== $sourceLocationId) {
+                        DB::rollBack();
                         return back()->withErrors([$itemIdKey => "Item '{$item->name}' does not belong to the source location."]);
                     }
                     if ($item->available_quantity < $itemData['quantity']) {
+                        DB::rollBack();
                         return back()->withErrors([$quantityKey => "Cannot transfer {$itemData['quantity']} units of '{$item->name}'. Only {$item->available_quantity} units available."]);
                     }
 
@@ -548,6 +552,7 @@ class TransferController extends Controller
                 })->where('status', 'approved')->whereNull('revoked_at')->exists();
 
                 if (!$hasTrust) {
+                    DB::rollBack();
                     return back()->withErrors(['other_location_id' => 'No trust relationship with this location. Use pairing code for ad-hoc transfers.']);
                 }
 
@@ -1179,17 +1184,18 @@ class TransferController extends Controller
             'quantity_approved' => 'required|integer|min:1|max:' . $transfer->quantity_requested,
         ]);
 
-        // Validate that the approved quantity is available
-        // Exclude the current transfer from the pending count to avoid circular dependency
-        $transferItem = $transfer->transferItems->first();
-        $sourceItem = $transferItem->sourceItem;
-        $availableQty = $sourceItem->getAvailableQuantityExcludingTransfer($transfer->id);
-        if ($availableQty < $validated['quantity_approved']) {
-            return back()->withErrors(['quantity_approved' => "Cannot approve {$validated['quantity_approved']} units. Only {$availableQty} units available in stock."]);
-        }
-
         DB::beginTransaction();
         try {
+            // Validate availability INSIDE transaction to prevent race conditions
+            // Lock the source item row to ensure consistent reads
+            $transferItem = $transfer->transferItems->first();
+            $sourceItem = Item::lockForUpdate()->find($transferItem->source_item_id);
+            $availableQty = $sourceItem->getAvailableQuantityExcludingTransfer($transfer->id);
+            if ($availableQty < $validated['quantity_approved']) {
+                DB::rollBack();
+                return back()->withErrors(['quantity_approved' => "Cannot approve {$validated['quantity_approved']} units. Only {$availableQty} units available in stock."]);
+            }
+
             // Update transfer
             $transfer->update([
                 'status' => 'approved',
@@ -2928,6 +2934,7 @@ class TransferController extends Controller
                 $items = $validated['items'] ?? [];
 
                 if (empty($items)) {
+                    DB::rollBack();
                     return back()->withErrors(['item_id' => 'Please select at least one item to send.']);
                 }
 
@@ -2944,9 +2951,11 @@ class TransferController extends Controller
                     $quantityKey = $usedLegacyFormat ? 'quantity' : "items.{$index}.quantity";
 
                     if ($item->location_id !== $location->id) {
+                        DB::rollBack();
                         return back()->withErrors([$itemIdKey => "Item '{$item->name}' does not belong to this location."]);
                     }
                     if ($item->available_quantity < $itemData['quantity']) {
+                        DB::rollBack();
                         return back()->withErrors([$quantityKey => "Cannot transfer {$itemData['quantity']} units of '{$item->name}'. Only {$item->available_quantity} units available."]);
                     }
 
@@ -3064,17 +3073,21 @@ class TransferController extends Controller
             // Check if both parties have now approved
             $transfer->refresh();
             if ($transfer->sender_approved_at && $transfer->receiver_approved_at && $transfer->source_location_id && $transfer->destination_location_id) {
+                // Calculate total approved quantity from individual transfer items
+                // This preserves each item's quantity instead of using transfer-level quantity_requested
+                $totalApprovedQuantity = $transfer->transferItems->sum('quantity');
+
                 $transfer->update([
-                    'quantity_approved' => $transfer->quantity_requested,
+                    'quantity_approved' => $totalApprovedQuantity,
                     'approved_by_user_id' => $request->user()->id,
                     'status' => 'approved',
                 ]);
 
-                // Update transfer items with approved quantity
+                // Update transfer items: set quantity_approved to match each item's quantity
+                // This preserves per-item quantities for multi-item transfers
                 foreach ($transfer->transferItems as $transferItem) {
                     $transferItem->update([
-                        'quantity' => $transfer->quantity_requested,
-                        'quantity_approved' => $transfer->quantity_requested,
+                        'quantity_approved' => $transferItem->quantity,
                     ]);
                 }
 

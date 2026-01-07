@@ -142,8 +142,10 @@ class TrustRelationshipTest extends TestCase
             'requester_location_id' => $location1->id,
             'requested_location_id' => $location2->id,
             'status' => 'approved',
-            'balance' => 100,
         ]);
+        // Set balance directly since it's not fillable for security reasons
+        $trustRelationship->forceFill(['balance' => 100])->save();
+        $trustRelationship->refresh();
 
         // Debit now creates an adjustment request, not an immediate balance change
         $response = $this->actingAs($user)->post(

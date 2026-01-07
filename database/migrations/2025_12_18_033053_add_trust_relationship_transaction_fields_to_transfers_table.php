@@ -13,9 +13,11 @@ return new class extends Migration
     {
         Schema::table('transfers', function (Blueprint $table) {
             // Link to new trust_relationship_transactions table
+            // Note: originally placed after trust_account_transaction_id, but that column
+            // was deprecated and removed. Now placed after actual_return_at.
             $table->foreignId('trust_relationship_transaction_id')
                 ->nullable()
-                ->after('trust_account_transaction_id')
+                ->after('actual_return_at')
                 ->constrained('trust_relationship_transactions')
                 ->onDelete('set null');
 

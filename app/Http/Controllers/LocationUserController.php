@@ -23,7 +23,12 @@ class LocationUserController extends Controller
         Gate::authorize('view', $location);
 
         $location->load(['users' => function ($query) {
-            $query->orderByRaw("FIELD(location_user.role, 'admin', 'inventory_manager', 'member')");
+            // Use CASE WHEN for database-agnostic role ordering
+            $query->orderByRaw("CASE location_user.role
+                WHEN 'admin' THEN 1
+                WHEN 'inventory_manager' THEN 2
+                WHEN 'member' THEN 3
+                ELSE 4 END");
         }]);
 
         // Get pending email invitations

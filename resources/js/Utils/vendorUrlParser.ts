@@ -43,13 +43,75 @@ export function matchVendorByWebsite<
 }
 
 /**
+ * Maximum allowed length for regex patterns to prevent complexity attacks.
+ */
+const MAX_PATTERN_LENGTH = 200;
+
+/**
+ * Patterns that indicate potentially dangerous regex constructs (ReDoS vectors).
+ * These patterns can cause catastrophic backtracking.
+ */
+const DANGEROUS_PATTERNS = [
+    /\(\?[^:)]/,           // Lookahead/lookbehind (except non-capturing groups)
+    /\{[0-9]+,\s*\}/,      // Unbounded repetition like {5,}
+    /(\+|\*)\s*(\+|\*)/,   // Nested quantifiers like ++, *+, +*, **
+    /\(\.\*\)\+/,          // (.*)+
+    /\(\.\+\)\+/,          // (.+)+
+    /\(\.\*\)\*/,          // (.*)*
+    /\(\.\+\)\*/,          // (.+)*
+];
+
+/**
+ * Validate that a regex pattern is safe to execute.
+ * Returns true if the pattern is considered safe, false otherwise.
+ */
+export function isPatternSafe(pattern: string): boolean {
+    // Check length limit
+    if (pattern.length > MAX_PATTERN_LENGTH) {
+        return false;
+    }
+
+    // Check for dangerous patterns
+    for (const dangerous of DANGEROUS_PATTERNS) {
+        if (dangerous.test(pattern)) {
+            return false;
+        }
+    }
+
+    // Check for large repetition bounds (e.g., {100,200})
+    const repetitionMatch = pattern.match(/\{(\d+),(\d+)\}/g);
+    if (repetitionMatch) {
+        for (const match of repetitionMatch) {
+            const bounds = match.match(/\{(\d+),(\d+)\}/);
+            if (bounds) {
+                const min = parseInt(bounds[1], 10);
+                const max = parseInt(bounds[2], 10);
+                // Disallow large repetition ranges
+                if (max > 100 || max - min > 50) {
+                    return false;
+                }
+            }
+        }
+    }
+
+    return true;
+}
+
+/**
  * Extract product number from URL using a custom regex pattern.
  * The pattern should contain a capture group for the product number.
+ * Includes validation to prevent ReDoS attacks.
  */
 export function extractProductNumberWithPattern(
     url: string,
     pattern: string,
 ): string | null {
+    // Validate pattern safety before execution
+    if (!isPatternSafe(pattern)) {
+        console.warn('Unsafe regex pattern rejected:', pattern);
+        return null;
+    }
+
     try {
         const parsedUrl = new URL(url);
         const fullPath = parsedUrl.pathname + parsedUrl.search;

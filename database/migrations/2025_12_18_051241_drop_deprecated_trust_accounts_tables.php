@@ -14,7 +14,11 @@ return new class extends Migration
         // Disable foreign key checks to allow dropping tables with constraints
         Schema::disableForeignKeyConstraints();
 
-        // Drop deprecated trust_account_transactions table first (foreign key constraint)
+        // Note: The trust_account_transaction_id column was originally created in
+        // 2025_12_01_224056_create_transfers_table.php but has been removed from
+        // that migration for SQLite compatibility. No column dropping needed here.
+
+        // Drop deprecated trust_account_transactions table
         Schema::dropIfExists('trust_account_transactions');
 
         // Drop deprecated trust_accounts table
@@ -50,5 +54,8 @@ return new class extends Migration
             $table->foreignId('user_id')->constrained()->onDelete('cascade');
             $table->timestamps();
         });
+
+        // Note: We no longer recreate the trust_account_transaction_id column on transfers
+        // since it was removed from the original migration for SQLite compatibility
     }
 };

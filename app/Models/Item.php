@@ -156,12 +156,20 @@ class Item extends Model
     }
 
     /**
-     * Adjust the quantity of this item.
+     * Adjust the quantity of this item atomically.
+     *
+     * Uses atomic increment/decrement to prevent race conditions when
+     * multiple users adjust the same item simultaneously.
+     *
+     * @param int $amount Positive to add, negative to subtract
+     * @param string|null $reason Optional reason (for caller's reference - not stored here)
      */
     public function adjustQuantity(int $amount, ?string $reason = null): void
     {
-        $this->quantity_on_hand += $amount;
-        $this->save();
+        // Use atomic increment to prevent race conditions
+        // Note: increment() handles negative values correctly (decrements)
+        $this->increment('quantity_on_hand', $amount);
+        $this->refresh();
     }
 
     /**

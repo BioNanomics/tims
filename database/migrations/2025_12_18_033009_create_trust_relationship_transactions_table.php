@@ -21,7 +21,7 @@ return new class extends Migration
 
             // Transaction details
             $table->decimal('amount', 10, 2);
-            $table->enum('type', ['credit', 'debit', 'transfer_charge']);
+            $table->enum('type', ['credit', 'debit', 'transfer_charge', 'audit']);
             $table->decimal('balance_after', 10, 2)->comment('Snapshot of balance after this transaction');
 
             // Required description for audit trail
