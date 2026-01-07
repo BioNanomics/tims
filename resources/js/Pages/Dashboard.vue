@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 
 interface Location {
     id: number;
@@ -11,6 +11,8 @@ interface Location {
 
 interface Checkout {
     id: number;
+    item_id: number;
+    location_id: number;
     item_name: string;
     user_name: string;
     location_name: string;
@@ -35,6 +37,8 @@ interface Transfer {
     id: number;
     item_name: string;
     quantity: number;
+    source_location_id: number | null;
+    destination_location_id: number | null;
     source_location: string;
     destination_location: string;
     requested_by: string;
@@ -278,8 +282,11 @@ function formatShortDate(dateString: string): string {
                             No pending transfers
                         </div>
                         <ul v-else class="divide-y divide-gray-200">
-                            <li v-for="transfer in pendingTransfers" :key="transfer.id" class="px-6 py-4">
-                                <div class="flex items-center justify-between">
+                            <li v-for="transfer in pendingTransfers" :key="transfer.id">
+                                <Link
+                                    :href="route('locations.transfers.show', [transfer.source_location_id ?? transfer.destination_location_id, transfer.id])"
+                                    class="flex items-center justify-between px-6 py-4 hover:bg-gray-50 active:bg-gray-100"
+                                >
                                     <div>
                                         <div class="font-medium text-gray-900">{{ transfer.item_name }}</div>
                                         <div class="text-sm text-gray-500">
@@ -292,7 +299,7 @@ function formatShortDate(dateString: string): string {
                                     <span class="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800 capitalize">
                                         {{ transfer.type }}
                                     </span>
-                                </div>
+                                </Link>
                             </li>
                         </ul>
                     </div>
@@ -344,7 +351,12 @@ function formatShortDate(dateString: string): string {
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-gray-200 bg-white">
-                                    <tr v-for="checkout in recentCheckouts" :key="checkout.id">
+                                    <tr
+                                        v-for="checkout in recentCheckouts"
+                                        :key="checkout.id"
+                                        class="cursor-pointer hover:bg-gray-50 active:bg-gray-100"
+                                        @click="router.visit(route('locations.items.show', [checkout.location_id, checkout.item_id]))"
+                                    >
                                         <td class="whitespace-nowrap px-6 py-4 text-sm font-medium text-gray-900">{{ checkout.item_name }}</td>
                                         <td class="whitespace-nowrap px-6 py-4 text-sm text-gray-500">{{ checkout.user_name }}</td>
                                         <td class="whitespace-nowrap px-6 py-4 text-sm text-gray-500">{{ checkout.location_name }}</td>
@@ -367,10 +379,11 @@ function formatShortDate(dateString: string): string {
 
                         <!-- Mobile Card View (visible only on mobile) -->
                         <div v-if="recentCheckouts.length > 0" class="md:hidden space-y-4 p-4">
-                            <div
+                            <Link
                                 v-for="checkout in recentCheckouts"
                                 :key="checkout.id"
-                                class="bg-white border border-gray-200 rounded-lg p-4 active:bg-gray-50"
+                                :href="route('locations.items.show', [checkout.location_id, checkout.item_id])"
+                                class="block bg-white border border-gray-200 rounded-lg p-4 hover:bg-gray-50 active:bg-gray-100"
                             >
                                 <!-- Header with Item and Status -->
                                 <div class="flex items-start justify-between mb-3">
@@ -404,7 +417,7 @@ function formatShortDate(dateString: string): string {
                                         <p class="font-medium text-gray-900">{{ formatDate(checkout.checked_out_at) }}</p>
                                     </div>
                                 </div>
-                            </div>
+                            </Link>
                         </div>
                     </div>
                 </div>

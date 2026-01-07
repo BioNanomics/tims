@@ -71,6 +71,8 @@ class DashboardController extends Controller
             ->get()
             ->map(fn ($checkout) => [
                 'id' => $checkout->id,
+                'item_id' => $checkout->item_id,
+                'location_id' => $checkout->item->location_id,
                 'item_name' => $checkout->item->name,
                 'user_name' => $checkout->user->name,
                 'location_name' => $checkout->item->location->name,
@@ -108,6 +110,8 @@ class DashboardController extends Controller
                     'id' => $transfer->id,
                     'item_name' => $itemName,
                     'quantity' => $quantity,
+                    'source_location_id' => $transfer->source_location_id,
+                    'destination_location_id' => $transfer->destination_location_id,
                     'source_location' => $transfer->sourceLocation?->name ?? 'Awaiting pairing',
                     'destination_location' => $transfer->destinationLocation?->name ?? 'Awaiting pairing',
                     'requested_by' => $transfer->requestedBy->name,
