@@ -391,8 +391,6 @@ Route::middleware(['auth', 'verified', 'admin'])->prefix('admin')->name('admin.'
     // Global vendor management
     Route::patch('/global-vendors/{vendor}', [GlobalVendorApprovalController::class, 'update'])
         ->name('global-vendors.update');
-    Route::post('/global-vendors/{vendor}/revoke', [GlobalVendorApprovalController::class, 'revokeGlobalStatus'])
-        ->name('global-vendors.revoke');
 });
 
 require __DIR__.'/auth.php';

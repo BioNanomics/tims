@@ -41,7 +41,6 @@ const selectedVendor = ref<Vendor | null>(null);
 const showApproveModal = ref(false);
 const showRejectModal = ref(false);
 const showEditModal = ref(false);
-const showRevokeModal = ref(false);
 
 const approveForm = useForm({
     notes: '',
@@ -60,8 +59,6 @@ const editForm = useForm({
     sales_phone: '',
     url_product_pattern: '',
 });
-
-const revokeForm = useForm({});
 
 const openApproveModal = (vendor: Vendor) => {
     selectedVendor.value = vendor;
@@ -85,11 +82,6 @@ const openEditModal = (vendor: Vendor) => {
     editForm.sales_phone = vendor.sales_phone || '';
     editForm.url_product_pattern = vendor.url_product_pattern || '';
     showEditModal.value = true;
-};
-
-const openRevokeModal = (vendor: Vendor) => {
-    selectedVendor.value = vendor;
-    showRevokeModal.value = true;
 };
 
 const submitApprove = () => {
@@ -117,16 +109,6 @@ const submitEdit = () => {
     editForm.patch(route('admin.global-vendors.update', selectedVendor.value.id), {
         onSuccess: () => {
             showEditModal.value = false;
-            selectedVendor.value = null;
-        },
-    });
-};
-
-const submitRevoke = () => {
-    if (!selectedVendor.value) return;
-    revokeForm.post(route('admin.global-vendors.revoke', selectedVendor.value.id), {
-        onSuccess: () => {
-            showRevokeModal.value = false;
             selectedVendor.value = null;
         },
     });
@@ -288,7 +270,6 @@ const formatDate = (dateString: string) => {
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium space-x-2">
                                             <SecondaryButton @click="openEditModal(vendor)">Edit</SecondaryButton>
-                                            <DangerButton @click="openRevokeModal(vendor)">Revoke Global Status</DangerButton>
                                         </td>
                                     </tr>
                                 </tbody>
@@ -321,13 +302,10 @@ const formatDate = (dateString: string) => {
                                 </div>
 
                                 <!-- Action Buttons -->
-                                <div class="grid grid-cols-2 gap-2">
+                                <div>
                                     <SecondaryButton @click="openEditModal(vendor)" class="w-full justify-center min-h-[44px]">
                                         Edit
                                     </SecondaryButton>
-                                    <DangerButton @click="openRevokeModal(vendor)" class="w-full justify-center min-h-[44px] text-xs sm:text-sm">
-                                        Revoke Status
-                                    </DangerButton>
                                 </div>
                             </div>
                         </div>
@@ -472,27 +450,6 @@ const formatDate = (dateString: string) => {
                     <div class="flex flex-col sm:flex-row justify-end gap-3 mt-6">
                         <SecondaryButton @click="showEditModal = false" class="min-h-[44px] justify-center">Cancel</SecondaryButton>
                         <PrimaryButton @click="submitEdit" :disabled="editForm.processing" class="min-h-[44px] justify-center">Save Changes</PrimaryButton>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Revoke Global Status Modal -->
-        <div v-if="showRevokeModal" class="fixed inset-0 z-50 overflow-y-auto">
-            <div class="flex min-h-screen items-end sm:items-center justify-center p-0 sm:p-4">
-                <div class="fixed inset-0 bg-gray-500 bg-opacity-75" @click="showRevokeModal = false"></div>
-                <div class="relative bg-white rounded-t-lg sm:rounded-lg shadow-xl max-w-md w-full p-6">
-                    <h3 class="text-lg font-medium text-gray-900 mb-4">Revoke Global Status</h3>
-                    <p class="text-sm text-gray-600 mb-4">
-                        Are you sure you want to revoke global status for <strong>{{ selectedVendor?.name }}</strong>?
-                    </p>
-                    <p class="text-sm text-gray-600 mb-4">
-                        This vendor will be converted to a local vendor for the location that has items tied to it.
-                        Other locations will no longer have access to this vendor.
-                    </p>
-                    <div class="flex flex-col sm:flex-row justify-end gap-3">
-                        <SecondaryButton @click="showRevokeModal = false" class="min-h-[44px] justify-center">Cancel</SecondaryButton>
-                        <DangerButton @click="submitRevoke" :disabled="revokeForm.processing" class="min-h-[44px] justify-center">Revoke Global Status</DangerButton>
                     </div>
                 </div>
             </div>
