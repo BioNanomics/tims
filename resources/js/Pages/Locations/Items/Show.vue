@@ -16,6 +16,8 @@ interface Checkout {
     checked_out_at: string;
     expected_return_at: string | null;
     user: { id: number; name: string };
+    borrowing_location: { id: number; name: string } | null;
+    transfer_item_id: number | null;
     can_checkin: boolean;
 }
 
@@ -693,7 +695,10 @@ function getQuantityChangeClass(change: number | null): string {
                                 </thead>
                                 <tbody class="bg-white divide-y divide-gray-200">
                                     <tr v-for="checkout in item.active_checkouts" :key="checkout.id">
-                                        <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{{ checkout.user.name }}</td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                                            {{ checkout.user.name }}
+                                            <span v-if="checkout.transfer_item_id && checkout.borrowing_location" class="text-gray-500 font-normal">({{ checkout.borrowing_location.name }})</span>
+                                        </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ checkout.quantity }}</td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ formatDate(checkout.checked_out_at) }}</td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
@@ -727,6 +732,7 @@ function getQuantityChangeClass(change: number | null): string {
                                 <div class="mb-3">
                                     <h4 class="text-sm font-semibold text-gray-900">
                                         {{ checkout.user.name }}
+                                        <span v-if="checkout.transfer_item_id && checkout.borrowing_location" class="text-gray-500 font-normal">({{ checkout.borrowing_location.name }})</span>
                                     </h4>
                                 </div>
 

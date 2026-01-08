@@ -47,6 +47,7 @@ interface Item {
     checked_out_quantity?: number;
     price?: number | null;
     notes?: string | null;
+    consumable?: boolean;
     vendors?: Vendor[];
     vendor_item_numbers?: string[];
 }
@@ -121,6 +122,7 @@ const searchableItems = computed<SearchableOption[]>(() => {
                 available_quantity: item.available_quantity,
                 price: item.price,
                 notes: item.notes,
+                consumable: item.consumable,
                 vendors: item.vendors
             };
         });
@@ -175,8 +177,7 @@ const selectedItem = computed(() => {
 const hasValidPendingItem = computed(() => {
     return currentItemId.value &&
            currentQuantity.value > 0 &&
-           !quantityError.value &&
-           (currentTransferType.value !== 'loan' || currentExpectedReturnAt.value);
+           !quantityError.value;
 });
 
 // Check if we have items to transfer (either already added or pending to be auto-added)
@@ -236,10 +237,6 @@ const shouldShowPriceConfirmation = computed(() => {
 // Add item to the selection
 const addItem = () => {
     if (!currentItemId.value || !currentQuantity.value || quantityError.value) return;
-    // Validate loan items have expected return date
-    if (currentTransferType.value === 'loan' && !currentExpectedReturnAt.value) {
-        return; // Expected return date required for loans
-    }
     const item = availableItems.value.find(i => i.id === Number(currentItemId.value));
     if (!item) return;
 
@@ -291,19 +288,19 @@ const formatCurrency = (amount: number | null): string => {
     return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
 };
 
-// Calculate running total value of selected items
+// Calculate running total value of selected items (only permanent transfers, loans are excluded from charges)
 const selectedItemsTotal = computed(() => {
     let total = 0;
 
-    // Add value of items already in the selected list
+    // Add value of items already in the selected list (only permanent transfers)
     for (const selected of selectedItems.value) {
-        if (selected.item.price !== null && selected.item.price !== undefined) {
+        if (selected.transfer_type === 'permanent' && selected.item.price !== null && selected.item.price !== undefined) {
             total += selected.item.price * selected.quantity;
         }
     }
 
-    // Add value of pending item (if valid and has price)
-    if (hasValidPendingItem.value && currentItem.value?.price) {
+    // Add value of pending item (if valid, has price, and is permanent transfer)
+    if (hasValidPendingItem.value && currentItem.value?.price && currentTransferType.value === 'permanent') {
         total += currentItem.value.price * currentQuantity.value;
     }
 
@@ -605,6 +602,18 @@ watch(searchableItems, (items) => {
     }
 }, { immediate: true });
 
+// Auto-set transfer type based on item's consumable property
+// Durable items (consumable=false) default to loan, consumable items default to permanent
+watch(currentItemId, (newItemId) => {
+    if (!newItemId) return;
+
+    const item = availableItems.value.find(i => i.id === Number(newItemId));
+    if (item) {
+        // consumable = true → permanent, consumable = false (durable) → loan
+        currentTransferType.value = item.consumable === false ? 'loan' : 'permanent';
+    }
+});
+
 // Auto-select merge_with_item_id when only one destination item is available (for manual merge)
 watch([destinationItems, () => form.completion_option], ([items, completionOption]) => {
     // Only auto-select for merge_manual option
@@ -695,8 +704,7 @@ const submit = () => {
     // Auto-add item if user filled out the "Add an item" section but forgot to click "Add"
     const shouldAutoAdd = currentItemId.value &&
                           currentQuantity.value > 0 &&
-                          !quantityError.value &&
-                          (currentTransferType.value !== 'loan' || currentExpectedReturnAt.value);
+                          !quantityError.value;
 
     if (shouldAutoAdd) {
         console.log('Auto-adding item before submission');
@@ -1152,13 +1160,13 @@ const handleValidationCancel = () => {
                                                 </select>
                                             </div>
                                             <div v-if="currentTransferType === 'loan'" class="flex-1">
-                                                <label class="block text-xs text-gray-500 mb-1">Expected Return Date *</label>
+                                                <label class="block text-xs text-gray-500 mb-1">Expected Return Date (optional)</label>
                                                 <input type="date" v-model="currentExpectedReturnAt"
                                                        :min="new Date().toISOString().split('T')[0]"
                                                        class="block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm" />
                                             </div>
                                             <button type="button" @click="addItem"
-                                                    :disabled="!currentItemId || !currentQuantity || !!quantityError || (currentTransferType === 'loan' && !currentExpectedReturnAt)"
+                                                    :disabled="!currentItemId || !currentQuantity || !!quantityError"
                                                     class="inline-flex items-center justify-center px-4 py-2 bg-indigo-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-indigo-700 focus:bg-indigo-700 active:bg-indigo-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 transition ease-in-out duration-150 disabled:opacity-50 disabled:cursor-not-allowed min-h-[44px] w-full sm:w-auto">
                                                 <svg class="h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
@@ -1537,22 +1545,27 @@ const handleValidationCancel = () => {
                 </h2>
 
                 <div class="space-y-4">
-                    <!-- Items Summary -->
+                    <!-- Items Summary (only permanent transfers are charged) -->
                     <div class="bg-gray-50 rounded-lg p-4 border border-gray-200">
-                        <h3 class="text-sm font-medium text-gray-700 mb-3">Items to Transfer</h3>
+                        <h3 class="text-sm font-medium text-gray-700 mb-3">Permanent Transfers (Chargeable)</h3>
                         <div class="space-y-2">
-                            <div
-                                v-for="item in selectedItems"
-                                :key="item.item_id"
-                                class="flex justify-between text-sm"
-                            >
-                                <span class="text-gray-600">
-                                    {{ item.item.name }} × {{ item.quantity }}
-                                </span>
-                                <span class="font-medium text-gray-900">
-                                    {{ item.item.price ? formatCurrency(item.item.price * item.quantity) : '—' }}
-                                </span>
+                            <template v-for="item in selectedItems" :key="item.item_id">
+                                <div v-if="item.transfer_type === 'permanent'" class="flex justify-between text-sm">
+                                    <span class="text-gray-600">
+                                        {{ item.item.name }} × {{ item.quantity }}
+                                    </span>
+                                    <span class="font-medium text-gray-900">
+                                        {{ item.item.price ? formatCurrency(item.item.price * item.quantity) : '—' }}
+                                    </span>
+                                </div>
+                            </template>
+                            <div v-if="selectedItems.filter(i => i.transfer_type === 'permanent').length === 0" class="text-sm text-gray-500 italic">
+                                No permanent transfers
                             </div>
+                        </div>
+                        <!-- Loan items note -->
+                        <div v-if="selectedItems.some(i => i.transfer_type === 'loan')" class="mt-2 text-xs text-gray-500">
+                            <span class="font-medium">Note:</span> Loan items ({{ selectedItems.filter(i => i.transfer_type === 'loan').length }}) are not included in the charge amount.
                         </div>
                         <div class="mt-3 pt-3 border-t border-gray-200 flex justify-between">
                             <span class="text-sm font-medium text-gray-700">Calculated Total:</span>

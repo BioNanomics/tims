@@ -185,11 +185,12 @@ class Item extends Model
     }
 
     /**
-     * Get the quantity currently checked out.
+     * Get the quantity currently checked out (excludes tracking-only checkouts).
+     * Tracking-only checkouts are displayed but don't reduce available quantity.
      */
     public function getCheckedOutQuantityAttribute(): int
     {
-        return $this->activeCheckouts()->sum('quantity');
+        return $this->activeCheckouts()->affectsQuantity()->sum('quantity');
     }
 
     /**

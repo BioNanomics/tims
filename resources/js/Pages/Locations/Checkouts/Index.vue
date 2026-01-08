@@ -14,16 +14,32 @@ interface User {
     name: string;
 }
 
+interface BorrowingLocation {
+    id: number;
+    name: string;
+}
+
+interface TransferItem {
+    id: number;
+    transfer: {
+        id: number;
+    };
+}
+
 interface Checkout {
     id: number;
     item: Item;
     user: User;
+    borrowing_location: BorrowingLocation | null;
+    transfer_item: TransferItem | null;
     quantity: number;
     checked_out_at: string;
     expected_return_at: string | null;
     notes: string | null;
     can_checkin: boolean;
     is_overdue: boolean;
+    is_loan_transfer: boolean;
+    is_location_loan: boolean;
 }
 
 interface PaginatedCheckouts {
@@ -122,7 +138,7 @@ const toggleFilter = (overdueOnly: boolean) => {
                                     <thead class="bg-gray-50">
                                         <tr>
                                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Item</th>
-                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">User</th>
+                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Borrower</th>
                                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Quantity</th>
                                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Checked Out</th>
                                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Expected Return</th>
@@ -138,7 +154,25 @@ const toggleFilter = (overdueOnly: boolean) => {
                                                 <div class="text-sm text-gray-500">{{ checkout.item.item_number }}</div>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                                                {{ checkout.user.name }}
+                                                <!-- Location-to-location loan (via transfer) -->
+                                                <template v-if="checkout.is_loan_transfer && checkout.borrowing_location">
+                                                    <div>
+                                                        {{ checkout.user.name }} <span class="text-gray-500">({{ checkout.borrowing_location.name }})</span>
+                                                    </div>
+                                                    <div class="text-xs text-gray-500 mt-0.5">
+                                                        <Link
+                                                            v-if="checkout.transfer_item?.transfer"
+                                                            :href="route('locations.transfers.show', [location.id, checkout.transfer_item.transfer.id])"
+                                                            class="text-indigo-600 hover:text-indigo-900"
+                                                        >
+                                                            Transfer #{{ checkout.transfer_item.transfer.id }}
+                                                        </Link>
+                                                    </div>
+                                                </template>
+                                                <!-- Regular user checkout -->
+                                                <template v-else>
+                                                    {{ checkout.user.name }}
+                                                </template>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                                                 {{ checkout.quantity }}
@@ -156,16 +190,28 @@ const toggleFilter = (overdueOnly: boolean) => {
                                                 <span v-else class="text-gray-400">-</span>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-sm">
-                                                <button
-                                                    v-if="checkout.can_checkin"
-                                                    @click="checkin(checkout.item.id, checkout.id)"
-                                                    class="text-indigo-600 hover:text-indigo-900"
-                                                >
-                                                    Check In
-                                                </button>
-                                                <span v-else class="text-gray-400 text-sm">
-                                                    No permission
-                                                </span>
+                                                <!-- For loan transfers, link to transfer page for return -->
+                                                <template v-if="checkout.is_loan_transfer && checkout.transfer_item?.transfer">
+                                                    <Link
+                                                        :href="route('locations.transfers.show', [location.id, checkout.transfer_item.transfer.id])"
+                                                        class="text-indigo-600 hover:text-indigo-900"
+                                                    >
+                                                        View Transfer
+                                                    </Link>
+                                                </template>
+                                                <!-- Regular checkout - show check in button -->
+                                                <template v-else>
+                                                    <button
+                                                        v-if="checkout.can_checkin"
+                                                        @click="checkin(checkout.item.id, checkout.id)"
+                                                        class="text-indigo-600 hover:text-indigo-900"
+                                                    >
+                                                        Check In
+                                                    </button>
+                                                    <span v-else class="text-gray-400 text-sm">
+                                                        No permission
+                                                    </span>
+                                                </template>
                                             </td>
                                         </tr>
                                     </tbody>
@@ -189,11 +235,31 @@ const toggleFilter = (overdueOnly: boolean) => {
                                         </p>
                                     </div>
 
+                                    <!-- Location Loan Badge -->
+                                    <div v-if="checkout.is_location_loan && checkout.borrowing_location" class="mb-3">
+                                        <div class="flex items-center gap-1.5 text-sm">
+                                            <svg class="w-4 h-4 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                                            </svg>
+                                            <span class="font-medium text-blue-700">Loaned to {{ checkout.borrowing_location.name }}</span>
+                                        </div>
+                                        <Link
+                                            v-if="checkout.transfer_item?.transfer"
+                                            :href="route('locations.transfers.show', [location.id, checkout.transfer_item.transfer.id])"
+                                            class="text-xs text-indigo-600 hover:text-indigo-900 mt-1 inline-block"
+                                        >
+                                            Transfer #{{ checkout.transfer_item.transfer.id }}
+                                        </Link>
+                                    </div>
+
                                     <!-- Details Grid -->
                                     <div class="grid grid-cols-2 gap-3 text-sm mb-4">
                                         <div>
-                                            <span class="text-gray-500 text-xs">User</span>
-                                            <p class="font-medium text-gray-900">{{ checkout.user.name }}</p>
+                                            <span class="text-gray-500 text-xs">Borrower</span>
+                                            <p class="font-medium text-gray-900">
+                                                {{ checkout.user.name }}
+                                                <span v-if="checkout.is_loan_transfer && checkout.borrowing_location" class="text-gray-500">({{ checkout.borrowing_location.name }})</span>
+                                            </p>
                                         </div>
                                         <div>
                                             <span class="text-gray-500 text-xs">Quantity</span>
@@ -220,16 +286,26 @@ const toggleFilter = (overdueOnly: boolean) => {
                                     </div>
 
                                     <!-- Action Button -->
-                                    <button
-                                        v-if="checkout.can_checkin"
-                                        @click="checkin(checkout.item.id, checkout.id)"
-                                        class="w-full min-h-[44px] px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 active:bg-indigo-800 font-medium"
-                                    >
-                                        Check In
-                                    </button>
-                                    <div v-else class="w-full min-h-[44px] px-4 py-2 bg-gray-100 text-gray-500 rounded-md font-medium flex items-center justify-center">
-                                        No permission to check in
-                                    </div>
+                                    <template v-if="checkout.is_loan_transfer && checkout.transfer_item?.transfer">
+                                        <Link
+                                            :href="route('locations.transfers.show', [location.id, checkout.transfer_item.transfer.id])"
+                                            class="w-full min-h-[44px] px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 active:bg-indigo-800 font-medium flex items-center justify-center"
+                                        >
+                                            View Transfer
+                                        </Link>
+                                    </template>
+                                    <template v-else>
+                                        <button
+                                            v-if="checkout.can_checkin"
+                                            @click="checkin(checkout.item.id, checkout.id)"
+                                            class="w-full min-h-[44px] px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 active:bg-indigo-800 font-medium"
+                                        >
+                                            Check In
+                                        </button>
+                                        <div v-else class="w-full min-h-[44px] px-4 py-2 bg-gray-100 text-gray-500 rounded-md font-medium flex items-center justify-center">
+                                            No permission to check in
+                                        </div>
+                                    </template>
                                 </div>
                             </div>
                         </div>

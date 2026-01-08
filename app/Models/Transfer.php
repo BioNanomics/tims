@@ -428,11 +428,17 @@ class Transfer extends Model
 
     /**
      * Calculate total transfer value based on all items.
+     * Only permanent transfers are included in the charge calculation.
+     * Loan items are excluded since they are expected to be returned.
      */
     public function calculateTotalValue(): float
     {
         $total = 0;
         foreach ($this->transferItems as $item) {
+            // Skip loan items - they are not charged since they will be returned
+            if ($item->transfer_type === 'loan') {
+                continue;
+            }
             $quantity = $item->quantity_approved ?? $item->quantity;
             $price = $item->sourceItem?->price ?? 0;
             $total += $quantity * $price;

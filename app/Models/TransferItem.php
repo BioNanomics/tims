@@ -141,4 +141,12 @@ class TransferItem extends Model
     {
         return $this->isLoan() && $this->actual_return_at !== null;
     }
+
+    /**
+     * Get the associated checkout record (for loan transfers).
+     */
+    public function checkout(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(ItemCheckout::class, 'transfer_item_id');
+    }
 }

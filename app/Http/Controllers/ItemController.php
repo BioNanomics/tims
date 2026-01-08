@@ -712,6 +712,7 @@ class ItemController extends Controller
         $item->load([
             'categories:id,name,custom_fields',
             'activeCheckouts.user',
+            'activeCheckouts.borrowingLocation',
             'vendors',
             'storageLocations',
             'outgoingTransferItems' => function ($query) {

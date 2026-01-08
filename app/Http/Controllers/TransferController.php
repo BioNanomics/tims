@@ -497,7 +497,7 @@ class TransferController extends Controller
                     'item_id' => 'required_if:direction,outgoing|nullable|exists:items,id',
                     'quantity' => 'required_if:direction,outgoing|nullable|integer|min:1',
                     'transfer_type' => 'required|in:permanent,loan',
-                    'expected_return_at' => 'required_if:transfer_type,loan|nullable|date|after:now',
+                    'expected_return_at' => 'nullable|date|after:now',
                     'notes' => 'nullable|string',
                 ]);
                 // Convert legacy format to items array
@@ -547,7 +547,7 @@ class TransferController extends Controller
                     'quantity' => 'required|integer|min:1',
                     // Transfer type (legacy single-item or fallback)
                     'transfer_type' => 'required|in:permanent,loan',
-                    'expected_return_at' => 'required_if:transfer_type,loan|nullable|date|after:now',
+                    'expected_return_at' => 'nullable|date|after:now',
                     'notes' => 'nullable|string',
                     // Receipt configuration (for incoming transfers only) - legacy single item
                     'completion_option' => 'nullable|in:merge_suggested,merge_manual,create_new',
@@ -794,12 +794,14 @@ class TransferController extends Controller
                 // Prepare pricing data for sender-initiated transfers with pricing enabled
                 $pricingConfig = [];
                 if ($initiatorIsSender && ($validated['charge_applied'] ?? false)) {
-                    // Calculate total from items
+                    // Calculate total from items (only permanent transfers, loans are excluded)
                     $calculatedAmount = isset($validated['calculated_charge_amount'])
                         ? (float) $validated['calculated_charge_amount']
-                        : collect($validatedItems)->sum(function ($item) {
-                            return ($item['item']->price ?? 0) * $item['quantity'];
-                        });
+                        : collect($validatedItems)
+                            ->filter(fn ($item) => ($item['transfer_type'] ?? 'permanent') === 'permanent')
+                            ->sum(function ($item) {
+                                return ($item['item']->price ?? 0) * $item['quantity'];
+                            });
 
                     $pricingConfig['calculated_charge_amount'] = $calculatedAmount;
 
@@ -1240,9 +1242,13 @@ class TransferController extends Controller
             // Use pre-calculated amount if available
             $transferValue = (float) $transfer->calculated_charge_amount;
         } else {
-            // Fall back to calculating from items
+            // Fall back to calculating from items (only permanent transfers, not loans)
             $transferValue = 0;
             foreach ($transfer->transferItems as $transferItem) {
+                // Skip loan items - they are not charged since they will be returned
+                if ($transferItem->transfer_type === 'loan') {
+                    continue;
+                }
                 $itemPrice = $transferItem->sourceItem?->price ?? 0;
                 $quantity = $transfer->quantity_approved ?? $transfer->quantity_requested;
                 $transferValue += $itemPrice * $quantity;
@@ -1480,13 +1486,42 @@ class TransferController extends Controller
             $newItemNotes = $transferItem->new_item_notes ?? $transfer->new_item_notes;
 
             $quantityApproved = $transferItem->quantity_approved ?? $transferItem->quantity;
+            $isLoan = $transferItem->isLoan();
 
-            // Reduce quantity from source item
-            $sourceItem->adjustQuantity(-$quantityApproved, 'Transferred to ' . $destinationLocation->name);
+            // For permanent transfers, reduce quantity from source item.
+            // For loans, we do NOT reduce quantity_on_hand - the item stays at source
+            // but will be tracked as "checked out" via ItemCheckout.
+            if (!$isLoan) {
+                $sourceItem->adjustQuantity(-$quantityApproved, 'Transferred to ' . $destinationLocation->name);
+            } else {
+                // For loans, create checkout at SOURCE to track items loaned to destination
+                $sourceCheckout = $sourceItem->checkouts()->create([
+                    'user_id' => $request->user()->id,
+                    'borrowing_location_id' => $destinationLocation->id,
+                    'transfer_item_id' => $transferItem->id,
+                    'quantity' => $quantityApproved,
+                    'checked_out_at' => now(),
+                    'expected_return_at' => $transferItem->expected_return_at,
+                    'notes' => "Loan transfer #{$transfer->id} to {$destinationLocation->name}",
+                ]);
+
+                // Log history for the source checkout/loan
+                ItemHistory::log(
+                    $sourceItem,
+                    'checkout',
+                    $request->user(),
+                    -$quantityApproved,
+                    "Loan to {$destinationLocation->name} (Transfer #{$transfer->id})",
+                    ['checkout_id' => $sourceCheckout->id, 'transfer_id' => $transfer->id]
+                );
+            }
+
+            // Variable to store the destination item (created or merged)
+            $destinationItem = null;
 
             if ($completionOption === 'create_new') {
                 // Create new item at destination
-                $newItem = $destinationLocation->items()->create([
+                $destinationItem = $destinationLocation->items()->create([
                     'name' => $newItemName ?? $sourceItem->name,
                     'sku' => $newItemSku ?? $sourceItem->sku,
                     'price' => $newItemPrice ?? $sourceItem->price,
@@ -1499,11 +1534,11 @@ class TransferController extends Controller
                 ]);
 
                 // Copy categories
-                $newItem->categories()->attach($sourceItem->categories->pluck('id'));
+                $destinationItem->categories()->attach($sourceItem->categories->pluck('id'));
 
                 // Copy vendor associations
                 foreach ($sourceItem->vendors as $vendor) {
-                    $newItem->vendors()->attach($vendor->id, [
+                    $destinationItem->vendors()->attach($vendor->id, [
                         'item_number' => $vendor->pivot->item_number,
                         'product_link' => $vendor->pivot->product_link,
                         'preference' => $vendor->pivot->preference,
@@ -1517,7 +1552,7 @@ class TransferController extends Controller
 
                 // Update transfer item with item names for traceability
                 $transferItem->update([
-                    'destination_item_id' => $newItem->id,
+                    'destination_item_id' => $destinationItem->id,
                     'merged' => false,
                     'source_item_name' => $sourceItem->name,
                     'destination_item_name' => null,
@@ -1525,7 +1560,7 @@ class TransferController extends Controller
 
                 // Log history
                 ItemHistory::log(
-                    $newItem,
+                    $destinationItem,
                     'created',
                     $user,
                     $quantityApproved,
@@ -1534,32 +1569,57 @@ class TransferController extends Controller
                 );
             } elseif ($mergeWithItemId) {
                 // Merge with existing item
-                $existingItem = Item::findOrFail($mergeWithItemId);
+                $destinationItem = Item::findOrFail($mergeWithItemId);
 
                 // Verify item belongs to destination location
-                if ($existingItem->location_id !== $destinationLocation->id) {
-                    throw new \Exception("Target item '{$existingItem->name}' does not belong to the destination location.");
+                if ($destinationItem->location_id !== $destinationLocation->id) {
+                    throw new \Exception("Target item '{$destinationItem->name}' does not belong to the destination location.");
                 }
 
                 // Increase quantity of existing item
-                $existingItem->adjustQuantity($quantityApproved, "Merged from transfer from {$transfer->sourceLocation->name}");
+                $destinationItem->adjustQuantity($quantityApproved, "Merged from transfer from {$transfer->sourceLocation->name}");
 
                 // Update transfer item with item names for traceability
                 $transferItem->update([
-                    'destination_item_id' => $existingItem->id,
+                    'destination_item_id' => $destinationItem->id,
                     'merged' => true,
                     'source_item_name' => $sourceItem->name,
-                    'destination_item_name' => $existingItem->name,
+                    'destination_item_name' => $destinationItem->name,
                 ]);
 
                 // Log history
                 ItemHistory::log(
-                    $existingItem,
+                    $destinationItem,
                     'quantity_adjusted',
                     $user,
                     $quantityApproved,
                     "Merged from transfer from {$transfer->sourceLocation->name}",
                     ['transfer_id' => $transfer->id, 'source_item_id' => $sourceItem->id]
+                );
+            }
+
+            // For loans, create checkout at DESTINATION to indicate items need to be returned to source
+            // This is a tracking-only checkout - it doesn't reduce available quantity
+            if ($isLoan && $destinationItem) {
+                $destCheckout = $destinationItem->checkouts()->create([
+                    'user_id' => $request->user()->id,
+                    'borrowing_location_id' => $transfer->source_location_id, // Source is the "lender"
+                    'transfer_item_id' => $transferItem->id,
+                    'quantity' => $quantityApproved,
+                    'checked_out_at' => now(),
+                    'expected_return_at' => $transferItem->expected_return_at,
+                    'notes' => "Borrowed from {$transfer->sourceLocation->name} (Transfer #{$transfer->id}) - needs to be returned",
+                    'is_tracking_only' => true, // Tracking only - borrowed items remain fully available
+                ]);
+
+                // Log history for the destination checkout (no quantity change since it's tracking-only)
+                ItemHistory::log(
+                    $destinationItem,
+                    'checkout',
+                    $request->user(),
+                    0, // No quantity change - tracking only
+                    "Borrowed from {$transfer->sourceLocation->name} (Transfer #{$transfer->id}) - tracking only",
+                    ['checkout_id' => $destCheckout->id, 'transfer_id' => $transfer->id, 'is_tracking_only' => true]
                 );
             }
 
@@ -2566,15 +2626,21 @@ class TransferController extends Controller
                 $newItemNotes = $itemConfig['new_item_notes'] ?? $transferItem->new_item_notes;
 
                 $quantityApproved = $transferItem->quantity_approved ?? $transferItem->quantity;
+                $isLoan = $transferItem->isLoan();
 
-                // Reduce quantity from source item
-                $sourceItem->adjustQuantity(-$quantityApproved, 'Transferred to ' . $destinationLocation->name);
+                // For permanent transfers, reduce quantity from source item.
+                // For loans, we do NOT reduce quantity_on_hand - the item stays at source
+                // but will be tracked as "checked out" via ItemCheckout.
+                if (!$isLoan) {
+                    $sourceItem->adjustQuantity(-$quantityApproved, 'Transferred to ' . $destinationLocation->name);
+                }
 
                 $isCreateNew = $completionOption === 'create_new';
+                $destinationItem = null;
 
                 if ($isCreateNew) {
                     // Create new item at destination using provided or source item data
-                    $newItem = $destinationLocation->items()->create([
+                    $destinationItem = $destinationLocation->items()->create([
                         'name' => $newItemName ?? $sourceItem->name,
                         'sku' => $newItemSku ?? $sourceItem->sku,
                         'price' => $newItemPrice ?? $sourceItem->price,
@@ -2587,11 +2653,11 @@ class TransferController extends Controller
                     ]);
 
                     // Copy categories
-                    $newItem->categories()->attach($sourceItem->categories->pluck('id'));
+                    $destinationItem->categories()->attach($sourceItem->categories->pluck('id'));
 
                     // Copy vendor associations with their pivot data
                     foreach ($sourceItem->vendors as $vendor) {
-                        $newItem->vendors()->attach($vendor->id, [
+                        $destinationItem->vendors()->attach($vendor->id, [
                             'item_number' => $vendor->pivot->item_number,
                             'product_link' => $vendor->pivot->product_link,
                         ]);
@@ -2599,7 +2665,7 @@ class TransferController extends Controller
 
                     // Update transfer item with item names for traceability
                     $transferItem->update([
-                        'destination_item_id' => $newItem->id,
+                        'destination_item_id' => $destinationItem->id,
                         'merged' => false,
                         'source_item_name' => $sourceItem->name,
                         'destination_item_name' => null, // New item, name is in the item record
@@ -2607,7 +2673,7 @@ class TransferController extends Controller
 
                     // Log history for new item
                     ItemHistory::log(
-                        $newItem,
+                        $destinationItem,
                         'created',
                         $request->user(),
                         $quantityApproved,
@@ -2616,33 +2682,82 @@ class TransferController extends Controller
                     );
                 } elseif ($mergeWithItemId) {
                     // Merge with existing item
-                    $existingItem = Item::findOrFail($mergeWithItemId);
+                    $destinationItem = Item::findOrFail($mergeWithItemId);
 
                     // Verify item belongs to destination location
-                    if ($existingItem->location_id !== $destinationLocation->id) {
-                        throw new \Exception("Target item '{$existingItem->name}' does not belong to the destination location.");
+                    if ($destinationItem->location_id !== $destinationLocation->id) {
+                        throw new \Exception("Target item '{$destinationItem->name}' does not belong to the destination location.");
                     }
 
                     // Merge quantities
-                    $existingItem->adjustQuantity($quantityApproved, 'Merged from transfer');
+                    $destinationItem->adjustQuantity($quantityApproved, 'Merged from transfer');
 
                     // Update transfer item with item names for traceability
                     $transferItem->update([
-                        'destination_item_id' => $existingItem->id,
+                        'destination_item_id' => $destinationItem->id,
                         'merged' => true,
                         'source_item_name' => $sourceItem->name,
-                        'destination_item_name' => $existingItem->name,
+                        'destination_item_name' => $destinationItem->name,
                     ]);
 
                     // Log history for merged item
                     ItemHistory::log(
-                        $existingItem,
+                        $destinationItem,
                         'merged',
                         $request->user(),
                         $quantityApproved,
                         "Merged from transfer from {$transfer->sourceLocation->name}",
                         ['transfer_id' => $transfer->id, 'source_item_id' => $sourceItem->id]
                     );
+                }
+
+                // For loan transfers, create ItemCheckout records at both source and destination
+                if ($isLoan) {
+                    // Source checkout: track items loaned to destination
+                    $sourceCheckout = $sourceItem->checkouts()->create([
+                        'user_id' => $request->user()->id,
+                        'borrowing_location_id' => $destinationLocation->id,
+                        'transfer_item_id' => $transferItem->id,
+                        'quantity' => $quantityApproved,
+                        'checked_out_at' => now(),
+                        'expected_return_at' => $transferItem->expected_return_at,
+                        'notes' => "Loan transfer #{$transfer->id} to {$destinationLocation->name}",
+                    ]);
+
+                    // Log history for the source checkout
+                    ItemHistory::log(
+                        $sourceItem,
+                        'checkout',
+                        $request->user(),
+                        -$quantityApproved,
+                        "Loan to {$destinationLocation->name} (Transfer #{$transfer->id})",
+                        ['checkout_id' => $sourceCheckout->id, 'transfer_id' => $transfer->id]
+                    );
+
+                    // Destination checkout: indicate items need to be returned to source
+                    // This is a tracking-only checkout - it doesn't reduce available quantity
+                    if ($destinationItem) {
+                        $destCheckout = $destinationItem->checkouts()->create([
+                            'user_id' => $request->user()->id,
+                            'borrowing_location_id' => $transfer->source_location_id, // Source is the "lender"
+                            'transfer_item_id' => $transferItem->id,
+                            'quantity' => $quantityApproved,
+                            'checked_out_at' => now(),
+                            'expected_return_at' => $transferItem->expected_return_at,
+                            'notes' => "Borrowed from {$transfer->sourceLocation->name} (Transfer #{$transfer->id}) - needs to be returned",
+                            'is_tracking_only' => true, // Tracking only - borrowed items remain fully available
+                        ]);
+
+                        // Log history for the destination checkout (no quantity change since it's tracking-only)
+                        ItemHistory::log(
+                            $destinationItem,
+                            'checkout',
+                            $request->user(),
+                            0, // No quantity change - tracking only
+                            "Borrowed from {$transfer->sourceLocation->name} (Transfer #{$transfer->id}) - tracking only",
+                            ['checkout_id' => $destCheckout->id, 'transfer_id' => $transfer->id, 'is_tracking_only' => true]
+                        );
+                    }
                 }
 
                 // Log history for source item
@@ -2775,10 +2890,14 @@ class TransferController extends Controller
             $destinationItem = $transferItem->destinationItem;
             $quantity = $transfer->quantity_approved;
 
-            // Return quantity to source
-            $sourceItem->adjustQuantity($quantity, 'Loan returned from ' . $location->name);
+            // With the new loan behavior:
+            // - Source quantity was NOT reduced when loaned (items tracked via checkout)
+            // - Destination quantity WAS added (they had physical possession)
+            // On return:
+            // - Source: No quantity adjustment needed (checkout will be marked returned)
+            // - Destination: Reduce quantity (they no longer have the items)
 
-            // Remove from destination
+            // Remove from destination (they're returning the physical items)
             if ($destinationItem) {
                 $destinationItem->adjustQuantity(-$quantity, 'Loan returned to ' . $transfer->sourceLocation->name);
             }
@@ -2786,13 +2905,36 @@ class TransferController extends Controller
             // Update transfer
             $transfer->update(['actual_return_at' => now()]);
 
-            // Log history
+            // Mark all checkouts associated with this transfer item as returned
+            // There should be checkouts on both source and destination items
+            $checkouts = \App\Models\ItemCheckout::where('transfer_item_id', $transferItem->id)
+                ->whereNull('returned_at')
+                ->get();
+
+            foreach ($checkouts as $checkout) {
+                $checkout->markAsReturned();
+
+                // Log checkout return history for the item
+                $item = $checkout->item;
+                if ($item) {
+                    ItemHistory::log(
+                        $item,
+                        'checkin',
+                        $request->user(),
+                        $quantity,
+                        "Loan returned (Transfer #{$transfer->id})",
+                        ['checkout_id' => $checkout->id, 'transfer_id' => $transfer->id]
+                    );
+                }
+            }
+
+            // Log history for source item
             ItemHistory::log(
                 $sourceItem,
                 'loan_returned',
                 $request->user(),
                 $quantity,
-                "Loan returned from {$location->name}",
+                "Loan returned from {$transfer->destinationLocation->name}",
                 ['transfer_id' => $transfer->id]
             );
 
