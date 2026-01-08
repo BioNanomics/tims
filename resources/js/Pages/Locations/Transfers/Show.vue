@@ -170,7 +170,8 @@ const willChargeBeApplied = computed(() => {
 
     // For completed transfers, check if charge was actually applied
     if (props.transfer.status === 'completed') {
-        return props.transfer.charge_applied;
+        // Explicitly check for true to avoid null/undefined issues
+        return props.transfer.charge_applied === true;
     }
 
     // For pending transfers, predict based on charge setting
@@ -181,7 +182,8 @@ const willChargeBeApplied = computed(() => {
     } else if (props.senderChargeSetting === 'ask') {
         // If sender has already approved, check charge_applied
         if (props.transfer.sender_approved_at) {
-            return props.transfer.charge_applied;
+            // Explicitly check for true - if false or null/undefined, no charge
+            return props.transfer.charge_applied === true;
         }
         // Otherwise, charge is pending user decision
         return null; // null means "to be determined"
@@ -193,14 +195,24 @@ const willChargeBeApplied = computed(() => {
 // Get the transfer impact message
 const transferImpactMessage = computed(() => {
     if (willChargeBeApplied.value === null) {
-        return {
-            text: 'Charge pending sender decision',
-            class: 'text-gray-600',
-            show: true
-        };
+        // Charge is pending sender's decision - show both possibilities
+        if (props.transferValue > 0) {
+            return {
+                text: `${formatCurrency(0)} or ${formatCurrency(props.transferValue)} (pending sender decision)`,
+                class: 'text-gray-600',
+                show: true
+            };
+        } else {
+            return {
+                text: `${formatCurrency(0)} (no chargeable items)`,
+                class: 'text-gray-600',
+                show: true
+            };
+        }
     } else if (willChargeBeApplied.value === false) {
+        // Show $0.00 to make it clear what the receiver will actually be charged
         return {
-            text: 'No charge will be applied',
+            text: `${formatCurrency(0)} (no charge will be applied)`,
             class: 'text-gray-600',
             show: true
         };
@@ -1780,11 +1792,24 @@ const getStatusColor = (status: string) => {
                                                 Return: {{ new Date(item.expected_return_at).toLocaleDateString() }}
                                             </div>
                                         </td>
-                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                                            {{ formatCurrency(item.source_item?.price || null) }}
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm" :class="willChargeBeApplied === false ? 'text-gray-400' : 'text-gray-900'">
+                                            <template v-if="willChargeBeApplied === false">
+                                                <span class="italic">—</span>
+                                            </template>
+                                            <template v-else>
+                                                {{ formatCurrency(item.source_item?.price || null) }}
+                                            </template>
                                         </td>
-                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                                            {{ formatCurrency(item.source_item?.price ? item.source_item.price * item.quantity : null) }}
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm" :class="willChargeBeApplied === false || item.transfer_type === 'loan' ? 'text-gray-400' : 'text-gray-900'">
+                                            <template v-if="willChargeBeApplied === false">
+                                                <span class="italic">Not charged</span>
+                                            </template>
+                                            <template v-else-if="item.transfer_type === 'loan'">
+                                                <span class="italic">Not charged</span>
+                                            </template>
+                                            <template v-else>
+                                                {{ formatCurrency(item.source_item?.price ? item.source_item.price * item.quantity : null) }}
+                                            </template>
                                         </td>
                                     </tr>
                                 </tbody>
@@ -1848,11 +1873,28 @@ const getStatusColor = (status: string) => {
                                     </div>
                                     <div>
                                         <span class="text-gray-500 text-xs">Unit Price</span>
-                                        <p class="font-medium text-gray-900">{{ formatCurrency(item.source_item?.price || null) }}</p>
+                                        <p class="font-medium" :class="willChargeBeApplied === false ? 'text-gray-400 italic' : 'text-gray-900'">
+                                            <template v-if="willChargeBeApplied === false">
+                                                —
+                                            </template>
+                                            <template v-else>
+                                                {{ formatCurrency(item.source_item?.price || null) }}
+                                            </template>
+                                        </p>
                                     </div>
                                     <div>
                                         <span class="text-gray-500 text-xs">Total</span>
-                                        <p class="font-medium text-gray-900">{{ formatCurrency(item.source_item?.price ? item.source_item.price * item.quantity : null) }}</p>
+                                        <p class="font-medium" :class="willChargeBeApplied === false || item.transfer_type === 'loan' ? 'text-gray-400 italic' : 'text-gray-900'">
+                                            <template v-if="willChargeBeApplied === false">
+                                                Not charged
+                                            </template>
+                                            <template v-else-if="item.transfer_type === 'loan'">
+                                                Not charged
+                                            </template>
+                                            <template v-else>
+                                                {{ formatCurrency(item.source_item?.price ? item.source_item.price * item.quantity : null) }}
+                                            </template>
+                                        </p>
                                     </div>
                                 </div>
                             </div>
