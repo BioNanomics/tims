@@ -91,7 +91,7 @@ class TrustInvitationController extends Controller
         $validated = $request->validate([
             'requesting_location_id' => 'required|exists:locations,id',
             'charge_setting' => 'required|in:always,ask,never',
-            'auto_approve_incoming' => 'required|boolean',
+            'allow_inventory_browsing' => 'required|boolean',
         ]);
 
         $requestingLocationId = $validated['requesting_location_id'];
@@ -140,7 +140,7 @@ class TrustInvitationController extends Controller
                 'invitation_token_id' => $invitationToken->id,
                 'status' => 'pending',
                 'requester_charge_setting' => $validated['charge_setting'],
-                'requester_auto_approve_incoming' => $validated['auto_approve_incoming'],
+                'requester_allow_inventory_browsing' => $validated['allow_inventory_browsing'],
             ]);
 
             // Increment the token's uses count
@@ -152,7 +152,7 @@ class TrustInvitationController extends Controller
             $trustRelationship->logAudit(
                 $request->user(),
                 $requestingLocation,
-                "Trust relationship requested via invitation token {$invitationToken->token}. Requester: {$requestingLocation->name}, Requested: {$invitingLocation->name}. Initial settings - Charge: {$validated['charge_setting']}, Auto-Approve: " . ($validated['auto_approve_incoming'] ? 'Yes' : 'No')
+                "Trust relationship requested via invitation token {$invitationToken->token}. Requester: {$requestingLocation->name}, Requested: {$invitingLocation->name}. Initial settings - Charge: {$validated['charge_setting']}, Allow Inventory Browsing: " . ($validated['allow_inventory_browsing'] ? 'Yes' : 'No')
             );
 
             return $trustRelationship;

@@ -34,7 +34,7 @@ const showSettingsModal = ref(false);
 const form = useForm({
     requesting_location_id: props.eligibleLocations.length === 1 ? props.eligibleLocations[0].id : '',
     charge_setting: 'ask' as 'always' | 'ask' | 'never',
-    auto_approve_incoming: false,
+    allow_inventory_browsing: false,
 });
 
 const openSettingsModal = () => {
@@ -215,22 +215,22 @@ const formatDate = (dateString: string) => {
                             <InputError :message="form.errors.charge_setting" class="mt-2" />
                         </div>
 
-                        <!-- Auto-approve Setting -->
+                        <!-- Allow Inventory Browsing Setting -->
                         <div>
                             <label class="flex items-start">
                                 <input
                                     type="checkbox"
-                                    v-model="form.auto_approve_incoming"
+                                    v-model="form.allow_inventory_browsing"
                                     class="mt-1 mr-3 rounded text-indigo-600 focus:ring-indigo-500"
                                 />
                                 <div>
-                                    <span class="text-sm font-medium text-gray-700">Auto-approve incoming transfers</span>
+                                    <span class="text-sm font-medium text-gray-700">Allow Inventory Browsing</span>
                                     <p class="text-xs text-gray-500">
-                                        Automatically approve transfer requests from {{ invitingLocation.name }} without requiring manual approval.
+                                        Allow {{ invitingLocation.name }} to browse your inventory in read-only mode. They will be able to view your items but cannot modify them.
                                     </p>
                                 </div>
                             </label>
-                            <InputError :message="form.errors.auto_approve_incoming" class="mt-2" />
+                            <InputError :message="form.errors.allow_inventory_browsing" class="mt-2" />
                         </div>
 
                         <div class="flex justify-end gap-3 pt-4 border-t">

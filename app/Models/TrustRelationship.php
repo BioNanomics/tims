@@ -105,7 +105,7 @@ class TrustRelationship extends Model
     /**
      * Approve the trust relationship with optional settings from the approver.
      *
-     * @param array $approverSettings Optional settings: charge_setting, auto_approve_incoming
+     * @param array $approverSettings Optional settings: charge_setting, allow_inventory_browsing
      */
     public function approve(array $approverSettings = []): void
     {
@@ -118,8 +118,8 @@ class TrustRelationship extends Model
         if (isset($approverSettings['charge_setting'])) {
             $updateData['requested_charge_setting'] = $approverSettings['charge_setting'];
         }
-        if (isset($approverSettings['auto_approve_incoming'])) {
-            $updateData['requested_auto_approve_incoming'] = $approverSettings['auto_approve_incoming'];
+        if (isset($approverSettings['allow_inventory_browsing'])) {
+            $updateData['requested_allow_inventory_browsing'] = $approverSettings['allow_inventory_browsing'];
         }
 
         $this->update($updateData);

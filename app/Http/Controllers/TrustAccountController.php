@@ -121,7 +121,6 @@ class TrustAccountController extends Controller
             'notes' => 'sometimes|nullable|string|max:1000',
             'charge_setting' => 'sometimes|in:always,ask,never',
             'allow_inventory_browsing' => 'sometimes|boolean',
-            'auto_approve_incoming' => 'sometimes|boolean',
         ]);
 
         $trustRelationship = $this->findActiveTrustRelationship($location, $trustedLocation);
@@ -139,11 +138,9 @@ class TrustAccountController extends Controller
 
         if ($isRequester) {
             $oldValues['requester_charge_setting'] = $trustRelationship->requester_charge_setting;
-            $oldValues['requester_auto_approve_incoming'] = $trustRelationship->requester_auto_approve_incoming;
             $oldValues['requester_allow_inventory_browsing'] = $trustRelationship->requester_allow_inventory_browsing;
         } else {
             $oldValues['requested_charge_setting'] = $trustRelationship->requested_charge_setting;
-            $oldValues['requested_auto_approve_incoming'] = $trustRelationship->requested_auto_approve_incoming;
             $oldValues['requested_allow_inventory_browsing'] = $trustRelationship->requested_allow_inventory_browsing;
         }
 
@@ -164,15 +161,6 @@ class TrustAccountController extends Controller
                 $updateData['requester_charge_setting'] = $validated['charge_setting'];
             } else {
                 $updateData['requested_charge_setting'] = $validated['charge_setting'];
-            }
-        }
-
-        // Update auto_approve_incoming setting based on which location this is
-        if (isset($validated['auto_approve_incoming'])) {
-            if ($isRequester) {
-                $updateData['requester_auto_approve_incoming'] = $validated['auto_approve_incoming'];
-            } else {
-                $updateData['requested_auto_approve_incoming'] = $validated['auto_approve_incoming'];
             }
         }
 

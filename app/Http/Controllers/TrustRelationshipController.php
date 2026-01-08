@@ -189,12 +189,12 @@ class TrustRelationshipController extends Controller
 
         $validated = $request->validate([
             'charge_setting' => 'required|in:always,ask,never',
-            'auto_approve_incoming' => 'required|boolean',
+            'allow_inventory_browsing' => 'required|boolean',
         ]);
 
         $trustRelationship->approve([
             'charge_setting' => $validated['charge_setting'],
-            'auto_approve_incoming' => $validated['auto_approve_incoming'],
+            'allow_inventory_browsing' => $validated['allow_inventory_browsing'],
         ]);
 
         // Log audit entry for approval
@@ -203,7 +203,7 @@ class TrustRelationshipController extends Controller
         $trustRelationship->logAudit(
             $request->user(),
             $requestedLocation,
-            "Trust relationship approved. Status: 'pending' → 'approved'. Approver settings - Charge: {$validated['charge_setting']}, Auto-Approve: " . ($validated['auto_approve_incoming'] ? 'Yes' : 'No') . ". Partner: {$requesterLocation->name}"
+            "Trust relationship approved. Status: 'pending' → 'approved'. Approver settings - Charge: {$validated['charge_setting']}, Allow Inventory Browsing: " . ($validated['allow_inventory_browsing'] ? 'Yes' : 'No') . ". Partner: {$requesterLocation->name}"
         );
 
         return back()->with('success', 'Trust request approved successfully.');

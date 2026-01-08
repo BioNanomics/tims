@@ -50,7 +50,7 @@ class TrustRelationshipTest extends TestCase
 
         $response = $this->actingAs($user)->patch(route('trust-relationships.approve', $trustRelationship), [
             'charge_setting' => 'ask',
-            'auto_approve_incoming' => false,
+            'allow_inventory_browsing' => false,
         ]);
 
         $response->assertRedirect();
@@ -341,7 +341,7 @@ class TrustRelationshipTest extends TestCase
 
         $response = $this->actingAs($user)->patch(route('trust-relationships.approve', $trustRelationship), [
             'charge_setting' => 'ask',
-            'auto_approve_incoming' => false,
+            'allow_inventory_browsing' => false,
         ]);
 
         $response->assertForbidden();
@@ -363,7 +363,7 @@ class TrustRelationshipTest extends TestCase
 
         $response = $this->actingAs($user)->patch(route('trust-relationships.approve', $trustRelationship), [
             'charge_setting' => 'ask',
-            'auto_approve_incoming' => false,
+            'allow_inventory_browsing' => false,
         ]);
 
         $response->assertForbidden();
@@ -817,7 +817,7 @@ class TrustRelationshipTest extends TestCase
         $response = $this->actingAs($requestingUser)->post(route('trust-invitations.request', $token->token), [
             'requesting_location_id' => $requestingLocation->id,
             'charge_setting' => 'ask',
-            'auto_approve_incoming' => false,
+            'allow_inventory_browsing' => false,
         ]);
 
         $response->assertRedirect(route('dashboard'));
@@ -896,7 +896,7 @@ class TrustRelationshipTest extends TestCase
         $response = $this->actingAs($user)->post(route('trust-invitations.request', $token->token), [
             'requesting_location_id' => $location->id,
             'charge_setting' => 'ask',
-            'auto_approve_incoming' => false,
+            'allow_inventory_browsing' => false,
         ]);
 
         $response->assertRedirect();
@@ -932,7 +932,7 @@ class TrustRelationshipTest extends TestCase
         $response = $this->actingAs($requestingUser)->post(route('trust-invitations.request', $token->token), [
             'requesting_location_id' => $requestingLocation->id,
             'charge_setting' => 'ask',
-            'auto_approve_incoming' => false,
+            'allow_inventory_browsing' => false,
         ]);
 
         $response->assertRedirect();
@@ -1126,7 +1126,7 @@ class TrustRelationshipTest extends TestCase
 
         $this->actingAs($user)->patch(route('trust-relationships.approve', $trustRelationship), [
             'charge_setting' => 'ask',
-            'auto_approve_incoming' => false,
+            'allow_inventory_browsing' => false,
         ]);
 
         // Verify audit log entry was created
@@ -1220,7 +1220,6 @@ class TrustRelationshipTest extends TestCase
             'emergency_override' => false,
             'requester_charge_setting' => 'ask',
             'requester_allow_inventory_browsing' => false,
-            'requester_auto_approve_incoming' => false,
         ]);
 
         $this->actingAs($user)->patch(
@@ -1233,7 +1232,6 @@ class TrustRelationshipTest extends TestCase
                 'notes' => 'Emergency override enabled',
                 'charge_setting' => 'always',
                 'allow_inventory_browsing' => true,
-                'auto_approve_incoming' => true,
             ]
         );
 
@@ -1267,7 +1265,6 @@ class TrustRelationshipTest extends TestCase
             'emergency_override' => false,
             'requester_charge_setting' => 'ask',
             'requester_allow_inventory_browsing' => false,
-            'requester_auto_approve_incoming' => false,
             'notes' => null,
         ]);
 
@@ -1281,7 +1278,6 @@ class TrustRelationshipTest extends TestCase
                 'notes' => 'Test notes',
                 'charge_setting' => 'never',
                 'allow_inventory_browsing' => true,
-                'auto_approve_incoming' => true,
             ]
         );
 
@@ -1289,7 +1285,6 @@ class TrustRelationshipTest extends TestCase
 
         // Verify all changes are tracked in the description
         $this->assertStringContainsString('Charge Setting', $auditEntry->description);
-        $this->assertStringContainsString('Auto-Approve Incoming Transfers', $auditEntry->description);
         $this->assertStringContainsString('Allow Inventory Browsing', $auditEntry->description);
         $this->assertStringContainsString('Emergency Override', $auditEntry->description);
         $this->assertStringContainsString('Notes', $auditEntry->description);
@@ -1313,7 +1308,7 @@ class TrustRelationshipTest extends TestCase
         $this->actingAs($requestingUser)->post(route('trust-invitations.request', $token->token), [
             'requesting_location_id' => $requestingLocation->id,
             'charge_setting' => 'ask',
-            'auto_approve_incoming' => false,
+            'allow_inventory_browsing' => false,
         ]);
 
         $trustRelationship = TrustRelationship::where('requester_location_id', $requestingLocation->id)
