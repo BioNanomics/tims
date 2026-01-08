@@ -321,6 +321,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('locations.transfers.index');
     Route::get('/locations/{location}/transfers/create', [TransferController::class, 'create'])
         ->name('locations.transfers.create');
+    Route::get('/locations/{location}/transfers/location-data', [TransferController::class, 'getLocationData'])
+        ->name('locations.transfers.location-data');
     Route::get('/locations/{location}/transfers/join', [TransferController::class, 'showJoinForm'])
         ->name('locations.transfers.join');
     Route::get('/locations/{location}/transfers/items-from/{sourceLocation}', [TransferController::class, 'getItemsFromLocation'])

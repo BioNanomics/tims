@@ -59,10 +59,16 @@ interface SelectedItem {
     expected_return_at: string;
 }
 
+interface EligibleLocation {
+    id: number;
+    name: string;
+}
+
 const props = defineProps<{
     location: Location;
     items: Item[];
     trustedLocations: TrustedLocation[];
+    eligibleLocations: EligibleLocation[];
     preselectedItemId?: number | null;
     // For incoming transfer pre-selection (from trusted inventory browsing)
     preselectedDirection?: 'incoming' | null;
@@ -73,6 +79,9 @@ const props = defineProps<{
 // Track available items based on direction
 const availableItems = ref<Item[]>(props.items);
 const loadingItems = ref(false);
+
+// Track trusted locations (can change when location changes)
+const trustedLocations = ref<TrustedLocation[]>(props.trustedLocations);
 
 // Convert items to SearchableOption format with all vendor item numbers
 const searchableItems = computed<SearchableOption[]>(() => {
@@ -175,7 +184,7 @@ const validationAdjustedItems = ref<string[]>([]);
 
 const selectedTrustedLocation = computed(() => {
     if (!form.other_location_id) return null;
-    return props.trustedLocations.find(loc => loc.id === Number(form.other_location_id));
+    return trustedLocations.value.find(loc => loc.id === Number(form.other_location_id));
 });
 
 // Get the sender's charge setting based on transfer direction
@@ -293,6 +302,12 @@ const shouldShowRunningTotal = computed(() => {
            selectedItemsTotal.value > 0;
 });
 
+// Selected location for multi-location users (defaults to route location)
+const selectedLocationId = ref<number>(props.location.id);
+
+// Show location selector only if user has 2+ eligible locations
+const showLocationSelector = computed(() => props.eligibleLocations.length >= 2);
+
 // Determine initial direction: incoming pre-selection takes precedence, then outgoing pre-selection, default to incoming
 const initialDirection = props.preselectedDirection ?? (props.preselectedItemId ? 'outgoing' : 'incoming');
 // For outgoing, use preselectedItemId; for incoming, we'll set the item after items are loaded
@@ -301,6 +316,7 @@ const initialItemId = props.preselectedItemId ? String(props.preselectedItemId) 
 const initialOtherLocationId = props.preselectedOtherLocationId ? String(props.preselectedOtherLocationId) : '';
 
 const form = useForm({
+    selected_location_id: selectedLocationId.value,
     direction: initialDirection as 'outgoing' | 'incoming',
     other_location_id: initialOtherLocationId,
     use_pairing_code: false,
@@ -325,10 +341,13 @@ const form = useForm({
 });
 
 // Check if there are any trusted locations
-const hasTrustedLocations = computed(() => props.trustedLocations.length > 0);
+const hasTrustedLocations = computed(() => trustedLocations.value.length > 0);
 
 // Track if we've applied the preselected source item (to avoid resetting it)
 const hasAppliedPreselectedSourceItem = ref(false);
+
+// Store initial items for reuse when switching back to outgoing
+const initialItems = ref<Item[]>(props.items);
 
 // Watch for direction or location changes to load appropriate items
 watch([() => form.direction, () => form.other_location_id, () => form.use_pairing_code], async ([direction, otherLocationId, usePairingCode]) => {
@@ -339,18 +358,19 @@ watch([() => form.direction, () => form.other_location_id, () => form.use_pairin
     }
 
     if (usePairingCode) {
-        // For pairing code transfers, use our items for outgoing, empty for incoming
-        availableItems.value = direction === 'outgoing' ? props.items : [];
+        // For pairing code transfers, use current location's items for outgoing, empty for incoming
+        // Use initialItems which gets updated when location changes
+        availableItems.value = direction === 'outgoing' ? initialItems.value : [];
     } else if (direction === 'outgoing') {
-        // Outgoing: use our location's items
-        availableItems.value = props.items;
+        // Outgoing: use current location's items
+        availableItems.value = initialItems.value;
     } else if (direction === 'incoming' && otherLocationId) {
         // Incoming from trusted location: fetch items from the source location
         loadingItems.value = true;
         try {
             const response = await fetch(
                 route('locations.transfers.items-from', {
-                    location: props.location.id,
+                    location: selectedLocationId.value,
                     sourceLocation: otherLocationId,
                 })
             );
@@ -382,6 +402,66 @@ watch([() => form.direction, () => form.other_location_id, () => form.use_pairin
         availableItems.value = [];
     }
 }, { immediate: true });
+
+// Watch for selected location changes (for multi-location users)
+// Fetch new location data via API to preserve form state
+watch(selectedLocationId, async (newLocationId, oldLocationId) => {
+    // Only fetch if the location actually changed and it's not the initial load
+    if (newLocationId !== oldLocationId && oldLocationId !== undefined) {
+        loadingItems.value = true;
+        try {
+            const response = await fetch(
+                route('locations.transfers.location-data', { location: newLocationId })
+            );
+            if (response.ok) {
+                const data = await response.json();
+
+                // Update trusted locations for the new location
+                trustedLocations.value = data.trustedLocations;
+
+                // Update initial items (used for outgoing transfers)
+                initialItems.value = data.items;
+
+                // Update items based on current direction
+                if (form.use_pairing_code) {
+                    // For pairing code transfers, use new location's items for outgoing, empty for incoming
+                    availableItems.value = form.direction === 'outgoing' ? data.items : [];
+                } else if (form.direction === 'outgoing') {
+                    // Outgoing: use new location's items
+                    availableItems.value = data.items;
+                } else if (form.direction === 'incoming' && form.other_location_id) {
+                    // Incoming: need to fetch items from the source location
+                    // This will be handled by the existing watcher on direction/other_location_id
+                    // For now, just clear items and let the watcher refetch
+                    availableItems.value = [];
+                } else {
+                    availableItems.value = [];
+                }
+
+                // Update form's selected_location_id
+                form.selected_location_id = newLocationId;
+
+                // Note: We intentionally do NOT reset:
+                // - form.direction (incoming/outgoing)
+                // - form.use_pairing_code (trusted vs pairing code)
+                // - selectedItems (user's selected items)
+                // - form.other_location_id (selected destination/source)
+                // - Any other form fields
+                // This preserves the user's work when switching locations
+            } else {
+                console.error('Failed to fetch location data');
+                availableItems.value = [];
+                trustedLocations.value = [];
+            }
+        } catch (error) {
+            console.error('Error fetching location data:', error);
+            availableItems.value = [];
+            trustedLocations.value = [];
+        } finally {
+            loadingItems.value = false;
+        }
+    }
+});
 
 // Reset location when switching to pairing code mode
 watch(() => form.use_pairing_code, (usePairingCode) => {
@@ -779,6 +859,24 @@ const handleValidationCancel = () => {
                                 </div>
                                 <p v-if="!hasTrustedLocations" class="mt-2 text-sm text-gray-500">
                                     No trusted locations available. Use pairing code to transfer with any location.
+                                </p>
+                            </div>
+
+                            <!-- Initiating Location Selection (for multi-location users) -->
+                            <div v-if="showLocationSelector">
+                                <InputLabel for="selected_location_id" value="Initiating Location *" />
+                                <select
+                                    id="selected_location_id"
+                                    v-model="selectedLocationId"
+                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                    required
+                                >
+                                    <option v-for="loc in eligibleLocations" :key="loc.id" :value="loc.id">
+                                        {{ loc.name }}
+                                    </option>
+                                </select>
+                                <p class="mt-1 text-sm text-gray-500">
+                                    Select which of your locations should initiate this transfer
                                 </p>
                             </div>
 

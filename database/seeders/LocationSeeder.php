@@ -51,6 +51,10 @@ class LocationSeeder extends Seeder
         $supplier->addUser($supplyInvMgr, 'inventory_manager');
         $supplier->addUser($supplyMember, 'member');
 
+        // Add multi-location user to Central Supply
+        $multiLocationUser = User::where('email', 'multi-location@tims.local')->first();
+        $supplier->addUser($multiLocationUser, 'inventory_manager');
+
         // =====================================================
         // ASSIGN USERS TO TEAM ALPHA
         // =====================================================
@@ -68,6 +72,9 @@ class LocationSeeder extends Seeder
         $teamAlpha->addUser($alphaMember, 'member');
         $teamAlpha->addUser($alphaMember2, 'member');
 
+        // Add multi-location user to Team Alpha
+        $teamAlpha->addUser($multiLocationUser, 'inventory_manager');
+
         // =====================================================
         // ASSIGN USERS TO TEAM BETA
         // =====================================================
@@ -84,6 +91,9 @@ class LocationSeeder extends Seeder
         $teamBeta->addUser($betaInvMgr2, 'inventory_manager');
         $teamBeta->addUser($betaMember, 'member');
         $teamBeta->addUser($betaMember2, 'member');
+
+        // Add multi-location user to Team Beta
+        $teamBeta->addUser($multiLocationUser, 'inventory_manager');
     }
 }
 

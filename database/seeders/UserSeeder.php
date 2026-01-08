@@ -31,6 +31,18 @@ class UserSeeder extends Seeder
         ]);
 
         // =====================================================
+        // MULTI-LOCATION USER
+        // =====================================================
+        // User with inventory_manager role at multiple locations
+        // (for testing location selector dropdown)
+        User::create([
+            'name' => 'Multi-Location Manager',
+            'email' => 'multi-location@tims.local',
+            'password' => Hash::make('password'),
+            'email_verified_at' => now(),
+        ]);
+
+        // =====================================================
         // CENTRAL SUPPLY USERS
         // =====================================================
         // Admin

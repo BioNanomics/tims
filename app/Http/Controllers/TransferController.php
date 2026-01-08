@@ -102,11 +102,106 @@ class TransferController extends Controller
     }
 
     /**
+     * Get location-specific data for transfer creation (items and trusted locations).
+     * Used when switching locations in the transfer creation form.
+     */
+    public function getLocationData(Request $request, Location $location): \Illuminate\Http\JsonResponse
+    {
+        Gate::authorize('manageInventory', $location);
+
+        // Get items from this location (for outgoing transfers) with vendor relationships
+        // Eager load relationships needed for available_quantity calculation to prevent N+1 queries
+        $items = $location->items()
+            ->with([
+                'vendors',
+                'activeCheckouts',
+                'outgoingTransferItems' => function ($query) {
+                    $query->whereHas('transfer', function ($q) {
+                        $q->whereIn('status', ['pending', 'approved']);
+                    })
+                    ->where(function ($q) {
+                        $q->where('transfer_type', 'permanent')
+                          ->orWhere(function ($subQ) {
+                              $subQ->where('transfer_type', 'loan')
+                                   ->whereNull('actual_return_at');
+                          });
+                    })
+                    ->with('transfer:id,status');
+                }
+            ])
+            ->orderBy('name')
+            ->get();
+
+        // Get trusted locations (where we can send/request transfers with auto-approval)
+        // Include charge settings for each relationship
+        $outgoingTrustRelationships = $location->outgoingTrustRequests()
+            ->where('status', 'approved')
+            ->with('requestedLocation')
+            ->get();
+
+        $incomingTrustRelationships = $location->incomingTrustRequests()
+            ->where('status', 'approved')
+            ->with('requesterLocation')
+            ->get();
+
+        // Build trusted locations array with their charge settings
+        $trustedLocationsData = [];
+
+        foreach ($outgoingTrustRelationships as $rel) {
+            $otherLocationId = $rel->requested_location_id;
+            $trustedLocationsData[$otherLocationId] = [
+                'id' => $rel->requestedLocation->id,
+                'name' => $rel->requestedLocation->name,
+                'charge_setting' => $rel->getChargeSettingForSender($otherLocationId),
+                'current_location_charge_setting' => $rel->getChargeSettingForSender($location->id),
+            ];
+        }
+
+        foreach ($incomingTrustRelationships as $rel) {
+            $otherLocationId = $rel->requester_location_id;
+            if (!isset($trustedLocationsData[$otherLocationId])) {
+                $trustedLocationsData[$otherLocationId] = [
+                    'id' => $rel->requesterLocation->id,
+                    'name' => $rel->requesterLocation->name,
+                    'charge_setting' => $rel->getChargeSettingForSender($otherLocationId),
+                    'current_location_charge_setting' => $rel->getChargeSettingForSender($location->id),
+                ];
+            }
+        }
+
+        $trustedLocations = array_values($trustedLocationsData);
+
+        return response()->json([
+            'location' => [
+                'id' => $location->id,
+                'name' => $location->name,
+            ],
+            'items' => $items,
+            'trustedLocations' => $trustedLocations,
+        ]);
+    }
+
+    /**
      * Show the form for creating a new transfer.
      */
     public function create(Request $request, Location $location): Response
     {
         Gate::authorize('manageInventory', $location);
+
+        // Get all locations where the user has inventory_manager or admin role
+        // This allows users to select which location should initiate the transfer
+        $eligibleLocations = $request->user()->locations()
+            ->wherePivotIn('role', ['admin', 'inventory_manager'])
+            ->wherePivotNull('suspended_at')
+            ->select(['locations.id', 'locations.name'])
+            ->orderBy('name')
+            ->get()
+            ->map(fn($loc) => [
+                'id' => $loc->id,
+                'name' => $loc->name,
+            ])
+            ->values()
+            ->toArray();
 
         // Get items from this location (for outgoing transfers) with vendor relationships
         // Eager load relationships needed for available_quantity calculation to prevent N+1 queries
@@ -214,6 +309,7 @@ class TransferController extends Controller
             'location' => $location,
             'items' => $items,
             'trustedLocations' => $trustedLocations,
+            'eligibleLocations' => $eligibleLocations,
             'preselectedItemId' => $preselectedItemId,
             // For incoming transfer pre-selection
             'preselectedDirection' => $preselectedDirection,
@@ -293,6 +389,17 @@ class TransferController extends Controller
     {
         Gate::authorize('manageInventory', $location);
 
+        // Validate and use selected_location_id if provided (for multi-location users)
+        $selectedLocationId = $request->input('selected_location_id', $location->id);
+
+        // Verify the user has permission to create transfers from the selected location
+        if ($selectedLocationId != $location->id) {
+            $selectedLocation = Location::findOrFail($selectedLocationId);
+            Gate::authorize('manageInventory', $selectedLocation);
+            // Use the selected location for the transfer
+            $location = $selectedLocation;
+        }
+
         $isAdHoc = $request->boolean('use_pairing_code');
         $isMultiItem = $request->has('items') && is_array($request->input('items'));
         $usedLegacyFormat = !$isMultiItem && ($request->has('item_id') || $request->has('quantity'));
@@ -302,6 +409,7 @@ class TransferController extends Controller
             // Ad-hoc transfer - no destination/source location required
             if ($isMultiItem) {
                 $rules = [
+                    'selected_location_id' => 'nullable|exists:locations,id',
                     'direction' => 'required|in:outgoing,incoming',
                     'use_pairing_code' => 'required|boolean',
                     'items' => [
@@ -325,6 +433,7 @@ class TransferController extends Controller
                 $validated = $request->validate($rules);
             } else {
                 $validated = $request->validate([
+                    'selected_location_id' => 'nullable|exists:locations,id',
                     'direction' => 'required|in:outgoing,incoming',
                     'use_pairing_code' => 'required|boolean',
                     'item_id' => 'required_if:direction,outgoing|nullable|exists:items,id',
@@ -347,6 +456,7 @@ class TransferController extends Controller
             // Trusted transfer - destination/source required
             if ($isMultiItem) {
                 $rules = [
+                    'selected_location_id' => 'nullable|exists:locations,id',
                     'direction' => 'required|in:outgoing,incoming',
                     'other_location_id' => 'required|exists:locations,id|different:' . $location->id,
                     'items' => 'required|array|min:1',
@@ -372,6 +482,7 @@ class TransferController extends Controller
                 ];
             } else {
                 $rules = [
+                    'selected_location_id' => 'nullable|exists:locations,id',
                     'direction' => 'required|in:outgoing,incoming',
                     'other_location_id' => 'required|exists:locations,id|different:' . $location->id,
                     'item_id' => 'required|exists:items,id',
