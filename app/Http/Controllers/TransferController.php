@@ -177,7 +177,9 @@ class TransferController extends Controller
                 'name' => $location->name,
             ],
             'items' => $items,
-            'trustedLocations' => $trustedLocations,
+            // Use distinct key name to match the Inertia prop naming convention
+            // This avoids confusion with the navigation's trustedLocations (browsing permissions)
+            'trustedPartnersForTransfer' => $trustedLocations,
         ]);
     }
 
@@ -290,17 +292,70 @@ class TransferController extends Controller
         $preselectedDirection = null;
         $preselectedOtherLocationId = null;
         $preselectedSourceItemId = null;
+        $preselectedSourceLocation = null;
+        $filteredEligibleLocations = $eligibleLocations;
 
         if ($request->query('direction') === 'incoming' && $request->has('other_location_id')) {
             $otherLocationId = (int) $request->query('other_location_id');
-            // Verify the other location is a trusted location
-            if (isset($trustedLocationsData[$otherLocationId])) {
-                $preselectedDirection = 'incoming';
-                $preselectedOtherLocationId = $otherLocationId;
 
-                // Pre-select the source item if provided
-                if ($request->has('item_id')) {
-                    $preselectedSourceItemId = (int) $request->query('item_id');
+            // Find the source location
+            $sourceLocation = Location::find($otherLocationId);
+
+            if ($sourceLocation) {
+                // Find which of the user's eligible locations have a trust relationship with the source location
+                $eligibleLocationIds = collect($eligibleLocations)->pluck('id')->toArray();
+
+                // Query for trust relationships between source location and eligible locations
+                $trustRelationships = \App\Models\TrustRelationship::where('status', 'approved')
+                    ->where(function ($query) use ($otherLocationId, $eligibleLocationIds) {
+                        $query->where(function ($q) use ($otherLocationId, $eligibleLocationIds) {
+                            // Source is requester, eligible location is requested
+                            $q->where('requester_location_id', $otherLocationId)
+                              ->whereIn('requested_location_id', $eligibleLocationIds);
+                        })->orWhere(function ($q) use ($otherLocationId, $eligibleLocationIds) {
+                            // Source is requested, eligible location is requester
+                            $q->where('requested_location_id', $otherLocationId)
+                              ->whereIn('requester_location_id', $eligibleLocationIds);
+                        });
+                    })
+                    ->get();
+
+                // Build a set of eligible location IDs that have trust with source
+                $trustedEligibleLocationIds = [];
+                foreach ($trustRelationships as $rel) {
+                    if ($rel->requester_location_id == $otherLocationId) {
+                        $trustedEligibleLocationIds[] = $rel->requested_location_id;
+                    } else {
+                        $trustedEligibleLocationIds[] = $rel->requester_location_id;
+                    }
+                }
+
+                // If there are eligible locations with trust relationship
+                if (!empty($trustedEligibleLocationIds)) {
+                    $preselectedDirection = 'incoming';
+                    $preselectedOtherLocationId = $otherLocationId;
+
+                    // Get the charge setting for the source location
+                    // Find a trust relationship to get the charge setting
+                    $sampleTrustRel = $trustRelationships->first();
+                    $sourceChargesSetting = $sampleTrustRel->getChargeSettingForSender($otherLocationId);
+
+                    $preselectedSourceLocation = [
+                        'id' => $sourceLocation->id,
+                        'name' => $sourceLocation->name,
+                        'charge_setting' => $sourceChargesSetting,
+                    ];
+
+                    // Filter eligible locations to only those with trust relationship
+                    $filteredEligibleLocations = array_filter($eligibleLocations, function ($loc) use ($trustedEligibleLocationIds) {
+                        return in_array($loc['id'], $trustedEligibleLocationIds);
+                    });
+                    $filteredEligibleLocations = array_values($filteredEligibleLocations);
+
+                    // Pre-select the source item if provided
+                    if ($request->has('item_id')) {
+                        $preselectedSourceItemId = (int) $request->query('item_id');
+                    }
                 }
             }
         }
@@ -308,13 +363,16 @@ class TransferController extends Controller
         return Inertia::render('Locations/Transfers/Create', [
             'location' => $location,
             'items' => $items,
-            'trustedLocations' => $trustedLocations,
-            'eligibleLocations' => $eligibleLocations,
+            // Use distinct prop name to avoid overwriting the shared 'trustedLocations' prop
+            // from HandleInertiaRequests middleware (which is for navigation browsing permissions)
+            'trustedPartnersForTransfer' => $trustedLocations,
+            'eligibleLocations' => $filteredEligibleLocations,
             'preselectedItemId' => $preselectedItemId,
             // For incoming transfer pre-selection
             'preselectedDirection' => $preselectedDirection,
             'preselectedOtherLocationId' => $preselectedOtherLocationId,
             'preselectedSourceItemId' => $preselectedSourceItemId,
+            'preselectedSourceLocation' => $preselectedSourceLocation,
         ]);
     }
 
@@ -535,6 +593,13 @@ class TransferController extends Controller
                 // Ad-hoc transfer with pairing code
                 $pairingCode = Transfer::generatePairingCode();
 
+                // Use selected_location_id if provided (for multi-location users), otherwise use route location
+                $initiatingLocationId = $validated['selected_location_id'] ?? $location->id;
+                $initiatingLocation = $initiatingLocationId === $location->id ? $location : Location::findOrFail($initiatingLocationId);
+
+                // Verify user has permission to manage inventory at the initiating location
+                Gate::authorize('manageInventory', $initiatingLocation);
+
                 if ($validated['direction'] === 'outgoing') {
                     // Sender-initiated: we are source, destination unknown
                     // Validate all items first
@@ -549,7 +614,7 @@ class TransferController extends Controller
                         $itemIdKey = $usedLegacyFormat ? 'item_id' : "items.{$index}.item_id";
                         $quantityKey = $usedLegacyFormat ? 'quantity' : "items.{$index}.quantity";
 
-                        if ($item->location_id !== $location->id) {
+                        if ($item->location_id !== $initiatingLocationId) {
                             DB::rollBack();
                             return back()->withErrors([$itemIdKey => "Item '{$item->name}' does not belong to this location."]);
                         }
@@ -572,7 +637,7 @@ class TransferController extends Controller
                     }
 
                     $transfer = Transfer::create([
-                        'source_location_id' => $location->id,
+                        'source_location_id' => $initiatingLocationId,
                         'destination_location_id' => null, // Will be set when receiver joins
                         'status' => 'pending',
                         'quantity_requested' => $totalQuantity, // Total across all items (for backward compat)
@@ -616,7 +681,7 @@ class TransferController extends Controller
                     // Can't select items since source is unknown
                     $transfer = Transfer::create([
                         'source_location_id' => null, // Will be set when sender joins
-                        'destination_location_id' => $location->id,
+                        'destination_location_id' => $initiatingLocationId,
                         'status' => 'pending',
                         'quantity_requested' => 0, // Will be set when sender joins with items
                         'requested_by_user_id' => $request->user()->id,
@@ -633,16 +698,23 @@ class TransferController extends Controller
                 }
             } else {
                 // Trusted transfer with known location
+                // Use selected_location_id if provided (for multi-location users), otherwise use route location
+                $initiatingLocationId = (int) ($validated['selected_location_id'] ?? $location->id);
+                $initiatingLocation = $initiatingLocationId === $location->id ? $location : Location::findOrFail($initiatingLocationId);
+
+                // Verify user has permission to manage inventory at the initiating location
+                Gate::authorize('manageInventory', $initiatingLocation);
+
                 if ($validated['direction'] === 'outgoing') {
-                    $sourceLocationId = $location->id;
-                    $destinationLocationId = $validated['other_location_id'];
-                    $sourceLocation = $location;
+                    $sourceLocationId = $initiatingLocationId;
+                    $destinationLocationId = (int) $validated['other_location_id'];
+                    $sourceLocation = $initiatingLocation;
                     $destinationLocation = Location::findOrFail($destinationLocationId);
                 } else {
-                    $sourceLocationId = $validated['other_location_id'];
-                    $destinationLocationId = $location->id;
+                    $sourceLocationId = (int) $validated['other_location_id'];
+                    $destinationLocationId = $initiatingLocationId;
                     $sourceLocation = Location::findOrFail($sourceLocationId);
-                    $destinationLocation = $location;
+                    $destinationLocation = $initiatingLocation;
                 }
 
                 // Validate all items first
