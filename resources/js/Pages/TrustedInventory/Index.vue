@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, router } from '@inertiajs/vue3';
+import { Head, router, Link } from '@inertiajs/vue3';
 import { ref, watch, computed } from 'vue';
 import CategoryTreeSelect, { type CategoryWithHierarchy } from '@/Components/CategoryTreeSelect.vue';
 import PullToRefresh from '@/Components/PullToRefresh.vue';
 import { decimalToFraction } from '@/Utils/fractionUtils';
+
+interface CurrentUserLocation {
+    id: number;
+    name: string;
+}
 
 interface ItemCategory {
     id: number;
@@ -91,7 +96,22 @@ const props = defineProps<{
     customFieldDefinitions: CustomFieldDefinition[];
     totalCount: number;
     filteredCount: number;
+    // For initiating transfers from trusted inventory
+    currentUserLocations?: CurrentUserLocation[];
+    canInitiateTransfer?: boolean;
 }>();
+
+// Get the transfer URL for a given item
+// If user has multiple locations with trust, use the first one (most common case)
+// Future enhancement: allow location selection if multiple locations available
+const getTransferUrl = (itemId: number): string | null => {
+    if (!props.canInitiateTransfer || !props.currentUserLocations?.length) {
+        return null;
+    }
+    const userLocation = props.currentUserLocations[0];
+    return route('locations.transfers.create', userLocation.id) +
+        `?direction=incoming&other_location_id=${props.trustedLocation.id}&item_id=${itemId}`;
+};
 
 // Initialize filter values from props
 const searchQuery = ref(props.filters.search || '');
@@ -915,6 +935,7 @@ const hasCustomFieldValue = (value: any): boolean => {
                                             <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Price</th>
                                             <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Quantity</th>
                                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Type</th>
+                                            <th v-if="canInitiateTransfer" class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
                                         </tr>
                                     </thead>
                                     <tbody class="bg-white divide-y divide-gray-200">
@@ -963,6 +984,18 @@ const hasCustomFieldValue = (value: any): boolean => {
                                                 >
                                                     {{ item.consumable ? 'Consumable' : 'Non-Consumable' }}
                                                 </span>
+                                            </td>
+                                            <td v-if="canInitiateTransfer" class="px-6 py-4 whitespace-nowrap text-right">
+                                                <Link
+                                                    :href="getTransferUrl(item.id) ?? '#'"
+                                                    class="inline-flex items-center justify-center rounded-md border border-gray-300 bg-white px-3 py-1.5 min-h-[36px] text-xs font-medium text-gray-700 shadow-sm transition duration-150 ease-in-out hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                                                    :aria-label="`Initiate transfer for ${item.name}`"
+                                                >
+                                                    <svg class="h-4 w-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                                                    </svg>
+                                                    Initiate Transfer
+                                                </Link>
                                             </td>
                                         </tr>
                                     </tbody>
@@ -1032,6 +1065,20 @@ const hasCustomFieldValue = (value: any): boolean => {
                                                 </span>
                                             </p>
                                         </div>
+                                    </div>
+
+                                    <!-- Initiate Transfer Button (Mobile) -->
+                                    <div v-if="canInitiateTransfer" class="mt-3 pt-3 border-t border-gray-100">
+                                        <Link
+                                            :href="getTransferUrl(item.id) ?? '#'"
+                                            class="w-full inline-flex items-center justify-center rounded-md border border-gray-300 bg-white px-4 py-2 min-h-[44px] text-sm font-medium text-gray-700 shadow-sm transition duration-150 ease-in-out hover:bg-gray-50 active:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                                            :aria-label="`Initiate transfer for ${item.name}`"
+                                        >
+                                            <svg class="h-4 w-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                                            </svg>
+                                            Initiate Transfer
+                                        </Link>
                                     </div>
                                 </div>
                             </div>

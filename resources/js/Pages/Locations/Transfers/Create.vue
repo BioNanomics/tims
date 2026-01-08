@@ -64,6 +64,10 @@ const props = defineProps<{
     items: Item[];
     trustedLocations: TrustedLocation[];
     preselectedItemId?: number | null;
+    // For incoming transfer pre-selection (from trusted inventory browsing)
+    preselectedDirection?: 'incoming' | null;
+    preselectedOtherLocationId?: number | null;
+    preselectedSourceItemId?: number | null;
 }>();
 
 // Track available items based on direction
@@ -289,13 +293,16 @@ const shouldShowRunningTotal = computed(() => {
            selectedItemsTotal.value > 0;
 });
 
-// If we have a preselected item, default to outgoing direction
-const initialDirection = props.preselectedItemId ? 'outgoing' : 'incoming';
+// Determine initial direction: incoming pre-selection takes precedence, then outgoing pre-selection, default to incoming
+const initialDirection = props.preselectedDirection ?? (props.preselectedItemId ? 'outgoing' : 'incoming');
+// For outgoing, use preselectedItemId; for incoming, we'll set the item after items are loaded
 const initialItemId = props.preselectedItemId ? String(props.preselectedItemId) : '';
+// Pre-select the other location for incoming transfers
+const initialOtherLocationId = props.preselectedOtherLocationId ? String(props.preselectedOtherLocationId) : '';
 
 const form = useForm({
     direction: initialDirection as 'outgoing' | 'incoming',
-    other_location_id: '',
+    other_location_id: initialOtherLocationId,
     use_pairing_code: false,
     item_id: initialItemId, // Legacy single-item support
     items: [] as { item_id: number; quantity: number }[], // Multi-item support
@@ -320,10 +327,14 @@ const form = useForm({
 // Check if there are any trusted locations
 const hasTrustedLocations = computed(() => props.trustedLocations.length > 0);
 
+// Track if we've applied the preselected source item (to avoid resetting it)
+const hasAppliedPreselectedSourceItem = ref(false);
+
 // Watch for direction or location changes to load appropriate items
 watch([() => form.direction, () => form.other_location_id, () => form.use_pairing_code], async ([direction, otherLocationId, usePairingCode]) => {
-    // Only reset item if not preselected
-    if (!props.preselectedItemId) {
+    // Only reset item if not preselected (outgoing) and not a preselected incoming transfer
+    const isPreselectedIncoming = props.preselectedDirection === 'incoming' && props.preselectedSourceItemId;
+    if (!props.preselectedItemId && !(isPreselectedIncoming && !hasAppliedPreselectedSourceItem.value)) {
         form.item_id = '';
     }
 
@@ -344,7 +355,20 @@ watch([() => form.direction, () => form.other_location_id, () => form.use_pairin
                 })
             );
             if (response.ok) {
-                availableItems.value = await response.json();
+                const fetchedItems = await response.json();
+                availableItems.value = fetchedItems;
+
+                // Apply preselected source item if this is the preselected location
+                if (props.preselectedSourceItemId &&
+                    props.preselectedOtherLocationId === Number(otherLocationId) &&
+                    !hasAppliedPreselectedSourceItem.value) {
+                    // Verify the item exists in the fetched items
+                    const preselectedItem = fetchedItems.find((item: Item) => item.id === props.preselectedSourceItemId);
+                    if (preselectedItem) {
+                        currentItemId.value = props.preselectedSourceItemId;
+                        hasAppliedPreselectedSourceItem.value = true;
+                    }
+                }
             } else {
                 availableItems.value = [];
             }
@@ -357,7 +381,7 @@ watch([() => form.direction, () => form.other_location_id, () => form.use_pairin
     } else {
         availableItems.value = [];
     }
-});
+}, { immediate: true });
 
 // Reset location when switching to pairing code mode
 watch(() => form.use_pairing_code, (usePairingCode) => {

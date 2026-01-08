@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Category;
 use App\Models\Location;
 use App\Models\StorageLocation;
+use App\Models\TrustRelationship;
 use App\Support\FractionParser;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -19,6 +20,10 @@ class TrustedInventoryController extends Controller
     public function index(Request $request, Location $trustedLocation): Response
     {
         Gate::authorize('browseInventory', $trustedLocation);
+
+        // Get user's locations that have an active trust relationship with the trusted location
+        $user = $request->user();
+        $currentUserLocations = $this->getUserLocationsWithTrust($user, $trustedLocation);
 
         // Eager load relationships needed for display
         $query = $trustedLocation->items()->with([
@@ -324,6 +329,9 @@ class TrustedInventoryController extends Controller
             'customFieldDefinitions' => array_values($allCustomFields),
             'totalCount' => $totalCount,
             'filteredCount' => $filteredCount,
+            // For initiating transfers from trusted inventory
+            'currentUserLocations' => $currentUserLocations,
+            'canInitiateTransfer' => count($currentUserLocations) > 0,
         ]);
     }
 
@@ -369,6 +377,52 @@ class TrustedInventoryController extends Controller
                 'full_path' => implode(' > ', array_reverse($pathParts)),
             ];
         })->sortBy('full_path')->values();
+    }
+
+    /**
+     * Get user's locations that have an active trust relationship with the trusted location.
+     *
+     * @param  \App\Models\User  $user
+     * @param  \App\Models\Location  $trustedLocation
+     * @return array<int, array{id: int, name: string}>
+     */
+    private function getUserLocationsWithTrust($user, Location $trustedLocation): array
+    {
+        if (!$user) {
+            return [];
+        }
+
+        // Get user's locations where they have at least inventory_manager role
+        $userLocations = $user->locations()
+            ->wherePivotIn('role', ['owner', 'co_owner', 'admin', 'inventory_manager'])
+            ->get();
+
+        $result = [];
+
+        foreach ($userLocations as $location) {
+            // Check if there's an active trust relationship between this location and the trusted location
+            $hasTrust = TrustRelationship::where('status', 'approved')
+                ->whereNull('revoked_at')
+                ->where(function ($query) use ($location, $trustedLocation) {
+                    $query->where(function ($q) use ($location, $trustedLocation) {
+                        $q->where('requester_location_id', $location->id)
+                            ->where('requested_location_id', $trustedLocation->id);
+                    })->orWhere(function ($q) use ($location, $trustedLocation) {
+                        $q->where('requester_location_id', $trustedLocation->id)
+                            ->where('requested_location_id', $location->id);
+                    });
+                })
+                ->exists();
+
+            if ($hasTrust) {
+                $result[] = [
+                    'id' => $location->id,
+                    'name' => $location->name,
+                ];
+            }
+        }
+
+        return $result;
     }
 }
 

@@ -181,13 +181,32 @@ class TransferController extends Controller
         // Instead, each trusted location has its own current_location_charge_setting
         // This allows different charge settings for different destination locations
 
-        // Check for pre-selected item (when coming from item show page)
+        // Check for pre-selected item (when coming from item show page - outgoing transfer)
         $preselectedItemId = null;
-        if ($request->has('item_id')) {
+        if ($request->has('item_id') && !$request->has('direction')) {
             $itemId = (int) $request->query('item_id');
             // Verify the item belongs to this location
             if ($items->contains('id', $itemId)) {
                 $preselectedItemId = $itemId;
+            }
+        }
+
+        // Check for incoming transfer pre-selection (from trusted inventory browsing)
+        $preselectedDirection = null;
+        $preselectedOtherLocationId = null;
+        $preselectedSourceItemId = null;
+
+        if ($request->query('direction') === 'incoming' && $request->has('other_location_id')) {
+            $otherLocationId = (int) $request->query('other_location_id');
+            // Verify the other location is a trusted location
+            if (isset($trustedLocationsData[$otherLocationId])) {
+                $preselectedDirection = 'incoming';
+                $preselectedOtherLocationId = $otherLocationId;
+
+                // Pre-select the source item if provided
+                if ($request->has('item_id')) {
+                    $preselectedSourceItemId = (int) $request->query('item_id');
+                }
             }
         }
 
@@ -196,6 +215,10 @@ class TransferController extends Controller
             'items' => $items,
             'trustedLocations' => $trustedLocations,
             'preselectedItemId' => $preselectedItemId,
+            // For incoming transfer pre-selection
+            'preselectedDirection' => $preselectedDirection,
+            'preselectedOtherLocationId' => $preselectedOtherLocationId,
+            'preselectedSourceItemId' => $preselectedSourceItemId,
         ]);
     }
 
