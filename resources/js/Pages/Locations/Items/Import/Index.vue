@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { ref, computed } from 'vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
@@ -142,18 +142,8 @@ const handleImportComplete = (data: {
 };
 
 const handleCancel = () => {
-    // Reset wizard state
-    wizardState.value = {
-        currentStep: 'upload',
-        session: null,
-        headers: [],
-        sampleRows: [],
-        mappings: {},
-        validationResults: null,
-        preview: null,
-        mergeDecisions: {},
-        results: null,
-    };
+    // Navigate back to items list
+    router.visit(route('locations.items.index', props.location.id));
 };
 
 const startNewImport = () => {
