@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, router, Link } from '@inertiajs/vue3';
-import { ref, watch, computed } from 'vue';
+import { ref, watch, computed, onMounted, nextTick } from 'vue';
 import CategoryTreeSelect, { type CategoryWithHierarchy } from '@/Components/CategoryTreeSelect.vue';
 import PullToRefresh from '@/Components/PullToRefresh.vue';
 import { decimalToFraction } from '@/Utils/fractionUtils';
@@ -145,8 +145,22 @@ const showFilters = ref(false);
 // Storage location accordion state
 const expandedStorageLocationIds = ref<Set<number>>(new Set());
 
+// Search input ref for focusing
+const searchInputRef = ref<HTMLInputElement | null>(null);
+
 // Debounce timer
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+// On mount, if search query is present (from global search), scroll to and highlight the search input
+onMounted(() => {
+    if (searchQuery.value) {
+        nextTick(() => {
+            searchInputRef.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            // Brief highlight effect to draw attention
+            searchInputRef.value?.focus();
+        });
+    }
+});
 
 // Build filter params for the request
 const buildFilterParams = () => {
@@ -573,6 +587,7 @@ const hasCustomFieldValue = (value: any): boolean => {
                                 </svg>
                             </div>
                             <input
+                                ref="searchInputRef"
                                 v-model="searchQuery"
                                 type="text"
                                 placeholder="Search by name, SKU, notes, or vendor item number..."
