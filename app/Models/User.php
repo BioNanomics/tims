@@ -125,4 +125,75 @@ class User extends Authenticatable implements MustVerifyEmail
     {
         return $location->userHasRole($this, $minimumRole);
     }
+
+    /**
+     * Get notification types that the user is eligible to receive based on their roles.
+     *
+     * @return array<string> Array of notification type keys
+     */
+    public function getEligibleNotificationTypes(): array
+    {
+        $eligibleTypes = [];
+
+        // Load user's locations with roles
+        $locations = $this->locations()->wherePivotNull('suspended_at')->get();
+
+        // Check if user has inventory_manager+ role at any location
+        $hasInventoryManagerRole = $locations->contains(function ($location) {
+            $role = $location->pivot->role;
+            return in_array($role, ['inventory_manager', 'admin']);
+        });
+
+        // Check if user has admin role at any location
+        $hasAdminRole = $locations->contains(function ($location) {
+            return $location->pivot->role === 'admin';
+        });
+
+        // Low stock alerts - requires inventory_manager+ role
+        if ($hasInventoryManagerRole) {
+            $eligibleTypes[] = 'low_stock';
+        }
+
+        // Transfer requests - requires admin role
+        if ($hasAdminRole) {
+            $eligibleTypes[] = 'transfer_request';
+        }
+
+        // Checkout overdue - all users can receive notifications about their own overdue checkouts
+        // Inventory managers and admins also receive notifications about all overdue checkouts in their locations
+        $eligibleTypes[] = 'checkout_overdue';
+
+        // Access requests - requires admin role
+        if ($hasAdminRole) {
+            $eligibleTypes[] = 'access_request';
+        }
+
+        // Trust relationship requests - requires admin role
+        if ($hasAdminRole) {
+            $eligibleTypes[] = 'trust_request';
+        }
+
+        // Trust balance adjustments - requires admin role
+        if ($hasAdminRole) {
+            $eligibleTypes[] = 'trust_balance_adjustment';
+        }
+
+        // Global vendor approval - requires global admin
+        if ($this->isAdmin()) {
+            $eligibleTypes[] = 'global_vendor_approval';
+        }
+
+        return $eligibleTypes;
+    }
+
+    /**
+     * Check if user is eligible to receive a specific notification type.
+     *
+     * @param string $notificationType
+     * @return bool
+     */
+    public function canReceiveNotificationType(string $notificationType): bool
+    {
+        return in_array($notificationType, $this->getEligibleNotificationTypes());
+    }
 }

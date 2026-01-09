@@ -137,6 +137,11 @@ const currentRoute = computed(() => route().current() || '');
                                             Profile
                                         </DropdownLink>
                                         <DropdownLink
+                                            :href="route('notification-preferences.index')"
+                                        >
+                                            Notification Preferences
+                                        </DropdownLink>
+                                        <DropdownLink
                                             :href="route('logout')"
                                             method="post"
                                             as="button"
@@ -277,6 +282,9 @@ const currentRoute = computed(() => route().current() || '');
                         <div class="mt-3 space-y-1">
                             <ResponsiveNavLink :href="route('profile.edit')">
                                 Profile
+                            </ResponsiveNavLink>
+                            <ResponsiveNavLink :href="route('notification-preferences.index')">
+                                Notification Preferences
                             </ResponsiveNavLink>
                             <ResponsiveNavLink
                                 :href="route('logout')"

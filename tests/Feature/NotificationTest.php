@@ -296,4 +296,47 @@ class NotificationTest extends TestCase
         $response->assertRedirect();
         $this->assertEquals(0, $user->fresh()->unreadNotifications->count());
     }
+
+    public function test_all_users_can_receive_overdue_checkout_notifications()
+    {
+        // Create users with different roles
+        $admin = User::factory()->create();
+        $inventoryManager = User::factory()->create();
+        $member = User::factory()->create();
+
+        $location = Location::factory()->create();
+        $location->users()->attach($admin->id, ['role' => 'admin']);
+        $location->users()->attach($inventoryManager->id, ['role' => 'inventory_manager']);
+        $location->users()->attach($member->id, ['role' => 'member']);
+
+        // All users should be eligible for overdue checkout notifications
+        $this->assertTrue($admin->canReceiveNotificationType('checkout_overdue'));
+        $this->assertTrue($inventoryManager->canReceiveNotificationType('checkout_overdue'));
+        $this->assertTrue($member->canReceiveNotificationType('checkout_overdue'));
+
+        // Verify it's in their eligible types
+        $this->assertContains('checkout_overdue', $admin->getEligibleNotificationTypes());
+        $this->assertContains('checkout_overdue', $inventoryManager->getEligibleNotificationTypes());
+        $this->assertContains('checkout_overdue', $member->getEligibleNotificationTypes());
+    }
+
+    public function test_member_only_eligible_for_overdue_checkout_notifications()
+    {
+        $member = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->users()->attach($member->id, ['role' => 'member']);
+
+        $eligibleTypes = $member->getEligibleNotificationTypes();
+
+        // Member should only be eligible for overdue checkout notifications
+        $this->assertCount(1, $eligibleTypes);
+        $this->assertContains('checkout_overdue', $eligibleTypes);
+
+        // Member should NOT be eligible for other notification types
+        $this->assertNotContains('low_stock', $eligibleTypes);
+        $this->assertNotContains('transfer_request', $eligibleTypes);
+        $this->assertNotContains('access_request', $eligibleTypes);
+        $this->assertNotContains('trust_request', $eligibleTypes);
+        $this->assertNotContains('trust_balance_adjustment', $eligibleTypes);
+    }
 }
