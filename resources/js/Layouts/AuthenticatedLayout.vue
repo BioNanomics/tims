@@ -9,12 +9,15 @@ import LocationNavigationDropdown from '@/Components/LocationNavigationDropdown.
 import ResponsiveLocationNavigation from '@/Components/ResponsiveLocationNavigation.vue';
 import GlobalItemSearch from '@/Components/GlobalItemSearch.vue';
 import FlashMessages from '@/Components/FlashMessages.vue';
+import HelpPanel from '@/Components/HelpPanel.vue';
 import { Link, usePage } from '@inertiajs/vue3';
 
 const showingNavigationDropdown = ref(false);
+const showingHelpPanel = ref(false);
 
 const page = usePage();
 const unreadCount = computed(() => page.props.unreadNotificationsCount as number || 0);
+const currentRoute = computed(() => route().current() || '');
 </script>
 
 <template>
@@ -72,12 +75,36 @@ const unreadCount = computed(() => page.props.unreadNotificationsCount as number
                             </div>
                         </div>
 
-                        <div class="hidden sm:ms-6 sm:flex sm:items-center">
+                        <div class="hidden sm:ms-6 sm:flex sm:items-center sm:gap-2">
                             <!-- Global Item Search -->
                             <GlobalItemSearch />
 
+                            <!-- Help Button -->
+                            <button
+                                type="button"
+                                @click="showingHelpPanel = true"
+                                class="min-h-[44px] min-w-[44px] flex items-center justify-center text-gray-500 hover:text-gray-700 rounded-full hover:bg-gray-100 transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                                :class="{ 'bg-gray-100 text-gray-700': showingHelpPanel }"
+                                aria-label="Open help panel"
+                                title="Help"
+                            >
+                                <svg
+                                    class="h-5 w-5"
+                                    fill="none"
+                                    viewBox="0 0 24 24"
+                                    stroke="currentColor"
+                                >
+                                    <path
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                        stroke-width="2"
+                                        d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+                                    />
+                                </svg>
+                            </button>
+
                             <!-- Settings Dropdown -->
-                            <div class="relative ms-3">
+                            <div class="relative">
                                 <Dropdown align="right" width="48">
                                     <template #trigger>
                                         <span class="inline-flex rounded-md">
@@ -125,6 +152,29 @@ const unreadCount = computed(() => page.props.unreadNotificationsCount as number
                         <div class="-me-2 flex items-center gap-2 sm:hidden">
                             <!-- Mobile Global Search (in header) -->
                             <GlobalItemSearch />
+
+                            <!-- Mobile Help Button -->
+                            <button
+                                type="button"
+                                @click="showingHelpPanel = true"
+                                class="min-h-[44px] min-w-[44px] flex items-center justify-center text-gray-500 hover:text-gray-700 rounded-full hover:bg-gray-100 transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                :class="{ 'bg-gray-100 text-gray-700': showingHelpPanel }"
+                                aria-label="Open help panel"
+                            >
+                                <svg
+                                    class="h-5 w-5"
+                                    fill="none"
+                                    viewBox="0 0 24 24"
+                                    stroke="currentColor"
+                                >
+                                    <path
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                        stroke-width="2"
+                                        d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+                                    />
+                                </svg>
+                            </button>
 
                             <!-- Hamburger -->
                             <button
@@ -255,5 +305,12 @@ const unreadCount = computed(() => page.props.unreadNotificationsCount as number
                 <slot />
             </main>
         </div>
+
+        <!-- Help Panel -->
+        <HelpPanel
+            :show="showingHelpPanel"
+            :route-name="currentRoute"
+            @close="showingHelpPanel = false"
+        />
     </div>
 </template>
