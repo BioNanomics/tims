@@ -660,7 +660,7 @@ function getQuantityChangeClass(change: number | null): string {
                             <form v-if="!(adjustForm.errors as any).negative_warning" @submit.prevent="adjust" class="space-y-4">
                                 <div>
                                     <InputLabel for="adjust_amount" value="Adjustment (+ or -)" />
-                                    <TextInput id="adjust_amount" v-model="adjustForm.amount" type="number" class="mt-1 block w-full min-h-[44px]" required />
+                                    <TextInput id="adjust_amount" v-model="adjustForm.amount" type="text" inputmode="numeric" class="mt-1 block w-full min-h-[44px]" required />
                                     <InputError :message="adjustForm.errors.amount" class="mt-2" />
                                     <p class="mt-1 text-xs text-gray-500">
                                         Use positive numbers to add stock, negative to reduce.
