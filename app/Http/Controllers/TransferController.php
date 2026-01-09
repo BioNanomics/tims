@@ -1493,6 +1493,9 @@ class TransferController extends Controller
             // but will be tracked as "checked out" via ItemCheckout.
             if (!$isLoan) {
                 $sourceItem->adjustQuantity(-$quantityApproved, 'Transferred to ' . $destinationLocation->name);
+
+                // Check if source item is now low on stock and send notifications
+                $sourceItem->checkAndNotifyLowStock();
             } else {
                 // For loans, create checkout at SOURCE to track items loaned to destination
                 $sourceCheckout = $sourceItem->checkouts()->create([
@@ -2633,6 +2636,9 @@ class TransferController extends Controller
                 // but will be tracked as "checked out" via ItemCheckout.
                 if (!$isLoan) {
                     $sourceItem->adjustQuantity(-$quantityApproved, 'Transferred to ' . $destinationLocation->name);
+
+                    // Check if source item is now low on stock and send notifications
+                    $sourceItem->checkAndNotifyLowStock();
                 }
 
                 $isCreateNew = $completionOption === 'create_new';

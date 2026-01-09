@@ -185,6 +185,31 @@ class Item extends Model
     }
 
     /**
+     * Check if item is low on stock and send notifications to location managers.
+     * This should be called after any quantity adjustment.
+     */
+    public function checkAndNotifyLowStock(): void
+    {
+        if (!$this->isLowStock()) {
+            return;
+        }
+
+        // Get all managers and admins for the location
+        $recipients = $this->location->users()
+            ->wherePivotIn('role', ['owner', 'co_owner', 'admin', 'inventory_manager'])
+            ->get();
+
+        if ($recipients->isEmpty()) {
+            return;
+        }
+
+        // Send notification to all managers and admins
+        foreach ($recipients as $member) {
+            $member->notify(new \App\Notifications\LowStockNotification($this));
+        }
+    }
+
+    /**
      * Get the quantity currently checked out (excludes tracking-only checkouts).
      * Tracking-only checkouts are displayed but don't reduce available quantity.
      */

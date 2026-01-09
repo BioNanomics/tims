@@ -976,9 +976,6 @@ class ItemController extends Controller
             ])->withInput();
         }
 
-        // Check if item was above threshold before adjustment
-        $wasAboveThreshold = !$item->isLowStock();
-
         $item->adjustQuantity($validated['amount'], $validated['reason'] ?? null);
 
         // Log stock adjustment in item history
@@ -990,19 +987,8 @@ class ItemController extends Controller
             $validated['reason'] ?? null
         );
 
-        // Refresh to get updated quantity
-        $item->refresh();
-
-        // If item crossed into low stock, send notifications to location managers
-        if ($wasAboveThreshold && $item->isLowStock()) {
-            $managers = $location->users()
-                ->wherePivotIn('role', ['admin', 'inventory_manager'])
-                ->get();
-
-            foreach ($managers as $member) {
-                $member->notify(new \App\Notifications\LowStockNotification($item));
-            }
-        }
+        // Check if item is low on stock and send notifications
+        $item->checkAndNotifyLowStock();
 
         return redirect()->route('locations.items.show', [$location, $item])
             ->with('success', 'Quantity adjusted successfully.');
