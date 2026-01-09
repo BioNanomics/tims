@@ -60,10 +60,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Global item search
     Route::get('/search/items', [GlobalItemSearchController::class, 'search'])->name('search.items');
 
-    // Browse locations (must come before resource routes)
-    Route::get('/locations/browse', [AccessRequestController::class, 'browse'])
-        ->name('locations.browse');
-
     // Location routes
     Route::resource('locations', LocationController::class);
 

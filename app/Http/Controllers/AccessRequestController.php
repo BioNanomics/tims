@@ -124,31 +124,4 @@ class AccessRequestController extends Controller
             ->with('success', 'Access request rejected.');
     }
 
-    /**
-     * Show all locations available for requesting access.
-     */
-    public function browse(Request $request): Response
-    {
-        $user = $request->user();
-
-        // Get locations the user is not a member of
-        $userLocationIds = $user->locations()->pluck('locations.id');
-
-        $locations = Location::whereNotIn('id', $userLocationIds)
-            ->orderBy('name')
-            ->get()
-            ->map(fn ($location) => [
-                'id' => $location->id,
-                'name' => $location->name,
-                'description' => $location->description,
-                'has_pending_request' => AccessRequest::where('user_id', $user->id)
-                    ->where('location_id', $location->id)
-                    ->pending()
-                    ->exists(),
-            ]);
-
-        return Inertia::render('Locations/Browse', [
-            'browseableLocations' => $locations,
-        ]);
-    }
 }

@@ -77,7 +77,6 @@ const helpContentMap: Record<string, HelpContent> = {
             },
         ],
         relatedLinks: [
-            { label: 'Browse Locations', routeName: 'locations.browse', description: 'Find and join existing locations' },
             { label: 'Notifications', routeName: 'notifications.index', description: 'View all notifications' },
         ],
     },
