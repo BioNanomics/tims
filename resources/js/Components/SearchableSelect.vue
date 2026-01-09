@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
+import BarcodeScanner from '@/Components/BarcodeScanner.vue';
 
 export interface SearchableOption {
     id: number | string;
@@ -34,6 +35,19 @@ const isOpen = ref(false);
 const selectedIndex = ref(0);
 const dropdownRef = ref<HTMLDivElement | null>(null);
 const searchInputRef = ref<HTMLInputElement | null>(null);
+
+// Barcode scanner state
+const showBarcodeScanner = ref(false);
+const barcodeError = ref('');
+
+// Detect mobile/touch devices
+const detectMobileDevice = () => {
+    if (typeof window === 'undefined') return false;
+    return 'ontouchstart' in window ||
+        navigator.maxTouchPoints > 0 ||
+        window.matchMedia('(pointer: coarse)').matches;
+};
+const isMobileDevice = ref(detectMobileDevice());
 
 // Format price as currency
 const formatPrice = (price: number): string => {
@@ -94,6 +108,30 @@ const closeDropdown = () => {
 const selectOption = (option: SearchableOption) => {
     emit('update:modelValue', option.id);
     closeDropdown();
+};
+
+// Handle barcode scan result
+const handleBarcodeScan = (barcode: string) => {
+    showBarcodeScanner.value = false;
+    barcodeError.value = '';
+    searchQuery.value = barcode;
+    // Keep dropdown open to show filtered results
+};
+
+// Handle barcode scanner error
+const handleBarcodeError = (message: string) => {
+    barcodeError.value = message;
+};
+
+// Close barcode scanner
+const closeBarcodeScanner = () => {
+    showBarcodeScanner.value = false;
+};
+
+// Open barcode scanner
+const openBarcodeScanner = () => {
+    barcodeError.value = '';
+    showBarcodeScanner.value = true;
 };
 
 const handleKeydown = (event: KeyboardEvent) => {
@@ -171,6 +209,22 @@ watch(filteredOptions, () => {
                 v-show="isOpen"
                 class="absolute z-50 mt-1 w-full rounded-md bg-white shadow-lg ring-1 ring-black ring-opacity-5"
             >
+                <!-- Barcode Error Banner -->
+                <div
+                    v-if="barcodeError"
+                    class="px-3 py-2 bg-red-50 border-b border-red-200 flex items-center justify-between"
+                >
+                    <span class="text-xs text-red-600">{{ barcodeError }}</span>
+                    <button
+                        @click.stop="barcodeError = ''"
+                        class="text-red-400 hover:text-red-600"
+                    >
+                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
+
                 <!-- Search Input -->
                 <div class="p-2 border-b border-gray-200">
                     <div class="relative">
@@ -184,16 +238,31 @@ watch(filteredOptions, () => {
                             v-model="searchQuery"
                             type="text"
                             placeholder="Search by name, SKU, or vendor item #..."
-                            class="block w-full rounded-md border-gray-300 pl-9 pr-8 text-sm focus:border-indigo-500 focus:ring-indigo-500"
+                            class="block w-full rounded-md border-gray-300 pl-9 text-sm focus:border-indigo-500 focus:ring-indigo-500"
+                            :class="{ 'pr-20': isMobileDevice && searchQuery, 'pr-12': isMobileDevice && !searchQuery, 'pr-8': !isMobileDevice }"
                             @keydown="handleKeydown"
                         />
+                        <!-- Clear button -->
                         <button
                             v-if="searchQuery"
                             @click.stop="searchQuery = ''"
-                            class="absolute inset-y-0 right-0 flex items-center pr-2 text-gray-400 hover:text-gray-600"
+                            class="absolute inset-y-0 flex items-center text-gray-400 hover:text-gray-600"
+                            :class="isMobileDevice ? 'right-10' : 'right-2'"
                         >
                             <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                        <!-- Barcode Scanner Button (mobile only) -->
+                        <button
+                            v-if="isMobileDevice"
+                            @click.stop="openBarcodeScanner"
+                            type="button"
+                            class="absolute inset-y-0 right-0 flex items-center pr-2 text-gray-400 hover:text-gray-600 min-h-[44px] min-w-[44px] justify-center"
+                            title="Scan barcode"
+                        >
+                            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" />
                             </svg>
                         </button>
                     </div>
@@ -240,5 +309,13 @@ watch(filteredOptions, () => {
             </div>
         </Transition>
     </div>
+
+    <!-- Barcode Scanner -->
+    <BarcodeScanner
+        v-if="showBarcodeScanner"
+        @scanned="handleBarcodeScan"
+        @error="handleBarcodeError"
+        @close="closeBarcodeScanner"
+    />
 </template>
 

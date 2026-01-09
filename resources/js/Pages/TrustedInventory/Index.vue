@@ -4,6 +4,7 @@ import { Head, router, Link } from '@inertiajs/vue3';
 import { ref, watch, computed, onMounted, nextTick } from 'vue';
 import CategoryTreeSelect, { type CategoryWithHierarchy } from '@/Components/CategoryTreeSelect.vue';
 import PullToRefresh from '@/Components/PullToRefresh.vue';
+import BarcodeScanner from '@/Components/BarcodeScanner.vue';
 import { decimalToFraction } from '@/Utils/fractionUtils';
 
 interface CurrentUserLocation {
@@ -148,6 +149,19 @@ const expandedStorageLocationIds = ref<Set<number>>(new Set());
 // Search input ref for focusing
 const searchInputRef = ref<HTMLInputElement | null>(null);
 
+// Barcode scanner state
+const showBarcodeScanner = ref(false);
+const barcodeError = ref('');
+
+// Detect mobile/touch devices
+const detectMobileDevice = () => {
+    if (typeof window === 'undefined') return false;
+    return 'ontouchstart' in window ||
+        navigator.maxTouchPoints > 0 ||
+        window.matchMedia('(pointer: coarse)').matches;
+};
+const isMobileDevice = ref(detectMobileDevice());
+
 // Debounce timer
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -228,6 +242,29 @@ watch([lowStockOnly, hideNoAvailable, consumableFilter, selectedCategoryIds, sel
 watch(customFieldFilters, () => {
     applyFilters(false);
 }, { deep: true });
+
+// Handle barcode scan result
+const handleBarcodeScan = (barcode: string) => {
+    showBarcodeScanner.value = false;
+    barcodeError.value = '';
+    searchQuery.value = barcode;
+};
+
+// Handle barcode scanner error
+const handleBarcodeError = (message: string) => {
+    barcodeError.value = message;
+};
+
+// Close barcode scanner
+const closeBarcodeScanner = () => {
+    showBarcodeScanner.value = false;
+};
+
+// Open barcode scanner
+const openBarcodeScanner = () => {
+    barcodeError.value = '';
+    showBarcodeScanner.value = true;
+};
 
 // Check if any filters are active
 const hasActiveFilters = computed(() => {
@@ -592,7 +629,33 @@ const hasCustomFieldValue = (value: any): boolean => {
                                 type="text"
                                 placeholder="Search by name, SKU, notes, or vendor item number..."
                                 class="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-md leading-5 bg-white placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                                :class="{ 'pr-20': isMobileDevice && searchQuery }"
                             />
+                            <!-- Clear button -->
+                            <button
+                                v-if="searchQuery"
+                                @click="searchQuery = ''"
+                                type="button"
+                                class="absolute inset-y-0 flex items-center text-gray-400 hover:text-gray-600"
+                                :class="isMobileDevice ? 'right-12' : 'right-3'"
+                                title="Clear search"
+                            >
+                                <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                            </button>
+                            <!-- Barcode Scanner Button (mobile only) -->
+                            <button
+                                v-if="isMobileDevice"
+                                @click="openBarcodeScanner"
+                                type="button"
+                                class="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-400 hover:text-gray-600 min-h-[44px] min-w-[44px] justify-center"
+                                title="Scan barcode"
+                            >
+                                <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" />
+                                </svg>
+                            </button>
                         </div>
 
                         <!-- Filter Button -->
@@ -607,6 +670,22 @@ const hasCustomFieldValue = (value: any): boolean => {
                             <span v-if="hasActiveFilters" class="bg-indigo-100 text-indigo-800 text-xs font-medium px-2 py-0.5 rounded-full">
                                 Active
                             </span>
+                        </button>
+                    </div>
+
+                    <!-- Barcode Error Banner -->
+                    <div
+                        v-if="barcodeError"
+                        class="mt-3 px-4 py-2 bg-red-50 border border-red-200 rounded-md flex items-center justify-between"
+                    >
+                        <span class="text-sm text-red-600">{{ barcodeError }}</span>
+                        <button
+                            @click="barcodeError = ''"
+                            class="text-red-400 hover:text-red-600"
+                        >
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
                         </button>
                     </div>
                 </div>
@@ -1123,6 +1202,14 @@ const hasCustomFieldValue = (value: any): boolean => {
                 </div>
             </div>
         </PullToRefresh>
+
+        <!-- Barcode Scanner -->
+        <BarcodeScanner
+            v-if="showBarcodeScanner"
+            @scanned="handleBarcodeScan"
+            @error="handleBarcodeError"
+            @close="closeBarcodeScanner"
+        />
     </AuthenticatedLayout>
 </template>
 

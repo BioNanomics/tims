@@ -6,7 +6,8 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import CategoryTreeSelect, { type CategoryWithHierarchy } from '@/Components/CategoryTreeSelect.vue';
 import PullToRefresh from '@/Components/PullToRefresh.vue';
-import { ref, watch, computed } from 'vue';
+import BarcodeScanner from '@/Components/BarcodeScanner.vue';
+import { ref, watch, computed, onMounted, nextTick } from 'vue';
 import { decimalToFraction } from '@/Utils/fractionUtils';
 
 interface ItemCategory {
@@ -99,6 +100,7 @@ const props = defineProps<{
 }>();
 
 // Initialize filter values from props
+const searchQuery = ref(props.filters.search || '');
 const lowStockOnly = ref(props.filters.low_stock || false);
 const hideNoAvailable = ref(props.filters.hide_no_available ?? true);
 const consumableFilter = ref(props.filters.consumable ?? 'all');
@@ -129,6 +131,22 @@ const showFilters = ref(false);
 // Storage location accordion state
 const expandedStorageLocationIds = ref<Set<number>>(new Set());
 
+// Search input ref for focusing
+const searchInputRef = ref<HTMLInputElement | null>(null);
+
+// Barcode scanner state
+const showBarcodeScanner = ref(false);
+const barcodeError = ref('');
+
+// Detect mobile/touch devices
+const detectMobileDevice = () => {
+    if (typeof window === 'undefined') return false;
+    return 'ontouchstart' in window ||
+        navigator.maxTouchPoints > 0 ||
+        window.matchMedia('(pointer: coarse)').matches;
+};
+const isMobileDevice = ref(detectMobileDevice());
+
 // Debounce timer
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -136,6 +154,7 @@ let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 const buildFilterParams = () => {
     const params: Record<string, any> = {};
 
+    if (searchQuery.value) params.search = searchQuery.value;
     if (lowStockOnly.value) params.low_stock = true;
     if (hideNoAvailable.value) params.hide_no_available = true;
     if (consumableFilter.value !== 'all') params.consumable = consumableFilter.value;
@@ -183,6 +202,11 @@ const applyFilters = (immediate = false) => {
     }
 };
 
+// Watch search with debouncing
+watch(searchQuery, () => {
+    applyFilters(false);
+});
+
 // Watch filters - apply immediately
 watch([lowStockOnly, hideNoAvailable, consumableFilter, selectedCategoryIds, selectedVendorIds, selectedStorageLocationIds], () => {
     applyFilters(true);
@@ -193,9 +217,43 @@ watch(customFieldFilters, () => {
     applyFilters(false);
 }, { deep: true });
 
+// Handle barcode scan result
+const handleBarcodeScan = (barcode: string) => {
+    showBarcodeScanner.value = false;
+    barcodeError.value = '';
+    searchQuery.value = barcode;
+};
+
+// Handle barcode scanner error
+const handleBarcodeError = (message: string) => {
+    barcodeError.value = message;
+};
+
+// Close barcode scanner
+const closeBarcodeScanner = () => {
+    showBarcodeScanner.value = false;
+};
+
+// Open barcode scanner
+const openBarcodeScanner = () => {
+    barcodeError.value = '';
+    showBarcodeScanner.value = true;
+};
+
+// On mount, if search query is present, scroll to and highlight the search input
+onMounted(() => {
+    if (searchQuery.value) {
+        nextTick(() => {
+            searchInputRef.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            searchInputRef.value?.focus();
+        });
+    }
+});
+
 // Check if any filters are active
 const hasActiveFilters = computed(() => {
-    return lowStockOnly.value ||
+    return searchQuery.value ||
+        lowStockOnly.value ||
         !hideNoAvailable.value ||
         consumableFilter.value !== 'all' ||
         selectedCategoryIds.value.length > 0 ||
@@ -554,31 +612,91 @@ const navigateToItem = (item: Item): void => {
                     </Link>
                 </div>
 
-                <!-- Filter Toggle and Item Count -->
-                <div class="mb-3 flex items-center justify-between px-4 sm:px-0">
-                    <!-- Item Count -->
-                    <div class="text-sm text-gray-600">
-                        <span v-if="filteredCount !== totalCount">
-                            Showing {{ filteredCount }} of {{ totalCount }} items
-                        </span>
-                        <span v-else>
-                            {{ totalCount }} item{{ totalCount !== 1 ? 's' : '' }}
-                        </span>
+                <!-- Search and Filter Controls -->
+                <div class="mb-4 px-4 sm:px-0">
+                    <div class="flex flex-col sm:flex-row gap-3">
+                        <!-- Search Input -->
+                        <div class="flex-1 relative">
+                            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                <svg class="h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                                </svg>
+                            </div>
+                            <input
+                                ref="searchInputRef"
+                                v-model="searchQuery"
+                                type="text"
+                                placeholder="Search by name, SKU, notes, or vendor item number..."
+                                class="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-md leading-5 bg-white placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                                :class="{ 'pr-20': isMobileDevice && searchQuery }"
+                            />
+                            <!-- Clear button -->
+                            <button
+                                v-if="searchQuery"
+                                @click="searchQuery = ''"
+                                type="button"
+                                class="absolute inset-y-0 flex items-center text-gray-400 hover:text-gray-600"
+                                :class="isMobileDevice ? 'right-12' : 'right-3'"
+                                title="Clear search"
+                            >
+                                <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                            </button>
+                            <!-- Barcode Scanner Button (mobile only) -->
+                            <button
+                                v-if="isMobileDevice"
+                                @click="openBarcodeScanner"
+                                type="button"
+                                class="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-400 hover:text-gray-600 min-h-[44px] min-w-[44px] justify-center"
+                                title="Scan barcode"
+                            >
+                                <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" />
+                                </svg>
+                            </button>
+                        </div>
+
+                        <!-- Filter Button -->
+                        <button
+                            @click="showFilters = !showFilters"
+                            class="inline-flex items-center justify-center gap-2 px-4 py-2 min-h-[44px] border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 active:bg-gray-100 whitespace-nowrap"
+                        >
+                            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+                            </svg>
+                            Filters
+                            <span v-if="hasActiveFilters" class="bg-indigo-100 text-indigo-800 text-xs font-medium px-2 py-0.5 rounded-full">
+                                Active
+                            </span>
+                        </button>
                     </div>
 
-                    <!-- Filter Button -->
-                    <button
-                        @click="showFilters = !showFilters"
-                        class="inline-flex items-center gap-2 px-4 py-2 min-h-[44px] border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 active:bg-gray-100"
+                    <!-- Barcode Error Banner -->
+                    <div
+                        v-if="barcodeError"
+                        class="mt-3 px-4 py-2 bg-red-50 border border-red-200 rounded-md flex items-center justify-between"
                     >
-                        <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
-                        </svg>
-                        Filters
-                        <span v-if="hasActiveFilters" class="bg-indigo-100 text-indigo-800 text-xs font-medium px-2 py-0.5 rounded-full">
-                            Active
-                        </span>
-                    </button>
+                        <span class="text-sm text-red-600">{{ barcodeError }}</span>
+                        <button
+                            @click="barcodeError = ''"
+                            class="text-red-400 hover:text-red-600"
+                        >
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Item Count -->
+                <div class="mb-3 px-4 sm:px-0 text-sm text-gray-600">
+                    <span v-if="filteredCount !== totalCount">
+                        Showing {{ filteredCount }} of {{ totalCount }} items
+                    </span>
+                    <span v-else>
+                        {{ totalCount }} item{{ totalCount !== 1 ? 's' : '' }}
+                    </span>
                 </div>
 
                 <!-- Filter Panel -->
@@ -1116,5 +1234,13 @@ const navigateToItem = (item: Item): void => {
                 </div>
             </div>
         </PullToRefresh>
+
+        <!-- Barcode Scanner -->
+        <BarcodeScanner
+            v-if="showBarcodeScanner"
+            @scanned="handleBarcodeScan"
+            @error="handleBarcodeError"
+            @close="closeBarcodeScanner"
+        />
     </AuthenticatedLayout>
 </template>
