@@ -602,24 +602,7 @@ class ItemController extends Controller
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'sku' => [
-                'nullable',
-                'string',
-                'max:255',
-                // Case-insensitive unique check using LOWER() for database compatibility
-                function ($attribute, $value, $fail) use ($location) {
-                    if ($value === null) {
-                        return;
-                    }
-                    $exists = Item::where('location_id', $location->id)
-                        ->whereNull('deleted_at')
-                        ->whereRaw('LOWER(sku) = ?', [strtolower($value)])
-                        ->exists();
-                    if ($exists) {
-                        $fail('This SKU is already used by another item in this location.');
-                    }
-                },
-            ],
+            'sku' => 'nullable|string|max:255',
             'price' => 'nullable|numeric|min:0',
             'cost' => 'nullable|numeric|min:0',
             'quantity_on_hand' => 'required|integer|min:0',
@@ -637,8 +620,6 @@ class ItemController extends Controller
             'vendors.*.item_number' => 'nullable|string|max:255',
             'vendors.*.product_link' => 'nullable|url',
             'vendors.*.preference' => 'nullable|in:preferred,discouraged',
-        ], [
-            'sku.unique' => 'This SKU is already used by another item in this location.',
         ]);
 
         // Validate storage_location_ids belong to this location
@@ -811,25 +792,7 @@ class ItemController extends Controller
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'sku' => [
-                'nullable',
-                'string',
-                'max:255',
-                // Case-insensitive unique check using LOWER() for database compatibility
-                function ($attribute, $value, $fail) use ($location, $item) {
-                    if ($value === null) {
-                        return;
-                    }
-                    $exists = Item::where('location_id', $location->id)
-                        ->whereNull('deleted_at')
-                        ->where('id', '!=', $item->id)
-                        ->whereRaw('LOWER(sku) = ?', [strtolower($value)])
-                        ->exists();
-                    if ($exists) {
-                        $fail('This SKU is already used by another item in this location.');
-                    }
-                },
-            ],
+            'sku' => 'nullable|string|max:255',
             'price' => 'nullable|numeric|min:0',
             'cost' => 'nullable|numeric|min:0',
             'quantity_on_hand' => 'required|integer|min:0',
@@ -847,8 +810,6 @@ class ItemController extends Controller
             'vendors.*.item_number' => 'nullable|string|max:255',
             'vendors.*.product_link' => 'nullable|url',
             'vendors.*.preference' => 'nullable|in:preferred,discouraged',
-        ], [
-            'sku.unique' => 'This SKU is already used by another item in this location.',
         ]);
 
         // Validate storage_location_ids belong to this location

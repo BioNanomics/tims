@@ -99,16 +99,7 @@ const navigateToItem = (result: SearchResult) => {
     router.visit(route('locations.items.show', [result.location_id, result.id]));
 };
 
-// Check if query matches exactly one item's SKU (case-insensitive)
-const findExactSkuMatch = (query: string, items: SearchResult[]): SearchResult | null => {
-    const normalizedQuery = query.trim().toLowerCase();
-    const skuMatches = items.filter(item =>
-        item.sku && item.sku.toLowerCase() === normalizedQuery
-    );
-    return skuMatches.length === 1 ? skuMatches[0] : null;
-};
-
-// Handle Enter key for exact SKU matching
+// Handle Enter key - navigate to selected result or first result if only one
 const handleEnterKey = async () => {
     const query = searchQuery.value.trim();
     if (!query) return;
@@ -124,14 +115,8 @@ const handleEnterKey = async () => {
         results.value = response.data.results;
         selectedIndex.value = 0;
 
-        // Check for exact SKU match first
-        const exactMatch = findExactSkuMatch(query, results.value);
-        if (exactMatch) {
-            navigateToItem(exactMatch);
-            return;
-        }
-
         // If exactly one result total, navigate to it
+        // Otherwise, show all results (including multiple items with same SKU)
         if (results.value.length === 1) {
             navigateToItem(results.value[0]);
         }
@@ -174,7 +159,7 @@ const isMac = computed(() => {
 
 const shortcutKey = computed(() => isMac.value ? '⌘K' : 'Ctrl+K');
 
-// Handle barcode scan result (treat as exact SKU match)
+// Handle barcode scan result - show all matching items
 const handleBarcodeScan = async (barcode: string) => {
     showBarcodeScanner.value = false;
     barcodeError.value = '';
@@ -182,7 +167,7 @@ const handleBarcodeScan = async (barcode: string) => {
     // Set the search query to the scanned barcode
     searchQuery.value = barcode;
 
-    // Perform search and check for exact SKU match
+    // Perform search - show all results even if multiple items share the same SKU
     isLoading.value = true;
     try {
         const response = await axios.get(route('search.items'), {
@@ -191,17 +176,12 @@ const handleBarcodeScan = async (barcode: string) => {
         results.value = response.data.results;
         selectedIndex.value = 0;
 
-        // Check for exact SKU match first (barcode should match SKU exactly)
-        const exactMatch = findExactSkuMatch(barcode, results.value);
-        if (exactMatch) {
-            navigateToItem(exactMatch);
-            return;
-        }
-
         // If exactly one item matches, navigate directly to it
+        // Otherwise, show all results for user to choose from
         if (results.value.length === 1) {
             navigateToItem(results.value[0]);
         }
+        // If multiple results, keep the search modal open to show all matches
     } catch (error) {
         console.error('Search failed:', error);
         results.value = [];

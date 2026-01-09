@@ -615,7 +615,9 @@ class ItemImportService
     }
 
     /**
-     * Validate constraints like unique SKUs.
+     * Validate constraints like duplicate SKUs within the import file.
+     * Note: Duplicate SKUs within a location are now allowed, so we only
+     * check for duplicates within the same import file.
      */
     protected function validateConstraints(
         array $mappedRow,
@@ -625,17 +627,9 @@ class ItemImportService
     ): array {
         $errors = [];
 
-        // Check for duplicate SKU
+        // Check for duplicate SKU within the import file only
         if (!empty($mappedRow['sku'])) {
             $skuLower = strtolower(trim($mappedRow['sku']));
-
-            // Check if SKU already exists in the database for this location
-            if (in_array($skuLower, $existingSkus, true)) {
-                $errors[] = [
-                    'field' => 'sku',
-                    'message' => "SKU '{$mappedRow['sku']}' already exists in this location.",
-                ];
-            }
 
             // Check if SKU already appeared earlier in import file
             if (isset($importSkus[$skuLower]) && $importSkus[$skuLower] !== $rowIndex) {

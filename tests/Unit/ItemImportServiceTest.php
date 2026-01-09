@@ -413,7 +413,7 @@ class ItemImportServiceTest extends TestCase
         $this->assertStringContainsString('Duplicate SKU', $result['invalid_rows'][0]['errors'][0]['message']);
     }
 
-    public function test_validates_sku_against_existing_database_items(): void
+    public function test_allows_sku_matching_existing_database_items(): void
     {
         // Create an existing item with a SKU in the location
         $this->location->items()->create([
@@ -425,7 +425,7 @@ class ItemImportServiceTest extends TestCase
 
         $rows = [
             ['Name' => 'New Item 1', 'Qty' => '10', 'SKU' => 'NEW-SKU-001'], // Valid - new SKU
-            ['Name' => 'New Item 2', 'Qty' => '5', 'SKU' => 'EXISTING-SKU-001'], // Invalid - exists in DB
+            ['Name' => 'New Item 2', 'Qty' => '5', 'SKU' => 'EXISTING-SKU-001'], // Valid - duplicate SKUs now allowed
         ];
         $mappings = [
             'Name' => 'name',
@@ -435,13 +435,11 @@ class ItemImportServiceTest extends TestCase
 
         $result = $this->service->validateData($rows, $mappings, $this->location);
 
-        $this->assertEquals(1, $result['summary']['valid']); // First row valid
-        $this->assertEquals(1, $result['summary']['invalid']); // Second row invalid
-        $this->assertEquals('sku', $result['invalid_rows'][0]['errors'][0]['field']);
-        $this->assertStringContainsString('already exists', $result['invalid_rows'][0]['errors'][0]['message']);
+        $this->assertEquals(2, $result['summary']['valid']); // Both rows valid
+        $this->assertEquals(0, $result['summary']['invalid']); // No invalid rows
     }
 
-    public function test_sku_validation_against_database_is_case_insensitive(): void
+    public function test_allows_sku_matching_existing_items_case_insensitive(): void
     {
         // Create an existing item with a lowercase SKU
         $this->location->items()->create([
@@ -452,7 +450,7 @@ class ItemImportServiceTest extends TestCase
         ]);
 
         $rows = [
-            ['Name' => 'New Item', 'Qty' => '10', 'SKU' => 'MY-SKU-001'], // Should fail - same SKU different case
+            ['Name' => 'New Item', 'Qty' => '10', 'SKU' => 'MY-SKU-001'], // Should pass - duplicate SKUs now allowed
         ];
         $mappings = [
             'Name' => 'name',
@@ -462,9 +460,8 @@ class ItemImportServiceTest extends TestCase
 
         $result = $this->service->validateData($rows, $mappings, $this->location);
 
-        $this->assertEquals(0, $result['summary']['valid']);
-        $this->assertEquals(1, $result['summary']['invalid']);
-        $this->assertEquals('sku', $result['invalid_rows'][0]['errors'][0]['field']);
+        $this->assertEquals(1, $result['summary']['valid']);
+        $this->assertEquals(0, $result['summary']['invalid']);
     }
 
     public function test_validates_name_length(): void

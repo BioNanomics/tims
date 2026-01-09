@@ -1601,9 +1601,9 @@ class ItemTest extends TestCase
         $this->assertContains($grandchild->id, $leafIds);
     }
 
-    // ================== SKU Uniqueness Tests ==================
+    // ================== SKU Tests ==================
 
-    public function test_cannot_create_item_with_duplicate_sku_in_same_location(): void
+    public function test_can_create_item_with_duplicate_sku_in_same_location(): void
     {
         $user = User::factory()->create();
         $location = Location::factory()->create();
@@ -1617,7 +1617,7 @@ class ItemTest extends TestCase
             'consumable' => false,
         ]);
 
-        // Try to create second item with same SKU
+        // Create second item with same SKU - should now work
         $response = $this->actingAs($user)->post(route('locations.items.store', $location), [
             'name' => 'Second Item',
             'sku' => 'DUPLICATE-SKU',
@@ -1625,9 +1625,10 @@ class ItemTest extends TestCase
             'consumable' => false,
         ]);
 
-        $response->assertSessionHasErrors(['sku']);
-        $this->assertDatabaseMissing('items', [
+        $response->assertRedirect(route('locations.items.index', $location));
+        $this->assertDatabaseHas('items', [
             'name' => 'Second Item',
+            'sku' => 'DUPLICATE-SKU',
         ]);
     }
 
@@ -1664,7 +1665,7 @@ class ItemTest extends TestCase
         ]);
     }
 
-    public function test_sku_uniqueness_is_case_insensitive(): void
+    public function test_can_create_items_with_same_sku_different_case(): void
     {
         $user = User::factory()->create();
         $location = Location::factory()->create();
@@ -1678,7 +1679,7 @@ class ItemTest extends TestCase
             'consumable' => false,
         ]);
 
-        // Try to create item with uppercase version of same SKU
+        // Create item with uppercase version of same SKU - should now work
         $response = $this->actingAs($user)->post(route('locations.items.store', $location), [
             'name' => 'Second Item',
             'sku' => 'TEST-SKU-123',
@@ -1686,9 +1687,11 @@ class ItemTest extends TestCase
             'consumable' => false,
         ]);
 
-        // Note: Laravel's unique rule is case-insensitive by default on MySQL
-        // because MySQL string comparisons are case-insensitive by default
-        $response->assertSessionHasErrors(['sku']);
+        $response->assertRedirect(route('locations.items.index', $location));
+        $this->assertDatabaseHas('items', [
+            'name' => 'Second Item',
+            'sku' => 'TEST-SKU-123',
+        ]);
     }
 
     public function test_can_update_item_keeping_same_sku(): void
@@ -1722,7 +1725,7 @@ class ItemTest extends TestCase
         ]);
     }
 
-    public function test_cannot_update_item_to_use_another_items_sku(): void
+    public function test_can_update_item_to_use_another_items_sku(): void
     {
         $user = User::factory()->create();
         $location = Location::factory()->create();
@@ -1742,7 +1745,7 @@ class ItemTest extends TestCase
             'consumable' => false,
         ]);
 
-        // Try to update item2 to use item1's SKU
+        // Update item2 to use item1's SKU - should now work
         $response = $this->actingAs($user)->patch(route('locations.items.update', [$location, $item2]), [
             'name' => 'Second Item Updated',
             'sku' => 'SKU-001',
@@ -1750,12 +1753,12 @@ class ItemTest extends TestCase
             'consumable' => false,
         ]);
 
-        $response->assertSessionHasErrors(['sku']);
+        $response->assertRedirect(route('locations.items.show', [$location, $item2]));
 
-        // SKU should remain unchanged
+        // SKU should be updated
         $this->assertDatabaseHas('items', [
             'id' => $item2->id,
-            'sku' => 'SKU-002',
+            'sku' => 'SKU-001',
         ]);
     }
 
@@ -1819,29 +1822,33 @@ class ItemTest extends TestCase
         ]);
     }
 
-    public function test_sku_validation_returns_clear_error_message(): void
+    public function test_search_returns_all_items_with_same_sku(): void
     {
         $user = User::factory()->create();
         $location = Location::factory()->create();
         $location->addUser($user, 'admin');
 
-        $location->items()->create([
-            'name' => 'Existing Item',
-            'sku' => 'EXISTING-SKU',
+        // Create multiple items with the same SKU
+        $item1 = $location->items()->create([
+            'name' => 'First Item',
+            'sku' => 'SHARED-SKU',
             'quantity_on_hand' => 10,
             'consumable' => false,
         ]);
 
-        $response = $this->actingAs($user)->post(route('locations.items.store', $location), [
-            'name' => 'New Item',
-            'sku' => 'EXISTING-SKU',
+        $item2 = $location->items()->create([
+            'name' => 'Second Item',
+            'sku' => 'SHARED-SKU',
             'quantity_on_hand' => 5,
-            'consumable' => false,
+            'consumable' => true,
         ]);
 
-        $response->assertSessionHasErrors(['sku']);
-        $errors = session('errors')->get('sku');
-        $this->assertNotEmpty($errors);
-        $this->assertStringContainsString('SKU', $errors[0]);
+        // Search for the SKU
+        $response = $this->actingAs($user)->get(route('locations.items.index', $location) . '?search=SHARED-SKU');
+
+        $response->assertOk();
+        // Both items should be in the results
+        $response->assertSee('First Item');
+        $response->assertSee('Second Item');
     }
 }
