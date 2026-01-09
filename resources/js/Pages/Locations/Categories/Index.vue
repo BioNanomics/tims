@@ -10,6 +10,7 @@ import SecondaryButton from '@/Components/SecondaryButton.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputError from '@/Components/InputError.vue';
+import CategoryTreeItem from '@/Components/CategoryTreeItem.vue';
 
 interface Category {
     id: number;
@@ -70,9 +71,25 @@ const onDragEnd = async () => {
     }
 };
 
-// Handle drag end for child categories
+// Recursively find a category by ID in the tree
+const findCategoryById = (categories: Category[], id: number): Category | null => {
+    for (const cat of categories) {
+        if (cat.id === id) {
+            return cat;
+        }
+        if (cat.children && cat.children.length > 0) {
+            const found = findCategoryById(cat.children, id);
+            if (found) {
+                return found;
+            }
+        }
+    }
+    return null;
+};
+
+// Handle drag end for child categories (works at any depth)
 const onChildDragEnd = async (parentId: number) => {
-    const parent = localCategories.value.find((c: Category) => c.id === parentId);
+    const parent = findCategoryById(localCategories.value, parentId);
     if (!parent || !parent.children) return;
 
     isSaving.value = true;
@@ -160,182 +177,14 @@ const onChildDragEnd = async (parentId: number) => {
                             class="space-y-2"
                         >
                             <template #item="{ element: cat }">
-                                <div>
-                                    <!-- Category Item -->
-                                    <div class="p-3 bg-gray-50 rounded-lg border border-transparent hover:border-gray-200">
-                                        <div class="md:flex md:items-center md:justify-between">
-                                            <div class="flex items-center flex-1">
-                                                <span class="drag-handle cursor-grab mr-2 text-gray-400 hover:text-gray-600 min-h-[44px] min-w-[44px] flex items-center justify-center flex-shrink-0">
-                                                    <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8h16M4 16h16" />
-                                                    </svg>
-                                                </span>
-                                                <div class="flex-1">
-                                                    <Link :href="route('locations.categories.show', [location.id, cat.id])" class="font-medium text-gray-900 hover:text-gray-700">
-                                                        {{ cat.name }}
-                                                    </Link>
-                                                    <p v-if="cat.description" class="mt-1 text-sm text-gray-500">{{ cat.description }}</p>
-                                                </div>
-                                            </div>
-                                            <!-- Desktop buttons (hidden on mobile) -->
-                                            <div v-if="can.manageCategories" class="hidden md:flex items-center gap-2">
-                                                <Link
-                                                    :href="route('locations.categories.edit', [location.id, cat.id])"
-                                                    class="text-sm text-gray-600 hover:text-gray-800"
-                                                >
-                                                    Edit
-                                                </Link>
-                                                <button
-                                                    @click="deleteCategory(cat.id)"
-                                                    class="text-sm text-red-600 hover:text-red-800"
-                                                >
-                                                    Delete
-                                                </button>
-                                            </div>
-                                        </div>
-                                        <!-- Mobile buttons (visible only on mobile) -->
-                                        <div v-if="can.manageCategories" class="md:hidden mt-3 grid grid-cols-2 gap-2">
-                                            <Link
-                                                :href="route('locations.categories.edit', [location.id, cat.id])"
-                                                class="text-sm text-gray-600 hover:text-gray-800 border border-gray-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
-                                            >
-                                                Edit
-                                            </Link>
-                                            <button
-                                                @click="deleteCategory(cat.id)"
-                                                class="text-sm text-red-600 hover:text-red-800 border border-red-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
-                                            >
-                                                Delete
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    <!-- Children (nested draggable) -->
-                                    <div v-if="cat.children && cat.children.length > 0" class="ml-4 sm:ml-6 mt-2">
-                                        <draggable
-                                            v-model="cat.children"
-                                            item-key="id"
-                                            handle=".drag-handle"
-                                            ghost-class="opacity-50"
-                                            @end="onChildDragEnd(cat.id)"
-                                            class="space-y-2"
-                                        >
-                                            <template #item="{ element: child }">
-                                                <div>
-                                                    <div class="p-3 bg-gray-100 rounded-lg border border-transparent hover:border-gray-200">
-                                                        <div class="md:flex md:items-center md:justify-between">
-                                                            <div class="flex items-center flex-1">
-                                                                <span class="drag-handle cursor-grab mr-2 text-gray-400 hover:text-gray-600 min-h-[44px] min-w-[44px] flex items-center justify-center flex-shrink-0">
-                                                                    <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8h16M4 16h16" />
-                                                                    </svg>
-                                                                </span>
-                                                                <div class="flex-1">
-                                                                    <Link :href="route('locations.categories.show', [location.id, child.id])" class="font-medium text-gray-900 hover:text-gray-700">
-                                                                        {{ child.name }}
-                                                                    </Link>
-                                                                    <p v-if="child.description" class="mt-1 text-sm text-gray-500">{{ child.description }}</p>
-                                                                </div>
-                                                            </div>
-                                                            <!-- Desktop buttons (hidden on mobile) -->
-                                                            <div v-if="can.manageCategories" class="hidden md:flex items-center gap-2">
-                                                                <Link
-                                                                    :href="route('locations.categories.edit', [location.id, child.id])"
-                                                                    class="text-sm text-gray-600 hover:text-gray-800"
-                                                                >
-                                                                    Edit
-                                                                </Link>
-                                                                <button
-                                                                    @click="deleteCategory(child.id)"
-                                                                    class="text-sm text-red-600 hover:text-red-800"
-                                                                >
-                                                                    Delete
-                                                                </button>
-                                                            </div>
-                                                        </div>
-                                                        <!-- Mobile buttons (visible only on mobile) -->
-                                                        <div v-if="can.manageCategories" class="md:hidden mt-3 grid grid-cols-2 gap-2">
-                                                            <Link
-                                                                :href="route('locations.categories.edit', [location.id, child.id])"
-                                                                class="text-sm text-gray-600 hover:text-gray-800 border border-gray-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
-                                                            >
-                                                                Edit
-                                                            </Link>
-                                                            <button
-                                                                @click="deleteCategory(child.id)"
-                                                                class="text-sm text-red-600 hover:text-red-800 border border-red-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
-                                                            >
-                                                                Delete
-                                                            </button>
-                                                        </div>
-                                                    </div>
-
-                                                    <!-- Grandchildren (3rd level and beyond) - Recursive pattern -->
-                                                    <div v-if="child.children && child.children.length > 0" class="ml-4 sm:ml-6 mt-2">
-                                                        <draggable
-                                                            v-model="child.children"
-                                                            item-key="id"
-                                                            handle=".drag-handle"
-                                                            ghost-class="opacity-50"
-                                                            @end="onChildDragEnd(child.id)"
-                                                            class="space-y-2"
-                                                        >
-                                                            <template #item="{ element: grandchild }">
-                                                                <div class="p-3 bg-gray-50 rounded-lg border border-transparent hover:border-gray-200">
-                                                                    <div class="md:flex md:items-center md:justify-between">
-                                                                        <div class="flex items-center flex-1">
-                                                                            <span class="drag-handle cursor-grab mr-2 text-gray-400 hover:text-gray-600 min-h-[44px] min-w-[44px] flex items-center justify-center flex-shrink-0">
-                                                                                <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8h16M4 16h16" />
-                                                                                </svg>
-                                                                            </span>
-                                                                            <div class="flex-1">
-                                                                                <Link :href="route('locations.categories.show', [location.id, grandchild.id])" class="font-medium text-gray-900 hover:text-gray-700">
-                                                                                    {{ grandchild.name }}
-                                                                                </Link>
-                                                                                <p v-if="grandchild.description" class="mt-1 text-sm text-gray-500">{{ grandchild.description }}</p>
-                                                                            </div>
-                                                                        </div>
-                                                                        <!-- Desktop buttons (hidden on mobile) -->
-                                                                        <div v-if="can.manageCategories" class="hidden md:flex items-center gap-2">
-                                                                            <Link
-                                                                                :href="route('locations.categories.edit', [location.id, grandchild.id])"
-                                                                                class="text-sm text-gray-600 hover:text-gray-800"
-                                                                            >
-                                                                                Edit
-                                                                            </Link>
-                                                                            <button
-                                                                                @click="deleteCategory(grandchild.id)"
-                                                                                class="text-sm text-red-600 hover:text-red-800"
-                                                                            >
-                                                                                Delete
-                                                                            </button>
-                                                                        </div>
-                                                                    </div>
-                                                                    <!-- Mobile buttons (visible only on mobile) -->
-                                                                    <div v-if="can.manageCategories" class="md:hidden mt-3 grid grid-cols-2 gap-2">
-                                                                        <Link
-                                                                            :href="route('locations.categories.edit', [location.id, grandchild.id])"
-                                                                            class="text-sm text-gray-600 hover:text-gray-800 border border-gray-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
-                                                                        >
-                                                                            Edit
-                                                                        </Link>
-                                                                        <button
-                                                                            @click="deleteCategory(grandchild.id)"
-                                                                            class="text-sm text-red-600 hover:text-red-800 border border-red-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
-                                                                        >
-                                                                            Delete
-                                                                        </button>
-                                                                    </div>
-                                                                </div>
-                                                            </template>
-                                                        </draggable>
-                                                    </div>
-                                                </div>
-                                            </template>
-                                        </draggable>
-                                    </div>
-                                </div>
+                                <!-- Use recursive component for unlimited nesting -->
+                                <CategoryTreeItem
+                                    :category="cat"
+                                    :location-id="location.id"
+                                    :can-manage="can.manageCategories"
+                                    :level="0"
+                                    :on-drag-end="onChildDragEnd"
+                                />
                             </template>
                         </draggable>
                     </div>
