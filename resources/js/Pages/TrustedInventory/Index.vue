@@ -180,7 +180,13 @@ onMounted(() => {
 const buildFilterParams = () => {
     const params: Record<string, any> = {};
 
-    if (searchQuery.value) params.search = searchQuery.value;
+    // Always include search parameter to ensure proper clearing
+    // Trim whitespace to avoid sending empty spaces as search terms
+    const trimmedSearch = searchQuery.value.trim();
+    if (trimmedSearch) {
+        params.search = trimmedSearch;
+    }
+
     if (lowStockOnly.value) params.low_stock = true;
     if (hideNoAvailable.value) params.hide_no_available = true;
     if (consumableFilter.value !== 'all') params.consumable = consumableFilter.value;
@@ -216,8 +222,9 @@ const applyFilters = (immediate = false) => {
 
     const doApply = () => {
         router.get(route('trusted-inventory.index', props.trustedLocation.id), buildFilterParams(), {
-            preserveState: true,
+            preserveScroll: true,
             replace: true,
+            only: ['items', 'filters', 'filteredCount'],
         });
     };
 
