@@ -33,6 +33,15 @@ class TrustRelationshipInvitationToken extends Model
     }
 
     /**
+     * Set the max_uses attribute.
+     * Convert 0 to null for unlimited uses.
+     */
+    protected function setMaxUsesAttribute($value): void
+    {
+        $this->attributes['max_uses'] = ($value === 0 || $value === '0') ? null : $value;
+    }
+
+    /**
      * Get the location that created this invitation token.
      */
     public function location(): BelongsTo

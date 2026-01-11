@@ -736,6 +736,27 @@ class TrustRelationshipTest extends TestCase
         ]);
     }
 
+    public function test_owner_can_create_unlimited_use_invitation_token(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $response = $this->actingAs($user)->post(route('locations.trust-invitation-tokens.store', $location), [
+            'expires_in_days' => 7,
+            'max_uses' => 0, // 0 should be converted to null for unlimited uses
+        ]);
+
+        $response->assertRedirect();
+        $this->assertDatabaseHas('trust_relationship_invitation_tokens', [
+            'location_id' => $location->id,
+            'created_by_user_id' => $user->id,
+            'max_uses' => null, // Should be stored as null
+            'uses_count' => 0,
+            'is_active' => true,
+        ]);
+    }
+
     public function test_member_cannot_create_invitation_token(): void
     {
         $user = User::factory()->create();

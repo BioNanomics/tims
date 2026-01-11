@@ -46,7 +46,7 @@ class TrustInvitationTokenController extends Controller
 
         $validated = $request->validate([
             'expires_in_days' => 'required|integer|min:1|max:30',
-            'max_uses' => 'nullable|integer|min:1|max:100',
+            'max_uses' => 'nullable|integer|min:0|max:100',
         ]);
 
         $token = TrustRelationshipInvitationToken::create([
@@ -54,7 +54,7 @@ class TrustInvitationTokenController extends Controller
             'token' => TrustRelationshipInvitationToken::generateToken(),
             'created_by_user_id' => $request->user()->id,
             'expires_at' => now()->addDays($validated['expires_in_days']),
-            'max_uses' => $validated['max_uses'] ?? 1, // Default to single use
+            'max_uses' => $validated['max_uses'] ?? 1, // Default to single use; 0 will be converted to null by mutator
             'uses_count' => 0,
             'is_active' => true,
         ]);
