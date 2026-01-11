@@ -188,7 +188,7 @@ const buildFilterParams = () => {
     }
 
     if (lowStockOnly.value) params.low_stock = true;
-    if (hideNoAvailable.value) params.hide_no_available = true;
+    params.hide_no_available = hideNoAvailable.value;
     if (consumableFilter.value !== 'all') params.consumable = consumableFilter.value;
     if (selectedCategoryIds.value.length > 0) params.category_ids = selectedCategoryIds.value;
     if (selectedVendorIds.value.length > 0) params.vendor_ids = selectedVendorIds.value;
@@ -277,7 +277,6 @@ const openBarcodeScanner = () => {
 const hasActiveFilters = computed(() => {
     return searchQuery.value !== '' ||
         lowStockOnly.value ||
-        !hideNoAvailable.value ||
         consumableFilter.value !== 'all' ||
         selectedCategoryIds.value.length > 0 ||
         selectedVendorIds.value.length > 0 ||
@@ -322,7 +321,7 @@ const removeFilter = (type: string, value?: any) => {
             lowStockOnly.value = false;
             break;
         case 'hide_no_available':
-            hideNoAvailable.value = true;
+            hideNoAvailable.value = false;
             break;
         case 'consumable':
             consumableFilter.value = 'all';
@@ -959,7 +958,7 @@ const hasCustomFieldValue = (value: any): boolean => {
                 </div>
 
                 <!-- Active Filters Display -->
-                <div v-if="hasActiveFilters" class="mb-4 flex flex-wrap items-center gap-2 px-4 sm:px-0">
+                <div v-if="hasActiveFilters || hideNoAvailable" class="mb-4 flex flex-wrap items-center gap-2 px-4 sm:px-0">
                     <span class="text-sm text-gray-500">Active filters:</span>
 
                     <span v-if="searchQuery" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
@@ -972,8 +971,8 @@ const hasCustomFieldValue = (value: any): boolean => {
                         <button @click="removeFilter('low_stock')" class="hover:text-red-600">×</button>
                     </span>
 
-                    <span v-if="!hideNoAvailable" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-orange-100 text-orange-800">
-                        Showing items with no available quantity
+                    <span v-if="hideNoAvailable" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-orange-100 text-orange-800">
+                        Hiding items with no available quantity
                         <button @click="removeFilter('hide_no_available')" class="hover:text-orange-600">×</button>
                     </span>
 

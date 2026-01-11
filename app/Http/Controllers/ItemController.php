@@ -229,7 +229,10 @@ class ItemController extends Controller
         }
 
         // Filter to hide items with no available quantity
-        if ($request->boolean('hide_no_available')) {
+        // Default to true (hide items with no available quantity) unless explicitly set to false
+        $hideNoAvailable = $request->boolean('hide_no_available', true);
+
+        if ($hideNoAvailable) {
             $query->where(function ($q) {
                 $q->whereRaw('quantity_on_hand - (
                     SELECT COALESCE(SUM(quantity), 0)
@@ -541,10 +544,14 @@ class ItemController extends Controller
         }
         unset($field); // Break reference
 
+        // Build filters array with actual values used
+        $filters = $request->only(['search', 'category_ids', 'vendor_ids', 'storage_location_ids', 'consumable', 'low_stock', 'custom_fields']);
+        $filters['hide_no_available'] = $hideNoAvailable;
+
         return Inertia::render('Locations/Items/Index', [
             'location' => $location,
             'items' => $items,
-            'filters' => $request->only(['search', 'category_ids', 'vendor_ids', 'storage_location_ids', 'consumable', 'low_stock', 'hide_no_available', 'custom_fields']),
+            'filters' => $filters,
             'canManageInventory' => Gate::allows('manageInventory', $location),
             'categories' => $categories,
             'vendors' => $vendorsWithItems,

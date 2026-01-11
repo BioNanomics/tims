@@ -84,7 +84,10 @@ class TrustedInventoryController extends Controller
         }
 
         // Filter to hide items with no available quantity
-        if ($request->boolean('hide_no_available')) {
+        // Default to true (hide items with no available quantity) unless explicitly set to false
+        $hideNoAvailable = $request->boolean('hide_no_available', true);
+
+        if ($hideNoAvailable) {
             $query->where('quantity_on_hand', '>', 0);
         }
 
@@ -315,13 +318,17 @@ class TrustedInventoryController extends Controller
         }
         unset($field);
 
+        // Build filters array with actual values used
+        $filters = $request->only(['search', 'category_ids', 'vendor_ids', 'storage_location_ids', 'consumable', 'low_stock', 'custom_fields']);
+        $filters['hide_no_available'] = $hideNoAvailable;
+
         return Inertia::render('TrustedInventory/Index', [
             'trustedLocation' => [
                 'id' => $trustedLocation->id,
                 'name' => $trustedLocation->name,
             ],
             'items' => $items,
-            'filters' => $request->only(['search', 'category_ids', 'vendor_ids', 'storage_location_ids', 'consumable', 'low_stock', 'hide_no_available', 'custom_fields']),
+            'filters' => $filters,
             'categories' => $categories,
             'vendors' => $vendors,
             'storageLocations' => $storageLocations,
