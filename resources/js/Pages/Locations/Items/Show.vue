@@ -27,6 +27,7 @@ interface Vendor {
     is_global: boolean;
     pivot?: {
         item_number: string | null;
+        vendor_sku: string | null;
         product_link: string | null;
         preference: 'preferred' | 'discouraged' | null;
     };
@@ -486,6 +487,7 @@ function getQuantityChangeClass(change: number | null): string {
                                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Vendor</th>
                                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Preference</th>
                                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Item Number</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Vendor SKU</th>
                                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Product Link</th>
                                     </tr>
                                 </thead>
@@ -512,6 +514,9 @@ function getQuantityChangeClass(change: number | null): string {
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                                             {{ vendor.pivot?.item_number || '—' }}
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                            {{ vendor.pivot?.vendor_sku || '—' }}
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm">
                                             <a v-if="vendor.pivot?.product_link" :href="vendor.pivot.product_link" target="_blank" class="text-indigo-600 hover:text-indigo-900">
@@ -560,6 +565,10 @@ function getQuantityChangeClass(change: number | null): string {
                                     <div v-if="vendor.pivot?.item_number">
                                         <span class="text-gray-500 text-xs">Item Number</span>
                                         <p class="font-medium text-gray-900">{{ vendor.pivot.item_number }}</p>
+                                    </div>
+                                    <div v-if="vendor.pivot?.vendor_sku">
+                                        <span class="text-gray-500 text-xs">Vendor SKU</span>
+                                        <p class="font-medium text-gray-900">{{ vendor.pivot.vendor_sku }}</p>
                                     </div>
                                     <div v-if="vendor.pivot?.product_link">
                                         <span class="text-gray-500 text-xs">Product Link</span>

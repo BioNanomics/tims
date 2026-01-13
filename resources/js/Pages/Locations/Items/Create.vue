@@ -44,6 +44,7 @@ interface Category extends CategoryWithHierarchy {
 interface VendorAssociation {
     vendor_id: number | '';
     item_number: string;
+    vendor_sku: string;
     product_link: string;
     preference: 'preferred' | 'discouraged' | '';
 }
@@ -124,6 +125,7 @@ const addVendor = () => {
     form.vendors.push({
         vendor_id: '',
         item_number: '',
+        vendor_sku: '',
         product_link: '',
         preference: '',
     });
@@ -281,6 +283,12 @@ const submit = () => {
                                         <InputLabel :for="`item_number_${index}`" value="Item #" class="text-xs" />
                                         <TextInput :id="`item_number_${index}`" v-model="vendorAssoc.item_number" type="text" class="mt-1 block w-full text-sm" placeholder="SKU" />
                                         <InputError :message="(form.errors as any)[`vendors.${index}.item_number`]" class="mt-1 text-xs" />
+                                    </div>
+                                    <!-- Vendor SKU -->
+                                    <div class="w-32">
+                                        <InputLabel :for="`vendor_sku_${index}`" value="Vendor SKU" class="text-xs" />
+                                        <TextInput :id="`vendor_sku_${index}`" v-model="vendorAssoc.vendor_sku" type="text" class="mt-1 block w-full text-sm" placeholder="SKU" />
+                                        <InputError :message="(form.errors as any)[`vendors.${index}.vendor_sku`]" class="mt-1 text-xs" />
                                     </div>
                                     <!-- Product Link -->
                                     <div class="flex-1 min-w-[120px]" @paste="handleProductLinkPaste($event, index)">

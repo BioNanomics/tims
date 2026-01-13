@@ -28,6 +28,7 @@ interface VendorPivot {
     item_id: number;
     vendor_id: number;
     item_number: string | null;
+    vendor_sku: string | null;
     product_link: string | null;
     preference: string | null;
 }
@@ -108,16 +109,18 @@ const searchableItems = computed<SearchableOption[]>(() => {
             return availableQty > 0;
         })
         .map(item => {
-            // Collect all vendor item numbers from the pivot table for this item
-            const vendorItemNumbers = item.vendors
-                ?.map(v => v.pivot?.item_number)
-                .filter((num): num is string => num !== null && num !== undefined) || [];
+            // Collect all vendor item numbers and SKUs from the pivot table for this item
+            const vendorItemNumbers: string[] = [];
+            item.vendors?.forEach(v => {
+                if (v.pivot?.item_number) vendorItemNumbers.push(v.pivot.item_number);
+                if (v.pivot?.vendor_sku) vendorItemNumbers.push(v.pivot.vendor_sku);
+            });
 
             return {
                 id: item.id,
                 name: item.name,
                 sku: item.sku,
-                vendor_item_numbers: vendorItemNumbers, // Array of all vendor item numbers
+                vendor_item_numbers: vendorItemNumbers, // Array of all vendor item numbers and SKUs
                 quantity_on_hand: item.quantity_on_hand,
                 available_quantity: item.available_quantity,
                 price: item.price,

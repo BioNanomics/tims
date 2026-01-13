@@ -182,7 +182,8 @@ class ItemController extends Controller
                   ->orWhere('sku', 'like', "%{$search}%")
                   ->orWhere('notes', 'like', "%{$search}%")
                   ->orWhereHas('vendors', function ($vq) use ($search) {
-                      $vq->where('item_vendor.item_number', 'like', "%{$search}%");
+                      $vq->where('item_vendor.item_number', 'like', "%{$search}%")
+                         ->orWhere('item_vendor.vendor_sku', 'like', "%{$search}%");
                   });
             });
         }
@@ -625,6 +626,7 @@ class ItemController extends Controller
             'vendors' => 'nullable|array',
             'vendors.*.vendor_id' => 'required|exists:vendors,id',
             'vendors.*.item_number' => 'nullable|string|max:255',
+            'vendors.*.vendor_sku' => 'nullable|string|max:255',
             'vendors.*.product_link' => 'nullable|url',
             'vendors.*.preference' => 'nullable|in:preferred,discouraged',
         ]);
@@ -666,6 +668,7 @@ class ItemController extends Controller
             $vendorData = collect($request->input('vendors'))->mapWithKeys(function ($vendor) {
                 return [$vendor['vendor_id'] => [
                     'item_number' => $vendor['item_number'] ?? null,
+                    'vendor_sku' => $vendor['vendor_sku'] ?? null,
                     'product_link' => $vendor['product_link'] ?? null,
                     'preference' => $vendor['preference'] ?? null,
                 ]];
@@ -815,6 +818,7 @@ class ItemController extends Controller
             'vendors' => 'nullable|array',
             'vendors.*.vendor_id' => 'required|exists:vendors,id',
             'vendors.*.item_number' => 'nullable|string|max:255',
+            'vendors.*.vendor_sku' => 'nullable|string|max:255',
             'vendors.*.product_link' => 'nullable|url',
             'vendors.*.preference' => 'nullable|in:preferred,discouraged',
         ]);
@@ -866,6 +870,7 @@ class ItemController extends Controller
             $vendorData = collect($request->input('vendors'))->mapWithKeys(function ($vendor) {
                 return [$vendor['vendor_id'] => [
                     'item_number' => $vendor['item_number'] ?? null,
+                    'vendor_sku' => $vendor['vendor_sku'] ?? null,
                     'product_link' => $vendor['product_link'] ?? null,
                     'preference' => $vendor['preference'] ?? null,
                 ]];
@@ -1203,6 +1208,7 @@ class ItemController extends Controller
             return [
                 'name' => $vendor->name,
                 'item_number' => $vendor->pivot->item_number,
+                'vendor_sku' => $vendor->pivot->vendor_sku,
                 'product_link' => $vendor->pivot->product_link,
                 'preference' => $vendor->pivot->preference,
             ];
@@ -1218,6 +1224,7 @@ class ItemController extends Controller
                 $newVendorData[$vendorId] = [
                     'name' => $vendors[$vendorId] ?? "ID:{$vendorId}",
                     'item_number' => $vendorInfo['item_number'] ?? null,
+                    'vendor_sku' => $vendorInfo['vendor_sku'] ?? null,
                     'product_link' => $vendorInfo['product_link'] ?? null,
                     'preference' => $vendorInfo['preference'] ?? null,
                 ];
@@ -1249,6 +1256,12 @@ class ItemController extends Controller
                 $oldVal = $old['item_number'] ?: '—';
                 $newVal = $new['item_number'] ?: '—';
                 $vendorChanges[] = "Item #: '{$oldVal}' → '{$newVal}'";
+            }
+
+            if ($old['vendor_sku'] != $new['vendor_sku']) {
+                $oldVal = $old['vendor_sku'] ?: '—';
+                $newVal = $new['vendor_sku'] ?: '—';
+                $vendorChanges[] = "Vendor SKU: '{$oldVal}' → '{$newVal}'";
             }
 
             if ($old['product_link'] != $new['product_link']) {

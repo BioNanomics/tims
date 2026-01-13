@@ -89,7 +89,7 @@ class Vendor extends Model
     public function items(): BelongsToMany
     {
         return $this->belongsToMany(Item::class, 'item_vendor')
-            ->withPivot(['item_number', 'product_link'])
+            ->withPivot(['item_number', 'vendor_sku', 'product_link', 'preference'])
             ->withTimestamps();
     }
 

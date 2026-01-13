@@ -17,8 +17,8 @@ use Inertia\Response;
 class TransferController extends Controller
 {
     /**
-     * Get destination items with vendor item numbers for searchable dropdown.
-     * Returns items with id, name, sku, quantity_on_hand, price, and vendor_item_numbers.
+     * Get destination items with vendor item numbers and SKUs for searchable dropdown.
+     * Returns items with id, name, sku, quantity_on_hand, price, and vendor_item_numbers (includes both item_number and vendor_sku).
      *
      * @param  int  $locationId
      * @return array<int, array{id: int, name: string, sku: string|null, quantity_on_hand: int, price: string|null, vendor_item_numbers: array<string>}>
@@ -28,23 +28,30 @@ class TransferController extends Controller
         return Item::where('location_id', $locationId)
             ->with(['vendors' => function ($query) {
                 $query->select('vendors.id', 'vendors.name')
-                      ->withPivot('item_number');
+                      ->withPivot('item_number', 'vendor_sku');
             }])
             ->select(['id', 'name', 'sku', 'quantity_on_hand', 'price'])
             ->orderBy('name')
             ->get()
             ->map(function ($item) {
+                // Collect both item_number and vendor_sku from pivot
+                $vendorNumbers = [];
+                foreach ($item->vendors as $vendor) {
+                    if ($vendor->pivot->item_number) {
+                        $vendorNumbers[] = $vendor->pivot->item_number;
+                    }
+                    if ($vendor->pivot->vendor_sku) {
+                        $vendorNumbers[] = $vendor->pivot->vendor_sku;
+                    }
+                }
+
                 return [
                     'id' => $item->id,
                     'name' => $item->name,
                     'sku' => $item->sku,
                     'quantity_on_hand' => $item->quantity_on_hand,
                     'price' => $item->price,
-                    'vendor_item_numbers' => $item->vendors
-                        ->pluck('pivot.item_number')
-                        ->filter()
-                        ->values()
-                        ->toArray(),
+                    'vendor_item_numbers' => $vendorNumbers,
                 ];
             })
             ->toArray();

@@ -39,7 +39,8 @@ class TrustedInventoryController extends Controller
                   ->orWhere('sku', 'like', "%{$search}%")
                   ->orWhere('notes', 'like', "%{$search}%")
                   ->orWhereHas('vendors', function ($vq) use ($search) {
-                      $vq->where('item_vendor.item_number', 'like', "%{$search}%");
+                      $vq->where('item_vendor.item_number', 'like', "%{$search}%")
+                         ->orWhere('item_vendor.vendor_sku', 'like', "%{$search}%");
                   });
             });
         }
