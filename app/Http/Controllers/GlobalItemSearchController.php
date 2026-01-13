@@ -48,7 +48,8 @@ class GlobalItemSearchController extends Controller
                   ->orWhere('sku', 'like', "%{$query}%")
                   ->orWhere('notes', 'like', "%{$query}%")
                   ->orWhereHas('vendors', function ($vq) use ($query) {
-                      $vq->where('item_vendor.item_number', 'like', "%{$query}%");
+                      $vq->where('item_vendor.item_number', 'like', "%{$query}%")
+                         ->orWhere('item_vendor.vendor_sku', 'like', "%{$query}%");
                   });
             })
             ->orderBy('name')
