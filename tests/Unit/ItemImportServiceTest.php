@@ -976,5 +976,226 @@ class ItemImportServiceTest extends TestCase
         $this->assertEquals(1, $results['updated']);
         $this->assertEquals(0, $results['failed']);
     }
+
+    // ========== Category Import Tests ==========
+
+    public function test_validates_categories_field_with_valid_categories(): void
+    {
+        // Create categories for the location
+        $category1 = Category::create([
+            'location_id' => $this->location->id,
+            'name' => 'Electronics',
+            'sort_order' => 0,
+        ]);
+        $category2 = Category::create([
+            'location_id' => $this->location->id,
+            'name' => 'Lab Equipment',
+            'sort_order' => 1,
+        ]);
+
+        $rows = [
+            ['Name' => 'Item 1', 'Qty' => '10', 'Categories' => 'Electronics, Lab Equipment'],
+        ];
+        $mappings = [
+            'Name' => 'name',
+            'Qty' => 'quantity_on_hand',
+            'Categories' => 'categories',
+        ];
+
+        $result = $this->service->validateData($rows, $mappings, $this->location);
+
+        $this->assertEquals(1, $result['summary']['valid']);
+        $this->assertEquals(0, $result['summary']['invalid']);
+    }
+
+    public function test_validates_categories_field_with_invalid_category(): void
+    {
+        // Create only one category
+        Category::create([
+            'location_id' => $this->location->id,
+            'name' => 'Electronics',
+            'sort_order' => 0,
+        ]);
+
+        $rows = [
+            ['Name' => 'Item 1', 'Qty' => '10', 'Categories' => 'Electronics, NonExistent'],
+        ];
+        $mappings = [
+            'Name' => 'name',
+            'Qty' => 'quantity_on_hand',
+            'Categories' => 'categories',
+        ];
+
+        $result = $this->service->validateData($rows, $mappings, $this->location);
+
+        $this->assertEquals(0, $result['summary']['valid']);
+        $this->assertEquals(1, $result['summary']['invalid']);
+        $this->assertStringContainsString('NonExistent', $result['invalid_rows'][0]['errors'][0]['message']);
+    }
+
+    public function test_validates_categories_field_case_insensitive(): void
+    {
+        Category::create([
+            'location_id' => $this->location->id,
+            'name' => 'Electronics',
+            'sort_order' => 0,
+        ]);
+
+        $rows = [
+            ['Name' => 'Item 1', 'Qty' => '10', 'Categories' => 'electronics, ELECTRONICS'],
+        ];
+        $mappings = [
+            'Name' => 'name',
+            'Qty' => 'quantity_on_hand',
+            'Categories' => 'categories',
+        ];
+
+        $result = $this->service->validateData($rows, $mappings, $this->location);
+
+        $this->assertEquals(1, $result['summary']['valid']);
+        $this->assertEquals(0, $result['summary']['invalid']);
+    }
+
+    public function test_validates_empty_categories_field(): void
+    {
+        $rows = [
+            ['Name' => 'Item 1', 'Qty' => '10', 'Categories' => ''],
+        ];
+        $mappings = [
+            'Name' => 'name',
+            'Qty' => 'quantity_on_hand',
+            'Categories' => 'categories',
+        ];
+
+        $result = $this->service->validateData($rows, $mappings, $this->location);
+
+        $this->assertEquals(1, $result['summary']['valid']);
+        $this->assertEquals(0, $result['summary']['invalid']);
+    }
+
+    public function test_imports_item_with_categories(): void
+    {
+        $category1 = Category::create([
+            'location_id' => $this->location->id,
+            'name' => 'Electronics',
+            'sort_order' => 0,
+        ]);
+        $category2 = Category::create([
+            'location_id' => $this->location->id,
+            'name' => 'Lab Equipment',
+            'sort_order' => 1,
+        ]);
+
+        $validRows = [
+            [
+                'row_index' => 0,
+                'original' => ['Name' => 'Test Item', 'Qty' => '10', 'Categories' => 'Electronics, Lab Equipment'],
+                'mapped' => [
+                    'name' => 'Test Item',
+                    'quantity_on_hand' => '10',
+                    'categories' => 'Electronics, Lab Equipment',
+                ],
+            ],
+        ];
+
+        $results = $this->service->executeImport($validRows, [], $this->location, $this->user);
+
+        $this->assertEquals(1, $results['created']);
+
+        $item = Item::where('name', 'Test Item')->first();
+        $this->assertNotNull($item);
+
+        $categoryNames = $item->categories->pluck('name')->sort()->values()->toArray();
+        $this->assertEquals(['Electronics', 'Lab Equipment'], $categoryNames);
+    }
+
+    public function test_imports_item_without_categories(): void
+    {
+        $validRows = [
+            [
+                'row_index' => 0,
+                'original' => ['Name' => 'Test Item', 'Qty' => '10'],
+                'mapped' => [
+                    'name' => 'Test Item',
+                    'quantity_on_hand' => '10',
+                ],
+            ],
+        ];
+
+        $results = $this->service->executeImport($validRows, [], $this->location, $this->user);
+
+        $this->assertEquals(1, $results['created']);
+
+        $item = Item::where('name', 'Test Item')->first();
+        $this->assertNotNull($item);
+        $this->assertCount(0, $item->categories);
+    }
+
+    public function test_updates_item_categories_on_import(): void
+    {
+        $category1 = Category::create([
+            'location_id' => $this->location->id,
+            'name' => 'Electronics',
+            'sort_order' => 0,
+        ]);
+        $category2 = Category::create([
+            'location_id' => $this->location->id,
+            'name' => 'Lab Equipment',
+            'sort_order' => 1,
+        ]);
+        $category3 = Category::create([
+            'location_id' => $this->location->id,
+            'name' => 'Safety',
+            'sort_order' => 2,
+        ]);
+
+        $existingItem = Item::factory()->create([
+            'location_id' => $this->location->id,
+            'name' => 'Existing Item',
+            'sku' => 'SKU-123',
+            'quantity_on_hand' => 10,
+        ]);
+        $existingItem->categories()->attach([$category1->id]);
+
+        $validRows = [
+            [
+                'row_index' => 0,
+                'original' => ['Name' => 'Existing Item', 'SKU' => 'SKU-123', 'Qty' => '15', 'Categories' => 'Lab Equipment, Safety'],
+                'mapped' => [
+                    'name' => 'Existing Item',
+                    'sku' => 'SKU-123',
+                    'quantity_on_hand' => '15',
+                    'categories' => 'Lab Equipment, Safety',
+                ],
+            ],
+        ];
+
+        $results = $this->service->executeImport($validRows, [], $this->location, $this->user);
+
+        $this->assertEquals(0, $results['created']);
+        $this->assertEquals(1, $results['updated']);
+
+        $existingItem->refresh();
+        $categoryNames = $existingItem->categories->pluck('name')->sort()->values()->toArray();
+        $this->assertEquals(['Lab Equipment', 'Safety'], $categoryNames);
+    }
+
+    public function test_template_includes_categories_field(): void
+    {
+        $template = $this->service->generateTemplate($this->location);
+
+        $this->assertStringContainsString('categories', $template);
+        $this->assertStringContainsString('Electronics, Lab Equipment', $template);
+    }
+
+    public function test_auto_detects_category_column_aliases(): void
+    {
+        $fileHeaders = ['Name', 'Quantity', 'Category'];
+        $mappings = $this->service->autoDetectMappings($fileHeaders, $this->location);
+
+        $this->assertEquals('name', $mappings['Name']);
+        $this->assertEquals('quantity_on_hand', $mappings['Quantity']);
+        $this->assertEquals('categories', $mappings['Category']);
+    }
 }
 

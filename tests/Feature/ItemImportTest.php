@@ -219,6 +219,47 @@ class ItemImportTest extends TestCase
         $this->assertEquals(['Name' => 'name', 'Qty' => 'quantity_on_hand'], $session->column_mappings);
     }
 
+    public function test_can_save_mappings_with_unmapped_columns(): void
+    {
+        $session = ItemImportSession::create([
+            'location_id' => $this->location->id,
+            'user_id' => $this->owner->id,
+            'file_path' => 'imports/test.csv',
+            'file_name' => 'test.csv',
+            'file_size' => 100,
+            'status' => ItemImportSession::STATUS_PARSED,
+            'parsed_data' => [
+                ['Name' => 'Item 1', 'Qty' => '10', 'custom:Unknown Field' => 'value', 'Extra Column' => 'data'],
+            ],
+            'total_rows' => 1,
+        ]);
+
+        // Map only some columns, leave others unmapped (empty string or null)
+        $response = $this->actingAs($this->owner)
+            ->postJson(route('locations.items.import.mapping', [$this->location, $session]), [
+                'mappings' => [
+                    'Name' => 'name',
+                    'Qty' => 'quantity_on_hand',
+                    'custom:Unknown Field' => '', // Explicitly unmapped
+                    'Extra Column' => null, // Explicitly unmapped
+                ],
+            ]);
+
+        $response->assertOk();
+        $response->assertJson(['valid' => true]);
+
+        $session->refresh();
+        $this->assertEquals(ItemImportSession::STATUS_MAPPED, $session->status);
+
+        // Verify that unmapped columns are still saved in the mappings
+        $this->assertEquals([
+            'Name' => 'name',
+            'Qty' => 'quantity_on_hand',
+            'custom:Unknown Field' => '',
+            'Extra Column' => null,
+        ], $session->column_mappings);
+    }
+
     public function test_cannot_save_mappings_missing_required_fields(): void
     {
         $session = ItemImportSession::create([
@@ -712,6 +753,189 @@ class ItemImportTest extends TestCase
             ->postJson(route('locations.items.import.execute', [$this->location, $session]), []);
 
         $response->assertForbidden();
+    }
+
+    public function test_cleans_up_old_incomplete_sessions_on_new_upload(): void
+    {
+        // Create multiple incomplete sessions for the same user and location
+        $oldSession1 = ItemImportSession::create([
+            'location_id' => $this->location->id,
+            'user_id' => $this->owner->id,
+            'file_path' => 'imports/old1.csv',
+            'file_name' => 'old1.csv',
+            'file_size' => 100,
+            'status' => ItemImportSession::STATUS_UPLOADED,
+            'created_at' => now()->subHours(3),
+        ]);
+
+        $oldSession2 = ItemImportSession::create([
+            'location_id' => $this->location->id,
+            'user_id' => $this->owner->id,
+            'file_path' => 'imports/old2.csv',
+            'file_name' => 'old2.csv',
+            'file_size' => 100,
+            'status' => ItemImportSession::STATUS_PARSED,
+            'created_at' => now()->subHours(2),
+        ]);
+
+        $oldSession3 = ItemImportSession::create([
+            'location_id' => $this->location->id,
+            'user_id' => $this->owner->id,
+            'file_path' => 'imports/old3.csv',
+            'file_name' => 'old3.csv',
+            'file_size' => 100,
+            'status' => ItemImportSession::STATUS_MAPPED,
+            'created_at' => now()->subHours(1),
+        ]);
+
+        // Create fake files for the old sessions
+        Storage::disk('local')->put('imports/old1.csv', 'test content 1');
+        Storage::disk('local')->put('imports/old2.csv', 'test content 2');
+        Storage::disk('local')->put('imports/old3.csv', 'test content 3');
+
+        // Verify files exist
+        $this->assertTrue(Storage::disk('local')->exists('imports/old1.csv'));
+        $this->assertTrue(Storage::disk('local')->exists('imports/old2.csv'));
+        $this->assertTrue(Storage::disk('local')->exists('imports/old3.csv'));
+
+        // Upload a new file
+        $file = UploadedFile::fake()->createWithContent(
+            'new.csv',
+            "name,sku,quantity_on_hand\nNew Item,SKU-NEW,10"
+        );
+
+        $response = $this->actingAs($this->owner)
+            ->postJson(route('locations.items.import.upload', $this->location), [
+                'file' => $file,
+            ]);
+
+        $response->assertOk();
+
+        // All old incomplete sessions should be deleted
+        $this->assertDatabaseMissing('item_import_sessions', ['id' => $oldSession1->id]);
+        $this->assertDatabaseMissing('item_import_sessions', ['id' => $oldSession2->id]);
+        $this->assertDatabaseMissing('item_import_sessions', ['id' => $oldSession3->id]);
+
+        // The new session should exist
+        $this->assertDatabaseHas('item_import_sessions', [
+            'location_id' => $this->location->id,
+            'user_id' => $this->owner->id,
+            'file_name' => 'new.csv',
+        ]);
+
+        // All old files should be deleted
+        $this->assertFalse(Storage::disk('local')->exists('imports/old1.csv'));
+        $this->assertFalse(Storage::disk('local')->exists('imports/old2.csv'));
+        $this->assertFalse(Storage::disk('local')->exists('imports/old3.csv'));
+
+        // Only the new session should remain for this user and location
+        $remainingSessions = ItemImportSession::where('location_id', $this->location->id)
+            ->where('user_id', $this->owner->id)
+            ->incomplete()
+            ->count();
+        $this->assertEquals(1, $remainingSessions);
+    }
+
+    public function test_does_not_delete_completed_or_failed_sessions(): void
+    {
+        // Create completed and failed sessions
+        $completedSession = ItemImportSession::create([
+            'location_id' => $this->location->id,
+            'user_id' => $this->owner->id,
+            'file_path' => 'imports/completed.csv',
+            'file_name' => 'completed.csv',
+            'file_size' => 100,
+            'status' => ItemImportSession::STATUS_COMPLETED,
+            'created_at' => now()->subHours(2),
+        ]);
+
+        $failedSession = ItemImportSession::create([
+            'location_id' => $this->location->id,
+            'user_id' => $this->owner->id,
+            'file_path' => 'imports/failed.csv',
+            'file_name' => 'failed.csv',
+            'file_size' => 100,
+            'status' => ItemImportSession::STATUS_FAILED,
+            'created_at' => now()->subHours(1),
+        ]);
+
+        Storage::disk('local')->put('imports/completed.csv', 'completed content');
+        Storage::disk('local')->put('imports/failed.csv', 'failed content');
+
+        // Upload a new file
+        $file = UploadedFile::fake()->createWithContent(
+            'new.csv',
+            "name,sku,quantity_on_hand\nNew Item,SKU-NEW,10"
+        );
+
+        $response = $this->actingAs($this->owner)
+            ->postJson(route('locations.items.import.upload', $this->location), [
+                'file' => $file,
+            ]);
+
+        $response->assertOk();
+
+        // Completed and failed sessions should NOT be deleted
+        $this->assertDatabaseHas('item_import_sessions', ['id' => $completedSession->id]);
+        $this->assertDatabaseHas('item_import_sessions', ['id' => $failedSession->id]);
+
+        // Their files should still exist
+        $this->assertTrue(Storage::disk('local')->exists('imports/completed.csv'));
+        $this->assertTrue(Storage::disk('local')->exists('imports/failed.csv'));
+    }
+
+    public function test_cleanup_only_affects_same_user_and_location(): void
+    {
+        $otherUser = User::factory()->create();
+        $otherLocation = Location::factory()->create();
+        $this->location->users()->attach($otherUser->id, ['role' => 'admin']);
+        $otherLocation->users()->attach($this->owner->id, ['role' => 'admin']);
+
+        // Create sessions for different user in same location
+        $otherUserSession = ItemImportSession::create([
+            'location_id' => $this->location->id,
+            'user_id' => $otherUser->id,
+            'file_path' => 'imports/other_user.csv',
+            'file_name' => 'other_user.csv',
+            'file_size' => 100,
+            'status' => ItemImportSession::STATUS_UPLOADED,
+            'created_at' => now()->subHours(1),
+        ]);
+
+        // Create session for same user in different location
+        $otherLocationSession = ItemImportSession::create([
+            'location_id' => $otherLocation->id,
+            'user_id' => $this->owner->id,
+            'file_path' => 'imports/other_location.csv',
+            'file_name' => 'other_location.csv',
+            'file_size' => 100,
+            'status' => ItemImportSession::STATUS_UPLOADED,
+            'created_at' => now()->subHours(1),
+        ]);
+
+        Storage::disk('local')->put('imports/other_user.csv', 'other user content');
+        Storage::disk('local')->put('imports/other_location.csv', 'other location content');
+
+        // Upload a new file for this user and location
+        $file = UploadedFile::fake()->createWithContent(
+            'new.csv',
+            "name,sku,quantity_on_hand\nNew Item,SKU-NEW,10"
+        );
+
+        $response = $this->actingAs($this->owner)
+            ->postJson(route('locations.items.import.upload', $this->location), [
+                'file' => $file,
+            ]);
+
+        $response->assertOk();
+
+        // Other user's session should NOT be deleted
+        $this->assertDatabaseHas('item_import_sessions', ['id' => $otherUserSession->id]);
+        $this->assertTrue(Storage::disk('local')->exists('imports/other_user.csv'));
+
+        // Other location's session should NOT be deleted
+        $this->assertDatabaseHas('item_import_sessions', ['id' => $otherLocationSession->id]);
+        $this->assertTrue(Storage::disk('local')->exists('imports/other_location.csv'));
     }
 }
 

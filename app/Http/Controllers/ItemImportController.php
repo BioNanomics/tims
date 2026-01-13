@@ -72,27 +72,59 @@ class ItemImportController extends Controller
             ],
         ]);
 
-        $file = $request->file('file');
-        $fileName = $file->getClientOriginalName();
-        $fileSize = $file->getSize();
+        try {
+            $file = $request->file('file');
+            $fileName = $file->getClientOriginalName();
+            $fileSize = $file->getSize();
 
-        // Store file in private storage
-        $path = $file->store('imports', 'local');
+            // Clean up old incomplete sessions for this user and location
+            // This keeps only the most recent incomplete session and deletes older ones
+            $deletedCount = ItemImportSession::cleanupOldIncompleteSessions(
+                $location->id,
+                auth()->id()
+            );
 
-        // Create import session
-        $session = ItemImportSession::create([
-            'location_id' => $location->id,
-            'user_id' => auth()->id(),
-            'file_path' => $path,
-            'file_name' => $fileName,
-            'file_size' => $fileSize,
-            'status' => ItemImportSession::STATUS_UPLOADED,
-        ]);
+            if ($deletedCount > 0) {
+                \Log::info('Cleaned up old incomplete import sessions', [
+                    'location_id' => $location->id,
+                    'user_id' => auth()->id(),
+                    'deleted_count' => $deletedCount,
+                ]);
+            }
 
-        return response()->json([
-            'session' => $session,
-            'message' => 'File uploaded successfully',
-        ]);
+            // Store file in private storage
+            $path = $file->store('imports', 'local');
+
+            if (!$path) {
+                throw new \Exception('Failed to store uploaded file. Please check storage permissions.');
+            }
+
+            // Create import session
+            $session = ItemImportSession::create([
+                'location_id' => $location->id,
+                'user_id' => auth()->id(),
+                'file_path' => $path,
+                'file_name' => $fileName,
+                'file_size' => $fileSize,
+                'status' => ItemImportSession::STATUS_UPLOADED,
+            ]);
+
+            return response()->json([
+                'session' => $session,
+                'message' => 'File uploaded successfully',
+            ]);
+        } catch (\Exception $e) {
+            \Log::error('File upload failed', [
+                'location_id' => $location->id,
+                'user_id' => auth()->id(),
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
+            ]);
+
+            return response()->json([
+                'message' => 'Failed to upload file: ' . $e->getMessage(),
+            ], 500);
+        }
     }
 
     /**
@@ -466,13 +498,8 @@ class ItemImportController extends Controller
             'Unauthorized access to import session'
         );
 
-        // Delete the uploaded file
-        if ($session->file_path && Storage::disk('local')->exists($session->file_path)) {
-            Storage::disk('local')->delete($session->file_path);
-        }
-
-        // Delete the session
-        $session->delete();
+        // Delete the session and its file
+        $session->deleteWithFile();
 
         return response()->json([
             'message' => 'Import session cancelled.',

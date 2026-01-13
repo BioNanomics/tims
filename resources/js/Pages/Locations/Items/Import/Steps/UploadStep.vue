@@ -106,6 +106,12 @@ const uploadFile = async () => {
 
     try {
         // Upload the file
+        console.log('Starting file upload...', {
+            fileName: selectedFile.value.name,
+            fileSize: selectedFile.value.size,
+            fileType: selectedFile.value.type,
+        });
+
         const uploadResponse = await window.axios.post(
             route('locations.items.import.upload', props.location.id),
             formData,
@@ -119,12 +125,18 @@ const uploadFile = async () => {
             }
         );
 
+        console.log('Upload successful, response:', uploadResponse.data);
+
         const session = uploadResponse.data.session as ImportSession;
 
         // Parse the file to get headers and sample data
+        console.log('Starting file parse...', { sessionId: session.id });
+
         const parseResponse = await window.axios.get(
             route('locations.items.import.parse', [props.location.id, session.id])
         );
+
+        console.log('Parse successful, response:', parseResponse.data);
 
         emit('upload-complete', {
             session: parseResponse.data.session,
@@ -132,12 +144,31 @@ const uploadFile = async () => {
             sampleRows: parseResponse.data.sample_rows,
         });
     } catch (err: any) {
+        console.error('Upload/Parse error:', {
+            error: err,
+            response: err.response,
+            responseData: err.response?.data,
+            status: err.response?.status,
+            message: err.message,
+        });
+
+        // Try to extract the most specific error message
         if (err.response?.data?.message) {
             error.value = err.response.data.message;
+        } else if (err.response?.data?.error) {
+            error.value = err.response.data.error;
         } else if (err.response?.data?.errors?.file) {
             error.value = err.response.data.errors.file[0];
+        } else if (err.response?.status === 413) {
+            error.value = 'File is too large. Maximum size is 5MB.';
+        } else if (err.response?.status === 422) {
+            error.value = 'Validation failed. Please check your file format.';
+        } else if (err.response?.status === 500) {
+            error.value = 'Server error occurred. Please check the logs for details.';
+        } else if (err.message) {
+            error.value = `Error: ${err.message}`;
         } else {
-            error.value = 'An error occurred while uploading the file. Please try again.';
+            error.value = 'An error occurred while uploading the file. Please check the browser console for details.';
         }
     } finally {
         isUploading.value = false;

@@ -1,0 +1,5 @@
+name,sku,quantity_on_hand,price,cost,categories
+Test Item 1,TEST-001,10,25.00,15.00,Electronics
+Test Item 2,TEST-002,5,50.00,30.00,Lab Equipment
+Test Item 3,TEST-003,20,10.00,5.00,
+

@@ -66,6 +66,11 @@ class ItemImportService
             'required' => false,
             'type' => 'string',
         ],
+        'categories' => [
+            'label' => 'Categories',
+            'required' => false,
+            'type' => 'string',
+        ],
     ];
 
     /**
@@ -203,6 +208,7 @@ class ItemImportService
             'false', // consumable
             'Sample notes', // notes
             'Shelf A1', // storage_location
+            'Electronics, Lab Equipment', // categories
         ];
 
         // Add empty values for custom fields
@@ -318,6 +324,9 @@ class ItemImportService
             'bin' => 'storage_location',
             'shelf' => 'storage_location',
             'is_consumable' => 'consumable',
+            'category' => 'categories',
+            'item_categories' => 'categories',
+            'item categories' => 'categories',
         ];
 
         foreach ($aliases as $alias => $fieldKey) {
@@ -331,8 +340,8 @@ class ItemImportService
             if (isset($fieldLookup[$normalized])) {
                 $mappings[$header] = $fieldLookup[$normalized];
             } else {
-                // Check for custom field prefix
-                if (str_starts_with(strtolower($header), 'custom:')) {
+                // Check for custom field prefix - only map if it exists in importable fields
+                if (str_starts_with(strtolower($header), 'custom:') && isset($importableFields[$header])) {
                     $mappings[$header] = $header;
                 } else {
                     $mappings[$header] = null; // No match found
@@ -367,7 +376,11 @@ class ItemImportService
     {
         $errors = [];
         $importableFields = $this->getImportableFields($location);
-        $mappedFields = array_filter($mappings); // Remove null/empty mappings
+
+        // Remove null/empty mappings - filter out null, empty string, and whitespace-only values
+        $mappedFields = array_filter($mappings, function ($value) {
+            return $value !== null && $value !== '' && trim($value) !== '';
+        });
 
         // Check required fields are mapped
         foreach ($importableFields as $fieldKey => $fieldMeta) {
@@ -376,9 +389,14 @@ class ItemImportService
             }
         }
 
-        // Check for invalid field mappings
+        // Check for invalid field mappings - only validate non-empty mappings
         foreach ($mappings as $fileHeader => $dbField) {
-            if ($dbField !== null && !isset($importableFields[$dbField])) {
+            // Skip null, empty string, or whitespace-only values
+            if ($dbField === null || $dbField === '' || trim($dbField) === '') {
+                continue;
+            }
+
+            if (!isset($importableFields[$dbField])) {
                 $errors[] = "Invalid database field '{$dbField}' for column '{$fileHeader}'.";
             }
         }
@@ -525,6 +543,9 @@ class ItemImportService
 
         // Custom field validation
         $errors = array_merge($errors, $this->validateCustomFields($mappedRow, $location));
+
+        // Category validation
+        $errors = array_merge($errors, $this->validateCategories($mappedRow, $location));
 
         return $errors;
     }
@@ -694,6 +715,31 @@ class ItemImportService
             if ($typeError) {
                 $errors[] = ['field' => "custom:{$fieldName}", 'message' => $typeError];
             }
+        }
+
+        return $errors;
+    }
+
+    /**
+     * Validate categories field - parse and check that all category names exist.
+     */
+    protected function validateCategories(array $mappedRow, Location $location): array
+    {
+        $errors = [];
+
+        // Check if categories field is present and not empty
+        if (!isset($mappedRow['categories']) || trim($mappedRow['categories']) === '') {
+            return $errors; // Empty is valid - no categories assigned
+        }
+
+        $categoriesString = trim($mappedRow['categories']);
+
+        // Parse and validate category names
+        $result = $this->parseCategoryNames($categoriesString, $location);
+
+        // Add any errors found during parsing
+        foreach ($result['errors'] as $error) {
+            $errors[] = ['field' => 'categories', 'message' => $error];
         }
 
         return $errors;
@@ -1122,6 +1168,12 @@ class ItemImportService
         $customChanges = $this->calculateCustomFieldChanges($mappedRow, $existingItem);
         $changes = array_merge($changes, $customChanges);
 
+        // Check categories
+        if (isset($mappedRow['categories'])) {
+            $categoryChanges = $this->calculateCategoryChanges($mappedRow, $existingItem);
+            $changes = array_merge($changes, $categoryChanges);
+        }
+
         return $changes;
     }
 
@@ -1149,6 +1201,56 @@ class ItemImportService
                     'new_value' => $value,
                 ];
             }
+        }
+
+        return $changes;
+    }
+
+    /**
+     * Calculate changes for categories.
+     */
+    protected function calculateCategoryChanges(array $mappedRow, Item $existingItem): array
+    {
+        $changes = [];
+
+        if (!isset($mappedRow['categories'])) {
+            return $changes;
+        }
+
+        // Get current category names
+        $existingItem->load('categories');
+        $oldCategoryNames = $existingItem->categories->pluck('name')->sort()->values()->toArray();
+
+        // Parse new category names
+        $newCategoryNames = [];
+        if (trim($mappedRow['categories']) !== '') {
+            $result = $this->parseCategoryNames($mappedRow['categories'], $existingItem->location);
+            if (!empty($result['category_ids'])) {
+                $newCategories = Category::whereIn('id', $result['category_ids'])->pluck('name')->sort()->values()->toArray();
+                $newCategoryNames = $newCategories;
+            }
+        }
+
+        // Compare old and new
+        $added = array_diff($newCategoryNames, $oldCategoryNames);
+        $removed = array_diff($oldCategoryNames, $newCategoryNames);
+
+        if (!empty($added) || !empty($removed)) {
+            $changeParts = [];
+            if (!empty($removed)) {
+                $changeParts[] = 'Removed: ' . implode(', ', $removed);
+            }
+            if (!empty($added)) {
+                $changeParts[] = 'Added: ' . implode(', ', $added);
+            }
+
+            $changes[] = [
+                'field' => 'categories',
+                'label' => 'Categories',
+                'old_value' => implode(', ', $oldCategoryNames) ?: '—',
+                'new_value' => implode(', ', $newCategoryNames) ?: '—',
+                'change_summary' => implode('; ', $changeParts),
+            ];
         }
 
         return $changes;
@@ -1253,6 +1355,14 @@ class ItemImportService
         // Create the item
         $item = Item::create($itemData);
 
+        // Sync categories if provided
+        if (isset($mappedRow['categories']) && trim($mappedRow['categories']) !== '') {
+            $result = $this->parseCategoryNames($mappedRow['categories'], $location);
+            if (!empty($result['category_ids'])) {
+                $item->categories()->sync($result['category_ids']);
+            }
+        }
+
         // Log the import
         ItemHistory::log(
             $item,
@@ -1283,6 +1393,19 @@ class ItemImportService
 
         // Update the item
         $item->update($updateData);
+
+        // Sync categories if provided
+        if (isset($mappedRow['categories'])) {
+            if (trim($mappedRow['categories']) !== '') {
+                $result = $this->parseCategoryNames($mappedRow['categories'], $item->location);
+                if (!empty($result['category_ids'])) {
+                    $item->categories()->sync($result['category_ids']);
+                }
+            } else {
+                // Empty categories field means remove all categories
+                $item->categories()->sync([]);
+            }
+        }
 
         // Calculate quantity change
         $quantityChange = null;
@@ -1395,6 +1518,56 @@ class ItemImportService
         $sanitized = trim($sanitized);
 
         return $sanitized;
+    }
+
+    /**
+     * Parse comma-delimited category names and return category IDs.
+     * Validates that each category exists in the location.
+     *
+     * @param string $categoriesString Comma-delimited category names
+     * @param Location $location The location to search for categories
+     * @return array{category_ids: array, errors: array} Array of category IDs and any errors
+     */
+    protected function parseCategoryNames(string $categoriesString, Location $location): array
+    {
+        $categoryIds = [];
+        $errors = [];
+
+        // Parse comma-separated values
+        $categoryNames = array_map('trim', explode(',', $categoriesString));
+
+        // Remove empty values
+        $categoryNames = array_filter($categoryNames, fn($name) => $name !== '');
+
+        if (empty($categoryNames)) {
+            return ['category_ids' => [], 'errors' => []];
+        }
+
+        // Load all categories for this location (case-insensitive lookup)
+        $locationCategories = Category::where('location_id', $location->id)->get();
+
+        // Build a case-insensitive lookup map
+        $categoryLookup = [];
+        foreach ($locationCategories as $category) {
+            $normalizedName = strtolower(trim($category->name));
+            $categoryLookup[$normalizedName] = $category->id;
+        }
+
+        // Match each category name
+        foreach ($categoryNames as $categoryName) {
+            $normalizedName = strtolower(trim($categoryName));
+
+            if (isset($categoryLookup[$normalizedName])) {
+                $categoryIds[] = $categoryLookup[$normalizedName];
+            } else {
+                $errors[] = "Category '{$categoryName}' does not exist in this location.";
+            }
+        }
+
+        return [
+            'category_ids' => array_unique($categoryIds),
+            'errors' => $errors,
+        ];
     }
 }
 

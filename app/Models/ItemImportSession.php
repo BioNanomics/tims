@@ -165,5 +165,79 @@ class ItemImportSession extends Model
     {
         return ! in_array($this->status, [self::STATUS_COMPLETED, self::STATUS_FAILED]);
     }
+
+    /**
+     * Check if the session is incomplete (not completed or failed).
+     */
+    public function isIncomplete(): bool
+    {
+        return in_array($this->status, [
+            self::STATUS_UPLOADED,
+            self::STATUS_PARSED,
+            self::STATUS_MAPPED,
+            self::STATUS_VALIDATED,
+        ]);
+    }
+
+    /**
+     * Scope query to incomplete sessions only.
+     */
+    public function scopeIncomplete($query)
+    {
+        return $query->whereIn('status', [
+            self::STATUS_UPLOADED,
+            self::STATUS_PARSED,
+            self::STATUS_MAPPED,
+            self::STATUS_VALIDATED,
+        ]);
+    }
+
+    /**
+     * Delete the session and its associated file from storage.
+     */
+    public function deleteWithFile(): bool
+    {
+        // Delete the file from storage if it exists
+        if ($this->file_path && \Storage::disk('local')->exists($this->file_path)) {
+            \Storage::disk('local')->delete($this->file_path);
+        }
+
+        // Delete the session record
+        return $this->delete();
+    }
+
+    /**
+     * Clean up all incomplete sessions for a specific user and location.
+     * This is called before creating a new import session to ensure only
+     * the newest session remains.
+     *
+     * @param int $locationId
+     * @param int $userId
+     * @return int Number of sessions deleted
+     */
+    public static function cleanupOldIncompleteSessions(int $locationId, int $userId): int
+    {
+        // Get all incomplete sessions for this user and location
+        $incompleteSessions = self::where('location_id', $locationId)
+            ->where('user_id', $userId)
+            ->incomplete()
+            ->get();
+
+        // If there are no incomplete sessions, nothing to clean up
+        if ($incompleteSessions->isEmpty()) {
+            return 0;
+        }
+
+        // Delete all incomplete sessions (a new one will be created after this)
+        $deletedCount = 0;
+
+        foreach ($incompleteSessions as $session) {
+            if ($session->deleteWithFile()) {
+                $deletedCount++;
+            }
+        }
+
+        return $deletedCount;
+    }
 }
 
