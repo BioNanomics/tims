@@ -8,6 +8,7 @@ use App\Models\ItemHistory;
 use App\Models\ItemImportSession;
 use App\Models\Location;
 use App\Models\User;
+use App\Support\FractionParser;
 use Illuminate\Support\Facades\Storage;
 use League\Csv\Reader;
 use League\Csv\Writer;
@@ -842,8 +843,9 @@ class ItemImportService
 
         switch ($type) {
             case 'number':
-                if (!is_numeric($value)) {
-                    return "Custom field '{$fieldName}' must be a number.";
+                // Support both decimal and fractional formats (e.g., "1.25" or "1-1/4")
+                if (!FractionParser::isValid($value)) {
+                    return "Custom field '{$fieldName}' must be a number (decimals like '1.25' or fractions like '3/4' or '1-1/4').";
                 }
                 break;
 
@@ -1546,11 +1548,21 @@ class ItemImportService
 
         // Custom fields
         $customFields = [];
+        $customFieldDefs = $this->getCustomFieldDefinitions($location);
+
         foreach ($mappedRow as $field => $value) {
             if (str_starts_with($field, 'custom:') && $value !== '') {
                 $fieldName = str_replace('custom:', '', $field);
-                // Sanitize custom field values to prevent XSS attacks
-                $customFields[$fieldName] = is_string($value) ? $this->sanitizeStringValue($value) : $value;
+                $definition = $customFieldDefs[$fieldName] ?? null;
+
+                // Parse fractional values for number-type fields
+                if ($definition && ($definition['type'] ?? 'text') === 'number') {
+                    $parsedValue = FractionParser::parse($value);
+                    $customFields[$fieldName] = $parsedValue !== null ? $parsedValue : $value;
+                } else {
+                    // Sanitize string values to prevent XSS attacks
+                    $customFields[$fieldName] = is_string($value) ? $this->sanitizeStringValue($value) : $value;
+                }
             }
         }
 

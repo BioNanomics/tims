@@ -1107,6 +1107,183 @@ class ItemImportServiceTest extends TestCase
         $this->assertEquals(5, $item->restock_threshold);
     }
 
+    public function test_imports_custom_field_with_decimal_number(): void
+    {
+        // Create category with number-type custom field
+        $category = Category::create([
+            'location_id' => $this->location->id,
+            'name' => 'Electronics',
+            'custom_fields' => [
+                ['name' => 'Voltage', 'type' => 'number', 'required' => false],
+            ],
+        ]);
+
+        $validRows = [
+            [
+                'row_index' => 0,
+                'original' => ['Name' => 'Power Supply', 'Qty' => '5', 'custom:Voltage' => '12.5'],
+                'mapped' => [
+                    'name' => 'Power Supply',
+                    'quantity_on_hand' => '5',
+                    'custom:Voltage' => '12.5',
+                ],
+            ],
+        ];
+
+        $results = $this->service->executeImport($validRows, [], $this->location, $this->user);
+
+        $this->assertEquals(1, $results['created']);
+
+        $item = Item::where('name', 'Power Supply')->first();
+        $this->assertNotNull($item);
+        $this->assertEquals(12.5, $item->custom_field_values['Voltage']);
+    }
+
+    public function test_imports_custom_field_with_simple_fraction(): void
+    {
+        // Create category with number-type custom field
+        $category = Category::create([
+            'location_id' => $this->location->id,
+            'name' => 'Hardware',
+            'custom_fields' => [
+                ['name' => 'Diameter', 'type' => 'number', 'required' => false],
+            ],
+        ]);
+
+        $validRows = [
+            [
+                'row_index' => 0,
+                'original' => ['Name' => 'Bolt', 'Qty' => '100', 'custom:Diameter' => '3/4'],
+                'mapped' => [
+                    'name' => 'Bolt',
+                    'quantity_on_hand' => '100',
+                    'custom:Diameter' => '3/4',
+                ],
+            ],
+        ];
+
+        $results = $this->service->executeImport($validRows, [], $this->location, $this->user);
+
+        $this->assertEquals(1, $results['created']);
+
+        $item = Item::where('name', 'Bolt')->first();
+        $this->assertNotNull($item);
+        $this->assertEquals(0.75, $item->custom_field_values['Diameter']);
+    }
+
+    public function test_imports_custom_field_with_mixed_fraction(): void
+    {
+        // Create category with number-type custom field
+        $category = Category::create([
+            'location_id' => $this->location->id,
+            'name' => 'Plumbing',
+            'custom_fields' => [
+                ['name' => 'Size', 'type' => 'number', 'required' => false],
+            ],
+        ]);
+
+        $validRows = [
+            [
+                'row_index' => 0,
+                'original' => ['Name' => 'Pipe', 'Qty' => '50', 'custom:Size' => '1-1/4'],
+                'mapped' => [
+                    'name' => 'Pipe',
+                    'quantity_on_hand' => '50',
+                    'custom:Size' => '1-1/4',
+                ],
+            ],
+        ];
+
+        $results = $this->service->executeImport($validRows, [], $this->location, $this->user);
+
+        $this->assertEquals(1, $results['created']);
+
+        $item = Item::where('name', 'Pipe')->first();
+        $this->assertNotNull($item);
+        $this->assertEquals(1.25, $item->custom_field_values['Size']);
+    }
+
+    public function test_validates_invalid_fraction_in_custom_field(): void
+    {
+        // Create category with number-type custom field
+        $category = Category::create([
+            'location_id' => $this->location->id,
+            'name' => 'Tools',
+            'custom_fields' => [
+                ['name' => 'Weight', 'type' => 'number', 'required' => false],
+            ],
+        ]);
+
+        $rows = [
+            ['Name' => 'Hammer', 'Qty' => '10', 'custom:Weight' => 'not-a-number'],
+        ];
+        $mappings = [
+            'Name' => 'name',
+            'Qty' => 'quantity_on_hand',
+            'custom:Weight' => 'custom:Weight',
+        ];
+
+        $result = $this->service->validateData($rows, $mappings, $this->location);
+
+        $this->assertEquals(0, $result['summary']['valid']);
+        $this->assertEquals(1, $result['summary']['invalid']);
+        $this->assertStringContainsString('must be a number', $result['invalid_rows'][0]['errors'][0]['message']);
+    }
+
+    public function test_imports_multiple_items_with_mixed_number_formats(): void
+    {
+        // Create category with number-type custom field
+        $category = Category::create([
+            'location_id' => $this->location->id,
+            'name' => 'Fasteners',
+            'custom_fields' => [
+                ['name' => 'Thread', 'type' => 'number', 'required' => false],
+            ],
+        ]);
+
+        $validRows = [
+            [
+                'row_index' => 0,
+                'original' => ['Name' => 'Screw A', 'Qty' => '100', 'custom:Thread' => '0.5'],
+                'mapped' => [
+                    'name' => 'Screw A',
+                    'quantity_on_hand' => '100',
+                    'custom:Thread' => '0.5',
+                ],
+            ],
+            [
+                'row_index' => 1,
+                'original' => ['Name' => 'Screw B', 'Qty' => '200', 'custom:Thread' => '1/2'],
+                'mapped' => [
+                    'name' => 'Screw B',
+                    'quantity_on_hand' => '200',
+                    'custom:Thread' => '1/2',
+                ],
+            ],
+            [
+                'row_index' => 2,
+                'original' => ['Name' => 'Screw C', 'Qty' => '150', 'custom:Thread' => '1-1/2'],
+                'mapped' => [
+                    'name' => 'Screw C',
+                    'quantity_on_hand' => '150',
+                    'custom:Thread' => '1-1/2',
+                ],
+            ],
+        ];
+
+        $results = $this->service->executeImport($validRows, [], $this->location, $this->user);
+
+        $this->assertEquals(3, $results['created']);
+
+        $screwA = Item::where('name', 'Screw A')->first();
+        $screwB = Item::where('name', 'Screw B')->first();
+        $screwC = Item::where('name', 'Screw C')->first();
+
+        $this->assertEquals(0.5, $screwA->custom_field_values['Thread']);
+        $this->assertEquals(0.5, $screwB->custom_field_values['Thread']);
+        $this->assertEquals(1.5, $screwC->custom_field_values['Thread']);
+    }
+
     public function test_mixed_import_results(): void
     {
         // Create existing item
