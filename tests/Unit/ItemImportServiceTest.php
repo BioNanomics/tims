@@ -501,6 +501,173 @@ class ItemImportServiceTest extends TestCase
         $this->assertStringContainsString('true/false', $result['invalid_rows'][0]['errors'][0]['message']);
     }
 
+    public function test_validates_required_custom_field_only_for_assigned_categories(): void
+    {
+        // Create two categories with different custom fields
+        $categoryA = Category::create([
+            'location_id' => $this->location->id,
+            'name' => 'Electronics',
+            'custom_fields' => [
+                ['name' => 'Voltage', 'type' => 'text', 'required' => true],
+            ],
+        ]);
+
+        $categoryB = Category::create([
+            'location_id' => $this->location->id,
+            'name' => 'Chemicals',
+            'custom_fields' => [
+                ['name' => 'CAS Number', 'type' => 'text', 'required' => true],
+            ],
+        ]);
+
+        // Row 1: Assigned to Electronics, should require Voltage but not CAS Number
+        // Row 2: Assigned to Chemicals, should require CAS Number but not Voltage
+        // Row 3: No categories, should not require any custom fields
+        $rows = [
+            ['Name' => 'Resistor', 'Qty' => '10', 'Categories' => 'Electronics', 'custom:Voltage' => '', 'custom:CAS Number' => ''],
+            ['Name' => 'Acetone', 'Qty' => '5', 'Categories' => 'Chemicals', 'custom:Voltage' => '', 'custom:CAS Number' => ''],
+            ['Name' => 'Generic Item', 'Qty' => '3', 'Categories' => '', 'custom:Voltage' => '', 'custom:CAS Number' => ''],
+        ];
+        $mappings = [
+            'Name' => 'name',
+            'Qty' => 'quantity_on_hand',
+            'Categories' => 'categories',
+            'custom:Voltage' => 'custom:Voltage',
+            'custom:CAS Number' => 'custom:CAS Number',
+        ];
+
+        $result = $this->service->validateData($rows, $mappings, $this->location);
+
+        // Row 1 should fail (missing Voltage for Electronics)
+        // Row 2 should fail (missing CAS Number for Chemicals)
+        // Row 3 should pass (no categories, no required fields)
+        $this->assertEquals(1, $result['summary']['valid']);
+        $this->assertEquals(2, $result['summary']['invalid']);
+
+        // Check that row 1 failed due to missing Voltage
+        $row1Errors = collect($result['invalid_rows'])->firstWhere('row_index', 0);
+        $this->assertNotNull($row1Errors);
+        $voltageError = collect($row1Errors['errors'])->firstWhere('field', 'custom:Voltage');
+        $this->assertNotNull($voltageError);
+        $this->assertStringContainsString('required', $voltageError['message']);
+
+        // Check that row 2 failed due to missing CAS Number
+        $row2Errors = collect($result['invalid_rows'])->firstWhere('row_index', 1);
+        $this->assertNotNull($row2Errors);
+        $casError = collect($row2Errors['errors'])->firstWhere('field', 'custom:CAS Number');
+        $this->assertNotNull($casError);
+        $this->assertStringContainsString('required', $casError['message']);
+
+        // Check that row 3 passed (no categories)
+        $validRow = collect($result['valid_rows'])->firstWhere('row_index', 2);
+        $this->assertNotNull($validRow);
+    }
+
+    public function test_validates_required_custom_field_passes_when_provided_for_assigned_category(): void
+    {
+        $category = Category::create([
+            'location_id' => $this->location->id,
+            'name' => 'Electronics',
+            'custom_fields' => [
+                ['name' => 'Voltage', 'type' => 'text', 'required' => true],
+            ],
+        ]);
+
+        $rows = [
+            ['Name' => 'Resistor', 'Qty' => '10', 'Categories' => 'Electronics', 'custom:Voltage' => '5V'],
+        ];
+        $mappings = [
+            'Name' => 'name',
+            'Qty' => 'quantity_on_hand',
+            'Categories' => 'categories',
+            'custom:Voltage' => 'custom:Voltage',
+        ];
+
+        $result = $this->service->validateData($rows, $mappings, $this->location);
+
+        $this->assertEquals(1, $result['summary']['valid']);
+        $this->assertEquals(0, $result['summary']['invalid']);
+    }
+
+    public function test_does_not_validate_required_custom_field_for_unassigned_category(): void
+    {
+        // Create two categories
+        $categoryA = Category::create([
+            'location_id' => $this->location->id,
+            'name' => 'Electronics',
+            'custom_fields' => [
+                ['name' => 'Voltage', 'type' => 'text', 'required' => true],
+            ],
+        ]);
+
+        $categoryB = Category::create([
+            'location_id' => $this->location->id,
+            'name' => 'Tools',
+            'custom_fields' => [
+                ['name' => 'Brand', 'type' => 'text', 'required' => false],
+            ],
+        ]);
+
+        // Item assigned to Tools (not Electronics), so Voltage should NOT be required
+        $rows = [
+            ['Name' => 'Hammer', 'Qty' => '5', 'Categories' => 'Tools', 'custom:Voltage' => '', 'custom:Brand' => 'Stanley'],
+        ];
+        $mappings = [
+            'Name' => 'name',
+            'Qty' => 'quantity_on_hand',
+            'Categories' => 'categories',
+            'custom:Voltage' => 'custom:Voltage',
+            'custom:Brand' => 'custom:Brand',
+        ];
+
+        $result = $this->service->validateData($rows, $mappings, $this->location);
+
+        // Should pass because Voltage is not required for Tools category
+        $this->assertEquals(1, $result['summary']['valid']);
+        $this->assertEquals(0, $result['summary']['invalid']);
+    }
+
+    public function test_validates_required_custom_field_when_assigned_to_multiple_categories(): void
+    {
+        // Create two categories, one with required field
+        $categoryA = Category::create([
+            'location_id' => $this->location->id,
+            'name' => 'Electronics',
+            'custom_fields' => [
+                ['name' => 'Voltage', 'type' => 'text', 'required' => true],
+            ],
+        ]);
+
+        $categoryB = Category::create([
+            'location_id' => $this->location->id,
+            'name' => 'Lab Equipment',
+            'custom_fields' => [
+                ['name' => 'Voltage', 'type' => 'text', 'required' => false],
+            ],
+        ]);
+
+        // Item assigned to both categories - Voltage should be required because Electronics requires it
+        $rows = [
+            ['Name' => 'Multimeter', 'Qty' => '2', 'Categories' => 'Electronics, Lab Equipment', 'custom:Voltage' => ''],
+        ];
+        $mappings = [
+            'Name' => 'name',
+            'Qty' => 'quantity_on_hand',
+            'Categories' => 'categories',
+            'custom:Voltage' => 'custom:Voltage',
+        ];
+
+        $result = $this->service->validateData($rows, $mappings, $this->location);
+
+        // Should fail because Voltage is required in Electronics category
+        $this->assertEquals(0, $result['summary']['valid']);
+        $this->assertEquals(1, $result['summary']['invalid']);
+
+        $voltageError = collect($result['invalid_rows'][0]['errors'])->firstWhere('field', 'custom:Voltage');
+        $this->assertNotNull($voltageError);
+        $this->assertStringContainsString('required', $voltageError['message']);
+    }
+
     public function test_generates_error_report(): void
     {
         $invalidRows = [

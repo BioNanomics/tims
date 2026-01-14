@@ -678,13 +678,24 @@ class ItemImportService
 
     /**
      * Validate custom fields based on category definitions.
+     * Only validates required fields for categories that will be assigned to the item.
      */
     protected function validateCustomFields(array $mappedRow, Location $location): array
     {
         $errors = [];
 
-        // Get all custom field definitions for this location
-        $customFieldDefs = $this->getCustomFieldDefinitions($location);
+        // Determine which categories will be assigned to this item
+        $categoryIds = [];
+        if (isset($mappedRow['categories']) && trim($mappedRow['categories']) !== '') {
+            $result = $this->parseCategoryNames($mappedRow['categories'], $location);
+            $categoryIds = $result['category_ids'];
+        }
+
+        // Get custom field definitions only for the categories that will be assigned
+        // If no categories are assigned, use empty array (no required field validation)
+        $customFieldDefs = !empty($categoryIds)
+            ? $this->getCustomFieldDefinitionsForCategories($categoryIds, $location)
+            : [];
 
         foreach ($mappedRow as $field => $value) {
             if (!str_starts_with($field, 'custom:')) {
@@ -695,7 +706,18 @@ class ItemImportService
             $definition = $customFieldDefs[$fieldName] ?? null;
 
             if ($definition === null) {
-                // Custom field doesn't exist in any category - just a warning, not error
+                // Custom field doesn't exist in assigned categories
+                // Still validate type if a value is provided and we can find the definition globally
+                if ($value !== '' && $value !== null) {
+                    $globalDefs = $this->getCustomFieldDefinitions($location);
+                    $globalDef = $globalDefs[$fieldName] ?? null;
+                    if ($globalDef !== null) {
+                        $typeError = $this->validateCustomFieldType($fieldName, $value, $globalDef);
+                        if ($typeError) {
+                            $errors[] = ['field' => "custom:{$fieldName}", 'message' => $typeError];
+                        }
+                    }
+                }
                 continue;
             }
 
@@ -704,7 +726,7 @@ class ItemImportService
                 continue;
             }
 
-            // Required check
+            // Required check - only for fields in assigned categories
             if (($definition['required'] ?? false) && ($value === '' || $value === null)) {
                 $errors[] = ['field' => "custom:{$fieldName}", 'message' => "Custom field '{$fieldName}' is required."];
                 continue;
@@ -761,6 +783,49 @@ class ItemImportService
                 // Use first definition found if duplicate names exist
                 if (!isset($definitions[$field['name']])) {
                     $definitions[$field['name']] = $field;
+                }
+            }
+        }
+
+        return $definitions;
+    }
+
+    /**
+     * Get custom field definitions for specific categories.
+     * If a field appears in multiple categories, marks it as required if ANY category requires it.
+     *
+     * @param array $categoryIds Array of category IDs
+     * @param Location $location The location (for validation)
+     * @return array Custom field definitions indexed by field name
+     */
+    protected function getCustomFieldDefinitionsForCategories(array $categoryIds, Location $location): array
+    {
+        $definitions = [];
+
+        if (empty($categoryIds)) {
+            return $definitions;
+        }
+
+        $categories = Category::whereIn('id', $categoryIds)
+            ->where('location_id', $location->id)
+            ->whereNotNull('custom_fields')
+            ->get();
+
+        foreach ($categories as $category) {
+            foreach ($category->custom_fields ?? [] as $field) {
+                $fieldName = $field['name'];
+
+                if (!isset($definitions[$fieldName])) {
+                    // First occurrence of this field
+                    $definitions[$fieldName] = $field;
+                } else {
+                    // Field already exists - merge definitions
+                    // Mark as required if ANY category requires it
+                    if (($field['required'] ?? false)) {
+                        $definitions[$fieldName]['required'] = true;
+                    }
+                    // Keep other properties from first definition
+                    // (type, options, etc. should be consistent across categories)
                 }
             }
         }
