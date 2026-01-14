@@ -8,6 +8,7 @@ use App\Models\ItemHistory;
 use App\Models\ItemImportSession;
 use App\Models\Location;
 use App\Models\User;
+use App\Services\UnicodeNormalizer;
 use App\Support\FractionParser;
 use Illuminate\Support\Facades\Storage;
 use League\Csv\Reader;
@@ -865,27 +866,31 @@ class ItemImportService
             case 'select':
                 $options = $definition['options'] ?? [];
                 if (!empty($options)) {
-                    $trimmedValue = trim($value);
-                    // Trim options to handle database entries with trailing/leading spaces
+                    // Normalize the input value to handle Unicode edge cases
+                    $normalizedValue = UnicodeNormalizer::normalize($value);
+
+                    // Normalize all options to handle Unicode edge cases
+                    $normalizedOptions = array_map([UnicodeNormalizer::class, 'normalize'], $options);
+
                     // Case-insensitive comparison for better UX
-                    $trimmedOptions = array_map('trim', $options);
-                    $optionsLower = array_map('strtolower', $trimmedOptions);
+                    $valueLower = strtolower($normalizedValue);
+                    $optionsLower = array_map('strtolower', $normalizedOptions);
 
                     // Debug logging
                     \Log::debug("Select field validation", [
                         'field' => $fieldName,
-                        'value' => $value,
-                        'trimmed_value' => $trimmedValue,
-                        'value_lower' => strtolower($trimmedValue),
-                        'options' => $options,
-                        'trimmed_options' => $trimmedOptions,
+                        'original_value' => $value,
+                        'normalized_value' => $normalizedValue,
+                        'value_lower' => $valueLower,
+                        'original_options' => $options,
+                        'normalized_options' => $normalizedOptions,
                         'options_lower' => $optionsLower,
-                        'match' => in_array(strtolower($trimmedValue), $optionsLower),
+                        'match' => in_array($valueLower, $optionsLower),
                     ]);
 
-                    if (!in_array(strtolower($trimmedValue), $optionsLower)) {
-                        // Show trimmed options in error message for clarity
-                        return "Custom field '{$fieldName}' must be one of: " . implode(', ', $trimmedOptions);
+                    if (!in_array($valueLower, $optionsLower)) {
+                        // Show normalized options in error message for clarity
+                        return "Custom field '{$fieldName}' must be one of: " . implode(', ', $normalizedOptions);
                     }
                 }
                 break;
@@ -895,12 +900,15 @@ class ItemImportService
                 if (!empty($options)) {
                     // Value could be comma-separated
                     $values = array_map('trim', explode(',', $value));
-                    // Trim options to handle database entries with trailing/leading spaces
-                    $trimmedOptions = array_map('trim', $options);
-                    $optionsLower = array_map('strtolower', $trimmedOptions);
+
+                    // Normalize all options to handle Unicode edge cases
+                    $normalizedOptions = array_map([UnicodeNormalizer::class, 'normalize'], $options);
+                    $optionsLower = array_map('strtolower', $normalizedOptions);
+
                     foreach ($values as $v) {
-                        if (!in_array(strtolower($v), $optionsLower)) {
-                            return "Custom field '{$fieldName}' contains invalid option: {$v}. Valid options: " . implode(', ', $trimmedOptions);
+                        $normalizedV = UnicodeNormalizer::normalize($v);
+                        if (!in_array(strtolower($normalizedV), $optionsLower)) {
+                            return "Custom field '{$fieldName}' contains invalid option: {$v}. Valid options: " . implode(', ', $normalizedOptions);
                         }
                     }
                 }
@@ -1621,7 +1629,7 @@ class ItemImportService
 
     /**
      * Normalize a select field value to match the original option case.
-     * Performs case-insensitive matching and returns the correctly-cased option.
+     * Performs case-insensitive matching with Unicode normalization and returns the correctly-cased option.
      *
      * @param string $value The input value from CSV
      * @param array $options The valid options from field definition
@@ -1629,19 +1637,19 @@ class ItemImportService
      */
     protected function normalizeSelectValue(string $value, array $options): string
     {
-        $trimmedValue = trim($value);
+        // Normalize the input value to handle Unicode edge cases
+        $normalizedValue = UnicodeNormalizer::normalize($value);
 
-        // Find the matching option (case-insensitive)
-        // Also trim options to handle database entries with trailing/leading spaces
+        // Find the matching option (case-insensitive with Unicode normalization)
         foreach ($options as $option) {
-            $trimmedOption = trim($option);
-            if (strcasecmp($trimmedValue, $trimmedOption) === 0) {
-                return $trimmedOption; // Return the correctly-cased, trimmed option
+            $normalizedOption = UnicodeNormalizer::normalize($option);
+            if (strcasecmp($normalizedValue, $normalizedOption) === 0) {
+                return $normalizedOption; // Return the correctly-cased, normalized option
             }
         }
 
-        // If no match found, return the trimmed value (shouldn't happen if validation passed)
-        return $trimmedValue;
+        // If no match found, return the normalized value (shouldn't happen if validation passed)
+        return $normalizedValue;
     }
 
     /**
