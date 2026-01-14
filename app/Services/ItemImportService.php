@@ -864,8 +864,13 @@ class ItemImportService
 
             case 'select':
                 $options = $definition['options'] ?? [];
-                if (!empty($options) && !in_array($value, $options)) {
-                    return "Custom field '{$fieldName}' must be one of: " . implode(', ', $options);
+                if (!empty($options)) {
+                    $trimmedValue = trim($value);
+                    // Case-insensitive comparison for better UX
+                    $optionsLower = array_map('strtolower', $options);
+                    if (!in_array(strtolower($trimmedValue), $optionsLower)) {
+                        return "Custom field '{$fieldName}' must be one of: " . implode(', ', $options);
+                    }
                 }
                 break;
 
@@ -874,8 +879,9 @@ class ItemImportService
                 if (!empty($options)) {
                     // Value could be comma-separated
                     $values = array_map('trim', explode(',', $value));
+                    $optionsLower = array_map('strtolower', $options);
                     foreach ($values as $v) {
-                        if (!in_array($v, $options)) {
+                        if (!in_array(strtolower($v), $optionsLower)) {
                             return "Custom field '{$fieldName}' contains invalid option: {$v}";
                         }
                     }
@@ -1555,10 +1561,26 @@ class ItemImportService
                 $fieldName = str_replace('custom:', '', $field);
                 $definition = $customFieldDefs[$fieldName] ?? null;
 
+                if (!$definition) {
+                    // Sanitize and store as-is if no definition found
+                    $customFields[$fieldName] = is_string($value) ? $this->sanitizeStringValue($value) : $value;
+                    continue;
+                }
+
+                $type = $definition['type'] ?? 'text';
+
                 // Parse fractional values for number-type fields
-                if ($definition && ($definition['type'] ?? 'text') === 'number') {
+                if ($type === 'number') {
                     $parsedValue = FractionParser::parse($value);
                     $customFields[$fieldName] = $parsedValue !== null ? $parsedValue : $value;
+                } elseif ($type === 'select') {
+                    // Normalize select value to match original option case
+                    $customFields[$fieldName] = $this->normalizeSelectValue($value, $definition['options'] ?? []);
+                } elseif ($type === 'multiselect') {
+                    // Normalize multiselect values to match original option cases
+                    $values = array_map('trim', explode(',', $value));
+                    $normalized = array_map(fn($v) => $this->normalizeSelectValue($v, $definition['options'] ?? []), $values);
+                    $customFields[$fieldName] = implode(',', $normalized);
                 } else {
                     // Sanitize string values to prevent XSS attacks
                     $customFields[$fieldName] = is_string($value) ? $this->sanitizeStringValue($value) : $value;
@@ -1577,6 +1599,29 @@ class ItemImportService
         }
 
         return $data;
+    }
+
+    /**
+     * Normalize a select field value to match the original option case.
+     * Performs case-insensitive matching and returns the correctly-cased option.
+     *
+     * @param string $value The input value from CSV
+     * @param array $options The valid options from field definition
+     * @return string The normalized value matching the original option case
+     */
+    protected function normalizeSelectValue(string $value, array $options): string
+    {
+        $trimmedValue = trim($value);
+
+        // Find the matching option (case-insensitive)
+        foreach ($options as $option) {
+            if (strcasecmp($trimmedValue, $option) === 0) {
+                return $option; // Return the correctly-cased option
+            }
+        }
+
+        // If no match found, return the trimmed value (shouldn't happen if validation passed)
+        return $trimmedValue;
     }
 
     /**

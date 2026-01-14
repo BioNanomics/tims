@@ -1541,5 +1541,161 @@ class ItemImportServiceTest extends TestCase
         $this->assertEquals('quantity_on_hand', $mappings['Quantity']);
         $this->assertEquals('categories', $mappings['Category']);
     }
+
+    public function test_validates_select_field_with_exact_match(): void
+    {
+        $category = Category::create([
+            'location_id' => $this->location->id,
+            'name' => 'Clothing',
+            'custom_fields' => [
+                ['name' => 'Size', 'type' => 'select', 'required' => false, 'options' => ['Small', 'Medium', 'Large']],
+            ],
+        ]);
+
+        $rows = [
+            ['Name' => 'Test Item', 'Qty' => '10', 'Size' => 'Medium', 'Categories' => 'Clothing'],
+        ];
+        $mappings = [
+            'Name' => 'name',
+            'Qty' => 'quantity_on_hand',
+            'Size' => 'custom:Size',
+            'Categories' => 'categories',
+        ];
+
+        $result = $this->service->validateData($rows, $mappings, $this->location);
+
+        $this->assertEquals(1, $result['summary']['valid']);
+        $this->assertEquals(0, $result['summary']['invalid']);
+    }
+
+    public function test_validates_select_field_case_insensitive(): void
+    {
+        $category = Category::create([
+            'location_id' => $this->location->id,
+            'name' => 'Clothing',
+            'custom_fields' => [
+                ['name' => 'Size', 'type' => 'select', 'required' => false, 'options' => ['Small', 'Medium', 'Large']],
+            ],
+        ]);
+
+        $rows = [
+            ['Name' => 'Test Item', 'Qty' => '10', 'Size' => 'medium', 'Categories' => 'Clothing'],
+        ];
+        $mappings = [
+            'Name' => 'name',
+            'Qty' => 'quantity_on_hand',
+            'Size' => 'custom:Size',
+            'Categories' => 'categories',
+        ];
+
+        $result = $this->service->validateData($rows, $mappings, $this->location);
+
+        $this->assertEquals(1, $result['summary']['valid']);
+        $this->assertEquals(0, $result['summary']['invalid']);
+    }
+
+    public function test_validates_select_field_with_whitespace(): void
+    {
+        $category = Category::create([
+            'location_id' => $this->location->id,
+            'name' => 'Clothing',
+            'custom_fields' => [
+                ['name' => 'Size', 'type' => 'select', 'required' => false, 'options' => ['Small', 'Medium', 'Large']],
+            ],
+        ]);
+
+        $rows = [
+            ['Name' => 'Test Item', 'Qty' => '10', 'Size' => '  Medium  ', 'Categories' => 'Clothing'],
+        ];
+        $mappings = [
+            'Name' => 'name',
+            'Qty' => 'quantity_on_hand',
+            'Size' => 'custom:Size',
+            'Categories' => 'categories',
+        ];
+
+        $result = $this->service->validateData($rows, $mappings, $this->location);
+
+        $this->assertEquals(1, $result['summary']['valid']);
+        $this->assertEquals(0, $result['summary']['invalid']);
+    }
+
+    public function test_imports_select_field_normalized_case(): void
+    {
+        $category = Category::create([
+            'location_id' => $this->location->id,
+            'name' => 'Clothing',
+            'custom_fields' => [
+                ['name' => 'Size', 'type' => 'select', 'required' => false, 'options' => ['Small', 'Medium', 'Large']],
+            ],
+        ]);
+
+        $validRows = [
+            [
+                'row_index' => 0,
+                'original' => ['Name' => 'Test Item', 'Qty' => '10', 'Size' => 'medium', 'Categories' => 'Clothing'],
+                'mapped' => ['name' => 'Test Item', 'quantity_on_hand' => '10', 'custom:Size' => 'medium', 'categories' => 'Clothing'],
+            ],
+        ];
+
+        $results = $this->service->executeImport($validRows, [], $this->location, $this->user);
+
+        $this->assertEquals(1, $results['created']);
+        $item = Item::first();
+        // Should be stored with correct case from options
+        $this->assertEquals('Medium', $item->custom_field_values['Size']);
+    }
+
+    public function test_validates_multiselect_field_case_insensitive(): void
+    {
+        $category = Category::create([
+            'location_id' => $this->location->id,
+            'name' => 'Art Supplies',
+            'custom_fields' => [
+                ['name' => 'Colors', 'type' => 'multiselect', 'required' => false, 'options' => ['Red', 'Green', 'Blue']],
+            ],
+        ]);
+
+        $rows = [
+            ['Name' => 'Test Item', 'Qty' => '10', 'Colors' => 'red, BLUE', 'Categories' => 'Art Supplies'],
+        ];
+        $mappings = [
+            'Name' => 'name',
+            'Qty' => 'quantity_on_hand',
+            'Colors' => 'custom:Colors',
+            'Categories' => 'categories',
+        ];
+
+        $result = $this->service->validateData($rows, $mappings, $this->location);
+
+        $this->assertEquals(1, $result['summary']['valid']);
+        $this->assertEquals(0, $result['summary']['invalid']);
+    }
+
+    public function test_imports_multiselect_field_normalized_case(): void
+    {
+        $category = Category::create([
+            'location_id' => $this->location->id,
+            'name' => 'Art Supplies',
+            'custom_fields' => [
+                ['name' => 'Colors', 'type' => 'multiselect', 'required' => false, 'options' => ['Red', 'Green', 'Blue']],
+            ],
+        ]);
+
+        $validRows = [
+            [
+                'row_index' => 0,
+                'original' => ['Name' => 'Test Item', 'Qty' => '10', 'Colors' => 'red, BLUE', 'Categories' => 'Art Supplies'],
+                'mapped' => ['name' => 'Test Item', 'quantity_on_hand' => '10', 'custom:Colors' => 'red, BLUE', 'categories' => 'Art Supplies'],
+            ],
+        ];
+
+        $results = $this->service->executeImport($validRows, [], $this->location, $this->user);
+
+        $this->assertEquals(1, $results['created']);
+        $item = Item::first();
+        // Should be stored with correct case from options
+        $this->assertEquals('Red,Blue', $item->custom_field_values['Colors']);
+    }
 }
 
