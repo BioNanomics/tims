@@ -1604,9 +1604,10 @@ class ItemImportService
                     $customFields[$fieldName] = $this->normalizeSelectValue($value, $definition['options'] ?? []);
                 } elseif ($type === 'multiselect') {
                     // Normalize multiselect values to match original option cases
+                    // Store as array to match how the UI handles multiselect fields
                     $values = array_map('trim', explode(',', $value));
                     $normalized = array_map(fn($v) => $this->normalizeSelectValue($v, $definition['options'] ?? []), $values);
-                    $customFields[$fieldName] = implode(',', $normalized);
+                    $customFields[$fieldName] = $normalized; // Store as array, not comma-separated string
                 } else {
                     // Sanitize string values to prevent XSS attacks
                     $customFields[$fieldName] = is_string($value) ? $this->sanitizeStringValue($value) : $value;

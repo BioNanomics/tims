@@ -1694,8 +1694,43 @@ class ItemImportServiceTest extends TestCase
 
         $this->assertEquals(1, $results['created']);
         $item = Item::first();
-        // Should be stored with correct case from options
-        $this->assertEquals('Red,Blue', $item->custom_field_values['Colors']);
+        // Should be stored as array with correct case from options (to match UI behavior)
+        $this->assertIsArray($item->custom_field_values['Colors']);
+        $this->assertEquals(['Red', 'Blue'], $item->custom_field_values['Colors']);
+    }
+
+    public function test_multiselect_values_are_stored_as_arrays_for_ui_compatibility(): void
+    {
+        $category = Category::create([
+            'location_id' => $this->location->id,
+            'name' => 'Electronics',
+            'custom_fields' => [
+                ['name' => 'Features', 'type' => 'multiselect', 'required' => false, 'options' => ['WiFi', 'Bluetooth', 'USB-C', 'HDMI']],
+            ],
+        ]);
+
+        $validRows = [
+            [
+                'row_index' => 0,
+                'original' => ['Name' => 'Laptop', 'Qty' => '5', 'Features' => 'WiFi, USB-C, HDMI', 'Categories' => 'Electronics'],
+                'mapped' => ['name' => 'Laptop', 'quantity_on_hand' => '5', 'custom:Features' => 'WiFi, USB-C, HDMI', 'categories' => 'Electronics'],
+            ],
+        ];
+
+        $results = $this->service->executeImport($validRows, [], $this->location, $this->user);
+
+        $this->assertEquals(1, $results['created']);
+        $item = Item::first();
+
+        // Verify multiselect is stored as array (not comma-separated string)
+        $this->assertIsArray($item->custom_field_values['Features']);
+        $this->assertCount(3, $item->custom_field_values['Features']);
+        $this->assertEquals(['WiFi', 'USB-C', 'HDMI'], $item->custom_field_values['Features']);
+
+        // Verify the array can be used with in_array (as the UI component does)
+        $this->assertTrue(in_array('WiFi', $item->custom_field_values['Features']));
+        $this->assertTrue(in_array('USB-C', $item->custom_field_values['Features']));
+        $this->assertFalse(in_array('Bluetooth', $item->custom_field_values['Features']));
     }
 }
 

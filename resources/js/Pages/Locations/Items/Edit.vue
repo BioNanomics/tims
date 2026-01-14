@@ -95,6 +95,36 @@ const initialVendors: VendorAssociation[] = (props.item.vendors || []).map(v => 
     preference: v.pivot?.preference || '',
 }));
 
+// Transform custom field values for backward compatibility
+// Old imports stored multiselect as comma-separated strings, new imports store as arrays
+const transformedCustomFieldValues = () => {
+    const values = props.item.custom_field_values || {};
+    const transformed: Record<string, any> = {};
+
+    // Get all custom field definitions from all categories
+    const allCustomFields = new Map<string, CustomFieldDefinition>();
+    props.categories.forEach(cat => {
+        if (cat.custom_fields && Array.isArray(cat.custom_fields)) {
+            cat.custom_fields.forEach(field => {
+                allCustomFields.set(field.name, field);
+            });
+        }
+    });
+
+    // Transform each value based on its field type
+    Object.entries(values).forEach(([key, value]) => {
+        const fieldDef = allCustomFields.get(key);
+        if (fieldDef?.type === 'multiselect' && typeof value === 'string') {
+            // Convert old comma-separated string to array
+            transformed[key] = value.split(',').map(v => v.trim()).filter(v => v !== '');
+        } else {
+            transformed[key] = value;
+        }
+    });
+
+    return transformed;
+};
+
 const form = useForm({
     name: props.item.name,
     sku: props.item.sku || '',
@@ -108,7 +138,7 @@ const form = useForm({
     storage_location_ids: props.selectedStorageLocationIds || [] as number[],
     category_ids: props.item.categories?.map(c => c.id) || [] as number[],
     vendors: initialVendors,
-    custom_field_values: (props.item.custom_field_values || {}) as Record<string, any>,
+    custom_field_values: transformedCustomFieldValues(),
 });
 
 // Compute merged custom fields from all selected categories
