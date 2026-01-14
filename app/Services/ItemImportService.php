@@ -866,10 +866,26 @@ class ItemImportService
                 $options = $definition['options'] ?? [];
                 if (!empty($options)) {
                     $trimmedValue = trim($value);
+                    // Trim options to handle database entries with trailing/leading spaces
                     // Case-insensitive comparison for better UX
-                    $optionsLower = array_map('strtolower', $options);
+                    $trimmedOptions = array_map('trim', $options);
+                    $optionsLower = array_map('strtolower', $trimmedOptions);
+
+                    // Debug logging
+                    \Log::debug("Select field validation", [
+                        'field' => $fieldName,
+                        'value' => $value,
+                        'trimmed_value' => $trimmedValue,
+                        'value_lower' => strtolower($trimmedValue),
+                        'options' => $options,
+                        'trimmed_options' => $trimmedOptions,
+                        'options_lower' => $optionsLower,
+                        'match' => in_array(strtolower($trimmedValue), $optionsLower),
+                    ]);
+
                     if (!in_array(strtolower($trimmedValue), $optionsLower)) {
-                        return "Custom field '{$fieldName}' must be one of: " . implode(', ', $options);
+                        // Show trimmed options in error message for clarity
+                        return "Custom field '{$fieldName}' must be one of: " . implode(', ', $trimmedOptions);
                     }
                 }
                 break;
@@ -879,10 +895,12 @@ class ItemImportService
                 if (!empty($options)) {
                     // Value could be comma-separated
                     $values = array_map('trim', explode(',', $value));
-                    $optionsLower = array_map('strtolower', $options);
+                    // Trim options to handle database entries with trailing/leading spaces
+                    $trimmedOptions = array_map('trim', $options);
+                    $optionsLower = array_map('strtolower', $trimmedOptions);
                     foreach ($values as $v) {
                         if (!in_array(strtolower($v), $optionsLower)) {
-                            return "Custom field '{$fieldName}' contains invalid option: {$v}";
+                            return "Custom field '{$fieldName}' contains invalid option: {$v}. Valid options: " . implode(', ', $trimmedOptions);
                         }
                     }
                 }
@@ -1614,9 +1632,11 @@ class ItemImportService
         $trimmedValue = trim($value);
 
         // Find the matching option (case-insensitive)
+        // Also trim options to handle database entries with trailing/leading spaces
         foreach ($options as $option) {
-            if (strcasecmp($trimmedValue, $option) === 0) {
-                return $option; // Return the correctly-cased option
+            $trimmedOption = trim($option);
+            if (strcasecmp($trimmedValue, $trimmedOption) === 0) {
+                return $trimmedOption; // Return the correctly-cased, trimmed option
             }
         }
 
