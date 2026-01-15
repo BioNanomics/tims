@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import BarcodeScanner from '@/Components/BarcodeScanner.vue';
+import { normalizeAndSplitSearchQuery, fuzzyMatchAny } from '@/Utils/searchUtils';
 
 export interface SearchableOption {
     id: number | string;
@@ -54,23 +55,29 @@ const formatPrice = (price: number): string => {
     return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(price);
 };
 
-// Filter options based on search query
+// Filter options based on search query with fuzzy matching
 const filteredOptions = computed(() => {
     if (!searchQuery.value.trim()) {
         return props.options;
     }
 
-    const query = searchQuery.value.toLowerCase();
+    // Normalize and split the search query into words
+    const searchWords = normalizeAndSplitSearchQuery(searchQuery.value);
+
+    if (searchWords.length === 0) {
+        return props.options;
+    }
+
     return props.options.filter(option => {
-        const nameMatch = option.name.toLowerCase().includes(query);
-        const skuMatch = option.sku?.toLowerCase().includes(query);
+        // Collect all searchable text fields
+        const searchableTexts = [
+            option.name,
+            option.sku,
+            ...(option.vendor_item_numbers || [])
+        ];
 
-        // Check if query matches any vendor item number
-        const vendorMatch = option.vendor_item_numbers?.some(
-            vendorNum => vendorNum.toLowerCase().includes(query)
-        ) || false;
-
-        return nameMatch || skuMatch || vendorMatch;
+        // Use fuzzy matching - all words must match at least one field
+        return fuzzyMatchAny(searchableTexts, searchWords);
     });
 });
 

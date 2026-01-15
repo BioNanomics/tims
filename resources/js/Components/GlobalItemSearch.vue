@@ -4,6 +4,21 @@ import { router } from '@inertiajs/vue3';
 import axios from 'axios';
 import BarcodeScanner from '@/Components/BarcodeScanner.vue';
 
+/**
+ * GlobalItemSearch Component
+ *
+ * This component provides a global search interface for items across all accessible locations.
+ * The backend (GlobalItemSearchController) handles fuzzy search with special character normalization,
+ * so the frontend simply sends the raw query and displays the results.
+ *
+ * Features:
+ * - Fuzzy search with special character handling (quotes, degree symbols, etc.)
+ * - Word-based matching (e.g., "120 gusset" matches "1" 120° Gusset")
+ * - Searches across name, SKU, notes, and vendor item numbers
+ * - Barcode scanning support on mobile devices
+ * - Keyboard navigation (Cmd/Ctrl+K to open, arrow keys to navigate)
+ */
+
 interface SearchResult {
     id: number;
     name: string;

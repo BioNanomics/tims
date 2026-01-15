@@ -221,17 +221,29 @@ const applyFilters = (immediate = false) => {
     if (debounceTimer) clearTimeout(debounceTimer);
 
     const doApply = () => {
+        // Check if search input is currently focused before making the request
+        const wasSearchFocused = document.activeElement === searchInputRef.value;
+
         router.get(route('trusted-inventory.index', props.trustedLocation.id), buildFilterParams(), {
             preserveScroll: true,
+            preserveState: true,
             replace: true,
             only: ['items', 'filters', 'filteredCount'],
+            onFinish: () => {
+                // Restore focus to search input if it was focused before the request
+                if (wasSearchFocused) {
+                    nextTick(() => {
+                        searchInputRef.value?.focus();
+                    });
+                }
+            },
         });
     };
 
     if (immediate) {
         doApply();
     } else {
-        debounceTimer = setTimeout(doApply, 300);
+        debounceTimer = setTimeout(doApply, 500);
     }
 };
 

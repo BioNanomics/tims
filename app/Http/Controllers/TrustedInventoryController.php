@@ -31,18 +31,30 @@ class TrustedInventoryController extends Controller
             'vendors',
         ]);
 
-        // Search across name, SKU, and description
+        // Search across name, SKU, and description with fuzzy matching
         if ($request->filled('search')) {
             $search = $request->input('search');
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('sku', 'like', "%{$search}%")
-                  ->orWhere('notes', 'like', "%{$search}%")
-                  ->orWhereHas('vendors', function ($vq) use ($search) {
-                      $vq->where('item_vendor.item_number', 'like', "%{$search}%")
-                         ->orWhere('item_vendor.vendor_sku', 'like', "%{$search}%");
-                  });
-            });
+
+            // Split search query into words for fuzzy matching
+            $searchWords = $this->normalizeAndSplitSearchQuery($search);
+
+            if (!empty($searchWords)) {
+                $query->where(function ($q) use ($searchWords) {
+                    // For each word, it must appear in at least one of the searchable fields
+                    // Note: We use LOWER() for case-insensitive matching across all databases
+                    foreach ($searchWords as $word) {
+                        $q->where(function ($subQ) use ($word) {
+                            $subQ->whereRaw('LOWER(name) LIKE ?', ["%{$word}%"])
+                                 ->orWhereRaw('LOWER(sku) LIKE ?', ["%{$word}%"])
+                                 ->orWhereRaw('LOWER(notes) LIKE ?', ["%{$word}%"])
+                                 ->orWhereHas('vendors', function ($vq) use ($word) {
+                                     $vq->whereRaw('LOWER(item_vendor.item_number) LIKE ?', ["%{$word}%"])
+                                        ->orWhereRaw('LOWER(item_vendor.vendor_sku) LIKE ?', ["%{$word}%"]);
+                                 });
+                        });
+                    }
+                });
+            }
         }
 
         // Filter by multiple categories (OR logic) - includes items from descendant categories
@@ -431,6 +443,45 @@ class TrustedInventoryController extends Controller
         }
 
         return $result;
+    }
+
+    /**
+     * Normalize and split a search query into individual words for fuzzy matching.
+     * This handles special characters like quotes, degree symbols, apostrophes, etc.
+     *
+     * @param string $query
+     * @return array
+     */
+    private function normalizeAndSplitSearchQuery(string $query): array
+    {
+        // Convert to lowercase for case-insensitive matching
+        $normalized = mb_strtolower($query);
+
+        // Replace special characters with spaces
+        // This includes quotes (both regular and smart), degree symbols, apostrophes, etc.
+        $normalized = str_replace(['"', '"', '"', "'", "'", "'", '`', '°'], ' ', $normalized);
+
+        // Remove non-alphanumeric characters except spaces and hyphens
+        $normalized = preg_replace('/[^\w\s-]/u', ' ', $normalized);
+
+        // Trim whitespace
+        $normalized = trim($normalized);
+
+        // Split on whitespace and filter out empty strings and very short words (except numbers)
+        $words = preg_split('/\s+/', $normalized);
+        $words = array_filter($words, function ($word) {
+            if (empty($word)) {
+                return false;
+            }
+            // Keep numbers even if single character (e.g., "1")
+            if (preg_match('/^\d+$/', $word)) {
+                return true;
+            }
+            // Filter out single-character non-numeric words
+            return mb_strlen($word) > 1;
+        });
+
+        return array_values($words);
     }
 }
 
