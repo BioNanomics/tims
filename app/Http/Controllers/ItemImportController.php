@@ -358,15 +358,28 @@ class ItemImportController extends Controller
             ], 422);
         }
 
-        // Generate preview with merge detection
-        $preview = $this->importService->generateImportPreview($validRows, $location);
+        try {
+            // Generate preview with merge detection
+            $preview = $this->importService->generateImportPreview($validRows, $location);
 
-        return response()->json([
-            'summary' => $preview['summary'],
-            'creates' => $preview['creates'],
-            'updates' => $preview['updates'],
-            'session' => $session->fresh(),
-        ]);
+            return response()->json([
+                'summary' => $preview['summary'],
+                'creates' => $preview['creates'],
+                'updates' => $preview['updates'],
+                'session' => $session->fresh(),
+            ]);
+        } catch (\Exception $e) {
+            \Log::error('Import preview generation failed', [
+                'location_id' => $location->id,
+                'session_id' => $session->id,
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
+            ]);
+
+            return response()->json([
+                'error' => 'Failed to generate import preview: ' . $e->getMessage(),
+            ], 500);
+        }
     }
 
     /**

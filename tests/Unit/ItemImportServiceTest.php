@@ -1732,5 +1732,101 @@ class ItemImportServiceTest extends TestCase
         $this->assertTrue(in_array('USB-C', $item->custom_field_values['Features']));
         $this->assertFalse(in_array('Bluetooth', $item->custom_field_values['Features']));
     }
+
+    public function test_preview_generation_with_existing_items_with_categories(): void
+    {
+        // Create categories
+        $category1 = Category::create([
+            'location_id' => $this->location->id,
+            'name' => 'Electronics',
+        ]);
+        $category2 = Category::create([
+            'location_id' => $this->location->id,
+            'name' => 'Office Supplies',
+        ]);
+
+        // Create existing item with categories
+        $existingItem = Item::create([
+            'location_id' => $this->location->id,
+            'name' => 'Laptop',
+            'sku' => 'LAP-001',
+            'quantity_on_hand' => 5,
+            'price' => 999.99,
+        ]);
+        $existingItem->categories()->attach([$category1->id]);
+
+        // Prepare import data that will match the existing item
+        $validRows = [
+            [
+                'row_index' => 0,
+                'original' => ['Name' => 'Laptop', 'SKU' => 'LAP-001', 'Qty' => '10', 'Price' => '1099.99', 'Categories' => 'Electronics, Office Supplies'],
+                'mapped' => ['name' => 'Laptop', 'sku' => 'LAP-001', 'quantity_on_hand' => '10', 'price' => '1099.99', 'categories' => 'Electronics, Office Supplies'],
+            ],
+        ];
+
+        // Generate preview
+        $preview = $this->service->generateImportPreview($validRows, $this->location);
+
+        // Verify preview structure
+        $this->assertEquals(0, $preview['summary']['creates']);
+        $this->assertEquals(1, $preview['summary']['updates']);
+        $this->assertCount(1, $preview['updates']);
+
+        // Verify match details
+        $update = $preview['updates'][0];
+        $this->assertEquals('sku', $update['match_type']);
+        $this->assertEquals(1.0, $update['match_confidence']);
+        $this->assertEquals($existingItem->id, $update['existing_item']->id);
+
+        // Verify changes are calculated correctly
+        $this->assertNotEmpty($update['changes']);
+
+        // Check that quantity and price changes are detected
+        $changeFields = array_column($update['changes'], 'field');
+        $this->assertContains('quantity_on_hand', $changeFields);
+        $this->assertContains('price', $changeFields);
+        $this->assertContains('categories', $changeFields);
+
+        // Verify category change details
+        $categoryChange = collect($update['changes'])->firstWhere('field', 'categories');
+        $this->assertNotNull($categoryChange);
+        $this->assertEquals('Electronics', $categoryChange['old_value']);
+        $this->assertEquals('Electronics, Office Supplies', $categoryChange['new_value']);
+    }
+
+    public function test_preview_generation_handles_items_without_categories(): void
+    {
+        // Create existing item WITHOUT categories
+        $existingItem = Item::create([
+            'location_id' => $this->location->id,
+            'name' => 'Stapler',
+            'sku' => 'STA-001',
+            'quantity_on_hand' => 10,
+        ]);
+
+        // Prepare import data
+        $validRows = [
+            [
+                'row_index' => 0,
+                'original' => ['Name' => 'Stapler', 'SKU' => 'STA-001', 'Qty' => '15'],
+                'mapped' => ['name' => 'Stapler', 'sku' => 'STA-001', 'quantity_on_hand' => '15'],
+            ],
+        ];
+
+        // Generate preview - should not throw error even without categories
+        $preview = $this->service->generateImportPreview($validRows, $this->location);
+
+        // Verify preview works correctly
+        $this->assertEquals(0, $preview['summary']['creates']);
+        $this->assertEquals(1, $preview['summary']['updates']);
+
+        $update = $preview['updates'][0];
+        $this->assertEquals($existingItem->id, $update['existing_item']->id);
+
+        // Should have quantity change but no category change
+        $changeFields = array_column($update['changes'], 'field');
+        $this->assertContains('quantity_on_hand', $changeFields);
+        $this->assertNotContains('categories', $changeFields);
+    }
 }
 

@@ -1077,7 +1077,10 @@ class ItemImportService
      */
     protected function loadExistingItems(Location $location): array
     {
-        $items = Item::where('location_id', $location->id)->get();
+        // Eager load categories to prevent N+1 queries and relationship issues
+        $items = Item::where('location_id', $location->id)
+            ->with('categories')
+            ->get();
 
         $indexed = [
             'by_sku' => [],
@@ -1316,40 +1319,51 @@ class ItemImportService
             return $changes;
         }
 
-        // Get current category names
-        $existingItem->load('categories');
-        $oldCategoryNames = $existingItem->categories->pluck('name')->sort()->values()->toArray();
-
-        // Parse new category names
-        $newCategoryNames = [];
-        if (trim($mappedRow['categories']) !== '') {
-            $result = $this->parseCategoryNames($mappedRow['categories'], $existingItem->location);
-            if (!empty($result['category_ids'])) {
-                $newCategories = Category::whereIn('id', $result['category_ids'])->pluck('name')->sort()->values()->toArray();
-                $newCategoryNames = $newCategories;
+        try {
+            // Get current category names
+            // Check if categories are already loaded, otherwise load them
+            if (!$existingItem->relationLoaded('categories')) {
+                $existingItem->load('categories');
             }
-        }
+            $oldCategoryNames = $existingItem->categories->pluck('name')->sort()->values()->toArray();
 
-        // Compare old and new
-        $added = array_diff($newCategoryNames, $oldCategoryNames);
-        $removed = array_diff($oldCategoryNames, $newCategoryNames);
-
-        if (!empty($added) || !empty($removed)) {
-            $changeParts = [];
-            if (!empty($removed)) {
-                $changeParts[] = 'Removed: ' . implode(', ', $removed);
-            }
-            if (!empty($added)) {
-                $changeParts[] = 'Added: ' . implode(', ', $added);
+            // Parse new category names
+            $newCategoryNames = [];
+            if (trim($mappedRow['categories']) !== '') {
+                $result = $this->parseCategoryNames($mappedRow['categories'], $existingItem->location);
+                if (!empty($result['category_ids'])) {
+                    $newCategories = Category::whereIn('id', $result['category_ids'])->pluck('name')->sort()->values()->toArray();
+                    $newCategoryNames = $newCategories;
+                }
             }
 
-            $changes[] = [
-                'field' => 'categories',
-                'label' => 'Categories',
-                'old_value' => implode(', ', $oldCategoryNames) ?: '—',
-                'new_value' => implode(', ', $newCategoryNames) ?: '—',
-                'change_summary' => implode('; ', $changeParts),
-            ];
+            // Compare old and new
+            $added = array_diff($newCategoryNames, $oldCategoryNames);
+            $removed = array_diff($oldCategoryNames, $newCategoryNames);
+
+            if (!empty($added) || !empty($removed)) {
+                $changeParts = [];
+                if (!empty($removed)) {
+                    $changeParts[] = 'Removed: ' . implode(', ', $removed);
+                }
+                if (!empty($added)) {
+                    $changeParts[] = 'Added: ' . implode(', ', $added);
+                }
+
+                $changes[] = [
+                    'field' => 'categories',
+                    'label' => 'Categories',
+                    'old_value' => implode(', ', $oldCategoryNames) ?: '—',
+                    'new_value' => implode(', ', $newCategoryNames) ?: '—',
+                    'change_summary' => implode('; ', $changeParts),
+                ];
+            }
+        } catch (\Exception $e) {
+            \Log::error('Failed to calculate category changes during import preview', [
+                'item_id' => $existingItem->id,
+                'error' => $e->getMessage(),
+            ]);
+            // Don't fail the entire preview, just skip category changes
         }
 
         return $changes;
