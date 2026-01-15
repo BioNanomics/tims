@@ -1828,5 +1828,70 @@ class ItemImportServiceTest extends TestCase
         $this->assertContains('quantity_on_hand', $changeFields);
         $this->assertNotContains('categories', $changeFields);
     }
+
+    public function test_preview_generation_handles_multiselect_custom_fields(): void
+    {
+        // Create category with multiselect custom field
+        $category = Category::create([
+            'location_id' => $this->location->id,
+            'name' => 'Electronics',
+            'custom_fields' => [
+                [
+                    'name' => 'Features',
+                    'type' => 'multiselect',
+                    'required' => false,
+                    'options' => ['WiFi', 'Bluetooth', 'USB-C', 'HDMI'],
+                ],
+            ],
+        ]);
+
+        // Create existing item with multiselect custom field values
+        $existingItem = Item::create([
+            'location_id' => $this->location->id,
+            'name' => 'Laptop',
+            'sku' => 'LAP-001',
+            'quantity_on_hand' => 5,
+            'custom_field_values' => [
+                'Features' => ['WiFi', 'Bluetooth'],
+            ],
+        ]);
+        $existingItem->categories()->attach([$category->id]);
+
+        // Prepare import data with different multiselect values
+        $validRows = [
+            [
+                'row_index' => 0,
+                'original' => ['Name' => 'Laptop', 'SKU' => 'LAP-001', 'Qty' => '10', 'Features' => 'WiFi, USB-C'],
+                'mapped' => [
+                    'name' => 'Laptop',
+                    'sku' => 'LAP-001',
+                    'quantity_on_hand' => '10',
+                    'custom:Features' => ['WiFi', 'USB-C'], // Array value for multiselect
+                ],
+            ],
+        ];
+
+        // Generate preview - should handle array values without "Array to string conversion" error
+        $preview = $this->service->generateImportPreview($validRows, $this->location);
+
+        // Verify preview works correctly
+        $this->assertEquals(0, $preview['summary']['creates']);
+        $this->assertEquals(1, $preview['summary']['updates']);
+
+        $update = $preview['updates'][0];
+        $this->assertEquals($existingItem->id, $update['existing_item']->id);
+
+        // Verify custom field change is detected
+        $changeFields = array_column($update['changes'], 'field');
+        $this->assertContains('custom:Features', $changeFields);
+
+        // Verify the change values are strings (not arrays)
+        $featuresChange = collect($update['changes'])->firstWhere('field', 'custom:Features');
+        $this->assertNotNull($featuresChange);
+        $this->assertIsString($featuresChange['old_value']);
+        $this->assertIsString($featuresChange['new_value']);
+        $this->assertEquals('Bluetooth, WiFi', $featuresChange['old_value']); // Sorted alphabetically
+        $this->assertEquals('USB-C, WiFi', $featuresChange['new_value']); // Sorted alphabetically
+    }
 }
 

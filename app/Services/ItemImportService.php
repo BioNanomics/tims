@@ -1296,16 +1296,44 @@ class ItemImportService
             $oldValue = $existingCustomFields[$fieldName] ?? null;
 
             if (!$this->valuesAreEqual($value, $oldValue)) {
+                // Convert array values to strings for display (multiselect fields)
+                $oldValueDisplay = $this->formatValueForDisplay($oldValue);
+                $newValueDisplay = $this->formatValueForDisplay($value);
+
                 $changes[] = [
                     'field' => $field,
                     'label' => $fieldName . ' (Custom)',
-                    'old_value' => $oldValue,
-                    'new_value' => $value,
+                    'old_value' => $oldValueDisplay,
+                    'new_value' => $newValueDisplay,
                 ];
             }
         }
 
         return $changes;
+    }
+
+    /**
+     * Format a value for display in change previews.
+     * Converts arrays to comma-separated strings, handles nulls, etc.
+     */
+    protected function formatValueForDisplay($value): string
+    {
+        if ($value === null || $value === '') {
+            return '—';
+        }
+
+        if (is_array($value)) {
+            // Sort array values for consistent display
+            $sorted = $value;
+            sort($sorted);
+            return implode(', ', $sorted);
+        }
+
+        if (is_bool($value)) {
+            return $value ? 'Yes' : 'No';
+        }
+
+        return (string) $value;
     }
 
     /**
@@ -1379,6 +1407,21 @@ class ItemImportService
             return true;
         }
         if ($val1 === null || $val2 === null) {
+            return false;
+        }
+
+        // Handle array comparisons (for multiselect fields)
+        if (is_array($val1) && is_array($val2)) {
+            // Sort both arrays for comparison (order doesn't matter for multiselect)
+            $sorted1 = $val1;
+            $sorted2 = $val2;
+            sort($sorted1);
+            sort($sorted2);
+            return $sorted1 === $sorted2;
+        }
+
+        // If one is array and other isn't, they're not equal
+        if (is_array($val1) || is_array($val2)) {
             return false;
         }
 
