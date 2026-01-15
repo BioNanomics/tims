@@ -470,6 +470,107 @@ const helpContentMap: Record<string, HelpContent> = {
             { label: 'Dashboard', routeName: 'dashboard', description: 'Return to dashboard' },
         ],
     },
+
+    'locations.users.*': {
+        title: 'User & Member Management',
+        description: 'Manage members, control access, and assign roles for your location.',
+        sections: [
+            {
+                title: 'User Invitation Methods',
+                content: 'Three ways to add members to your location - choose the right method for your situation:',
+                items: [
+                    'Email Invitations: Send a direct invitation to a specific email address. Best for inviting known individuals. Expires in 7 days. You assign the role when sending.',
+                    'Join Links: Create a shareable URL or QR code that anyone can use to request access. Best for onboarding multiple people or sharing at events. You set expiration (1-365 days) and usage limits. Requests require admin approval.',
+                    'Join Requests: Users click a join link and submit a request to join. Admins review and approve/reject each request. The role is pre-set by the join link but can be changed during approval.',
+                ],
+            },
+            {
+                title: 'When to Use Each Method',
+                content: 'Choose the best invitation method for your scenario:',
+                items: [
+                    'Email Invitation: Inviting a specific person you know (e.g., "Add Sarah from accounting")',
+                    'Join Link (Limited Uses): Onboarding a specific group (e.g., "5 new team members joining this week")',
+                    'Join Link (Unlimited): Open enrollment or events (e.g., "Share at orientation" or "Post in team chat")',
+                    'Join Link (Short Expiration): Temporary access needs (e.g., "Valid for today\'s workshop only")',
+                    'Join Link (Long Expiration): Ongoing recruitment (e.g., "Use for the next 3 months as we hire")',
+                ],
+            },
+            {
+                title: 'Role Permissions: Admin (Level 3)',
+                content: 'Admins have full control over the location:',
+                items: [
+                    '✓ Manage all users: invite, remove, suspend, change roles',
+                    '✓ Manage inventory: add, edit, delete items, adjust quantities',
+                    '✓ Manage transfers: create, approve, reject transfers with trusted locations',
+                    '✓ Manage trust relationships: establish connections with other locations',
+                    '✓ Manage categories and storage locations',
+                    '✓ Manage vendors and view all vendor information',
+                    '✓ View audit logs and member activity',
+                    '✓ Configure location settings',
+                    '✓ Checkout items and manage all checkouts',
+                ],
+            },
+            {
+                title: 'Role Permissions: Inventory Manager (Level 2)',
+                content: 'Inventory Managers can manage inventory and transfers but not users:',
+                items: [
+                    '✓ Manage inventory: add, edit items (cannot delete or adjust quantities)',
+                    '✓ Manage transfers: create, approve, reject transfers',
+                    '✓ View trust relationships (cannot create or modify)',
+                    '✓ Manage vendors',
+                    '✓ Checkout items and manage all checkouts',
+                    '✗ Cannot manage users or change roles',
+                    '✗ Cannot adjust stock quantities (only admins)',
+                    '✗ Cannot manage categories or storage locations',
+                    '✗ Cannot view audit logs',
+                ],
+            },
+            {
+                title: 'Role Permissions: Member (Level 1)',
+                content: 'Members have read-only access with limited checkout abilities:',
+                items: [
+                    '✓ View inventory items and their details',
+                    '✓ Checkout items for themselves',
+                    '✓ Return their own checkouts',
+                    '✗ Cannot add, edit, or delete items',
+                    '✗ Cannot adjust quantities',
+                    '✗ Cannot manage transfers or trust relationships',
+                    '✗ Cannot manage vendors, categories, or storage locations',
+                    '✗ Cannot manage users or view audit logs',
+                    '✗ Cannot return checkouts made by others',
+                ],
+            },
+            {
+                title: 'Managing Members',
+                content: 'Keep your team organized and secure:',
+                items: [
+                    'Change Roles: Promote or demote members by changing their role (Admin only)',
+                    'Suspend Members: Temporarily revoke access without removing them (Admin only)',
+                    'Remove Members: Permanently remove a user from the location (Admin only)',
+                    'View Audit Log: Track all member management actions and changes (Admin only)',
+                    'Pending Joins: Review and approve/reject join requests from users who clicked join links',
+                    'Join Links: Create, view, copy, or revoke shareable invitation links',
+                ],
+            },
+            {
+                title: 'Best Practices',
+                content: 'Tips for effective member management:',
+                items: [
+                    'Start new members as "Member" role and promote them as they gain experience',
+                    'Use email invitations for trusted individuals who need immediate access',
+                    'Use join links with approval for open enrollment while maintaining control',
+                    'Set appropriate expiration dates on join links (shorter for events, longer for ongoing use)',
+                    'Regularly review the audit log to monitor member activity',
+                    'Suspend rather than remove members if they may return later',
+                    'Limit Admin role to trusted individuals who need full control',
+                    'Assign Inventory Manager role to those who manage stock but don\'t need user management',
+                ],
+            },
+        ],
+        relatedLinks: [
+            { label: 'Dashboard', routeName: 'dashboard', description: 'Return to dashboard' },
+        ],
+    },
 };
 
 /**
