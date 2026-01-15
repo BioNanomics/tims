@@ -148,14 +148,15 @@ const getSettingsMenuItems = (location: Location) => {
             <Link
                 v-if="currentLocation"
                 :href="route('locations.show', currentLocation.id)"
-                class="inline-flex items-center px-3 py-2 text-sm leading-4 font-medium text-gray-500 hover:text-indigo-600 focus:outline-none transition ease-in-out duration-150 cursor-pointer"
+                class="inline-flex items-center px-3 py-2 text-sm leading-4 font-medium text-gray-500 hover:text-indigo-600 focus:outline-none transition ease-in-out duration-150 cursor-pointer max-w-[200px]"
                 :class="{ 'text-gray-900': open }"
+                :title="currentLocation.name"
             >
-                <svg class="h-4 w-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg class="h-4 w-4 mr-2 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
                 </svg>
-                <span>{{ currentLocation.name }}</span>
+                <span class="truncate">{{ currentLocation.name }}</span>
             </Link>
 
             <!-- Fallback when no current location (just shows "Locations" text) -->
@@ -214,8 +215,9 @@ const getSettingsMenuItems = (location: Location) => {
                             <Link
                                 :href="route('locations.show', location.id)"
                                 @click="closeDropdown"
-                                class="flex-1 flex items-center px-4 py-2 text-sm cursor-pointer hover:text-indigo-600 transition-colors"
+                                class="flex-1 flex items-center px-4 py-2 text-sm cursor-pointer hover:text-indigo-600 transition-colors min-w-0"
                                 :class="currentLocationId === location.id ? 'font-medium' : ''"
+                                :title="location.name"
                             >
                                 <svg class="h-4 w-4 mr-2 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
@@ -348,7 +350,8 @@ const getSettingsMenuItems = (location: Location) => {
                             :key="'trusted-' + location.id"
                             :href="route('trusted-inventory.index', location.id)"
                             @click="closeDropdown"
-                            class="flex items-center px-4 py-2 text-sm text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+                            class="flex items-center px-4 py-2 text-sm text-gray-600 hover:bg-gray-100 hover:text-gray-900 min-w-0"
+                            :title="location.name"
                         >
                             <svg class="h-4 w-4 mr-2 flex-shrink-0 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />

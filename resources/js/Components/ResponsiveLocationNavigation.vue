@@ -117,12 +117,13 @@ const getSettingsMenuItems = (location: Location) => {
             <button
                 type="button"
                 @click="toggleLocation(location.id)"
-                class="w-full flex items-center justify-between px-4 py-2 text-left transition-colors"
+                class="w-full flex items-center justify-between px-4 py-2 text-left transition-colors min-w-0"
                 :class="currentLocationId === location.id
                     ? 'bg-indigo-50 border-l-4 border-indigo-400 text-indigo-700 font-medium'
                     : 'border-l-4 border-transparent text-gray-600 hover:bg-gray-50 hover:text-gray-800 hover:border-gray-300'"
+                :title="location.name"
             >
-                <span class="flex items-center text-base">
+                <span class="flex items-center text-base min-w-0 flex-1">
                     <svg class="h-5 w-5 mr-2 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
@@ -130,7 +131,7 @@ const getSettingsMenuItems = (location: Location) => {
                     <span class="truncate">{{ location.name }}</span>
                 </span>
                 <svg
-                    class="h-5 w-5 flex-shrink-0 transition-transform"
+                    class="h-5 w-5 flex-shrink-0 transition-transform ml-2"
                     :class="{ 'rotate-180': expandedLocationId === location.id }"
                     fill="currentColor"
                     viewBox="0 0 20 20"
@@ -247,8 +248,9 @@ const getSettingsMenuItems = (location: Location) => {
                 :key="'trusted-' + location.id"
                 :href="route('trusted-inventory.index', location.id)"
                 class="block px-4 py-2 text-base border-l-4 border-transparent text-gray-600 hover:bg-gray-50 hover:text-gray-800 hover:border-gray-300 transition-colors"
+                :title="location.name"
             >
-                <span class="flex items-center">
+                <span class="flex items-center min-w-0">
                     <svg class="h-5 w-5 mr-2 flex-shrink-0 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
                     </svg>
