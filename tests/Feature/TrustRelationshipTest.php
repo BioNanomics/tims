@@ -1375,4 +1375,112 @@ class TrustRelationshipTest extends TestCase
         $this->assertStringContainsString('auto-approved', $auditEntries[1]->description);
         $this->assertStringContainsString('system admin', $auditEntries[1]->description);
     }
+
+    public function test_index_page_filters_out_relationships_with_deleted_partner_locations(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+        $location3 = Location::factory()->create();
+
+        $location1->addUser($user, 'admin');
+
+        // Create two trust relationships
+        $trustRelationship1 = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        $trustRelationship2 = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location3->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        // Soft delete location2
+        $location2->delete();
+
+        // Access the trust relationships index page
+        $response = $this->actingAs($user)->get(route('locations.trust-relationships.index', $location1));
+
+        // Should succeed without error
+        $response->assertStatus(200);
+
+        // Should only show the relationship with location3 (location2 is deleted)
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Trust/Index')
+            ->has('relationships', 1)
+            ->where('relationships.0.partner_location.id', $location3->id)
+        );
+    }
+
+    public function test_show_page_returns_404_when_partner_location_is_deleted(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location1->addUser($user, 'admin');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        // Soft delete the partner location
+        $location2->delete();
+
+        // Try to access the trust relationship show page
+        $response = $this->actingAs($user)->get(route('locations.trust-relationships.show', [
+            'location' => $location1,
+            'trustRelationship' => $trustRelationship,
+        ]));
+
+        // Should return 404 since partner location no longer exists
+        $response->assertStatus(404);
+    }
+
+    public function test_pending_requests_filters_out_requests_with_deleted_requester_locations(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+        $location3 = Location::factory()->create();
+
+        $location1->addUser($user, 'admin');
+
+        // Create two pending trust requests to location1
+        $trustRelationship1 = TrustRelationship::create([
+            'requester_location_id' => $location2->id,
+            'requested_location_id' => $location1->id,
+            'status' => 'pending',
+        ]);
+
+        $trustRelationship2 = TrustRelationship::create([
+            'requester_location_id' => $location3->id,
+            'requested_location_id' => $location1->id,
+            'status' => 'pending',
+        ]);
+
+        // Soft delete location2
+        $location2->delete();
+
+        // Access the pending requests page
+        $response = $this->actingAs($user)->get(route('locations.trust-requests.pending', $location1));
+
+        // Should succeed without error
+        $response->assertStatus(200);
+
+        // Should only show the request from location3 (location2 is deleted)
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Trust/Requests')
+            ->has('pendingRequests', 1)
+            ->where('pendingRequests.0.requester_location_id', $location3->id)
+        );
+    }
 }

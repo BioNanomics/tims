@@ -37,6 +37,11 @@ class TrustRelationshipController extends Controller
             $isOutgoing = $relationship->requester_location_id === $location->id;
             $partnerLocation = $isOutgoing ? $relationship->requestedLocation : $relationship->requesterLocation;
 
+            // Skip relationships where partner location no longer exists
+            if (!$partnerLocation) {
+                return null;
+            }
+
             // Determine if this location needs to approve
             $awaitingApproval = $relationship->status === 'pending' && !$isOutgoing;
 
@@ -69,7 +74,7 @@ class TrustRelationshipController extends Controller
                 'awaiting_approval' => $awaitingApproval,
                 'is_outgoing' => $isOutgoing,
             ];
-        })->sortByDesc('date')->values();
+        })->filter()->sortByDesc('date')->values();
 
         // Get active invitation tokens for this location
         $invitationTokens = $location->trustInvitationTokens()
@@ -103,13 +108,15 @@ class TrustRelationshipController extends Controller
      */
     public function pending(Location $location): Response
     {
-        Gate::authorize('manageTrustRelationships', $location);
+        Gate::authorize('manageTrustRelationshipLifecycle', $location);
 
         $pendingRequests = $location->incomingTrustRequests()
             ->pending()
             ->with(['requesterLocation'])
             ->latest()
-            ->get();
+            ->get()
+            ->filter(fn ($request) => $request->requesterLocation !== null)
+            ->values();
 
         return Inertia::render('Locations/Trust/Requests', [
             'location' => $location,
@@ -286,6 +293,11 @@ class TrustRelationshipController extends Controller
         $partnerLocation = $trustRelationship->requester_location_id === $location->id
             ? $trustRelationship->requestedLocation
             : $trustRelationship->requesterLocation;
+
+        // Handle case where partner location no longer exists
+        if (!$partnerLocation) {
+            abort(404, 'The partner location for this trust relationship no longer exists.');
+        }
 
         // Load partner location contacts that are visible to trusted locations
         $partnerContacts = $partnerLocation->contacts()
