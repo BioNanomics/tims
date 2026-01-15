@@ -305,7 +305,7 @@ class ItemImportTest extends TestCase
             ]);
 
         $response->assertUnprocessable();
-        $response->assertJsonFragment(['error' => 'Session must be parsed before mapping can be saved.']);
+        $response->assertJsonFragment(['message' => 'Session must be parsed before mapping can be saved.']);
     }
 
     // ========== Data Validation Tests ==========
@@ -552,7 +552,7 @@ class ItemImportTest extends TestCase
             ->getJson(route('locations.items.import.preview', [$this->location, $session]));
 
         $response->assertUnprocessable();
-        $response->assertJsonFragment(['error' => 'Data must be validated before previewing import.']);
+        $response->assertJsonFragment(['message' => 'Data must be validated before previewing import.']);
     }
 
     // ========== Execute Import Tests ==========
@@ -735,7 +735,7 @@ class ItemImportTest extends TestCase
             ->postJson(route('locations.items.import.execute', [$this->location, $session]), []);
 
         $response->assertUnprocessable();
-        $response->assertJsonFragment(['error' => 'Data must be validated before executing import.']);
+        $response->assertJsonFragment(['message' => 'Data must be validated before executing import.']);
     }
 
     public function test_member_cannot_execute_import(): void

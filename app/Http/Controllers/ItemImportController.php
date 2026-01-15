@@ -185,7 +185,7 @@ class ItemImportController extends Controller
             $session->markAsFailed(['parse_error' => $e->getMessage()]);
 
             return response()->json([
-                'error' => $e->getMessage(),
+                'message' => $e->getMessage(),
             ], 422);
         }
     }
@@ -207,7 +207,7 @@ class ItemImportController extends Controller
         // Verify session is in correct state
         if (!in_array($session->status, [ItemImportSession::STATUS_PARSED, ItemImportSession::STATUS_MAPPED])) {
             return response()->json([
-                'error' => 'Session must be parsed before mapping can be saved.',
+                'message' => 'Session must be parsed before mapping can be saved.',
             ], 422);
         }
 
@@ -255,7 +255,7 @@ class ItemImportController extends Controller
         // Session must be parsed
         if ($session->status === ItemImportSession::STATUS_UPLOADED) {
             return response()->json([
-                'error' => 'File must be parsed before getting mapping suggestions.',
+                'message' => 'File must be parsed before getting mapping suggestions.',
             ], 422);
         }
 
@@ -289,7 +289,7 @@ class ItemImportController extends Controller
         // Verify session is in correct state
         if (!in_array($session->status, [ItemImportSession::STATUS_MAPPED, ItemImportSession::STATUS_VALIDATED])) {
             return response()->json([
-                'error' => 'Session must have column mappings before validation.',
+                'message' => 'Session must have column mappings before validation.',
             ], 422);
         }
 
@@ -299,13 +299,13 @@ class ItemImportController extends Controller
 
         if (empty($parsedData)) {
             return response()->json([
-                'error' => 'No data to validate.',
+                'message' => 'No data to validate.',
             ], 422);
         }
 
         if (empty($mappings)) {
             return response()->json([
-                'error' => 'Column mappings are required before validation.',
+                'message' => 'Column mappings are required before validation.',
             ], 422);
         }
 
@@ -344,7 +344,7 @@ class ItemImportController extends Controller
         // Verify session is validated
         if ($session->status !== ItemImportSession::STATUS_VALIDATED) {
             return response()->json([
-                'error' => 'Data must be validated before previewing import.',
+                'message' => 'Data must be validated before previewing import.',
             ], 422);
         }
 
@@ -354,7 +354,7 @@ class ItemImportController extends Controller
 
         if (empty($validRows)) {
             return response()->json([
-                'error' => 'No valid rows to preview.',
+                'message' => 'No valid rows to preview.',
             ], 422);
         }
 
@@ -377,7 +377,7 @@ class ItemImportController extends Controller
             ]);
 
             return response()->json([
-                'error' => 'Failed to generate import preview: ' . $e->getMessage(),
+                'message' => 'Failed to generate import preview: ' . $e->getMessage(),
             ], 500);
         }
     }
@@ -399,7 +399,7 @@ class ItemImportController extends Controller
         // Verify session is validated
         if ($session->status !== ItemImportSession::STATUS_VALIDATED) {
             return response()->json([
-                'error' => 'Data must be validated before executing import.',
+                'message' => 'Data must be validated before executing import.',
             ], 422);
         }
 
@@ -414,7 +414,7 @@ class ItemImportController extends Controller
 
         if (empty($validRows)) {
             return response()->json([
-                'error' => 'No valid rows to import.',
+                'message' => 'No valid rows to import.',
             ], 422);
         }
 
