@@ -46,22 +46,35 @@ class GenerateLowStockNotifications extends Command
         $notificationCount = 0;
 
         foreach ($lowStockItems as $item) {
-            // Get all managers and admins for the location
-            $recipients = $item->location->users()
-                ->wherePivotIn('role', ['admin', 'inventory_manager'])
-                ->get();
+            try {
+                // Get all managers and admins for the location
+                $recipients = $item->location->users()
+                    ->wherePivotIn('role', ['admin', 'inventory_manager'])
+                    ->get();
 
-            if ($recipients->isEmpty()) {
-                $this->warn("No managers/admins found for location: {$item->location->name}");
-                continue;
+                if ($recipients->isEmpty()) {
+                    $this->warn("No managers/admins found for location: {$item->location->name}");
+                    continue;
+                }
+
+                // Send notification to all managers and admins
+                Notification::send($recipients, new LowStockNotification($item));
+
+                $notificationCount += $recipients->count();
+
+                $this->line("Sent notification for: {$item->name} (Qty: {$item->quantity_on_hand}/{$item->restock_threshold}) to {$recipients->count()} users");
+            } catch (\Throwable $e) {
+                // Log the error but continue processing other items
+                \Log::channel('notifications')->error('Failed to send low stock notification', [
+                    'item_id' => $item->id,
+                    'item_name' => $item->name,
+                    'location_id' => $item->location_id,
+                    'error' => $e->getMessage(),
+                    'trace' => $e->getTraceAsString(),
+                ]);
+
+                $this->error("Failed to send notification for item: {$item->name} - {$e->getMessage()}");
             }
-
-            // Send notification to all managers and admins
-            Notification::send($recipients, new LowStockNotification($item));
-
-            $notificationCount += $recipients->count();
-
-            $this->line("Sent notification for: {$item->name} (Qty: {$item->quantity_on_hand}/{$item->restock_threshold}) to {$recipients->count()} users");
         }
 
         $this->info("Successfully sent {$notificationCount} notifications for {$lowStockItems->count()} low stock items.");

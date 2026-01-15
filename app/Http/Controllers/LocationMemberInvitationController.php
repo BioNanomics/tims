@@ -61,12 +61,27 @@ class LocationMemberInvitationController extends Controller
         ]);
 
         // Send notification
-        if ($existingUser) {
-            $existingUser->notify(new LocationMemberInvitationNotification($invitation));
-        } else {
-            // For non-users, we'll send a mail notification to the email
-            \Illuminate\Support\Facades\Notification::route('mail', $email)
-                ->notify(new LocationMemberInvitationNotification($invitation));
+        try {
+            if ($existingUser) {
+                $existingUser->notify(new LocationMemberInvitationNotification($invitation));
+            } else {
+                // For non-users, we'll send a mail notification to the email
+                \Illuminate\Support\Facades\Notification::route('mail', $email)
+                    ->notify(new LocationMemberInvitationNotification($invitation));
+            }
+        } catch (\Throwable $e) {
+            // Log the error but don't fail the invitation creation
+            \Log::channel('notifications')->error('Failed to send location member invitation notification', [
+                'invitation_id' => $invitation->id,
+                'location_id' => $location->id,
+                'email' => $email,
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
+            ]);
+
+            // Still show success since the invitation was created
+            return redirect()->route('locations.users.index', $location)
+                ->with('warning', 'Invitation created but notification email may not have been sent.');
         }
 
         // Log the action

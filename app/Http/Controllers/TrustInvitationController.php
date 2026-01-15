@@ -165,7 +165,17 @@ class TrustInvitationController extends Controller
             ->get();
 
         foreach ($admins as $user) {
-            $user->notify(new TrustRequestNotification($trustRelationship));
+            try {
+                $user->notify(new TrustRequestNotification($trustRelationship));
+            } catch (\Throwable $e) {
+                // Log the error but continue sending to other admins
+                \Log::channel('notifications')->error('Failed to send trust request notification', [
+                    'trust_relationship_id' => $trustRelationship->id,
+                    'user_id' => $user->id,
+                    'error' => $e->getMessage(),
+                    'trace' => $e->getTraceAsString(),
+                ]);
+            }
         }
 
         return redirect()->route('dashboard')

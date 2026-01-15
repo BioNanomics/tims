@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Models\NotificationPreference;
 use App\Models\Transfer;
+use App\Notifications\Concerns\HandlesNotificationFailures;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -11,7 +12,7 @@ use Illuminate\Notifications\Notification;
 
 class TransferRequestNotification extends Notification implements ShouldQueue
 {
-    use Queueable;
+    use Queueable, HandlesNotificationFailures;
 
     /**
      * Create a new notification instance.

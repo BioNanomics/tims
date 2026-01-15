@@ -57,7 +57,17 @@ class TrustBalanceAdjustmentRequestController extends Controller
             ->get();
 
         foreach ($managers as $manager) {
-            $manager->notify(new TrustBalanceAdjustmentRequestNotification($adjustmentRequest));
+            try {
+                $manager->notify(new TrustBalanceAdjustmentRequestNotification($adjustmentRequest));
+            } catch (\Throwable $e) {
+                // Log the error but continue sending to other managers
+                \Log::channel('notifications')->error('Failed to send trust balance adjustment request notification', [
+                    'adjustment_request_id' => $adjustmentRequest->id,
+                    'manager_id' => $manager->id,
+                    'error' => $e->getMessage(),
+                    'trace' => $e->getTraceAsString(),
+                ]);
+            }
         }
 
         return back()->with('success', 'Credit adjustment request sent. Waiting for approval from ' . $counterpartyLocation->name . '.');

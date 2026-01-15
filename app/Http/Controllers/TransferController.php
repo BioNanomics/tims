@@ -3546,7 +3546,18 @@ class TransferController extends Controller
 
         // Send notification to each manager
         foreach ($managers as $manager) {
-            $manager->notify(new TransferRequestNotification($transfer, $approvalType));
+            try {
+                $manager->notify(new TransferRequestNotification($transfer, $approvalType));
+            } catch (\Throwable $e) {
+                // Log the error but continue sending to other managers
+                \Log::channel('notifications')->error('Failed to send transfer approval notification', [
+                    'transfer_id' => $transfer->id,
+                    'manager_id' => $manager->id,
+                    'approval_type' => $approvalType,
+                    'error' => $e->getMessage(),
+                    'trace' => $e->getTraceAsString(),
+                ]);
+            }
         }
     }
 }

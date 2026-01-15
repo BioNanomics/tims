@@ -46,33 +46,46 @@ class GenerateOverdueCheckoutNotifications extends Command
         $notificationCount = 0;
 
         foreach ($overdueCheckouts as $checkout) {
-            $recipients = collect();
+            try {
+                $recipients = collect();
 
-            // Add the user who checked out the item
-            $recipients->push($checkout->user);
+                // Add the user who checked out the item
+                $recipients->push($checkout->user);
 
-            // Add all inventory managers and admins of the location
-            $locationManagers = $checkout->item->location->users()
-                ->wherePivotIn('role', ['admin', 'inventory_manager'])
-                ->get();
+                // Add all inventory managers and admins of the location
+                $locationManagers = $checkout->item->location->users()
+                    ->wherePivotIn('role', ['admin', 'inventory_manager'])
+                    ->get();
 
-            $recipients = $recipients->merge($locationManagers)->unique('id');
+                $recipients = $recipients->merge($locationManagers)->unique('id');
 
-            if ($recipients->isEmpty()) {
-                $this->warn("No recipients found for checkout ID: {$checkout->id}");
-                continue;
+                if ($recipients->isEmpty()) {
+                    $this->warn("No recipients found for checkout ID: {$checkout->id}");
+                    continue;
+                }
+
+                // Send notification to all recipients
+                Notification::send($recipients, new CheckoutOverdueNotification($checkout));
+
+                // Mark the checkout as notified
+                $checkout->update(['overdue_notification_sent_at' => now()]);
+
+                $notificationCount += $recipients->count();
+
+                $daysOverdue = (int) abs(now()->diffInDays($checkout->expected_return_at));
+                $this->line("Sent notification for: {$checkout->item->name} ({$daysOverdue} days overdue) to {$recipients->count()} users");
+            } catch (\Throwable $e) {
+                // Log the error but continue processing other checkouts
+                \Log::channel('notifications')->error('Failed to send overdue checkout notification', [
+                    'checkout_id' => $checkout->id,
+                    'item_id' => $checkout->item_id,
+                    'user_id' => $checkout->user_id,
+                    'error' => $e->getMessage(),
+                    'trace' => $e->getTraceAsString(),
+                ]);
+
+                $this->error("Failed to send notification for checkout ID: {$checkout->id} - {$e->getMessage()}");
             }
-
-            // Send notification to all recipients
-            Notification::send($recipients, new CheckoutOverdueNotification($checkout));
-
-            // Mark the checkout as notified
-            $checkout->update(['overdue_notification_sent_at' => now()]);
-
-            $notificationCount += $recipients->count();
-
-            $daysOverdue = (int) abs(now()->diffInDays($checkout->expected_return_at));
-            $this->line("Sent notification for: {$checkout->item->name} ({$daysOverdue} days overdue) to {$recipients->count()} users");
         }
 
         $this->info("Successfully sent {$notificationCount} notifications for {$overdueCheckouts->count()} overdue checkouts.");
