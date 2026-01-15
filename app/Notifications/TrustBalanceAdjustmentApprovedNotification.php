@@ -57,7 +57,10 @@ class TrustBalanceAdjustmentApprovedNotification extends Notification implements
             ->line("Amount: \${$amount}")
             ->line("Type: {$typeLabel}")
             ->line("Description: {$this->request->description}")
-            ->action('View Trust Relationship', url('/locations/' . $this->request->requested_by_location_id . '/trust'))
+            ->action('View Trust Relationship', route('locations.trust-relationships.show', [
+                'location' => $this->request->requested_by_location_id,
+                'trustRelationship' => $this->request->trust_relationship_id
+            ]))
             ->line('The balance has been updated.');
     }
 
@@ -81,7 +84,10 @@ class TrustBalanceAdjustmentApprovedNotification extends Notification implements
             'counterparty_location_id' => $this->request->getCounterpartyLocation()->id,
             'counterparty_location_name' => $this->request->getCounterpartyLocation()->name,
             'message' => "{$typeLabel} adjustment for \${$this->request->amount} approved by {$this->request->getCounterpartyLocation()->name}",
-            'url' => url('/locations/' . $this->request->requested_by_location_id . '/trust'),
+            'url' => route('locations.trust-relationships.show', [
+                'location' => $this->request->requested_by_location_id,
+                'trustRelationship' => $this->request->trust_relationship_id
+            ]),
         ];
     }
 }
