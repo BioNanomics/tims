@@ -14,7 +14,7 @@ TIMS is a multi-tenant inventory management system designed for robotics teams a
 
 ## Port Configuration
 
-The application uses custom ports to avoid conflicts:
+The application uses custom ports to avoid conflicts: 
 
 | Service | Port |
 |---------|------|
