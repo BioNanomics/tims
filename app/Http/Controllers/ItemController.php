@@ -7,6 +7,7 @@ use App\Models\Item;
 use App\Models\ItemHistory;
 use App\Models\Location;
 use App\Models\StorageLocation;
+use App\Services\FilterMetadataService;
 use App\Support\FractionParser;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -459,32 +460,21 @@ class ItemController extends Controller
         $totalCount = $location->items()->count();
         $filteredCount = $query->count();
 
+        // Compute filtered metadata for dynamic filter options
+        $filterMetadataService = new FilterMetadataService();
+        $filteredMetadata = $filterMetadataService->computeFilteredMetadata($query, $location, $categories);
+
         $items = $query->orderBy('name')->paginate(20)->withQueryString();
 
-        // Get all vendors that have items in this location
-        $vendorsWithItems = \App\Models\Vendor::whereHas('items', function ($q) use ($location) {
-            $q->where('items.location_id', $location->id);
-        })->orderBy('name')->get(['id', 'name']);
+        // Use filtered metadata for categories, vendors, and storage locations
+        $vendorsWithItems = $filteredMetadata['vendors'];
+        $storageLocations = $filteredMetadata['storageLocations'];
+        $filteredCategories = $filteredMetadata['categories'];
 
-        // Get storage locations for hierarchy selection (5 levels deep)
-        $storageLocations = $location->rootStorageLocations()
-            ->with(['children' => function ($query) {
-                $query->orderBy('sort_order')->orderBy('name')
-                    ->with(['children' => function ($query) {
-                        $query->orderBy('sort_order')->orderBy('name')
-                            ->with(['children' => function ($query) {
-                                $query->orderBy('sort_order')->orderBy('name')
-                                    ->with(['children' => function ($query) {
-                                        $query->orderBy('sort_order')->orderBy('name');
-                                    }]);
-                            }]);
-                    }]);
-            }])
-            ->get();
-
-        // Get all custom field definitions from categories in this location
+        // Get custom field definitions from FILTERED categories only (not all categories in location)
+        // This ensures custom fields only appear when they're relevant to the current filtered results
         $allCustomFields = [];
-        foreach ($categories as $category) {
+        foreach ($filteredCategories as $category) {
             if (!empty($category['custom_fields'])) {
                 foreach ($category['custom_fields'] as $field) {
                     $fieldName = $field['name'];
@@ -503,55 +493,64 @@ class ItemController extends Controller
             }
         }
 
-        // For number fields, get unique values from items if there are few distinct values
-        // Group equivalent fractional/decimal values together
+        // Apply filtered custom field options from metadata service
         foreach ($allCustomFields as $fieldName => &$field) {
-            if ($field['type'] === 'number') {
-                // Get all stored values for this number field - use PHP for database compatibility
-                $storedValues = $location->items()
-                    ->whereNotNull('custom_field_values')
-                    ->get()
-                    ->map(fn($item) => $item->custom_field_values[$fieldName] ?? null)
-                    ->filter(fn($v) => $v !== null && $v !== '' && $v !== 'null')
-                    ->all();
+            $fieldType = $field['type'] ?? 'text';
 
-                // Group by decimal value, keeping track of all string representations
-                $valueGroups = [];
-                foreach ($storedValues as $storedValue) {
-                    $decimal = FractionParser::parse($storedValue);
-                    if ($decimal !== null) {
-                        $key = (string) round($decimal, 6); // Use rounded string as key for grouping
-                        if (!isset($valueGroups[$key])) {
-                            $valueGroups[$key] = [
-                                'decimal' => $decimal,
-                                'representations' => [],
-                            ];
-                        }
-                        // Track unique string representations
-                        if (!in_array($storedValue, $valueGroups[$key]['representations'])) {
-                            $valueGroups[$key]['representations'][] = $storedValue;
+            // For select/multiselect fields, use filtered options
+            if (in_array($fieldType, ['select', 'multiselect'])) {
+                if (isset($filteredMetadata['customFieldOptions'][$fieldName])) {
+                    $field['filtered_options'] = $filteredMetadata['customFieldOptions'][$fieldName];
+                } else {
+                    $field['filtered_options'] = [];
+                }
+            }
+
+            // For number fields, get unique values from filtered items if there are few distinct values
+            if ($fieldType === 'number') {
+                if (isset($filteredMetadata['customFieldOptions'][$fieldName])) {
+                    $filteredValues = $filteredMetadata['customFieldOptions'][$fieldName];
+
+                    // Group by decimal value, keeping track of all string representations
+                    $valueGroups = [];
+                    foreach ($filteredValues as $storedValue) {
+                        $decimal = FractionParser::parse($storedValue);
+                        if ($decimal !== null) {
+                            $key = (string) round($decimal, 6); // Use rounded string as key for grouping
+                            if (!isset($valueGroups[$key])) {
+                                $valueGroups[$key] = [
+                                    'decimal' => $decimal,
+                                    'representations' => [],
+                                ];
+                            }
+                            // Track unique string representations
+                            if (!in_array($storedValue, $valueGroups[$key]['representations'])) {
+                                $valueGroups[$key]['representations'][] = $storedValue;
+                            }
                         }
                     }
-                }
 
-                // Sort by decimal value and build the unique values array
-                usort($valueGroups, fn($a, $b) => $a['decimal'] <=> $b['decimal']);
+                    // Sort by decimal value and build the unique values array
+                    usort($valueGroups, fn($a, $b) => $a['decimal'] <=> $b['decimal']);
 
-                // Create unique_values array with display info
-                // Format: [{ decimal: 1.25, display: "1-1/4", representations: ["1-1/4", "1.25"] }]
-                $uniqueValues = array_map(function ($group) {
-                    // Use the first representation as the display value
-                    $display = $group['representations'][0];
-                    return [
-                        'decimal' => $group['decimal'],
-                        'display' => $display,
-                        'representations' => $group['representations'],
-                    ];
-                }, $valueGroups);
+                    // Create unique_values array with display info
+                    // Format: [{ decimal: 1.25, display: "1-1/4", representations: ["1-1/4", "1.25"] }]
+                    $uniqueValues = array_map(function ($group) {
+                        // Use the first representation as the display value
+                        $display = $group['representations'][0];
+                        return [
+                            'decimal' => $group['decimal'],
+                            'display' => $display,
+                            'representations' => $group['representations'],
+                        ];
+                    }, $valueGroups);
 
-                // Only provide unique values if there are few distinct values
-                if (count($uniqueValues) > 0 && count($uniqueValues) <= self::MAX_UNIQUE_VALUES_FOR_FILTER_LIST) {
-                    $field['unique_values'] = array_values($uniqueValues);
+                    // Only provide unique values if there are few distinct values
+                    if (count($uniqueValues) > 0 && count($uniqueValues) <= self::MAX_UNIQUE_VALUES_FOR_FILTER_LIST) {
+                        $field['unique_values'] = array_values($uniqueValues);
+                    }
+                } else {
+                    $field['unique_values'] = [];
                 }
             }
         }
@@ -566,7 +565,7 @@ class ItemController extends Controller
             'items' => $items,
             'filters' => $filters,
             'canManageInventory' => Gate::allows('manageInventory', $location),
-            'categories' => $categories,
+            'categories' => $filteredCategories,
             'vendors' => $vendorsWithItems,
             'storageLocations' => $storageLocations,
             'storageLocationMode' => $location->storage_location_mode,

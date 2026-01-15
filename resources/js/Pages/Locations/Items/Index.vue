@@ -60,6 +60,7 @@ interface CustomFieldDefinition {
     type: 'text' | 'number' | 'date' | 'boolean' | 'select' | 'multiselect';
     required: boolean;
     options?: string[];
+    filtered_options?: string[]; // Dynamically filtered options based on current results
     sort_order?: number;
     unique_values?: NumberValueInfo[]; // For number fields with few distinct values
 }
@@ -202,7 +203,7 @@ const applyFilters = (immediate = false) => {
             preserveScroll: true,
             preserveState: true,
             replace: true,
-            only: ['items', 'filters', 'filteredCount'],
+            only: ['items', 'filters', 'filteredCount', 'categories', 'vendors', 'storageLocations', 'customFieldDefinitions'],
             onFinish: () => {
                 // Restore focus to search input if it was focused before the request
                 if (wasSearchFocused) {
@@ -1006,7 +1007,7 @@ const navigateToItem = (item: Item): void => {
                                     class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                                 >
                                     <option value="">Any</option>
-                                    <option v-for="option in field.options" :key="option" :value="option">
+                                    <option v-for="option in (field.filtered_options || field.options)" :key="option" :value="option">
                                         {{ option }}
                                     </option>
                                 </select>
@@ -1014,7 +1015,7 @@ const navigateToItem = (item: Item): void => {
                                 <!-- Multiselect field -->
                                 <div v-else-if="field.type === 'multiselect'" class="max-h-32 overflow-y-auto border border-gray-300 rounded-md p-2 bg-white">
                                     <label
-                                        v-for="option in field.options"
+                                        v-for="option in (field.filtered_options || field.options)"
                                         :key="option"
                                         class="flex items-center gap-2 py-1 hover:bg-gray-50 cursor-pointer"
                                     >

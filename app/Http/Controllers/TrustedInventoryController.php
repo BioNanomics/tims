@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\Location;
 use App\Models\StorageLocation;
 use App\Models\TrustRelationship;
+use App\Services\FilterMetadataService;
 use App\Support\FractionParser;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -241,32 +242,21 @@ class TrustedInventoryController extends Controller
         $totalCount = $trustedLocation->items()->count();
         $filteredCount = $query->count();
 
+        // Compute filtered metadata for dynamic filter options
+        $filterMetadataService = new FilterMetadataService();
+        $filteredMetadata = $filterMetadataService->computeFilteredMetadata($query, $trustedLocation, $categories);
+
         $items = $query->orderBy('name')->paginate(20)->withQueryString();
 
-        // Get all vendors that have items in this location
-        $vendors = \App\Models\Vendor::whereHas('items', function ($q) use ($trustedLocation) {
-            $q->where('items.location_id', $trustedLocation->id);
-        })->orderBy('name')->get(['id', 'name']);
+        // Use filtered metadata for vendors and storage locations
+        $vendors = $filteredMetadata['vendors'];
+        $storageLocations = $filteredMetadata['storageLocations'];
+        $filteredCategories = $filteredMetadata['categories'];
 
-        // Get storage locations for filtering
-        $storageLocations = $trustedLocation->rootStorageLocations()
-            ->with(['children' => function ($query) {
-                $query->orderBy('sort_order')->orderBy('name')
-                    ->with(['children' => function ($query) {
-                        $query->orderBy('sort_order')->orderBy('name')
-                            ->with(['children' => function ($query) {
-                                $query->orderBy('sort_order')->orderBy('name')
-                                    ->with(['children' => function ($query) {
-                                        $query->orderBy('sort_order')->orderBy('name');
-                                    }]);
-                            }]);
-                    }]);
-            }])
-            ->get();
-
-        // Build custom field definitions from categories
+        // Build custom field definitions from FILTERED categories only (not all categories in location)
+        // This ensures custom fields only appear when they're relevant to the current filtered results
         $allCustomFields = [];
-        foreach ($categories as $category) {
+        foreach ($filteredCategories as $category) {
             if (!empty($category['custom_fields'])) {
                 foreach ($category['custom_fields'] as $field) {
                     $fieldName = $field['name'];
@@ -285,47 +275,57 @@ class TrustedInventoryController extends Controller
             }
         }
 
-        // For number fields, get unique values from items if there are few distinct values
+        // Apply filtered custom field options from metadata service
         $maxUniqueValuesForList = 15;
         foreach ($allCustomFields as $fieldName => &$field) {
-            if ($field['type'] === 'number') {
-                $storedValues = $trustedLocation->items()
-                    ->whereNotNull('custom_field_values')
-                    ->selectRaw("JSON_UNQUOTE(JSON_EXTRACT(custom_field_values, ?)) as field_value", ['$."' . $fieldName . '"'])
-                    ->whereRaw("JSON_EXTRACT(custom_field_values, ?) IS NOT NULL", ['$."' . $fieldName . '"'])
-                    ->pluck('field_value')
-                    ->filter(fn($v) => $v !== null && $v !== '' && $v !== 'null')
-                    ->all();
+            $fieldType = $field['type'] ?? 'text';
 
-                $valueGroups = [];
-                foreach ($storedValues as $storedValue) {
-                    $decimal = FractionParser::parse($storedValue);
-                    if ($decimal !== null) {
-                        $key = (string) round($decimal, 6);
-                        if (!isset($valueGroups[$key])) {
-                            $valueGroups[$key] = [
-                                'decimal' => $decimal,
-                                'representations' => [],
-                            ];
-                        }
-                        if (!in_array($storedValue, $valueGroups[$key]['representations'])) {
-                            $valueGroups[$key]['representations'][] = $storedValue;
+            // For select/multiselect fields, use filtered options
+            if (in_array($fieldType, ['select', 'multiselect'])) {
+                if (isset($filteredMetadata['customFieldOptions'][$fieldName])) {
+                    $field['filtered_options'] = $filteredMetadata['customFieldOptions'][$fieldName];
+                } else {
+                    $field['filtered_options'] = [];
+                }
+            }
+
+            // For number fields, get unique values from filtered items if there are few distinct values
+            if ($fieldType === 'number') {
+                if (isset($filteredMetadata['customFieldOptions'][$fieldName])) {
+                    $filteredValues = $filteredMetadata['customFieldOptions'][$fieldName];
+
+                    $valueGroups = [];
+                    foreach ($filteredValues as $storedValue) {
+                        $decimal = FractionParser::parse($storedValue);
+                        if ($decimal !== null) {
+                            $key = (string) round($decimal, 6);
+                            if (!isset($valueGroups[$key])) {
+                                $valueGroups[$key] = [
+                                    'decimal' => $decimal,
+                                    'representations' => [],
+                                ];
+                            }
+                            if (!in_array($storedValue, $valueGroups[$key]['representations'])) {
+                                $valueGroups[$key]['representations'][] = $storedValue;
+                            }
                         }
                     }
-                }
 
-                usort($valueGroups, fn($a, $b) => $a['decimal'] <=> $b['decimal']);
+                    usort($valueGroups, fn($a, $b) => $a['decimal'] <=> $b['decimal']);
 
-                $uniqueValues = array_map(function ($group) {
-                    return [
-                        'decimal' => $group['decimal'],
-                        'display' => $group['representations'][0],
-                        'representations' => $group['representations'],
-                    ];
-                }, $valueGroups);
+                    $uniqueValues = array_map(function ($group) {
+                        return [
+                            'decimal' => $group['decimal'],
+                            'display' => $group['representations'][0],
+                            'representations' => $group['representations'],
+                        ];
+                    }, $valueGroups);
 
-                if (count($uniqueValues) > 0 && count($uniqueValues) <= $maxUniqueValuesForList) {
-                    $field['unique_values'] = array_values($uniqueValues);
+                    if (count($uniqueValues) > 0 && count($uniqueValues) <= $maxUniqueValuesForList) {
+                        $field['unique_values'] = array_values($uniqueValues);
+                    }
+                } else {
+                    $field['unique_values'] = [];
                 }
             }
         }
@@ -342,7 +342,7 @@ class TrustedInventoryController extends Controller
             ],
             'items' => $items,
             'filters' => $filters,
-            'categories' => $categories,
+            'categories' => $filteredCategories,
             'vendors' => $vendors,
             'storageLocations' => $storageLocations,
             'storageLocationMode' => $trustedLocation->storage_location_mode,
