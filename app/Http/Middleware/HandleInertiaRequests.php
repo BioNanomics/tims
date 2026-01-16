@@ -52,7 +52,7 @@ class HandleInertiaRequests extends Middleware
     /**
      * Get the locations the current user has access to.
      *
-     * @return array<int, array{id: int, name: string, role: string}>
+     * @return array<int, array{id: int, name: string, role: string, is_favorite: bool}>
      */
     private function getUserLocations(Request $request): array
     {
@@ -66,23 +66,36 @@ class HandleInertiaRequests extends Middleware
         if ($user->isAdmin()) {
             return Location::orderBy('name')
                 ->get(['id', 'name'])
-                ->map(fn ($location) => [
-                    'id' => $location->id,
-                    'name' => $location->name,
-                    'role' => $location->getUserRole($user) ?? 'global_admin',
+                ->map(function ($location) use ($user) {
+                    $pivot = $location->users()->where('user_id', $user->id)->first()?->pivot;
+                    $isMember = $pivot !== null;
+                    return [
+                        'id' => $location->id,
+                        'name' => $location->name,
+                        'role' => $location->getUserRole($user) ?? 'global_admin',
+                        'is_favorite' => $pivot?->is_favorite ?? false,
+                        'is_member' => $isMember,
+                    ];
+                })
+                ->sortBy([
+                    fn ($a, $b) => ($b['is_favorite'] ?? false) <=> ($a['is_favorite'] ?? false), // Favorites first
+                    fn ($a, $b) => strcasecmp($a['name'], $b['name']), // Then alphabetically
                 ])
+                ->values()
                 ->toArray();
         }
 
         // Regular users see their associated locations (non-suspended)
         return $user->locations()
             ->wherePivotNull('suspended_at')
-            ->orderBy('name')
+            ->orderByRaw('location_user.is_favorite DESC, locations.name ASC')
             ->get(['locations.id', 'locations.name'])
             ->map(fn ($location) => [
                 'id' => $location->id,
                 'name' => $location->name,
                 'role' => $location->pivot->role,
+                'is_favorite' => $location->pivot->is_favorite ?? false,
+                'is_member' => true, // Regular users are always members of their locations
             ])
             ->toArray();
     }

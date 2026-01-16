@@ -81,7 +81,7 @@ class User extends Authenticatable implements MustVerifyEmail
     public function locations(): BelongsToMany
     {
         return $this->belongsToMany(Location::class)
-            ->withPivot('role', 'suspended_at')
+            ->withPivot('role', 'suspended_at', 'is_favorite')
             ->withTimestamps();
     }
 

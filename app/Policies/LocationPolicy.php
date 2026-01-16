@@ -309,6 +309,8 @@ class LocationPolicy
      * 1. Belong to a location that has an active trust relationship with the target location
      * 2. The target location must have granted `allow_inventory_browsing` to the user's location
      * 3. User must have at least inventory_manager role at their location
+     *
+     * This matches the exact logic in HandleInertiaRequests::getTrustedLocations()
      */
     public function browseInventory(User $user, Location $targetLocation): bool
     {
@@ -318,31 +320,35 @@ class LocationPolicy
         }
 
         // Get all locations where user is at least inventory_manager
-        $userLocations = $user->locations()
+        $userLocationIds = $user->locations()
             ->wherePivotIn('role', ['admin', 'inventory_manager'])
             ->pluck('locations.id');
 
-        if ($userLocations->isEmpty()) {
+        if ($userLocationIds->isEmpty()) {
             return false;
         }
 
-        // Check for an active trust relationship where target has granted browsing
-        return TrustRelationship::where('status', 'approved')
+        // Find trusted locations that have granted inventory browsing
+        // Case 1: User's location is the requester, partner granted browsing
+        $fromRequester = TrustRelationship::where('status', 'approved')
             ->whereNull('revoked_at')
-            ->where(function ($query) use ($userLocations, $targetLocation) {
-                // User's location is the requester, target is the requested
-                $query->where(function ($q) use ($userLocations, $targetLocation) {
-                    $q->whereIn('requester_location_id', $userLocations)
-                      ->where('requested_location_id', $targetLocation->id)
-                      ->where('requested_allow_inventory_browsing', true);
-                })
-                // OR User's location is the requested, target is the requester
-                ->orWhere(function ($q) use ($userLocations, $targetLocation) {
-                    $q->where('requester_location_id', $targetLocation->id)
-                      ->whereIn('requested_location_id', $userLocations)
-                      ->where('requester_allow_inventory_browsing', true);
-                });
-            })
+            ->whereIn('requester_location_id', $userLocationIds)
+            ->where('requested_location_id', $targetLocation->id)
+            ->where('requested_allow_inventory_browsing', true)
             ->exists();
+
+        if ($fromRequester) {
+            return true;
+        }
+
+        // Case 2: User's location is the requested, partner granted browsing
+        $fromRequested = TrustRelationship::where('status', 'approved')
+            ->whereNull('revoked_at')
+            ->whereIn('requested_location_id', $userLocationIds)
+            ->where('requester_location_id', $targetLocation->id)
+            ->where('requester_allow_inventory_browsing', true)
+            ->exists();
+
+        return $fromRequested;
     }
 }

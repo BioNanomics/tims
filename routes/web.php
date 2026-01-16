@@ -8,12 +8,16 @@ use App\Http\Controllers\ItemCheckoutController;
 use App\Http\Controllers\ItemController;
 use App\Http\Controllers\ItemImportController;
 use App\Http\Controllers\LocationController;
+use App\Http\Controllers\LocationContactController;
+use App\Http\Controllers\LocationFavoriteController;
 use App\Http\Controllers\LocationJoinController;
 use App\Http\Controllers\LocationMemberInvitationController;
 use App\Http\Controllers\LocationUserController;
+use App\Http\Controllers\LocationVendorNoteController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\NotificationPreferenceController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\StorageLocationController;
 use App\Http\Controllers\TransferController;
 use App\Http\Controllers\TrustAccountController;
 use App\Http\Controllers\TrustBalanceAdjustmentRequestController;
@@ -21,11 +25,8 @@ use App\Http\Controllers\TrustInvitationController;
 use App\Http\Controllers\TrustInvitationTokenController;
 use App\Http\Controllers\TrustRelationshipController;
 use App\Http\Controllers\TrustedInventoryController;
-use App\Http\Controllers\StorageLocationController;
-use App\Http\Controllers\VendorController;
-use App\Http\Controllers\LocationVendorNoteController;
-use App\Http\Controllers\LocationContactController;
 use App\Http\Controllers\VendorContactController;
+use App\Http\Controllers\VendorController;
 use App\Http\Controllers\Admin\GlobalVendorApprovalController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
@@ -62,6 +63,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // Location routes
     Route::resource('locations', LocationController::class);
+
+    // Location favorite routes
+    Route::post('/locations/{location}/favorite', [LocationFavoriteController::class, 'store'])
+        ->name('locations.favorite.store');
+    Route::delete('/locations/{location}/favorite', [LocationFavoriteController::class, 'destroy'])
+        ->name('locations.favorite.destroy');
 
     // Location users routes
     Route::get('/locations/{location}/users', [LocationUserController::class, 'index'])

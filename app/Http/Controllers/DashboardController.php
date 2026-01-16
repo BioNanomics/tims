@@ -21,16 +21,34 @@ class DashboardController extends Controller
         // Get locations - global admins see all, regular users see their own
         if ($isGlobalAdmin) {
             $locations = Location::withCount('items')
+                ->orderBy('name')
                 ->get()
                 ->map(function ($location) use ($user) {
-                    $location->pivot = (object) ['role' => $location->getUserRole($user) ?? 'admin'];
+                    $pivot = $location->users()->where('user_id', $user->id)->first()?->pivot;
+                    $isMember = $pivot !== null;
+                    $location->pivot = (object) [
+                        'role' => $location->getUserRole($user) ?? 'admin',
+                        'is_favorite' => $pivot?->is_favorite ?? false,
+                        'is_member' => $isMember,
+                    ];
                     return $location;
-                });
+                })
+                ->sortBy([
+                    fn ($a, $b) => $b->pivot->is_favorite <=> $a->pivot->is_favorite, // Favorites first
+                    fn ($a, $b) => strcasecmp($a->name, $b->name), // Then alphabetically
+                ])
+                ->values();
         } else {
             $locations = $user->locations()
                 ->withCount('items')
-                ->withPivot('role')
-                ->get();
+                ->withPivot('role', 'is_favorite')
+                ->orderByRaw('location_user.is_favorite DESC, locations.name ASC')
+                ->get()
+                ->map(function ($location) {
+                    // Regular users are always members of their locations
+                    $location->pivot->is_member = true;
+                    return $location;
+                });
         }
 
         $locationIds = $locations->pluck('id');

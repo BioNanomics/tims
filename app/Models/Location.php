@@ -97,7 +97,7 @@ class Location extends Model
     public function users(): BelongsToMany
     {
         return $this->belongsToMany(User::class)
-            ->withPivot('role', 'suspended_at', 'suspended_by')
+            ->withPivot('role', 'suspended_at', 'suspended_by', 'is_favorite')
             ->withTimestamps();
     }
 

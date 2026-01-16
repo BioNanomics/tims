@@ -5,6 +5,7 @@ import { ref, watch, computed, onMounted, nextTick } from 'vue';
 import CategoryTreeSelect, { type CategoryWithHierarchy } from '@/Components/CategoryTreeSelect.vue';
 import PullToRefresh from '@/Components/PullToRefresh.vue';
 import BarcodeScanner from '@/Components/BarcodeScanner.vue';
+import Modal from '@/Components/Modal.vue';
 import { decimalToFraction } from '@/Utils/fractionUtils';
 
 interface CurrentUserLocation {
@@ -17,6 +18,24 @@ interface ItemCategory {
     name: string;
 }
 
+interface StorageLocation {
+    id: number;
+    name: string;
+    path: string;
+}
+
+interface Vendor {
+    id: number;
+    name: string;
+    is_global: boolean;
+    pivot?: {
+        item_number: string | null;
+        vendor_sku: string | null;
+        product_link: string | null;
+        preference: 'preferred' | 'discouraged' | null;
+    };
+}
+
 interface Item {
     id: number;
     name: string;
@@ -26,6 +45,13 @@ interface Item {
     price: number | null;
     consumable: boolean;
     categories: ItemCategory[];
+    checked_out_quantity: number;
+    pending_transfer_quantity: number;
+    available_quantity: number;
+    storage_location: string | null;
+    storage_locations: StorageLocation[];
+    storage_location_display: string | null;
+    vendors: Vendor[];
 }
 
 interface Location {
@@ -153,6 +179,10 @@ const searchInputRef = ref<HTMLInputElement | null>(null);
 // Barcode scanner state
 const showBarcodeScanner = ref(false);
 const barcodeError = ref('');
+
+// Item detail modal state
+const showItemModal = ref(false);
+const selectedItem = ref<Item | null>(null);
 
 // Detect mobile/touch devices
 const detectMobileDevice = () => {
@@ -595,6 +625,38 @@ const hasCustomFieldValue = (value: any): boolean => {
     }
     return true;
 };
+
+// Open item detail modal
+const openItemModal = (item: Item) => {
+    selectedItem.value = item;
+    showItemModal.value = true;
+};
+
+// Close item detail modal
+const closeItemModal = () => {
+    showItemModal.value = false;
+    // Clear selected item after animation completes
+    setTimeout(() => {
+        selectedItem.value = null;
+    }, 300);
+};
+
+// Sort vendors by preference: preferred first, then neutral, then discouraged
+const sortedVendors = computed(() => {
+    if (!selectedItem.value?.vendors || selectedItem.value.vendors.length === 0) return [];
+
+    const preferenceOrder: Record<string, number> = {
+        'preferred': 0,
+        '': 1,
+        'discouraged': 2,
+    };
+
+    return [...selectedItem.value.vendors].sort((a, b) => {
+        const prefA = a.pivot?.preference || '';
+        const prefB = b.pivot?.preference || '';
+        return (preferenceOrder[prefA] ?? 1) - (preferenceOrder[prefB] ?? 1);
+    });
+});
 </script>
 
 <template>
@@ -1052,7 +1114,12 @@ const hasCustomFieldValue = (value: any): boolean => {
                                         </tr>
                                     </thead>
                                     <tbody class="bg-white divide-y divide-gray-200">
-                                        <tr v-for="item in items.data" :key="item.id" class="hover:bg-gray-50">
+                                        <tr
+                                            v-for="item in items.data"
+                                            :key="item.id"
+                                            @click="openItemModal(item)"
+                                            class="hover:bg-gray-50 cursor-pointer"
+                                        >
                                             <td class="px-6 py-4 whitespace-nowrap">
                                                 <span class="text-sm font-medium text-gray-900">{{ item.name }}</span>
                                             </td>
@@ -1098,7 +1165,7 @@ const hasCustomFieldValue = (value: any): boolean => {
                                                     {{ item.consumable ? 'Consumable' : 'Non-Consumable' }}
                                                 </span>
                                             </td>
-                                            <td v-if="canInitiateTransfer" class="px-6 py-4 whitespace-nowrap text-right">
+                                            <td v-if="canInitiateTransfer" class="px-6 py-4 whitespace-nowrap text-right" @click.stop>
                                                 <Link
                                                     :href="getTransferUrl(item.id) ?? '#'"
                                                     class="inline-flex items-center justify-center rounded-md border border-gray-300 bg-white px-3 py-1.5 min-h-[36px] text-xs font-medium text-gray-700 shadow-sm transition duration-150 ease-in-out hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
@@ -1120,7 +1187,8 @@ const hasCustomFieldValue = (value: any): boolean => {
                                 <div
                                     v-for="item in items.data"
                                     :key="item.id"
-                                    class="bg-white border border-gray-200 rounded-lg p-4"
+                                    @click="openItemModal(item)"
+                                    class="bg-white border border-gray-200 rounded-lg p-4 cursor-pointer active:bg-gray-50"
                                 >
                                     <!-- Header with Item Name -->
                                     <div class="mb-3">
@@ -1181,7 +1249,7 @@ const hasCustomFieldValue = (value: any): boolean => {
                                     </div>
 
                                     <!-- Initiate Transfer Button (Mobile) -->
-                                    <div v-if="canInitiateTransfer" class="mt-3 pt-3 border-t border-gray-100">
+                                    <div v-if="canInitiateTransfer" class="mt-3 pt-3 border-t border-gray-100" @click.stop>
                                         <Link
                                             :href="getTransferUrl(item.id) ?? '#'"
                                             class="w-full inline-flex items-center justify-center rounded-md border border-gray-300 bg-white px-4 py-2 min-h-[44px] text-sm font-medium text-gray-700 shadow-sm transition duration-150 ease-in-out hover:bg-gray-50 active:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
@@ -1229,6 +1297,220 @@ const hasCustomFieldValue = (value: any): boolean => {
             @error="handleBarcodeError"
             @close="closeBarcodeScanner"
         />
+
+        <!-- Item Detail Modal -->
+        <Modal :show="showItemModal" @close="closeItemModal" max-width="2xl">
+            <div v-if="selectedItem" class="p-6">
+                <!-- Modal Header -->
+                <div class="flex items-start justify-between mb-6">
+                    <div class="flex-1">
+                        <h2 class="text-xl font-semibold text-gray-900">{{ selectedItem.name }}</h2>
+                        <p v-if="selectedItem.sku" class="mt-1 text-sm text-gray-500">SKU: {{ selectedItem.sku }}</p>
+                    </div>
+                    <button
+                        @click="closeItemModal"
+                        type="button"
+                        class="ml-4 text-gray-400 hover:text-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded-md p-1"
+                        aria-label="Close modal"
+                    >
+                        <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
+
+                <!-- Item Information -->
+                <div class="space-y-6">
+                    <!-- Basic Details -->
+                    <div>
+                        <h3 class="text-sm font-medium text-gray-900 mb-3">Item Information</h3>
+                        <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <dt class="text-xs font-medium text-gray-500">Price</dt>
+                                <dd class="mt-1 text-sm text-gray-900">
+                                    <span v-if="selectedItem.price !== null">${{ Number(selectedItem.price).toFixed(2) }}</span>
+                                    <span v-else class="text-gray-400">—</span>
+                                </dd>
+                            </div>
+                            <div>
+                                <dt class="text-xs font-medium text-gray-500">Quantity on Hand</dt>
+                                <dd class="mt-1 text-sm font-semibold" :class="selectedItem.restock_threshold !== null && selectedItem.quantity_on_hand <= selectedItem.restock_threshold ? 'text-red-600' : 'text-gray-900'">
+                                    {{ selectedItem.quantity_on_hand }}
+                                    <span v-if="selectedItem.restock_threshold !== null && selectedItem.quantity_on_hand <= selectedItem.restock_threshold" class="text-xs">(Low Stock)</span>
+                                </dd>
+                            </div>
+                            <div>
+                                <dt class="text-xs font-medium text-gray-500">Checked Out</dt>
+                                <dd class="mt-1 text-sm text-gray-900">
+                                    <span v-if="selectedItem.checked_out_quantity > 0" class="text-orange-600 font-semibold">{{ selectedItem.checked_out_quantity }}</span>
+                                    <span v-else>0</span>
+                                </dd>
+                            </div>
+                            <div>
+                                <dt class="text-xs font-medium text-gray-500">Pending Transfers</dt>
+                                <dd class="mt-1 text-sm text-gray-900">
+                                    <span v-if="selectedItem.pending_transfer_quantity > 0" class="text-blue-600 font-semibold">{{ selectedItem.pending_transfer_quantity }}</span>
+                                    <span v-else>0</span>
+                                </dd>
+                            </div>
+                            <div>
+                                <dt class="text-xs font-medium text-gray-500">Available for Checkout</dt>
+                                <dd class="mt-1 text-sm font-semibold" :class="selectedItem.available_quantity > 0 ? 'text-green-600' : 'text-red-600'">
+                                    {{ selectedItem.available_quantity }}
+                                </dd>
+                            </div>
+                            <div v-if="selectedItem.storage_locations?.length > 0 || selectedItem.storage_location">
+                                <dt class="text-xs font-medium text-gray-500">Storage Location{{ selectedItem.storage_locations?.length > 1 ? 's' : '' }}</dt>
+                                <dd class="mt-1">
+                                    <div v-if="selectedItem.storage_locations?.length > 0" class="flex flex-wrap gap-1">
+                                        <span
+                                            v-for="loc in selectedItem.storage_locations"
+                                            :key="loc.id"
+                                            class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-indigo-100 text-indigo-800"
+                                        >
+                                            {{ loc.path }}
+                                        </span>
+                                    </div>
+                                    <div v-else-if="selectedItem.storage_location" class="text-sm text-gray-900">
+                                        {{ selectedItem.storage_location }}
+                                    </div>
+                                    <span v-else class="text-sm text-gray-400">—</span>
+                                </dd>
+                            </div>
+                            <div>
+                                <dt class="text-xs font-medium text-gray-500">Type</dt>
+                                <dd class="mt-1">
+                                    <span
+                                        class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium"
+                                        :class="selectedItem.consumable ? 'bg-yellow-100 text-yellow-800' : 'bg-gray-100 text-gray-800'"
+                                    >
+                                        {{ selectedItem.consumable ? 'Consumable' : 'Non-Consumable' }}
+                                    </span>
+                                </dd>
+                            </div>
+                            <div v-if="selectedItem.categories && selectedItem.categories.length > 0" class="sm:col-span-2">
+                                <dt class="text-xs font-medium text-gray-500">Categories</dt>
+                                <dd class="mt-1 flex flex-wrap gap-1">
+                                    <span
+                                        v-for="cat in selectedItem.categories"
+                                        :key="cat.id"
+                                        class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-800"
+                                    >
+                                        {{ cat.name }}
+                                    </span>
+                                </dd>
+                            </div>
+                        </dl>
+                    </div>
+
+                    <!-- Vendors Section -->
+                    <div v-if="selectedItem.vendors && selectedItem.vendors.length > 0" class="border-t border-gray-200 pt-6">
+                        <h3 class="text-sm font-medium text-gray-900 mb-3">Vendors</h3>
+
+                        <!-- Desktop Table View (hidden on mobile) -->
+                        <div class="hidden md:block overflow-x-auto">
+                            <table class="min-w-full divide-y divide-gray-200">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Vendor</th>
+                                        <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Preference</th>
+                                        <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Item Number</th>
+                                        <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Vendor SKU</th>
+                                        <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Product Link</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="bg-white divide-y divide-gray-200">
+                                    <tr v-for="vendor in sortedVendors" :key="vendor.id">
+                                        <td class="px-4 py-3 text-sm font-medium text-gray-900">
+                                            {{ vendor.name }}
+                                            <span v-if="vendor.is_global" class="ml-1 text-xs text-gray-500">(Global)</span>
+                                        </td>
+                                        <td class="px-4 py-3 text-sm">
+                                            <span v-if="vendor.pivot?.preference === 'preferred'" class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-green-100 text-green-800">
+                                                <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
+                                                    <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                                                </svg>
+                                                Preferred
+                                            </span>
+                                            <span v-else-if="vendor.pivot?.preference === 'discouraged'" class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-red-100 text-red-800">
+                                                <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
+                                                    <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd" />
+                                                </svg>
+                                                Discouraged
+                                            </span>
+                                            <span v-else class="text-gray-400 text-xs">—</span>
+                                        </td>
+                                        <td class="px-4 py-3 text-sm text-gray-500">
+                                            {{ vendor.pivot?.item_number || '—' }}
+                                        </td>
+                                        <td class="px-4 py-3 text-sm text-gray-500">
+                                            {{ vendor.pivot?.vendor_sku || '—' }}
+                                        </td>
+                                        <td class="px-4 py-3 text-sm">
+                                            <a v-if="vendor.pivot?.product_link" :href="vendor.pivot.product_link" target="_blank" class="text-indigo-600 hover:text-indigo-900">
+                                                View Product
+                                            </a>
+                                            <span v-else class="text-gray-500">—</span>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- Mobile Card View (visible only on mobile) -->
+                        <div class="md:hidden space-y-3">
+                            <div
+                                v-for="vendor in sortedVendors"
+                                :key="vendor.id"
+                                class="bg-gray-50 border border-gray-200 rounded-lg p-3"
+                            >
+                                <div class="mb-2">
+                                    <h4 class="text-sm font-semibold text-gray-900">
+                                        {{ vendor.name }}
+                                        <span v-if="vendor.is_global" class="ml-1 text-xs text-gray-500">(Global)</span>
+                                    </h4>
+                                </div>
+                                <div v-if="vendor.pivot?.preference" class="mb-2">
+                                    <span v-if="vendor.pivot.preference === 'preferred'" class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-green-100 text-green-800">
+                                        <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
+                                            <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                                        </svg>
+                                        Preferred
+                                    </span>
+                                    <span v-else-if="vendor.pivot.preference === 'discouraged'" class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-red-100 text-red-800">
+                                        <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
+                                            <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd" />
+                                        </svg>
+                                        Discouraged
+                                    </span>
+                                </div>
+                                <div class="space-y-1 text-sm">
+                                    <div v-if="vendor.pivot?.item_number">
+                                        <span class="text-gray-500 text-xs">Item Number:</span>
+                                        <span class="ml-1 font-medium text-gray-900">{{ vendor.pivot.item_number }}</span>
+                                    </div>
+                                    <div v-if="vendor.pivot?.vendor_sku">
+                                        <span class="text-gray-500 text-xs">Vendor SKU:</span>
+                                        <span class="ml-1 font-medium text-gray-900">{{ vendor.pivot.vendor_sku }}</span>
+                                    </div>
+                                    <div v-if="vendor.pivot?.product_link">
+                                        <a :href="vendor.pivot.product_link" target="_blank" class="text-indigo-600 hover:text-indigo-900 text-sm">
+                                            View Product →
+                                        </a>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- No Vendors Message -->
+                    <div v-else class="border-t border-gray-200 pt-6">
+                        <h3 class="text-sm font-medium text-gray-900 mb-3">Vendors</h3>
+                        <p class="text-sm text-gray-500">No vendors assigned</p>
+                    </div>
+                </div>
+            </div>
+        </Modal>
     </AuthenticatedLayout>
 </template>
 

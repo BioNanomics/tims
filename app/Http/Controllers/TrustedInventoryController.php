@@ -30,6 +30,21 @@ class TrustedInventoryController extends Controller
         $query = $trustedLocation->items()->with([
             'categories',
             'vendors',
+            'storageLocations',
+            'activeCheckouts.user',
+            'outgoingTransferItems' => function ($query) {
+                $query->whereHas('transfer', function ($q) {
+                    $q->whereIn('status', ['pending', 'approved']);
+                })
+                ->where(function ($q) {
+                    $q->where('transfer_type', 'permanent')
+                      ->orWhere(function ($subQ) {
+                          $subQ->where('transfer_type', 'loan')
+                               ->whereNull('actual_return_at');
+                      });
+                })
+                ->with('transfer:id,status');
+            }
         ]);
 
         // Search across name, SKU, and description with fuzzy matching

@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
+import { ref } from 'vue';
 
 interface Location {
     id: number;
     name: string;
     items_count: number;
-    pivot: { role: string };
+    pivot: { role: string; is_favorite: boolean; is_member: boolean };
 }
 
 interface Checkout {
@@ -92,6 +93,53 @@ function formatShortDate(dateString: string): string {
         day: 'numeric',
     });
 }
+
+// Track optimistic favorite states
+const optimisticFavorites = ref<Record<number, boolean>>({});
+
+function canFavorite(location: Location): boolean {
+    // Global admins can only favorite locations where they are actual members
+    if (props.isGlobalAdmin) {
+        return location.pivot.is_member;
+    }
+    // Regular users can favorite all their locations
+    return true;
+}
+
+function toggleFavorite(location: Location, event: Event) {
+    event.preventDefault();
+    event.stopPropagation();
+
+    // Don't allow favoriting if user is not a member
+    if (!canFavorite(location)) {
+        return;
+    }
+
+    const currentState = optimisticFavorites.value[location.id] ?? location.pivot.is_favorite;
+    const newState = !currentState;
+
+    // Optimistically update UI
+    optimisticFavorites.value[location.id] = newState;
+
+    // Make the request
+    const method = newState ? 'post' : 'delete';
+    router[method](route(`locations.favorite.${newState ? 'store' : 'destroy'}`, location.id), {}, {
+        preserveScroll: true,
+        preserveState: true,
+        onError: () => {
+            // Revert on error
+            optimisticFavorites.value[location.id] = currentState;
+        },
+        onSuccess: () => {
+            // Clear optimistic state on success (server state is now correct)
+            delete optimisticFavorites.value[location.id];
+        },
+    });
+}
+
+function isFavorite(location: Location): boolean {
+    return optimisticFavorites.value[location.id] ?? location.pivot.is_favorite;
+}
 </script>
 
 <template>
@@ -164,13 +212,36 @@ function formatShortDate(dateString: string): string {
                                 </Link>
                             </div>
                             <ul v-else class="divide-y divide-gray-200">
-                                <li v-for="location in dashboardLocations" :key="location.id">
-                                    <Link :href="route('locations.show', location.id)" class="flex items-center justify-between px-6 py-4 min-h-[60px] hover:bg-gray-50 active:bg-gray-100">
-                                        <div>
-                                            <div class="font-medium text-gray-900">{{ location.name }}</div>
-                                            <div class="text-sm text-gray-500">{{ location.items_count }} items</div>
-                                        </div>
-                                        <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium capitalize"
+                                <li v-for="location in dashboardLocations" :key="location.id" class="group">
+                                    <div class="flex items-center justify-between px-6 py-4 min-h-[60px] hover:bg-gray-50">
+                                        <Link :href="route('locations.show', location.id)" class="flex-1 flex items-center gap-3 min-w-0">
+                                            <!-- Favorite Star Button - only show for members -->
+                                            <button
+                                                v-if="canFavorite(location)"
+                                                @click="(e) => toggleFavorite(location, e)"
+                                                type="button"
+                                                class="flex-shrink-0 p-1 rounded hover:bg-gray-100 transition-colors"
+                                                :aria-label="isFavorite(location) ? 'Remove from favorites' : 'Add to favorites'"
+                                                :title="isFavorite(location) ? 'Remove from favorites' : 'Add to favorites'"
+                                            >
+                                                <!-- Filled star for favorites -->
+                                                <svg v-if="isFavorite(location)" class="h-5 w-5 text-yellow-500" fill="currentColor" viewBox="0 0 24 24">
+                                                    <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
+                                                </svg>
+                                                <!-- Outline star for non-favorites -->
+                                                <svg v-else class="h-5 w-5 text-gray-400 group-hover:text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
+                                                </svg>
+                                            </button>
+                                            <!-- Spacer for non-members to maintain alignment -->
+                                            <div v-else class="flex-shrink-0 w-7"></div>
+
+                                            <div class="flex-1 min-w-0">
+                                                <div class="font-medium text-gray-900">{{ location.name }}</div>
+                                                <div class="text-sm text-gray-500">{{ location.items_count }} items</div>
+                                            </div>
+                                        </Link>
+                                        <span class="flex-shrink-0 inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium capitalize"
                                             :class="{
                                                 'bg-indigo-100 text-indigo-800': location.pivot.role === 'system_admin',
                                                 'bg-green-100 text-green-800': location.pivot.role === 'admin',
@@ -179,7 +250,7 @@ function formatShortDate(dateString: string): string {
                                             }">
                                             {{ location.pivot.role === 'system_admin' ? 'System Admin' : location.pivot.role.replace('_', ' ') }}
                                         </span>
-                                    </Link>
+                                    </div>
                                 </li>
                             </ul>
                         </div>
