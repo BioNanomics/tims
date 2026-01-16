@@ -255,6 +255,68 @@ class NotificationTest extends TestCase
         );
     }
 
+    public function test_location_specific_preferences_override_global_preferences()
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+
+        // Create global preference (enabled)
+        NotificationPreference::create([
+            'user_id' => $user->id,
+            'location_id' => null,
+            'notification_type' => 'low_stock',
+            'email_enabled' => true,
+            'in_app_enabled' => true,
+        ]);
+
+        // Create location-specific preference (disabled)
+        NotificationPreference::create([
+            'user_id' => $user->id,
+            'location_id' => $location->id,
+            'notification_type' => 'low_stock',
+            'email_enabled' => false,
+            'in_app_enabled' => false,
+        ]);
+
+        // Location-specific preference should override global
+        $this->assertFalse(
+            NotificationPreference::shouldNotify($user, 'low_stock', $location, 'email')
+        );
+
+        $this->assertFalse(
+            NotificationPreference::shouldNotify($user, 'low_stock', $location, 'in_app')
+        );
+
+        // Without location context, should use global preference
+        $this->assertTrue(
+            NotificationPreference::shouldNotify($user, 'low_stock', null, 'email')
+        );
+    }
+
+    public function test_falls_back_to_global_preference_when_no_location_specific_preference()
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+
+        // Create global preference (disabled)
+        NotificationPreference::create([
+            'user_id' => $user->id,
+            'location_id' => null,
+            'notification_type' => 'low_stock',
+            'email_enabled' => false,
+            'in_app_enabled' => true,
+        ]);
+
+        // No location-specific preference, should fall back to global
+        $this->assertFalse(
+            NotificationPreference::shouldNotify($user, 'low_stock', $location, 'email')
+        );
+
+        $this->assertTrue(
+            NotificationPreference::shouldNotify($user, 'low_stock', $location, 'in_app')
+        );
+    }
+
     public function test_user_can_mark_notification_as_read()
     {
         $user = User::factory()->create();

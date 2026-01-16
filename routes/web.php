@@ -381,6 +381,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('notification-preferences.index');
     Route::patch('/notification-preferences', [NotificationPreferenceController::class, 'update'])
         ->name('notification-preferences.update');
+    Route::delete('/notification-preferences', [NotificationPreferenceController::class, 'destroy'])
+        ->name('notification-preferences.destroy');
 });
 
 // Admin routes (require system admin privileges)

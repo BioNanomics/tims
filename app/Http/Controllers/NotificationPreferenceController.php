@@ -54,15 +54,39 @@ class NotificationPreferenceController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
+        $locationId = $request->query('location_id');
 
         // Get eligible notification types based on user's roles
         $eligibleTypes = $user->getEligibleNotificationTypes();
 
-        // Get user's existing preferences
-        $userPrefs = $user->notificationPreferences()
+        // Get user's locations for the location selector
+        $userLocations = $user->locations()
+            ->wherePivotNull('suspended_at')
+            ->orderBy('name')
+            ->get(['locations.id', 'locations.name'])
+            ->map(fn($location) => [
+                'id' => $location->id,
+                'name' => $location->name,
+            ]);
+
+        // Get user's existing preferences (global and location-specific)
+        $globalPrefs = $user->notificationPreferences()
             ->whereNull('location_id')
             ->get()
             ->keyBy('notification_type');
+
+        $locationPrefs = [];
+        if ($locationId) {
+            // Validate that user belongs to this location
+            if (!$userLocations->contains('id', (int)$locationId)) {
+                abort(403, 'You do not have access to this location.');
+            }
+
+            $locationPrefs = $user->notificationPreferences()
+                ->where('location_id', $locationId)
+                ->get()
+                ->keyBy('notification_type');
+        }
 
         // Get notification type metadata
         $metadata = $this->getNotificationTypeMetadata();
@@ -70,19 +94,59 @@ class NotificationPreferenceController extends Controller
         // Build available notification types with preferences
         $availableNotifications = [];
         foreach ($eligibleTypes as $type) {
-            $pref = $userPrefs->get($type);
-            $availableNotifications[] = [
-                'type' => $type,
-                'label' => $metadata[$type]['label'] ?? ucwords(str_replace('_', ' ', $type)),
-                'description' => $metadata[$type]['description'] ?? '',
-                'email_enabled' => $pref?->email_enabled ?? true,
-                'in_app_enabled' => $pref?->in_app_enabled ?? true,
-            ];
+            // For location-specific view, check location preference first, then global
+            if ($locationId) {
+                $locationPref = $locationPrefs->get($type);
+                $globalPref = $globalPrefs->get($type);
+
+                $globalEmailEnabled = $globalPref?->email_enabled ?? true;
+                $globalInAppEnabled = $globalPref?->in_app_enabled ?? true;
+                $locationEmailEnabled = $locationPref?->email_enabled ?? $globalEmailEnabled;
+                $locationInAppEnabled = $locationPref?->in_app_enabled ?? $globalInAppEnabled;
+
+                $hasEmailOverride = $locationPref !== null && $locationEmailEnabled !== $globalEmailEnabled;
+                $hasInAppOverride = $locationPref !== null && $locationInAppEnabled !== $globalInAppEnabled;
+
+                $availableNotifications[] = [
+                    'type' => $type,
+                    'label' => $metadata[$type]['label'] ?? ucwords(str_replace('_', ' ', $type)),
+                    'description' => $metadata[$type]['description'] ?? '',
+                    'email_enabled' => $locationEmailEnabled,
+                    'in_app_enabled' => $locationInAppEnabled,
+                    'has_email_override' => $hasEmailOverride,
+                    'has_in_app_override' => $hasInAppOverride,
+                    'global_email_enabled' => $globalEmailEnabled,
+                    'global_in_app_enabled' => $globalInAppEnabled,
+                ];
+
+                // Debug logging
+                \Log::info("Notification preference for {$type} at location {$locationId}", [
+                    'location_pref_exists' => $locationPref !== null,
+                    'global_email' => $globalEmailEnabled,
+                    'global_in_app' => $globalInAppEnabled,
+                    'location_email' => $locationEmailEnabled,
+                    'location_in_app' => $locationInAppEnabled,
+                    'has_email_override' => $hasEmailOverride,
+                    'has_in_app_override' => $hasInAppOverride,
+                ]);
+            } else {
+                // Global preferences view
+                $pref = $globalPrefs->get($type);
+                $availableNotifications[] = [
+                    'type' => $type,
+                    'label' => $metadata[$type]['label'] ?? ucwords(str_replace('_', ' ', $type)),
+                    'description' => $metadata[$type]['description'] ?? '',
+                    'email_enabled' => $pref?->email_enabled ?? true,
+                    'in_app_enabled' => $pref?->in_app_enabled ?? true,
+                ];
+            }
         }
 
         return Inertia::render('Notifications/Preferences', [
             'availableNotifications' => $availableNotifications,
             'hasEligibleNotifications' => count($availableNotifications) > 0,
+            'userLocations' => $userLocations,
+            'selectedLocationId' => $locationId ? (int)$locationId : null,
         ]);
     }
 
@@ -92,10 +156,25 @@ class NotificationPreferenceController extends Controller
     public function update(Request $request)
     {
         $user = $request->user();
+        $locationId = $request->input('location_id');
         $eligibleTypes = $user->getEligibleNotificationTypes();
 
+        // If location_id is provided, validate that user belongs to this location
+        if ($locationId) {
+            $userLocations = $user->locations()
+                ->wherePivotNull('suspended_at')
+                ->pluck('locations.id');
+
+            if (!$userLocations->contains((int)$locationId)) {
+                abort(403, 'You do not have access to this location.');
+            }
+        }
+
         // Build dynamic validation rules based on eligible notification types
-        $rules = ['preferences' => 'required|array'];
+        $rules = [
+            'preferences' => 'required|array',
+            'location_id' => 'nullable|integer|exists:locations,id',
+        ];
         foreach ($eligibleTypes as $type) {
             $rules["preferences.{$type}_email"] = 'required|boolean';
             $rules["preferences.{$type}_app"] = 'required|boolean';
@@ -104,24 +183,86 @@ class NotificationPreferenceController extends Controller
         $validated = $request->validate($rules);
         $prefs = $validated['preferences'];
 
+        // For location-specific updates, get global preferences to compare
+        $globalPrefs = [];
+        if ($locationId) {
+            $globalPrefs = $user->notificationPreferences()
+                ->whereNull('location_id')
+                ->get()
+                ->keyBy('notification_type');
+        }
+
         // Update preferences for each eligible notification type
         foreach ($eligibleTypes as $type) {
             // Only update if the user is still eligible for this notification type
             if ($user->canReceiveNotificationType($type)) {
+                $emailEnabled = $prefs["{$type}_email"] ?? true;
+                $inAppEnabled = $prefs["{$type}_app"] ?? true;
+
+                // For location-specific preferences, check if values differ from global defaults
+                if ($locationId) {
+                    $globalPref = $globalPrefs->get($type);
+                    $globalEmailEnabled = $globalPref?->email_enabled ?? true;
+                    $globalInAppEnabled = $globalPref?->in_app_enabled ?? true;
+
+                    // If values match global defaults, delete any existing location-specific preference
+                    if ($emailEnabled === $globalEmailEnabled && $inAppEnabled === $globalInAppEnabled) {
+                        NotificationPreference::where('user_id', $user->id)
+                            ->where('location_id', $locationId)
+                            ->where('notification_type', $type)
+                            ->delete();
+                        continue;
+                    }
+                }
+
+                // Create or update the preference (global or location-specific override)
                 NotificationPreference::updateOrCreate(
                     [
                         'user_id' => $user->id,
-                        'location_id' => null,
+                        'location_id' => $locationId,
                         'notification_type' => $type,
                     ],
                     [
-                        'email_enabled' => $prefs["{$type}_email"] ?? true,
-                        'in_app_enabled' => $prefs["{$type}_app"] ?? true,
+                        'email_enabled' => $emailEnabled,
+                        'in_app_enabled' => $inAppEnabled,
                     ]
                 );
             }
         }
 
-        return back()->with('success', 'Notification preferences updated.');
+        $message = $locationId
+            ? 'Location-specific notification preferences updated.'
+            : 'Global notification preferences updated.';
+
+        return back()->with('success', $message);
+    }
+
+    /**
+     * Delete location-specific preferences (reset to global defaults).
+     */
+    public function destroy(Request $request)
+    {
+        $user = $request->user();
+        $locationId = $request->input('location_id');
+
+        if (!$locationId) {
+            abort(400, 'Location ID is required to reset preferences.');
+        }
+
+        // Validate that user belongs to this location
+        $userLocations = $user->locations()
+            ->wherePivotNull('suspended_at')
+            ->pluck('locations.id');
+
+        if (!$userLocations->contains((int)$locationId)) {
+            abort(403, 'You do not have access to this location.');
+        }
+
+        // Delete all location-specific preferences for this user and location
+        NotificationPreference::where('user_id', $user->id)
+            ->where('location_id', $locationId)
+            ->delete();
+
+        return back()->with('success', 'Location-specific preferences reset to global defaults.');
     }
 }
