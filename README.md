@@ -2,6 +2,9 @@
 
 TIMS is a multi-tenant inventory management system designed for robotics teams and organizations. It enables teams to manage their inventory, track items, share resources through trust relationships, and facilitate transfers between locations.
 
+## Latest Deployment:
+[![Laravel Forge Site Deployment Status](https://img.shields.io/endpoint?url=https%3A%2F%2Fforge.laravel.com%2Fsite-badges%2F5763fbdc-2f46-4839-84f7-32d9bf4c88a1&style=plastic)](https://forge.laravel.com/bionanomics/internaltools-1t3/2990895)
+
 ## Tech Stack
 
 - **Backend**: Laravel 12 (PHP 8.2+)
