@@ -183,7 +183,7 @@ class ItemController extends Controller
             $searchWords = $this->normalizeAndSplitSearchQuery($search);
 
             if (!empty($searchWords)) {
-                $query->where(function ($q) use ($searchWords, $search) {
+                $query->where(function ($q) use ($searchWords) {
                     // For each word, it must appear in at least one of the searchable fields
                     // Note: We use LOWER() for case-insensitive matching across all databases
                     foreach ($searchWords as $word) {
