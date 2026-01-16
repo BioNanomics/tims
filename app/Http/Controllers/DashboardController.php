@@ -143,7 +143,7 @@ class DashboardController extends Controller
             ->whereIn('location_id', $locationIds)
             ->whereColumn('quantity_on_hand', '<=', 'restock_threshold')
             ->orderBy('quantity_on_hand')
-            ->limit(5)
+            ->limit(100)
             ->get()
             ->map(fn ($item) => [
                 'id' => $item->id,
