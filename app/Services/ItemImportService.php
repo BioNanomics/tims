@@ -110,21 +110,41 @@ class ItemImportService
     protected function parseCsv(string $filePath): array
     {
         $fullPath = Storage::disk('local')->path($filePath);
-        
+
+        // Detect and convert encoding to UTF-8
+        $fileContent = file_get_contents($fullPath);
+        $encoding = $this->detectEncoding($fileContent);
+
+        // If not UTF-8, convert to UTF-8
+        if ($encoding !== 'UTF-8') {
+            $fileContent = mb_convert_encoding($fileContent, 'UTF-8', $encoding);
+            // Write the converted content to a temporary file
+            $tempPath = sys_get_temp_dir() . '/' . uniqid('csv_utf8_') . '.csv';
+            file_put_contents($tempPath, $fileContent);
+            $fullPath = $tempPath;
+        }
+
         $csv = Reader::createFromPath($fullPath, 'r');
         $csv->setHeaderOffset(0);
-        
+
         $headers = $csv->getHeader();
         $records = iterator_to_array($csv->getRecords());
-        
+
+        // Clean up temporary file if created
+        if (isset($tempPath) && file_exists($tempPath)) {
+            unlink($tempPath);
+        }
+
         $totalRows = count($records);
-        
+
         if ($totalRows > self::MAX_ROWS) {
             throw new \Exception("File exceeds maximum row limit of " . self::MAX_ROWS);
         }
 
-        // Get all rows for storage
+        // Get all rows for storage and sanitize for JSON encoding
         $rows = array_values($records);
+        $rows = $this->sanitizeDataForJson($rows);
+        $headers = $this->sanitizeDataForJson($headers);
 
         return [
             'headers' => $headers,
@@ -141,25 +161,25 @@ class ItemImportService
     protected function parseExcel(string $filePath): array
     {
         $fullPath = Storage::disk('local')->path($filePath);
-        
+
         $spreadsheet = IOFactory::load($fullPath);
         $worksheet = $spreadsheet->getActiveSheet();
-        
+
         $data = $worksheet->toArray(null, true, true, true);
-        
+
         if (empty($data)) {
             throw new \Exception("Excel file is empty");
         }
 
         // First row is headers
         $headers = array_values(array_filter(array_shift($data), fn($v) => $v !== null && $v !== ''));
-        
+
         if (empty($headers)) {
             throw new \Exception("No headers found in Excel file");
         }
 
         $totalRows = count($data);
-        
+
         if ($totalRows > self::MAX_ROWS) {
             throw new \Exception("File exceeds maximum row limit of " . self::MAX_ROWS);
         }
@@ -177,6 +197,10 @@ class ItemImportService
                 $rows[] = $row;
             }
         }
+
+        // Sanitize data for JSON encoding
+        $rows = $this->sanitizeDataForJson($rows);
+        $headers = $this->sanitizeDataForJson($headers);
 
         return [
             'headers' => $headers,
@@ -1776,6 +1800,91 @@ class ItemImportService
             'category_ids' => array_unique($categoryIds),
             'errors' => $errors,
         ];
+    }
+
+    /**
+     * Detect the character encoding of a string.
+     * Tries to detect common encodings used in CSV files.
+     *
+     * @param string $content The content to detect encoding for
+     * @return string The detected encoding (defaults to UTF-8)
+     */
+    protected function detectEncoding(string $content): string
+    {
+        // List of encodings to check, in order of preference
+        $encodings = [
+            'UTF-8',
+            'Windows-1252',  // Common in Windows Excel exports
+            'ISO-8859-1',    // Latin-1
+            'ISO-8859-15',   // Latin-9 (includes Euro symbol)
+            'CP1252',        // Windows Western European
+            'MacRoman',      // Mac OS Roman
+        ];
+
+        // Try to detect encoding
+        $detected = mb_detect_encoding($content, $encodings, true);
+
+        if ($detected === false) {
+            // If detection fails, assume Windows-1252 as it's the most common for CSV files
+            // that aren't UTF-8 (especially from Excel)
+            return 'Windows-1252';
+        }
+
+        return $detected;
+    }
+
+    /**
+     * Sanitize data to ensure it can be safely JSON encoded.
+     * Handles malformed UTF-8 characters and ensures all strings are valid UTF-8.
+     *
+     * @param mixed $data The data to sanitize (can be array, string, or other types)
+     * @return mixed The sanitized data
+     */
+    protected function sanitizeDataForJson($data)
+    {
+        if (is_array($data)) {
+            // Recursively sanitize array elements
+            $sanitized = [];
+            foreach ($data as $key => $value) {
+                $sanitizedKey = $this->sanitizeString($key);
+                $sanitized[$sanitizedKey] = $this->sanitizeDataForJson($value);
+            }
+            return $sanitized;
+        } elseif (is_string($data)) {
+            return $this->sanitizeString($data);
+        } else {
+            // For non-string, non-array types (null, bool, int, float), return as-is
+            return $data;
+        }
+    }
+
+    /**
+     * Sanitize a string to ensure it's valid UTF-8 and can be JSON encoded.
+     *
+     * @param string $str The string to sanitize
+     * @return string The sanitized string
+     */
+    protected function sanitizeString($str): string
+    {
+        if (!is_string($str)) {
+            return (string) $str;
+        }
+
+        // Step 1: Remove any invalid UTF-8 sequences
+        // mb_convert_encoding with UTF-8 to UTF-8 will strip invalid sequences
+        $str = mb_convert_encoding($str, 'UTF-8', 'UTF-8');
+
+        // Step 2: Remove control characters except tab, newline, and carriage return
+        // JSON doesn't allow unescaped control characters (0x00-0x1F) except \t, \n, \r
+        $str = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', $str);
+
+        // Step 3: Ensure the string is valid UTF-8 after all transformations
+        if (!mb_check_encoding($str, 'UTF-8')) {
+            // If still not valid UTF-8, use iconv with transliteration as last resort
+            $str = iconv('UTF-8', 'UTF-8//IGNORE', $str);
+        }
+
+        return $str;
     }
 }
 

@@ -137,6 +137,81 @@ class ItemImportTest extends TestCase
         $this->assertEquals(2, $response->json('total_rows'));
     }
 
+    public function test_can_parse_file_with_special_characters(): void
+    {
+        // Create a CSV with special characters (accented characters, quotes, etc.)
+        $csvContent = "name,sku,quantity_on_hand\n";
+        $csvContent .= "Café Spécial,SKU-001,10\n";
+        $csvContent .= "\"Item with \"\"quotes\"\"\",SKU-002,20\n";
+        $csvContent .= "Naïve résumé,SKU-003,30";
+
+        Storage::disk('local')->put('imports/test-special.csv', $csvContent);
+
+        $session = ItemImportSession::create([
+            'location_id' => $this->location->id,
+            'user_id' => $this->owner->id,
+            'file_path' => 'imports/test-special.csv',
+            'file_name' => 'test-special.csv',
+            'file_size' => strlen($csvContent),
+            'status' => ItemImportSession::STATUS_UPLOADED,
+        ]);
+
+        $response = $this->actingAs($this->owner)
+            ->getJson(route('locations.items.import.parse', [$this->location, $session]));
+
+        $response->assertOk();
+        $this->assertEquals(3, $response->json('total_rows'));
+
+        // Verify the session was updated with parsed data
+        $session->refresh();
+        $this->assertEquals(ItemImportSession::STATUS_PARSED, $session->status);
+        $this->assertNotNull($session->parsed_data);
+        $this->assertIsArray($session->parsed_data);
+
+        // Verify special characters are preserved
+        $this->assertEquals('Café Spécial', $session->parsed_data[0]['name']);
+        $this->assertEquals('Naïve résumé', $session->parsed_data[2]['name']);
+    }
+
+    public function test_can_parse_file_with_windows_1252_encoding(): void
+    {
+        // Create a CSV with Windows-1252 encoding (common in Excel exports)
+        // This includes characters like smart quotes and em dashes
+        $csvContent = "name,sku,quantity_on_hand\n";
+        // Convert UTF-8 string to Windows-1252
+        $line1 = mb_convert_encoding("Item – with em dash,SKU-001,10\n", 'Windows-1252', 'UTF-8');
+        $line2 = mb_convert_encoding("Item's with smart quote,SKU-002,20", 'Windows-1252', 'UTF-8');
+
+        $csvContentEncoded = $csvContent . $line1 . $line2;
+
+        Storage::disk('local')->put('imports/test-win1252.csv', $csvContentEncoded);
+
+        $session = ItemImportSession::create([
+            'location_id' => $this->location->id,
+            'user_id' => $this->owner->id,
+            'file_path' => 'imports/test-win1252.csv',
+            'file_name' => 'test-win1252.csv',
+            'file_size' => strlen($csvContentEncoded),
+            'status' => ItemImportSession::STATUS_UPLOADED,
+        ]);
+
+        $response = $this->actingAs($this->owner)
+            ->getJson(route('locations.items.import.parse', [$this->location, $session]));
+
+        $response->assertOk();
+        $this->assertEquals(2, $response->json('total_rows'));
+
+        // Verify the session was updated and data is JSON-encodable
+        $session->refresh();
+        $this->assertEquals(ItemImportSession::STATUS_PARSED, $session->status);
+        $this->assertNotNull($session->parsed_data);
+
+        // Verify the data can be JSON encoded (this would fail with malformed UTF-8)
+        $jsonEncoded = json_encode($session->parsed_data);
+        $this->assertNotFalse($jsonEncoded);
+        $this->assertEquals(JSON_ERROR_NONE, json_last_error());
+    }
+
     public function test_cannot_access_other_users_session(): void
     {
         $otherUser = User::factory()->create();
