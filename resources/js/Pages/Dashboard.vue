@@ -383,7 +383,7 @@ function isFavorite(location: Location): boolean {
                         <div v-if="lowStockItems.length === 0" class="p-6 text-center text-gray-500">
                             All items are well stocked
                         </div>
-                        <ul v-else class="divide-y divide-gray-200">
+                        <ul v-else class="divide-y divide-gray-200 max-h-96 overflow-y-auto">
                             <li v-for="item in lowStockItems" :key="item.id">
                                 <Link :href="route('locations.items.show', [item.location_id, item.id])" class="flex items-center justify-between px-6 py-4 hover:bg-gray-50">
                                     <div>
