@@ -10,7 +10,7 @@ TIMS is a multi-tenant inventory management system designed for robotics teams a
 - **Frontend**: Inertia.js with Vue 3
 - **Language**: TypeScript
 - **Styling**: Tailwind CSS
-- **Authentication**: Laravel Breeze 
+- **Authentication**: Laravel Breeze
 
 ## Port Configuration
 
