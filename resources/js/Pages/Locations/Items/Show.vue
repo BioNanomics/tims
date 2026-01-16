@@ -106,6 +106,7 @@ const props = defineProps<{
     canManageInventory: boolean;
     canAdjustStock: boolean;
     canViewHistory: boolean;
+    returnUrl: string;
 }>();
 
 const checkoutForm = useForm({
@@ -319,7 +320,7 @@ function getQuantityChangeClass(change: number | null): string {
         <template #header>
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div class="flex items-center gap-4">
-                    <BackButton :href="route('locations.items.index', location.id)" aria-label="Back to items" />
+                    <BackButton :href="returnUrl" aria-label="Back to items" />
                     <h2 class="text-xl font-semibold leading-tight text-gray-800">{{ item.name }}</h2>
                 </div>
                 <!-- Desktop buttons -->

@@ -591,8 +591,12 @@ const hasCustomFieldValue = (value: any): boolean => {
 };
 
 // Navigate to item details
+// Pass the current URL (with all filter query parameters) so the Show page can use it for the back button
 const navigateToItem = (item: Item): void => {
-    router.visit(route('locations.items.show', [props.location.id, item.id]));
+    const currentUrl = window.location.pathname + window.location.search;
+    router.visit(route('locations.items.show', [props.location.id, item.id]), {
+        data: { returnUrl: currentUrl },
+    });
 };
 </script>
 

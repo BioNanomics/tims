@@ -703,7 +703,7 @@ class ItemController extends Controller
     /**
      * Display the specified item.
      */
-    public function show(Location $location, Item $item): Response
+    public function show(Request $request, Location $location, Item $item): Response
     {
         Gate::authorize('view', $location);
 
@@ -757,6 +757,7 @@ class ItemController extends Controller
             'canManageInventory' => Gate::allows('manageInventory', $location),
             'canAdjustStock' => Gate::allows('adjustStock', $location),
             'canViewHistory' => $canViewHistory,
+            'returnUrl' => $request->query('returnUrl', route('locations.items.index', $location->id)),
         ]);
     }
 
