@@ -28,7 +28,7 @@ Added automatic encoding detection and conversion in `ItemImportService::parseCs
 
 - Detects the file encoding using `mb_detect_encoding()` with a prioritized list of common encodings
 - Converts non-UTF-8 files to UTF-8 using `mb_convert_encoding()`
-- Handles common encodings: Windows-1252, ISO-8859-1, ISO-8859-15, CP1252, MacRoman
+- Handles common encodings: Windows-1252, ISO-8859-1, ISO-8859-15, CP1252
 
 ### 2. Data Sanitization for JSON Encoding
 

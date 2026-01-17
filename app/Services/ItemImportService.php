@@ -1812,13 +1812,15 @@ class ItemImportService
     protected function detectEncoding(string $content): string
     {
         // List of encodings to check, in order of preference
+        // Note: Mac OS Roman encoding is not included as modern Mac applications
+        // use UTF-8 by default, and "MacRoman" is not a valid encoding name in PHP's
+        // mbstring extension (the correct name would be "macintosh", but it's rarely needed)
         $encodings = [
             'UTF-8',
             'Windows-1252',  // Common in Windows Excel exports
             'ISO-8859-1',    // Latin-1
             'ISO-8859-15',   // Latin-9 (includes Euro symbol)
             'CP1252',        // Windows Western European
-            'MacRoman',      // Mac OS Roman
         ];
 
         // Try to detect encoding
