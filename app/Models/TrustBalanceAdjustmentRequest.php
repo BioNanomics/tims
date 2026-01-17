@@ -71,7 +71,7 @@ class TrustBalanceAdjustmentRequest extends Model
     /**
      * Get the counterparty location (the location that needs to approve this request).
      */
-    public function getCounterpartyLocation(): Location
+    public function getCounterpartyLocation(): ?Location
     {
         $relationship = $this->trustRelationship;
 

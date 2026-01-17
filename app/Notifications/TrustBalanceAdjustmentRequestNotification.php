@@ -49,18 +49,20 @@ class TrustBalanceAdjustmentRequestNotification extends Notification implements 
     public function toMail(object $notifiable): MailMessage
     {
         $requestingLocation = $this->request->requestedByLocation;
+        $requestingName = $requestingLocation?->name ?? 'Unknown Location';
         $typeLabel = $this->request->type === 'credit' ? 'Credit' : 'Debit';
         $amount = number_format($this->request->amount, 2);
         $counterpartyLocation = $this->request->getCounterpartyLocation();
+        $counterpartyId = $counterpartyLocation?->id ?? $this->request->requested_by_location_id;
 
         return (new MailMessage)
-            ->subject("Trust Balance Adjustment Request from {$requestingLocation->name}")
-            ->line("{$requestingLocation->name} has requested a {$typeLabel} adjustment to your trust balance.")
+            ->subject("Trust Balance Adjustment Request from {$requestingName}")
+            ->line("{$requestingName} has requested a {$typeLabel} adjustment to your trust balance.")
             ->line("Amount: \${$amount}")
             ->line("Type: {$typeLabel}")
             ->line("Description: {$this->request->description}")
             ->action('Review Request', route('locations.trust-relationships.show', [
-                'location' => $counterpartyLocation->id,
+                'location' => $counterpartyId,
                 'trustRelationship' => $this->request->trust_relationship_id
             ]))
             ->line('Please review and approve or reject this request.');
@@ -73,8 +75,11 @@ class TrustBalanceAdjustmentRequestNotification extends Notification implements 
      */
     public function toArray(object $notifiable): array
     {
+        $requestingLocation = $this->request->requestedByLocation;
+        $requestingName = $requestingLocation?->name ?? 'Unknown Location';
         $typeLabel = $this->request->type === 'credit' ? 'Credit' : 'Debit';
         $counterpartyLocation = $this->request->getCounterpartyLocation();
+        $counterpartyId = $counterpartyLocation?->id ?? $this->request->requested_by_location_id;
 
         return [
             'type' => 'trust_balance_adjustment_request',
@@ -85,10 +90,10 @@ class TrustBalanceAdjustmentRequestNotification extends Notification implements 
             'adjustment_type' => $this->request->type,
             'description' => $this->request->description,
             'requesting_location_id' => $this->request->requested_by_location_id,
-            'requesting_location_name' => $this->request->requestedByLocation->name,
-            'message' => "{$typeLabel} adjustment request for \${$this->request->amount} from {$this->request->requestedByLocation->name}",
+            'requesting_location_name' => $requestingName,
+            'message' => "{$typeLabel} adjustment request for \${$this->request->amount} from {$requestingName}",
             'url' => route('locations.trust-relationships.show', [
-                'location' => $counterpartyLocation->id,
+                'location' => $counterpartyId,
                 'trustRelationship' => $this->request->trust_relationship_id
             ]),
         ];

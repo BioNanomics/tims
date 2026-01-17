@@ -155,6 +155,11 @@ class TransferController extends Controller
         $trustedLocationsData = [];
 
         foreach ($outgoingTrustRelationships as $rel) {
+            // Skip if the related location has been deleted
+            if (!$rel->requestedLocation) {
+                continue;
+            }
+
             $otherLocationId = $rel->requested_location_id;
             $trustedLocationsData[$otherLocationId] = [
                 'id' => $rel->requestedLocation->id,
@@ -165,6 +170,11 @@ class TransferController extends Controller
         }
 
         foreach ($incomingTrustRelationships as $rel) {
+            // Skip if the related location has been deleted
+            if (!$rel->requesterLocation) {
+                continue;
+            }
+
             $otherLocationId = $rel->requester_location_id;
             if (!isset($trustedLocationsData[$otherLocationId])) {
                 $trustedLocationsData[$otherLocationId] = [
@@ -254,6 +264,11 @@ class TransferController extends Controller
         $trustedLocationsData = [];
 
         foreach ($outgoingTrustRelationships as $rel) {
+            // Skip if the related location has been deleted
+            if (!$rel->requestedLocation) {
+                continue;
+            }
+
             $otherLocationId = $rel->requested_location_id;
             $trustedLocationsData[$otherLocationId] = [
                 'id' => $rel->requestedLocation->id,
@@ -266,6 +281,11 @@ class TransferController extends Controller
         }
 
         foreach ($incomingTrustRelationships as $rel) {
+            // Skip if the related location has been deleted
+            if (!$rel->requesterLocation) {
+                continue;
+            }
+
             $otherLocationId = $rel->requester_location_id;
             if (!isset($trustedLocationsData[$otherLocationId])) {
                 $trustedLocationsData[$otherLocationId] = [

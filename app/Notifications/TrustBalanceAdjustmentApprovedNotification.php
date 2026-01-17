@@ -49,11 +49,12 @@ class TrustBalanceAdjustmentApprovedNotification extends Notification implements
     public function toMail(object $notifiable): MailMessage
     {
         $counterpartyLocation = $this->request->getCounterpartyLocation();
+        $counterpartyName = $counterpartyLocation?->name ?? 'Unknown Location';
         $typeLabel = $this->request->type === 'credit' ? 'Credit' : 'Debit';
         $amount = number_format($this->request->amount, 2);
 
         return (new MailMessage)
-            ->subject("Trust Balance Adjustment Approved by {$counterpartyLocation->name}")
+            ->subject("Trust Balance Adjustment Approved by {$counterpartyName}")
             ->line("Your trust balance adjustment request has been approved!")
             ->line("Amount: \${$amount}")
             ->line("Type: {$typeLabel}")
@@ -72,6 +73,9 @@ class TrustBalanceAdjustmentApprovedNotification extends Notification implements
      */
     public function toArray(object $notifiable): array
     {
+        $counterpartyLocation = $this->request->getCounterpartyLocation();
+        $counterpartyName = $counterpartyLocation?->name ?? 'Unknown Location';
+        $counterpartyId = $counterpartyLocation?->id ?? null;
         $typeLabel = $this->request->type === 'credit' ? 'Credit' : 'Debit';
 
         return [
@@ -82,9 +86,9 @@ class TrustBalanceAdjustmentApprovedNotification extends Notification implements
             'amount' => $this->request->amount,
             'adjustment_type' => $this->request->type,
             'description' => $this->request->description,
-            'counterparty_location_id' => $this->request->getCounterpartyLocation()->id,
-            'counterparty_location_name' => $this->request->getCounterpartyLocation()->name,
-            'message' => "{$typeLabel} adjustment for \${$this->request->amount} approved by {$this->request->getCounterpartyLocation()->name}",
+            'counterparty_location_id' => $counterpartyId,
+            'counterparty_location_name' => $counterpartyName,
+            'message' => "{$typeLabel} adjustment for \${$this->request->amount} approved by {$counterpartyName}",
             'url' => route('locations.trust-relationships.show', [
                 'location' => $this->request->requested_by_location_id,
                 'trustRelationship' => $this->request->trust_relationship_id

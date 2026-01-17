@@ -29,6 +29,11 @@ class TrustRequestNotification extends Notification implements ShouldQueue
      */
     public function via(object $notifiable): array
     {
+        // If either location has been deleted, don't send notification
+        if (!$this->trustRelationship->requestedLocation || !$this->trustRelationship->requesterLocation) {
+            return [];
+        }
+
         $channels = [];
 
         if (NotificationPreference::shouldNotify($notifiable, 'trust_request', $this->trustRelationship->requestedLocation, 'in_app')) {
@@ -47,9 +52,11 @@ class TrustRequestNotification extends Notification implements ShouldQueue
      */
     public function toMail(object $notifiable): MailMessage
     {
+        $requesterName = $this->trustRelationship->requesterLocation?->name ?? 'Unknown Location';
+
         return (new MailMessage)
-            ->subject("New Trust Request from {$this->trustRelationship->requesterLocation->name}")
-            ->line("{$this->trustRelationship->requesterLocation->name} has requested to establish a trust relationship.")
+            ->subject("New Trust Request from {$requesterName}")
+            ->line("{$requesterName} has requested to establish a trust relationship.")
             ->action('Review Request', url('/locations/' . $this->trustRelationship->requested_location_id . '/trust-relationships'))
             ->line('Please review and approve or reject this request.');
     }
@@ -61,14 +68,16 @@ class TrustRequestNotification extends Notification implements ShouldQueue
      */
     public function toArray(object $notifiable): array
     {
+        $requesterName = $this->trustRelationship->requesterLocation?->name ?? 'Unknown Location';
+
         return [
             'type' => 'trust_request',
             'title' => 'New Trust Request',
             'trust_relationship_id' => $this->trustRelationship->id,
             'requester_location_id' => $this->trustRelationship->requester_location_id,
-            'requester_location_name' => $this->trustRelationship->requesterLocation->name,
+            'requester_location_name' => $requesterName,
             'requested_location_id' => $this->trustRelationship->requested_location_id,
-            'message' => "New trust request from {$this->trustRelationship->requesterLocation->name}",
+            'message' => "New trust request from {$requesterName}",
             'url' => url('/locations/' . $this->trustRelationship->requested_location_id . '/trust-relationships'),
         ];
     }

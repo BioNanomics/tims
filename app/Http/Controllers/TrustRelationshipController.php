@@ -319,7 +319,8 @@ class TrustRelationshipController extends Controller
             ->latest()
             ->get()
             ->filter(function ($request) use ($location) {
-                return $request->getCounterpartyLocation()->id === $location->id;
+                $counterparty = $request->getCounterpartyLocation();
+                return $counterparty && $counterparty->id === $location->id;
             })
             ->values();
 

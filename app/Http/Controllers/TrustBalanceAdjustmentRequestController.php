@@ -52,6 +52,10 @@ class TrustBalanceAdjustmentRequestController extends Controller
 
         // Notify counterparty location managers
         $counterpartyLocation = $adjustmentRequest->getCounterpartyLocation();
+        if (!$counterpartyLocation) {
+            return back()->withErrors(['error' => 'Unable to send adjustment request - counterparty location not found.']);
+        }
+
         $managers = $counterpartyLocation->users()
             ->wherePivotIn('role', ['admin', 'inventory_manager'])
             ->get();
@@ -111,12 +115,26 @@ class TrustBalanceAdjustmentRequestController extends Controller
 
         // Notify counterparty location managers
         $counterpartyLocation = $adjustmentRequest->getCounterpartyLocation();
+        if (!$counterpartyLocation) {
+            return back()->withErrors(['error' => 'Unable to send adjustment request - counterparty location not found.']);
+        }
+
         $managers = $counterpartyLocation->users()
             ->wherePivotIn('role', ['admin', 'inventory_manager'])
             ->get();
 
         foreach ($managers as $manager) {
-            $manager->notify(new TrustBalanceAdjustmentRequestNotification($adjustmentRequest));
+            try {
+                $manager->notify(new TrustBalanceAdjustmentRequestNotification($adjustmentRequest));
+            } catch (\Throwable $e) {
+                // Log the error but continue sending to other managers
+                \Log::channel('notifications')->error('Failed to send trust balance adjustment request notification', [
+                    'adjustment_request_id' => $adjustmentRequest->id,
+                    'manager_id' => $manager->id,
+                    'error' => $e->getMessage(),
+                    'trace' => $e->getTraceAsString(),
+                ]);
+            }
         }
 
         return back()->with('success', 'Debit adjustment request sent. Waiting for approval from ' . $counterpartyLocation->name . '.');
@@ -130,7 +148,8 @@ class TrustBalanceAdjustmentRequestController extends Controller
         Gate::authorize('manageInventory', $location);
 
         // Verify this location is the counterparty
-        if ($adjustmentRequest->getCounterpartyLocation()->id !== $location->id) {
+        $counterpartyLocation = $adjustmentRequest->getCounterpartyLocation();
+        if (!$counterpartyLocation || $counterpartyLocation->id !== $location->id) {
             return back()->withErrors(['error' => 'You are not authorized to approve this request.']);
         }
 
@@ -173,7 +192,8 @@ class TrustBalanceAdjustmentRequestController extends Controller
         Gate::authorize('manageInventory', $location);
 
         // Verify this location is the counterparty
-        if ($adjustmentRequest->getCounterpartyLocation()->id !== $location->id) {
+        $counterpartyLocation = $adjustmentRequest->getCounterpartyLocation();
+        if (!$counterpartyLocation || $counterpartyLocation->id !== $location->id) {
             return back()->withErrors(['error' => 'You are not authorized to reject this request.']);
         }
 
