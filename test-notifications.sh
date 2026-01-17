@@ -50,7 +50,8 @@ LOW_STOCK_COUNT=$(php artisan tinker --execute="echo App\Models\Item::whereColum
 echo "   Low stock items found: $LOW_STOCK_COUNT"
 
 if [ "$LOW_STOCK_COUNT" -gt 0 ]; then
-    echo "   → Generate notifications with: php artisan notifications:generate-low-stock"
+    echo "   → Generate weekly summary with: php artisan notifications:generate-weekly-low-stock-summary"
+    echo "   → Immediate notifications are sent automatically when items go low on stock"
 fi
 
 # Summary
@@ -61,10 +62,12 @@ echo "=========================================="
 echo ""
 echo "Next steps:"
 echo "1. If queue worker is not running: ./start-queue.sh"
-echo "2. Generate test notifications: php artisan notifications:generate-low-stock"
-echo "3. Check notifications in the app (bell icon)"
+echo "2. Test weekly summary: php artisan notifications:generate-weekly-low-stock-summary"
+echo "3. Test immediate notifications by adjusting an item's quantity"
+echo "4. Check notifications in the app (bell icon)"
 echo ""
 echo "For more help, see:"
+echo "- LOW_STOCK_NOTIFICATION_REFACTOR.md"
 echo "- NOTIFICATION_QUICKSTART.md"
 echo "- NOTIFICATIONS.md"
 echo ""

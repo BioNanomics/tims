@@ -14,8 +14,9 @@ Schedule::command('notifications:generate-overdue-checkouts')
     ->withoutOverlapping()
     ->runInBackground();
 
-// Schedule low stock notifications to run daily
-Schedule::command('notifications:generate-low-stock')
-    ->dailyAt('08:30')
+// Schedule weekly low stock summary notifications to run every Monday at 8:00 AM
+// Note: Immediate low stock notifications are sent in real-time via Item::checkAndNotifyLowStock()
+Schedule::command('notifications:generate-weekly-low-stock-summary')
+    ->weeklyOn(1, '08:00') // Monday at 8:00 AM
     ->withoutOverlapping()
     ->runInBackground();

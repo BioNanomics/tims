@@ -7,9 +7,30 @@ The TIMS notification system provides real-time in-app notifications for various
 ## Notification Types
 
 ### 1. Low Stock Notifications
-- **Trigger**: When an item's quantity falls at or below its restock threshold
-- **Recipients**: Location managers and admins
-- **Data**: Item details, current quantity, restock threshold, location info
+
+TIMS implements a two-tier low stock notification system to balance immediate awareness with reduced notification fatigue:
+
+#### 1a. Immediate Low Stock Alert (Real-time)
+- **Trigger**: Sent immediately when an item's `quantity_on_hand` first drops to or below its `restock_threshold`
+- **Frequency**: Once per item per low-stock episode (no repeats until restocked above threshold)
+- **Recipients**: Location inventory managers and admins for the affected item's location
+- **Data**: Single item details (name, SKU, current quantity, threshold, location)
+- **Implementation**: Triggered automatically via `Item::checkAndNotifyLowStock()` after any quantity adjustment
+- **Tracking**: Uses `last_low_stock_notification_sent_at` timestamp to prevent duplicate notifications
+- **Reset**: Timestamp is cleared when item is restocked above threshold, allowing new notifications for future low-stock episodes
+
+#### 1b. Weekly Low Stock Summary (Batch)
+- **Trigger**: Sent every Monday at 8:00 AM via scheduled command
+- **Frequency**: Weekly, only if there are items below threshold
+- **Recipients**: Location inventory managers and admins (grouped by location)
+- **Data**: Tabular summary of ALL low stock items per location with columns for:
+  - Item name
+  - SKU
+  - Current quantity
+  - Restock threshold
+  - Days below threshold
+- **Implementation**: `notifications:generate-weekly-low-stock-summary` command
+- **Purpose**: Provides consolidated weekly overview to prevent notification overload while maintaining inventory oversight
 
 ### 2. Transfer Request Notifications
 - **Trigger**: When a transfer or loan request is created
@@ -76,6 +97,32 @@ The TIMS notification system provides real-time in-app notifications for various
 - **Recipients**: Managers and admins of the requesting location
 - **Data**: Adjustment details, counterparty location
 
+## Scheduled Tasks
+
+TIMS uses Laravel's task scheduler to send periodic notifications. The scheduler is configured in `routes/console.php`.
+
+### Weekly Low Stock Summary
+- **Schedule**: Every Monday at 8:00 AM
+- **Command**: `notifications:generate-weekly-low-stock-summary`
+- **Purpose**: Sends consolidated low stock summaries to location managers
+
+### Overdue Checkout Notifications
+- **Schedule**: Daily at 8:00 AM
+- **Command**: `notifications:generate-overdue-checkouts`
+- **Purpose**: Notifies users about overdue item checkouts
+
+To run the scheduler in development:
+
+```bash
+php artisan schedule:work
+```
+
+For production, add this to your crontab:
+
+```bash
+* * * * * cd /path/to/tims && php artisan schedule:run >> /dev/null 2>&1
+```
+
 ## Queue Configuration
 
 Notifications are processed asynchronously using Laravel's queue system. The queue configuration is in `config/queue.php`.
@@ -114,18 +161,39 @@ stopwaitsecs=3600
 
 ## Testing Notifications
 
-### Generate Low Stock Notifications
+### Generate Weekly Low Stock Summary
 
-To test the notification system with existing low stock items:
+To test the weekly low stock summary notification:
 
 ```bash
-php artisan notifications:generate-low-stock
+php artisan notifications:generate-weekly-low-stock-summary
 ```
 
 This command will:
 1. Find all items where quantity_on_hand ≤ restock_threshold
-2. Send low stock notifications to managers and admins of each location
-3. Display a summary of notifications sent
+2. Group items by location
+3. Send a consolidated summary notification to managers and admins of each location
+4. Display a summary of notifications sent
+
+### Test Immediate Low Stock Notifications
+
+Immediate low stock notifications are triggered automatically when an item's quantity is adjusted.
+To test this functionality:
+
+1. Adjust an item's quantity to or below its restock threshold
+2. The system will automatically send an immediate notification (once per low-stock episode)
+3. Check the notification log at `storage/logs/notifications.log`
+
+You can also manually trigger the check in Tinker:
+
+```bash
+php artisan tinker
+```
+
+```php
+$item = App\Models\Item::find(1);
+$item->checkAndNotifyLowStock();
+```
 
 ### Manual Testing
 

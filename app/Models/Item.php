@@ -22,6 +22,7 @@ class Item extends Model
         'cost',
         'quantity_on_hand',
         'restock_threshold',
+        'last_low_stock_notification_sent_at',
         'consumable',
         'notes',
         'photo_path',
@@ -34,6 +35,7 @@ class Item extends Model
         'cost' => 'decimal:2',
         'quantity_on_hand' => 'integer',
         'restock_threshold' => 'integer',
+        'last_low_stock_notification_sent_at' => 'datetime',
         'consumable' => 'boolean',
         'custom_field_values' => 'array',
     ];
@@ -185,12 +187,25 @@ class Item extends Model
     }
 
     /**
-     * Check if item is low on stock and send notifications to location managers.
+     * Check if item is low on stock and send immediate notifications to location managers.
      * This should be called after any quantity adjustment.
+     *
+     * Implements immediate notification logic:
+     * - Only sends notification once per low-stock episode
+     * - Resets when item is restocked above threshold
      */
     public function checkAndNotifyLowStock(): void
     {
+        // If item is not low on stock, clear the notification timestamp
         if (!$this->isLowStock()) {
+            if ($this->last_low_stock_notification_sent_at !== null) {
+                $this->update(['last_low_stock_notification_sent_at' => null]);
+            }
+            return;
+        }
+
+        // If we've already sent a notification for this low-stock episode, don't send again
+        if ($this->last_low_stock_notification_sent_at !== null) {
             return;
         }
 
@@ -207,6 +222,20 @@ class Item extends Model
         foreach ($recipients as $member) {
             $member->notify(new \App\Notifications\LowStockNotification($this));
         }
+
+        // Mark that we've sent the notification for this low-stock episode
+        $this->update(['last_low_stock_notification_sent_at' => now()]);
+
+        // Log the notification
+        \Log::channel('notifications')->info('Immediate low stock notification sent', [
+            'item_id' => $this->id,
+            'item_name' => $this->name,
+            'location_id' => $this->location_id,
+            'location_name' => $this->location->name,
+            'quantity_on_hand' => $this->quantity_on_hand,
+            'restock_threshold' => $this->restock_threshold,
+            'recipients_count' => $recipients->count(),
+        ]);
     }
 
     /**
