@@ -764,7 +764,7 @@ class ItemController extends Controller
     /**
      * Show the form for editing the specified item.
      */
-    public function edit(Location $location, Item $item): Response
+    public function edit(Request $request, Location $location, Item $item): Response
     {
         Gate::authorize('manageInventory', $location);
 
@@ -800,6 +800,7 @@ class ItemController extends Controller
             'storageLocations' => $storageLocations,
             'storageLocationMode' => $location->storage_location_mode,
             'canCreateVendor' => Gate::allows('createVendor', $location),
+            'returnUrl' => $request->query('returnUrl', route('locations.items.show', [$location->id, $item->id])),
         ]);
     }
 
@@ -901,7 +902,10 @@ class ItemController extends Controller
             $changeNotes
         );
 
-        return redirect()->route('locations.items.show', [$location, $item])
+        // Get returnUrl from request, fallback to show page
+        $returnUrl = $request->query('returnUrl', route('locations.items.show', [$location, $item]));
+
+        return redirect($returnUrl)
             ->with('success', 'Item updated successfully.');
     }
 

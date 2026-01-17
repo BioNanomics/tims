@@ -81,6 +81,7 @@ const props = defineProps<{
     storageLocationMode: 'freeform' | 'hierarchy' | 'both';
     selectedStorageLocationIds: number[];
     canCreateVendor: boolean;
+    returnUrl: string;
 }>();
 
 // Local vendors list that can be updated when new vendors are created
@@ -239,7 +240,7 @@ const handleProductLinkPaste = (event: ClipboardEvent, index: number) => {
 };
 
 const submit = () => {
-    form.patch(route('locations.items.update', [props.location.id, props.item.id]));
+    form.patch(route('locations.items.update', [props.location.id, props.item.id]) + `?returnUrl=${encodeURIComponent(props.returnUrl)}`);
 };
 
 const deleteItem = () => {
@@ -255,7 +256,7 @@ const deleteItem = () => {
     <AuthenticatedLayout>
         <template #header>
             <div class="flex items-center gap-4">
-                <BackButton :href="route('locations.items.show', [location.id, item.id])" aria-label="Back to item details" />
+                <BackButton :href="returnUrl" aria-label="Back to item details" />
                 <h2 class="text-xl font-semibold leading-tight text-gray-800">Edit {{ item.name }}</h2>
             </div>
         </template>
@@ -436,7 +437,7 @@ const deleteItem = () => {
 
                         <div class="flex items-center justify-between">
                             <div class="flex items-center gap-4">
-                                <Link :href="route('locations.items.show', [location.id, item.id])">
+                                <Link :href="returnUrl">
                                     <SecondaryButton type="button">Cancel</SecondaryButton>
                                 </Link>
                                 <PrimaryButton :disabled="form.processing">Update Item</PrimaryButton>

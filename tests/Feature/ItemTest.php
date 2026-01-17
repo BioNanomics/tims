@@ -1851,4 +1851,92 @@ class ItemTest extends TestCase
         $response->assertSee('First Item');
         $response->assertSee('Second Item');
     }
+
+    public function test_update_redirects_to_return_url_when_provided(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $item = $location->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Simulate updating an item with a returnUrl (e.g., from filtered index page)
+        $returnUrl = route('locations.items.index', $location) . '?search=test&category_ids[]=1';
+
+        $response = $this->actingAs($user)->patch(
+            route('locations.items.update', [$location, $item]) . '?returnUrl=' . urlencode($returnUrl),
+            [
+                'name' => 'Updated Item',
+                'quantity_on_hand' => 15,
+                'consumable' => false,
+            ]
+        );
+
+        // Should redirect to the returnUrl instead of the show page
+        $response->assertRedirect($returnUrl);
+
+        $this->assertDatabaseHas('items', [
+            'id' => $item->id,
+            'name' => 'Updated Item',
+            'quantity_on_hand' => 15,
+        ]);
+    }
+
+    public function test_edit_page_receives_return_url(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $item = $location->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Simulate navigating to edit page with a returnUrl
+        $returnUrl = route('locations.items.index', $location) . '?search=test';
+
+        $response = $this->actingAs($user)->get(
+            route('locations.items.edit', [$location, $item]) . '?returnUrl=' . urlencode($returnUrl)
+        );
+
+        $response->assertOk();
+        // Verify the returnUrl is passed to the view
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Items/Edit')
+            ->has('returnUrl')
+            ->where('returnUrl', $returnUrl)
+        );
+    }
+
+    public function test_edit_page_defaults_to_show_page_when_no_return_url(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $item = $location->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Navigate to edit page without returnUrl
+        $response = $this->actingAs($user)->get(
+            route('locations.items.edit', [$location, $item])
+        );
+
+        $response->assertOk();
+        // Verify the returnUrl defaults to the show page
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Items/Edit')
+            ->has('returnUrl')
+            ->where('returnUrl', route('locations.items.show', [$location, $item]))
+        );
+    }
 }

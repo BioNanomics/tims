@@ -333,13 +333,13 @@ function getQuantityChangeClass(change: number | null): string {
                             Transfer
                         </SecondaryButton>
                     </Link>
-                    <Link :href="route('locations.items.edit', [location.id, item.id])">
+                    <Link :href="route('locations.items.edit', { location: location.id, item: item.id, returnUrl: returnUrl })">
                         <PrimaryButton class="min-h-[44px]">Edit</PrimaryButton>
                     </Link>
                 </div>
                 <!-- Mobile buttons (stacked) -->
                 <div v-if="canManageInventory" class="flex sm:hidden flex-col gap-2">
-                    <Link :href="route('locations.items.edit', [location.id, item.id])" class="w-full">
+                    <Link :href="route('locations.items.edit', { location: location.id, item: item.id, returnUrl: returnUrl })" class="w-full">
                         <PrimaryButton class="w-full justify-center min-h-[44px]">Edit Item</PrimaryButton>
                     </Link>
                     <Link :href="route('locations.transfers.create', { location: location.id, item_id: item.id })" class="w-full">
