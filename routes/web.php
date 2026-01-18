@@ -77,6 +77,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('locations.users.create');
     Route::post('/locations/{location}/users', [LocationUserController::class, 'store'])
         ->name('locations.users.store');
+    Route::post('/locations/{location}/users/add-member', [LocationUserController::class, 'addMember'])
+        ->name('locations.users.add-member');
     Route::patch('/locations/{location}/users/{user}', [LocationUserController::class, 'update'])
         ->name('locations.users.update');
     Route::delete('/locations/{location}/users/{user}', [LocationUserController::class, 'destroy'])

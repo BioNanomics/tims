@@ -6,9 +6,12 @@ use App\Models\Location;
 use App\Models\LocationMemberAuditLog;
 use App\Models\LocationPendingJoin;
 use App\Models\User;
+use App\Notifications\LocationMemberInvitationNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -178,6 +181,112 @@ class LocationUserController extends Controller
 
         return redirect()->route('locations.users.index', $location)
             ->with('success', 'User added successfully.');
+    }
+
+    /**
+     * Unified add member endpoint - checks if email exists and routes to appropriate workflow.
+     * If email exists: adds user directly to location
+     * If email doesn't exist: sends invitation email
+     */
+    public function addMember(Request $request, Location $location): RedirectResponse
+    {
+        // Check if user has either permission (inviteMembers OR manageUsers)
+        if (!Gate::allows('inviteMembers', $location) && !Gate::allows('manageUsers', $location)) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'email' => 'required|email|max:255',
+            'role' => ['required', Rule::in(['admin', 'inventory_manager', 'member'])],
+            'custom_message' => 'nullable|string|max:500',
+        ]);
+
+        $email = strtolower($validated['email']);
+        $existingUser = User::where('email', $email)->first();
+
+        // Check if user is already a member
+        if ($existingUser && $location->hasUser($existingUser)) {
+            return back()->withErrors(['email' => 'This user is already a member of this location.']);
+        }
+
+        // If user exists in TIMS, add them directly (requires manageUsers permission)
+        if ($existingUser) {
+            Gate::authorize('manageUsers', $location);
+
+            $location->addUser($existingUser, $validated['role']);
+
+            // Log the action
+            LocationMemberAuditLog::log(
+                $location,
+                $request->user(),
+                'member_added',
+                $existingUser,
+                null,
+                ['role' => $validated['role']]
+            );
+
+            return redirect()->route('locations.users.index', $location)
+                ->with('success', 'User added successfully.');
+        }
+
+        // If user doesn't exist, send invitation (requires inviteMembers permission)
+        Gate::authorize('inviteMembers', $location);
+
+        // Check for pending invitation
+        $pendingInvitation = LocationPendingJoin::where('location_id', $location->id)
+            ->byEmail($email)
+            ->pending()
+            ->first();
+
+        if ($pendingInvitation) {
+            return back()->withErrors(['email' => 'An invitation has already been sent to this email.']);
+        }
+
+        // Create the invitation
+        $invitation = LocationPendingJoin::create([
+            'location_id' => $location->id,
+            'type' => 'email_invitation',
+            'email' => $email,
+            'token' => LocationPendingJoin::generateToken(),
+            'invited_by_user_id' => $request->user()->id,
+            'user_id' => null, // User doesn't exist yet
+            'role' => $validated['role'],
+            'custom_message' => $validated['custom_message'],
+            'expires_at' => now()->addDays(7),
+        ]);
+
+        // Send notification email
+        try {
+            // For non-users, we'll send a mail notification to the email
+            Notification::route('mail', $email)
+                ->notify(new LocationMemberInvitationNotification($invitation));
+        } catch (\Throwable $e) {
+            // Log the error but don't fail the invitation creation
+            Log::channel('notifications')->error('Failed to send location member invitation notification', [
+                'invitation_id' => $invitation->id,
+                'location_id' => $location->id,
+                'email' => $email,
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
+            ]);
+
+            // Still show success since the invitation was created
+            return redirect()->route('locations.users.index', $location)
+                ->with('warning', 'Invitation created but notification email may not have been sent.');
+        }
+
+        // Log the action
+        LocationMemberAuditLog::log(
+            $location,
+            $request->user(),
+            'invited',
+            null,
+            null,
+            ['email' => $email, 'role' => $validated['role']]
+        );
+
+        return redirect()->route('locations.users.index', $location)
+            ->with('success', 'Invitation sent successfully.');
     }
 
     /**

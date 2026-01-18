@@ -694,4 +694,127 @@ class LocationMemberTest extends TestCase
             'actor_user_id' => $admin->id,
         ]);
     }
+
+    // ========== UNIFIED ADD MEMBER TESTS ==========
+
+    public function test_unified_add_member_adds_existing_user_directly(): void
+    {
+        Notification::fake();
+
+        $admin = User::factory()->create();
+        $existingUser = User::factory()->create(['email' => 'existing@example.com']);
+        $location = Location::factory()->create();
+        $location->addUser($admin, 'admin');
+
+        $response = $this->actingAs($admin)->post("/locations/{$location->id}/users/add-member", [
+            'email' => 'existing@example.com',
+            'role' => 'member',
+            'custom_message' => 'Welcome!',
+        ]);
+
+        $response->assertRedirect("/locations/{$location->id}/users");
+        $response->assertSessionHas('success', 'User added successfully.');
+
+        // User should be added directly
+        $this->assertTrue($location->hasUser($existingUser));
+        $this->assertEquals('member', $location->getUserRole($existingUser));
+
+        // No invitation should be created
+        $this->assertDatabaseMissing('location_pending_joins', [
+            'location_id' => $location->id,
+            'email' => 'existing@example.com',
+        ]);
+
+        // No notification should be sent
+        Notification::assertNothingSent();
+
+        // Audit log should be created
+        $this->assertDatabaseHas('location_member_audit_logs', [
+            'location_id' => $location->id,
+            'action' => 'member_added',
+            'target_user_id' => $existingUser->id,
+            'actor_user_id' => $admin->id,
+        ]);
+    }
+
+    public function test_unified_add_member_sends_invitation_for_new_email(): void
+    {
+        Notification::fake();
+
+        $admin = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($admin, 'admin');
+
+        $response = $this->actingAs($admin)->post("/locations/{$location->id}/users/add-member", [
+            'email' => 'newuser@example.com',
+            'role' => 'inventory_manager',
+            'custom_message' => 'Join our team!',
+        ]);
+
+        $response->assertRedirect("/locations/{$location->id}/users");
+        $response->assertSessionHas('success', 'Invitation sent successfully.');
+
+        // Invitation should be created
+        $this->assertDatabaseHas('location_pending_joins', [
+            'location_id' => $location->id,
+            'email' => 'newuser@example.com',
+            'role' => 'inventory_manager',
+            'type' => 'email_invitation',
+            'custom_message' => 'Join our team!',
+        ]);
+
+        // Audit log should be created
+        $this->assertDatabaseHas('location_member_audit_logs', [
+            'location_id' => $location->id,
+            'action' => 'invited',
+            'actor_user_id' => $admin->id,
+        ]);
+    }
+
+    public function test_unified_add_member_prevents_duplicate_members(): void
+    {
+        $admin = User::factory()->create();
+        $existingMember = User::factory()->create(['email' => 'member@example.com']);
+        $location = Location::factory()->create();
+        $location->addUser($admin, 'admin');
+        $location->addUser($existingMember, 'member');
+
+        $response = $this->actingAs($admin)->post("/locations/{$location->id}/users/add-member", [
+            'email' => 'member@example.com',
+            'role' => 'admin',
+        ]);
+
+        $response->assertSessionHasErrors(['email' => 'This user is already a member of this location.']);
+    }
+
+    public function test_unified_add_member_requires_invite_permission_for_new_users(): void
+    {
+        $inventoryManager = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($inventoryManager, 'inventory_manager');
+
+        $response = $this->actingAs($inventoryManager)->post("/locations/{$location->id}/users/add-member", [
+            'email' => 'newuser@example.com',
+            'role' => 'member',
+        ]);
+
+        // Inventory managers don't have inviteMembers permission
+        $response->assertForbidden();
+    }
+
+    public function test_unified_add_member_requires_manage_permission_for_existing_users(): void
+    {
+        $inventoryManager = User::factory()->create();
+        $existingUser = User::factory()->create(['email' => 'existing@example.com']);
+        $location = Location::factory()->create();
+        $location->addUser($inventoryManager, 'inventory_manager');
+
+        $response = $this->actingAs($inventoryManager)->post("/locations/{$location->id}/users/add-member", [
+            'email' => 'existing@example.com',
+            'role' => 'member',
+        ]);
+
+        // Inventory managers don't have manageUsers permission
+        $response->assertForbidden();
+    }
 }

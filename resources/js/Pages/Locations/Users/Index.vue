@@ -113,7 +113,7 @@ const activeUsers = computed(() => props.users.filter(u => !u.suspended_at));
 const suspendedUsers = computed(() => props.users.filter(u => u.suspended_at));
 
 // Forms
-const inviteForm = useForm({
+const addMemberForm = useForm({
     email: '',
     role: 'member',
     custom_message: '',
@@ -125,7 +125,7 @@ const joinLinkForm = useForm({
     default_role: 'member',
 });
 
-const showInviteModal = ref(false);
+const showAddMemberModal = ref(false);
 const showJoinLinkModal = ref(false);
 const copiedLinkId = ref<number | null>(null);
 
@@ -152,11 +152,11 @@ const updateRole = (userId: number, newRole: string) => {
     });
 };
 
-const sendInvitation = () => {
-    inviteForm.post(route('locations.invitations.store', props.location.id), {
+const addMember = () => {
+    addMemberForm.post(route('locations.users.add-member', props.location.id), {
         onSuccess: () => {
-            showInviteModal.value = false;
-            inviteForm.reset();
+            showAddMemberModal.value = false;
+            addMemberForm.reset();
         },
     });
 };
@@ -290,12 +290,9 @@ const handleRefresh = () => {
                     <SecondaryButton v-if="can.manageJoinLinks" @click="showJoinLinkModal = true">
                         Create Join Link
                     </SecondaryButton>
-                    <SecondaryButton v-if="can.inviteMembers" @click="showInviteModal = true">
-                        Invite by Email
-                    </SecondaryButton>
-                    <Link v-if="can.manageUsers" :href="route('locations.users.create', location.id)">
-                        <PrimaryButton>Add Member</PrimaryButton>
-                    </Link>
+                    <PrimaryButton v-if="can.inviteMembers || can.manageUsers" @click="showAddMemberModal = true">
+                        Add Member
+                    </PrimaryButton>
                 </div>
             </div>
         </template>
@@ -305,12 +302,9 @@ const handleRefresh = () => {
                 <div class="mx-auto max-w-6xl sm:px-6 lg:px-8">
                 <!-- Mobile Action Buttons (visible only on mobile) -->
                 <div class="md:hidden mb-4 px-4 space-y-2">
-                    <Link v-if="can.manageUsers" :href="route('locations.users.create', location.id)" class="block">
-                        <PrimaryButton class="w-full justify-center min-h-[44px]">Add Member</PrimaryButton>
-                    </Link>
-                    <SecondaryButton v-if="can.inviteMembers" @click="showInviteModal = true" class="w-full justify-center min-h-[44px]">
-                        Invite by Email
-                    </SecondaryButton>
+                    <PrimaryButton v-if="can.inviteMembers || can.manageUsers" @click="showAddMemberModal = true" class="w-full justify-center min-h-[44px]">
+                        Add Member
+                    </PrimaryButton>
                     <SecondaryButton v-if="can.manageJoinLinks" @click="showJoinLinkModal = true" class="w-full justify-center min-h-[44px]">
                         Create Join Link
                     </SecondaryButton>
@@ -881,46 +875,50 @@ const handleRefresh = () => {
             </div>
         </div>
 
-        <!-- Invite Modal -->
+        <!-- Add Member Modal -->
         <Teleport to="body">
-            <div v-if="showInviteModal" class="fixed inset-0 z-50">
+            <div v-if="showAddMemberModal" class="fixed inset-0 z-50">
                 <!-- Backdrop -->
-                <div class="fixed inset-0 bg-gray-500 bg-opacity-75" @click="showInviteModal = false"></div>
+                <div class="fixed inset-0 bg-gray-500 bg-opacity-75" @click="showAddMemberModal = false"></div>
 
                 <!-- Modal Content -->
                 <div class="fixed inset-0 z-10 overflow-y-auto">
                     <div class="flex min-h-screen items-center justify-center p-4">
                         <div class="bg-white rounded-lg shadow-xl max-w-md w-full p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
-                        <h3 class="text-lg font-medium text-gray-900 mb-4">Invite Member by Email</h3>
-                        <form @submit.prevent="sendInvitation">
+                        <h3 class="text-lg font-medium text-gray-900 mb-4">Add Member</h3>
+                        <p class="text-sm text-gray-600 mb-4">
+                            Enter the email address of the person you want to add. If they have a TIMS account, they'll be added immediately. Otherwise, we'll send them an invitation.
+                        </p>
+                        <form @submit.prevent="addMember">
                             <div class="space-y-4">
                                 <div>
                                     <InputLabel for="email" value="Email Address" />
-                                    <TextInput id="email" v-model="inviteForm.email" type="email" class="mt-1 block w-full min-h-[44px]" required />
-                                    <InputError :message="inviteForm.errors.email" class="mt-2" />
+                                    <TextInput id="email" v-model="addMemberForm.email" type="email" class="mt-1 block w-full min-h-[44px]" required />
+                                    <InputError :message="addMemberForm.errors.email" class="mt-2" />
                                 </div>
                                 <div>
                                     <InputLabel for="role" value="Role" />
-                                    <select id="role" v-model="inviteForm.role" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm min-h-[44px]">
+                                    <select id="role" v-model="addMemberForm.role" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm min-h-[44px]">
                                         <option value="admin">Admin</option>
                                         <option value="inventory_manager">Inventory Manager</option>
                                         <option value="member">Member</option>
                                     </select>
-                                    <InputError :message="inviteForm.errors.role" class="mt-2" />
+                                    <InputError :message="addMemberForm.errors.role" class="mt-2" />
                                 </div>
                                 <div>
                                     <InputLabel for="message" value="Custom Message (optional)" />
+                                    <p class="text-xs text-gray-500 mt-1 mb-2">This message will be included if an invitation email is sent.</p>
                                     <textarea
                                         id="message"
-                                        v-model="inviteForm.custom_message"
+                                        v-model="addMemberForm.custom_message"
                                         rows="3"
                                         class="mt-1 block w-full border-gray-300 rounded-md shadow-sm min-h-[88px]"
                                     ></textarea>
                                 </div>
                             </div>
                             <div class="mt-6 flex flex-col sm:flex-row justify-end gap-2 sm:gap-3">
-                                <SecondaryButton @click="showInviteModal = false" class="w-full sm:w-auto justify-center min-h-[44px]">Cancel</SecondaryButton>
-                                <PrimaryButton :disabled="inviteForm.processing" class="w-full sm:w-auto justify-center min-h-[44px]">Send Invitation</PrimaryButton>
+                                <SecondaryButton @click="showAddMemberModal = false" class="w-full sm:w-auto justify-center min-h-[44px]">Cancel</SecondaryButton>
+                                <PrimaryButton :disabled="addMemberForm.processing" class="w-full sm:w-auto justify-center min-h-[44px]">Add Member</PrimaryButton>
                             </div>
                         </form>
                         </div>

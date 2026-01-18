@@ -476,12 +476,11 @@ const helpContentMap: Record<string, HelpContent> = {
         description: 'Manage members, control access, and assign roles for your location.',
         sections: [
             {
-                title: 'User Invitation Methods',
-                content: 'Three ways to add members to your location - choose the right method for your situation:',
+                title: 'Adding Members to Your Location',
+                content: 'Two ways to add members to your location - choose the right method for your situation:',
                 items: [
+                    'Add Member: Enter an email address and assign a role. If the email exists in TIMS, the user is added immediately. If not, an invitation email is sent automatically. The system handles everything for you - no need to know if they have an account or not. Invitations expire in 7 days.',
                     'Create Join Link: Create a shareable URL or QR code that anyone can use to request access. Best for onboarding multiple people or sharing at events. You set expiration (1-365 days) and usage limits. Requests require admin approval.',
-                    'Invite by Email: Send a direct invitation to a specific email address. Best for inviting known individuals. Expires in 7 days. You assign the role when sending.',
-                    'Add Member: Adds a user that already exists in TIMS directly to your location without sending an invitation. Best for quickly adding existing users. You assign the role when adding. No expiration.',
                 ],
             },
             {
@@ -552,7 +551,7 @@ const helpContentMap: Record<string, HelpContent> = {
                 content: 'Tips for effective member management:',
                 items: [
                     'Start new members as "Member" role and promote them as they gain experience',
-                    'Use email invitations for trusted individuals who need immediate access',
+                    'Use "Add Member" for inviting specific individuals - the system automatically handles whether they need an invitation or can be added directly',
                     'Use join links with approval for open enrollment while maintaining control',
                     'Set appropriate expiration dates on join links (shorter for events, longer for ongoing use)',
                     'Regularly review the audit log to monitor member activity',
