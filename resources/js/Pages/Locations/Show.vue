@@ -170,15 +170,17 @@ watch(itemSearch, () => {
     applyTransactionFilters(false);
 });
 
-// Format date for display
+// Format date for display in user's local timezone
 function formatDate(dateString: string): string {
-    return new Date(dateString).toLocaleDateString('en-US', {
+    const date = new Date(dateString);
+    return new Intl.DateTimeFormat('en-US', {
+        year: 'numeric',
         month: 'short',
         day: 'numeric',
-        year: 'numeric',
         hour: 'numeric',
         minute: '2-digit',
-    });
+        hour12: true
+    }).format(date);
 }
 
 // Format transaction type for display

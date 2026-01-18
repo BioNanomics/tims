@@ -79,12 +79,14 @@ const props = defineProps<{
 }>();
 
 function formatDate(dateString: string): string {
-    return new Date(dateString).toLocaleDateString('en-US', {
+    const date = new Date(dateString);
+    return new Intl.DateTimeFormat('en-US', {
         month: 'short',
         day: 'numeric',
         hour: 'numeric',
         minute: '2-digit',
-    });
+        hour12: true
+    }).format(date);
 }
 
 function formatShortDate(dateString: string): string {

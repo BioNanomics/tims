@@ -252,13 +252,15 @@ const copyToClipboard = async (text: string, linkId: number) => {
 };
 
 const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('en-US', {
+    const date = new Date(dateString);
+    return new Intl.DateTimeFormat('en-US', {
+        year: 'numeric',
         month: 'short',
         day: 'numeric',
-        year: 'numeric',
-        hour: '2-digit',
+        hour: 'numeric',
         minute: '2-digit',
-    });
+        hour12: true
+    }).format(date);
 };
 
 // Handle pull-to-refresh

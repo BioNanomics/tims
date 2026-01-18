@@ -155,13 +155,15 @@ const returnCheckout = (checkoutId: number) => {
 };
 
 function formatDate(dateString: string): string {
-    return new Date(dateString).toLocaleDateString('en-US', {
+    const date = new Date(dateString);
+    return new Intl.DateTimeFormat('en-US', {
+        year: 'numeric',
         month: 'short',
         day: 'numeric',
-        year: 'numeric',
         hour: 'numeric',
         minute: '2-digit',
-    });
+        hour12: true
+    }).format(date);
 }
 
 const hasCustomFields = props.item.custom_field_values && Object.keys(props.item.custom_field_values).length > 0;
