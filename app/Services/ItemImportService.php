@@ -8,6 +8,7 @@ use App\Models\ItemHistory;
 use App\Models\ItemImportSession;
 use App\Models\Location;
 use App\Models\User;
+use App\Models\Vendor;
 use App\Services\UnicodeNormalizer;
 use App\Support\FractionParser;
 use Illuminate\Support\Facades\Storage;
@@ -70,6 +71,31 @@ class ItemImportService
         ],
         'categories' => [
             'label' => 'Categories',
+            'required' => false,
+            'type' => 'string',
+        ],
+        'vendor_name' => [
+            'label' => 'Vendor Name',
+            'required' => false,
+            'type' => 'string',
+        ],
+        'vendor_item_number' => [
+            'label' => 'Vendor Item Number',
+            'required' => false,
+            'type' => 'string',
+        ],
+        'vendor_sku' => [
+            'label' => 'Vendor SKU',
+            'required' => false,
+            'type' => 'string',
+        ],
+        'vendor_product_link' => [
+            'label' => 'Vendor Product Link',
+            'required' => false,
+            'type' => 'string',
+        ],
+        'vendor_preference' => [
+            'label' => 'Vendor Preference',
             'required' => false,
             'type' => 'string',
         ],
@@ -235,6 +261,11 @@ class ItemImportService
             'Sample notes', // notes
             'Shelf A1', // storage_location
             'Electronics, Lab Equipment', // categories
+            'Acme Corp', // vendor_name
+            'ACME-12345', // vendor_item_number
+            'SKU-VENDOR-001', // vendor_sku
+            'https://vendor.com/product/12345', // vendor_product_link
+            'preferred', // vendor_preference
         ];
 
         // Add empty values for custom fields
@@ -353,6 +384,30 @@ class ItemImportService
             'category' => 'categories',
             'item_categories' => 'categories',
             'item categories' => 'categories',
+            'vendor' => 'vendor_name',
+            'supplier' => 'vendor_name',
+            'supplier_name' => 'vendor_name',
+            'supplier name' => 'vendor_name',
+            'vendor_part_number' => 'vendor_item_number',
+            'vendor part number' => 'vendor_item_number',
+            'vendor_part_no' => 'vendor_item_number',
+            'supplier_item_number' => 'vendor_item_number',
+            'supplier item number' => 'vendor_item_number',
+            'vendor_part_sku' => 'vendor_sku',
+            'vendor part sku' => 'vendor_sku',
+            'supplier_sku' => 'vendor_sku',
+            'supplier sku' => 'vendor_sku',
+            'vendor_url' => 'vendor_product_link',
+            'vendor url' => 'vendor_product_link',
+            'product_url' => 'vendor_product_link',
+            'product url' => 'vendor_product_link',
+            'vendor_link' => 'vendor_product_link',
+            'vendor link' => 'vendor_product_link',
+            'supplier_link' => 'vendor_product_link',
+            'supplier link' => 'vendor_product_link',
+            'preference' => 'vendor_preference',
+            'vendor_status' => 'vendor_preference',
+            'vendor status' => 'vendor_preference',
         ];
 
         foreach ($aliases as $alias => $fieldKey) {
@@ -573,6 +628,9 @@ class ItemImportService
         // Category validation
         $errors = array_merge($errors, $this->validateCategories($mappedRow, $location));
 
+        // Vendor validation
+        $errors = array_merge($errors, $this->validateVendor($mappedRow, $location));
+
         return $errors;
     }
 
@@ -788,6 +846,64 @@ class ItemImportService
         // Add any errors found during parsing
         foreach ($result['errors'] as $error) {
             $errors[] = ['field' => 'categories', 'message' => $error];
+        }
+
+        return $errors;
+    }
+
+    /**
+     * Validate vendor fields - check vendor exists and validate dependencies.
+     */
+    protected function validateVendor(array $mappedRow, Location $location): array
+    {
+        $errors = [];
+
+        // Check if any vendor fields are present
+        $hasVendorName = isset($mappedRow['vendor_name']) && trim($mappedRow['vendor_name']) !== '';
+        $hasVendorItemNumber = isset($mappedRow['vendor_item_number']) && trim($mappedRow['vendor_item_number']) !== '';
+        $hasVendorSku = isset($mappedRow['vendor_sku']) && trim($mappedRow['vendor_sku']) !== '';
+        $hasVendorProductLink = isset($mappedRow['vendor_product_link']) && trim($mappedRow['vendor_product_link']) !== '';
+        $hasVendorPreference = isset($mappedRow['vendor_preference']) && trim($mappedRow['vendor_preference']) !== '';
+
+        $hasAnyVendorField = $hasVendorItemNumber || $hasVendorSku || $hasVendorProductLink || $hasVendorPreference;
+
+        // If any vendor field is provided, vendor_name is required
+        if ($hasAnyVendorField && !$hasVendorName) {
+            $errors[] = [
+                'field' => 'vendor_name',
+                'message' => 'Vendor Name is required when vendor fields are provided.',
+            ];
+            return $errors; // Return early since we can't validate vendor without a name
+        }
+
+        // If no vendor fields are present, validation passes
+        if (!$hasVendorName) {
+            return $errors;
+        }
+
+        // Validate vendor exists in location (case-insensitive)
+        $vendorName = trim($mappedRow['vendor_name']);
+        $vendor = Vendor::forLocation($location->id)
+            ->whereRaw('LOWER(name) = ?', [strtolower($vendorName)])
+            ->first();
+
+        if (!$vendor) {
+            $errors[] = [
+                'field' => 'vendor_name',
+                'message' => "Vendor '{$vendorName}' not found in this location. Please create the vendor first or use an existing vendor name.",
+            ];
+            return $errors; // Return early since vendor doesn't exist
+        }
+
+        // Validate vendor_preference if provided
+        if ($hasVendorPreference) {
+            $preference = strtolower(trim($mappedRow['vendor_preference']));
+            if (!in_array($preference, ['preferred', 'discouraged', ''])) {
+                $errors[] = [
+                    'field' => 'vendor_preference',
+                    'message' => "Vendor Preference must be either 'preferred' or 'discouraged'.",
+                ];
+            }
         }
 
         return $errors;
@@ -1543,6 +1659,9 @@ class ItemImportService
             }
         }
 
+        // Sync vendor if provided
+        $this->syncVendorAssociation($item, $mappedRow, $location);
+
         // Log the import
         ItemHistory::log(
             $item,
@@ -1586,6 +1705,9 @@ class ItemImportService
                 $item->categories()->sync([]);
             }
         }
+
+        // Sync vendor if provided
+        $this->syncVendorAssociation($item, $mappedRow, $item->location);
 
         // Calculate quantity change
         $quantityChange = null;
@@ -1800,6 +1922,54 @@ class ItemImportService
             'category_ids' => array_unique($categoryIds),
             'errors' => $errors,
         ];
+    }
+
+    /**
+     * Sync vendor association for an item from import data.
+     * Creates or updates the vendor association in the item_vendor pivot table.
+     *
+     * @param Item $item The item to associate with a vendor
+     * @param array $mappedRow The mapped row data
+     * @param Location $location The location for vendor lookup
+     */
+    protected function syncVendorAssociation(Item $item, array $mappedRow, Location $location): void
+    {
+        // Check if vendor_name is provided
+        if (!isset($mappedRow['vendor_name']) || trim($mappedRow['vendor_name']) === '') {
+            return; // No vendor to associate
+        }
+
+        // Find the vendor (case-insensitive)
+        $vendorName = trim($mappedRow['vendor_name']);
+        $vendor = Vendor::forLocation($location->id)
+            ->whereRaw('LOWER(name) = ?', [strtolower($vendorName)])
+            ->first();
+
+        if (!$vendor) {
+            // Vendor not found - this should have been caught by validation
+            // but we'll handle it gracefully here
+            return;
+        }
+
+        // Prepare pivot data
+        $pivotData = [
+            'item_number' => isset($mappedRow['vendor_item_number']) && trim($mappedRow['vendor_item_number']) !== ''
+                ? trim($mappedRow['vendor_item_number'])
+                : null,
+            'vendor_sku' => isset($mappedRow['vendor_sku']) && trim($mappedRow['vendor_sku']) !== ''
+                ? trim($mappedRow['vendor_sku'])
+                : null,
+            'product_link' => isset($mappedRow['vendor_product_link']) && trim($mappedRow['vendor_product_link']) !== ''
+                ? trim($mappedRow['vendor_product_link'])
+                : null,
+            'preference' => isset($mappedRow['vendor_preference']) && trim($mappedRow['vendor_preference']) !== ''
+                ? strtolower(trim($mappedRow['vendor_preference']))
+                : null,
+        ];
+
+        // Sync the vendor association (this will create or update)
+        // We only support one vendor per import row, so we sync with just this vendor
+        $item->vendors()->sync([$vendor->id => $pivotData]);
     }
 
     /**
