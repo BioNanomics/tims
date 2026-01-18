@@ -108,7 +108,10 @@ class ItemCheckoutController extends Controller
             ['checkout_id' => $checkout->id]
         );
 
-        return redirect()->route('locations.items.show', [$location, $item])
+        // Get returnUrl from request, fallback to show page
+        $returnUrl = $request->query('returnUrl', route('locations.items.show', [$location, $item]));
+
+        return redirect($returnUrl)
             ->with('success', 'Item checked out successfully.');
     }
 
@@ -149,7 +152,10 @@ class ItemCheckoutController extends Controller
             ['checkout_id' => $checkout->id]
         );
 
-        return redirect()->route('locations.items.show', [$location, $item])
+        // Get returnUrl from request, fallback to show page
+        $returnUrl = $request->query('returnUrl', route('locations.items.show', [$location, $item]));
+
+        return redirect($returnUrl)
             ->with('success', 'Item checked in successfully.');
     }
 
@@ -249,7 +255,10 @@ class ItemCheckoutController extends Controller
 
             DB::commit();
 
-            return redirect()->route('locations.items.show', [$location, $item])
+            // Get returnUrl from request, fallback to show page
+            $returnUrl = $request->query('returnUrl', route('locations.items.show', [$location, $item]));
+
+            return redirect($returnUrl)
                 ->with('success', 'Loan returned successfully.');
         } catch (\Exception $e) {
             DB::rollBack();

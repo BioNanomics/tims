@@ -123,7 +123,7 @@ const adjustForm = useForm({
 });
 
 const checkout = () => {
-    checkoutForm.post(route('locations.items.checkout', [props.location.id, props.item.id]), {
+    checkoutForm.post(route('locations.items.checkout', [props.location.id, props.item.id]) + `?returnUrl=${encodeURIComponent(props.returnUrl)}`, {
         onSuccess: () => {
             checkoutForm.reset();
             checkoutForm.confirm_overbook = false;
@@ -137,7 +137,7 @@ const confirmOverbookCheckout = () => {
 };
 
 const adjust = () => {
-    adjustForm.post(route('locations.items.adjust', [props.location.id, props.item.id]), {
+    adjustForm.post(route('locations.items.adjust', [props.location.id, props.item.id]) + `?returnUrl=${encodeURIComponent(props.returnUrl)}`, {
         onSuccess: () => {
             adjustForm.reset();
             adjustForm.confirm_negative = false;
@@ -151,7 +151,7 @@ const confirmNegativeAdjustment = () => {
 };
 
 const returnCheckout = (checkoutId: number) => {
-    router.post(route('locations.items.checkin', [props.location.id, props.item.id, checkoutId]));
+    router.post(route('locations.items.checkin', [props.location.id, props.item.id, checkoutId]) + `?returnUrl=${encodeURIComponent(props.returnUrl)}`);
 };
 
 function formatDate(dateString: string): string {

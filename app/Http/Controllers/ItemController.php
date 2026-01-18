@@ -979,7 +979,10 @@ class ItemController extends Controller
         // Check if item is low on stock and send notifications
         $item->checkAndNotifyLowStock();
 
-        return redirect()->route('locations.items.show', [$location, $item])
+        // Get returnUrl from request, fallback to show page
+        $returnUrl = $request->query('returnUrl', route('locations.items.show', [$location, $item]));
+
+        return redirect($returnUrl)
             ->with('success', 'Quantity adjusted successfully.');
     }
 
