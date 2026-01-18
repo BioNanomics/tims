@@ -2,9 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Item;
+use App\Models\ItemHistory;
 use App\Models\Location;
+use App\Models\Transfer;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -87,13 +92,22 @@ class LocationController extends Controller
     /**
      * Display the specified location.
      */
-    public function show(Location $location): Response
+    public function show(Request $request, Location $location): Response
     {
         Gate::authorize('view', $location);
 
         $user = auth()->user();
         $userRole = $location->getUserRole($user);
         $isGlobalAdmin = $user->isAdmin();
+
+        // Check if user can view transaction history (inventory_manager+ role or global admin)
+        $canViewTransactionHistory = $isGlobalAdmin || $location->userHasRole($user, 'inventory_manager');
+
+        // Load transaction history only for users with inventory_manager+ role
+        $transactionHistory = null;
+        if ($canViewTransactionHistory) {
+            $transactionHistory = $this->getTransactionHistory($request, $location);
+        }
 
         return Inertia::render('Locations/Show', [
             'location' => [
@@ -118,7 +132,10 @@ class LocationController extends Controller
                 'viewTransfers' => $isGlobalAdmin || Gate::allows('viewTransfers', $location),
                 'viewTrustRelationships' => $isGlobalAdmin || Gate::allows('viewTrustRelationships', $location),
                 'manageStorageLocations' => $isGlobalAdmin || Gate::allows('manageStorageLocations', $location),
+                'viewTransactionHistory' => $canViewTransactionHistory,
             ],
+            'transactionHistory' => $transactionHistory,
+            'transactionFilters' => $canViewTransactionHistory ? $request->only(['date_from', 'date_to', 'transaction_type', 'item_search', 'user_id']) : null,
         ]);
     }
 
@@ -179,5 +196,133 @@ class LocationController extends Controller
 
         return redirect()->route('locations.index')
             ->with('success', 'Location deleted successfully.');
+    }
+
+    /**
+     * Get transaction history for a location.
+     * Aggregates data from item_history and transfers tables.
+     */
+    private function getTransactionHistory(Request $request, Location $location)
+    {
+        // Build a union query to combine item history and transfer events
+        $itemHistoryQuery = ItemHistory::query()
+            ->where('location_id', $location->id)
+            ->select([
+                'id',
+                DB::raw("'item_history' as source_type"),
+                'item_id',
+                DB::raw('NULL as transfer_id'),
+                'event_type as transaction_type',
+                'user_id',
+                'quantity_change',
+                'notes as details',
+                'created_at',
+            ]);
+
+        // Apply filters to item history
+        if ($request->filled('date_from')) {
+            $itemHistoryQuery->where('created_at', '>=', $request->input('date_from') . ' 00:00:00');
+        }
+        if ($request->filled('date_to')) {
+            $itemHistoryQuery->where('created_at', '<=', $request->input('date_to') . ' 23:59:59');
+        }
+        if ($request->filled('transaction_type')) {
+            $type = $request->input('transaction_type');
+            if ($type === 'stock_adjustments') {
+                $itemHistoryQuery->where('event_type', 'stock_adjustment');
+            } elseif ($type === 'checkouts') {
+                $itemHistoryQuery->whereIn('event_type', ['checkout', 'checkin']);
+            }
+        }
+        if ($request->filled('item_search')) {
+            $itemHistoryQuery->whereHas('item', function ($q) use ($request) {
+                $q->where('name', 'like', '%' . $request->input('item_search') . '%');
+            });
+        }
+        if ($request->filled('user_id')) {
+            $itemHistoryQuery->where('user_id', $request->input('user_id'));
+        }
+
+        // Build transfer query - get transfers involving this location
+        $transferQuery = Transfer::query()
+            ->where(function ($q) use ($location) {
+                $q->where('source_location_id', $location->id)
+                  ->orWhere('destination_location_id', $location->id);
+            })
+            ->whereHas('transferItems') // Only transfers with items
+            ->select([
+                'id',
+                DB::raw("'transfer' as source_type"),
+                DB::raw('NULL as item_id'),
+                'id as transfer_id',
+                DB::raw("CASE
+                    WHEN source_location_id = {$location->id} THEN 'transfer_out'
+                    ELSE 'transfer_in'
+                END as transaction_type"),
+                'requested_by_user_id as user_id',
+                DB::raw('NULL as quantity_change'),
+                'notes as details',
+                'created_at',
+            ]);
+
+        // Apply filters to transfers
+        if ($request->filled('date_from')) {
+            $transferQuery->where('created_at', '>=', $request->input('date_from') . ' 00:00:00');
+        }
+        if ($request->filled('date_to')) {
+            $transferQuery->where('created_at', '<=', $request->input('date_to') . ' 23:59:59');
+        }
+        if ($request->filled('transaction_type')) {
+            $type = $request->input('transaction_type');
+            if ($type === 'transfers') {
+                // Keep all transfers
+            } else {
+                // Exclude transfers if filtering for other types
+                $transferQuery->whereRaw('1 = 0');
+            }
+        }
+        if ($request->filled('user_id')) {
+            $transferQuery->where('requested_by_user_id', $request->input('user_id'));
+        }
+
+        // Combine queries using union
+        $combinedQuery = $itemHistoryQuery->union($transferQuery);
+
+        // Wrap in a subquery to enable ordering and pagination
+        $transactions = DB::table(DB::raw("({$combinedQuery->toSql()}) as transactions"))
+            ->mergeBindings($combinedQuery->getQuery())
+            ->orderBy('created_at', 'desc')
+            ->paginate(20)
+            ->withQueryString();
+
+        // Load related data for each transaction
+        $transactions->getCollection()->transform(function ($transaction) {
+            if ($transaction->source_type === 'item_history') {
+                $history = ItemHistory::with(['item:id,name', 'user:id,name'])
+                    ->find($transaction->id);
+                if ($history) {
+                    $transaction->item = $history->item;
+                    $transaction->user = $history->user;
+                }
+            } elseif ($transaction->source_type === 'transfer') {
+                $transfer = Transfer::with([
+                    'transferItems.sourceItem:id,name',
+                    'transferItems.destinationItem:id,name',
+                    'requestedBy:id,name',
+                    'sourceLocation:id,name',
+                    'destinationLocation:id,name',
+                ])
+                ->find($transaction->transfer_id);
+                if ($transfer) {
+                    $transaction->transfer = $transfer;
+                    $transaction->user = $transfer->requestedBy;
+                    // For transfers, we'll show the first item or a summary
+                    $transaction->item = $transfer->transferItems->first()?->sourceItem;
+                }
+            }
+            return $transaction;
+        });
+
+        return $transactions;
     }
 }

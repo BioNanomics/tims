@@ -5,7 +5,7 @@ import BackButton from '@/Components/BackButton.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import { formatPhoneForDisplay, formatPhoneForTel } from '@/Utils/phoneUtils';
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 
 interface Location {
     id: number;
@@ -38,6 +38,37 @@ interface Can {
     viewTransfers: boolean;
     viewTrustRelationships: boolean;
     manageStorageLocations: boolean;
+    viewTransactionHistory: boolean;
+}
+
+interface TransactionHistoryEntry {
+    id: number;
+    source_type: 'item_history' | 'transfer';
+    transaction_type: string;
+    created_at: string;
+    quantity_change: number | null;
+    details: string | null;
+    item: { id: number; name: string } | null;
+    user: { id: number; name: string } | null;
+    transfer?: {
+        id: number;
+        source_location: { id: number; name: string } | null;
+        destination_location: { id: number; name: string } | null;
+        transfer_items: Array<{
+            source_item: { id: number; name: string } | null;
+            destination_item: { id: number; name: string } | null;
+            quantity: number;
+        }>;
+    };
+}
+
+interface PaginatedTransactionHistory {
+    data: TransactionHistoryEntry[];
+    current_page: number;
+    last_page: number;
+    per_page: number;
+    total: number;
+    links: { url: string | null; label: string; active: boolean }[];
 }
 
 const props = defineProps<{
@@ -46,6 +77,14 @@ const props = defineProps<{
     userRole: string;
     isGlobalAdmin: boolean;
     can: Can;
+    transactionHistory: PaginatedTransactionHistory | null;
+    transactionFilters: {
+        date_from?: string;
+        date_to?: string;
+        transaction_type?: string;
+        item_search?: string;
+        user_id?: number;
+    } | null;
 }>();
 
 const roleLabels: Record<string, string> = {
@@ -84,6 +123,155 @@ const hasLocationDetails = computed(() => {
 const hasSettingsAccess = computed(() => {
     return props.can.manageUsers || props.can.manageCategories || props.can.viewTrustRelationships || props.can.manageStorageLocations || props.can.update;
 });
+
+// Transaction History Filters
+const dateFrom = ref(props.transactionFilters?.date_from || '');
+const dateTo = ref(props.transactionFilters?.date_to || '');
+const transactionType = ref(props.transactionFilters?.transaction_type || '');
+const itemSearch = ref(props.transactionFilters?.item_search || '');
+const userId = ref(props.transactionFilters?.user_id || '');
+
+// Debounce timer for search
+let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+// Apply transaction filters
+const applyTransactionFilters = (immediate = false) => {
+    if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+
+    const doApply = () => {
+        const params: Record<string, any> = {};
+        if (dateFrom.value) params.date_from = dateFrom.value;
+        if (dateTo.value) params.date_to = dateTo.value;
+        if (transactionType.value) params.transaction_type = transactionType.value;
+        if (itemSearch.value.trim()) params.item_search = itemSearch.value.trim();
+        if (userId.value) params.user_id = userId.value;
+
+        router.get(route('locations.show', props.location.id), params, {
+            preserveScroll: true,
+            preserveState: true,
+            replace: true,
+            only: ['transactionHistory', 'transactionFilters'],
+        });
+    };
+
+    if (immediate) {
+        doApply();
+    } else {
+        searchDebounceTimer = setTimeout(doApply, 500);
+    }
+};
+
+// Watch filters
+watch([dateFrom, dateTo, transactionType, userId], () => {
+    applyTransactionFilters(true);
+});
+
+watch(itemSearch, () => {
+    applyTransactionFilters(false);
+});
+
+// Format date for display
+function formatDate(dateString: string): string {
+    return new Date(dateString).toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+    });
+}
+
+// Format transaction type for display
+function formatTransactionType(type: string): string {
+    const typeMap: Record<string, string> = {
+        'stock_adjustment': 'Stock Adjustment',
+        'checkout': 'Checkout',
+        'checkin': 'Check-in',
+        'transfer_out': 'Transfer Out',
+        'transfer_in': 'Transfer In',
+        'created': 'Created',
+        'updated': 'Updated',
+        'deleted': 'Deleted',
+        'transferred': 'Transferred',
+        'merged': 'Merged',
+        'loan_returned': 'Loan Returned',
+        'imported': 'Imported',
+    };
+    return typeMap[type] || type.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+}
+
+// Get CSS class for transaction type badge
+function getTransactionTypeClass(type: string): string {
+    const positiveTypes = ['checkin', 'transfer_in', 'created', 'imported', 'loan_returned'];
+    const negativeTypes = ['checkout', 'transfer_out', 'deleted'];
+    const neutralTypes = ['stock_adjustment', 'updated', 'transferred', 'merged'];
+
+    if (positiveTypes.includes(type)) {
+        return 'bg-green-100 text-green-800';
+    }
+    if (negativeTypes.includes(type)) {
+        return 'bg-red-100 text-red-800';
+    }
+    if (neutralTypes.includes(type)) {
+        return 'bg-blue-100 text-blue-800';
+    }
+    return 'bg-gray-100 text-gray-800';
+}
+
+// Format quantity change with + or - sign
+function formatQuantityChange(change: number | null): string {
+    if (change === null || change === 0) return '—';
+    return change > 0 ? `+${change}` : `${change}`;
+}
+
+// Get color class for quantity change
+function getQuantityChangeClass(change: number | null): string {
+    if (change === null || change === 0) return 'text-gray-500';
+    return change > 0 ? 'text-green-600' : 'text-red-600';
+}
+
+// Check if a transaction row is clickable
+function isRowClickable(entry: TransactionHistoryEntry): boolean {
+    // Transfer transactions are clickable if we have a transfer ID
+    if (entry.transaction_type === 'transfer_in' || entry.transaction_type === 'transfer_out') {
+        return entry.transfer?.id !== undefined;
+    }
+
+    // Item-related transactions are clickable if we have an item ID
+    return entry.item?.id !== undefined;
+}
+
+// Get navigation URL for a transaction row
+function getRowNavigationUrl(entry: TransactionHistoryEntry): string | null {
+    // Transfer transactions navigate to transfer show page
+    if (entry.transaction_type === 'transfer_in' || entry.transaction_type === 'transfer_out') {
+        if (entry.transfer?.id) {
+            return route('locations.transfers.show', [props.location.id, entry.transfer.id]);
+        }
+        return null;
+    }
+
+    // Item-related transactions navigate to item show page
+    if (entry.item?.id) {
+        return route('locations.items.show', [props.location.id, entry.item.id]);
+    }
+
+    return null;
+}
+
+// Handle row click with link prevention
+function handleRowClick(entry: TransactionHistoryEntry, event: MouseEvent): void {
+    // Don't navigate if clicking on a link or if the row isn't clickable
+    const target = event.target as HTMLElement;
+    if (target.tagName === 'A' || target.closest('a')) {
+        return;
+    }
+
+    const url = getRowNavigationUrl(entry);
+    if (url) {
+        router.visit(url);
+    }
+}
 </script>
 
 <template>
@@ -272,6 +460,252 @@ const hasSettingsAccess = computed(() => {
                                 </svg>
                                 <span class="text-sm font-medium text-gray-900">Storage Locations</span>
                             </Link>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Transaction History - Only visible to inventory_manager+ roles -->
+                <div v-if="can.viewTransactionHistory" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div class="p-6">
+                        <h3 class="text-lg font-medium text-gray-900 mb-4">Recent Activity</h3>
+
+                        <!-- Filters -->
+                        <div class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+                            <div>
+                                <label for="date_from" class="block text-sm font-medium text-gray-700 mb-1">From Date</label>
+                                <input
+                                    id="date_from"
+                                    v-model="dateFrom"
+                                    type="date"
+                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
+                                />
+                            </div>
+                            <div>
+                                <label for="date_to" class="block text-sm font-medium text-gray-700 mb-1">To Date</label>
+                                <input
+                                    id="date_to"
+                                    v-model="dateTo"
+                                    type="date"
+                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
+                                />
+                            </div>
+                            <div>
+                                <label for="transaction_type" class="block text-sm font-medium text-gray-700 mb-1">Type</label>
+                                <select
+                                    id="transaction_type"
+                                    v-model="transactionType"
+                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
+                                >
+                                    <option value="">All Types</option>
+                                    <option value="stock_adjustments">Stock Adjustments</option>
+                                    <option value="transfers">Transfers</option>
+                                    <option value="checkouts">Checkouts/Check-ins</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="item_search" class="block text-sm font-medium text-gray-700 mb-1">Item</label>
+                                <input
+                                    id="item_search"
+                                    v-model="itemSearch"
+                                    type="text"
+                                    placeholder="Search items..."
+                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
+                                />
+                            </div>
+                            <div class="flex items-end">
+                                <button
+                                    @click="dateFrom = ''; dateTo = ''; transactionType = ''; itemSearch = ''; userId = '';"
+                                    class="w-full px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+                                >
+                                    Clear Filters
+                                </button>
+                            </div>
+                        </div>
+
+                        <div v-if="!transactionHistory || transactionHistory.data.length === 0" class="text-sm text-gray-500">
+                            No transaction history available.
+                        </div>
+
+                        <div v-else>
+                            <!-- Desktop Table View (hidden on mobile) -->
+                            <div class="hidden md:block overflow-x-auto">
+                                <table class="min-w-full divide-y divide-gray-200">
+                                    <thead class="bg-gray-50">
+                                        <tr>
+                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date/Time</th>
+                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Type</th>
+                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Item</th>
+                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">User</th>
+                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Quantity</th>
+                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Details</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="bg-white divide-y divide-gray-200">
+                                        <tr
+                                            v-for="entry in transactionHistory.data"
+                                            :key="`${entry.source_type}-${entry.id}`"
+                                            @click="handleRowClick(entry, $event)"
+                                            :class="[
+                                                isRowClickable(entry) ? 'cursor-pointer hover:bg-gray-50 transition-colors' : ''
+                                            ]"
+                                        >
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                                {{ formatDate(entry.created_at) }}
+                                            </td>
+                                            <td class="px-6 py-4 whitespace-nowrap">
+                                                <span
+                                                    class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium"
+                                                    :class="getTransactionTypeClass(entry.transaction_type)"
+                                                >
+                                                    {{ formatTransactionType(entry.transaction_type) }}
+                                                </span>
+                                            </td>
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                                                <Link
+                                                    v-if="entry.item"
+                                                    :href="route('locations.items.show', [location.id, entry.item.id])"
+                                                    class="text-indigo-600 hover:text-indigo-900"
+                                                >
+                                                    {{ entry.item.name }}
+                                                </Link>
+                                                <span v-else-if="entry.transfer && entry.transfer.transfer_items.length > 1">
+                                                    Multiple items ({{ entry.transfer.transfer_items.length }})
+                                                </span>
+                                                <span v-else>—</span>
+                                            </td>
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                                                {{ entry.user?.name || '—' }}
+                                            </td>
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm font-medium" :class="getQuantityChangeClass(entry.quantity_change)">
+                                                <span v-if="entry.source_type === 'item_history'">
+                                                    {{ formatQuantityChange(entry.quantity_change) }}
+                                                </span>
+                                                <span v-else-if="entry.transfer">
+                                                    {{ entry.transfer.transfer_items.reduce((sum, item) => sum + item.quantity, 0) }}
+                                                </span>
+                                                <span v-else>—</span>
+                                            </td>
+                                            <td class="px-6 py-4 text-sm text-gray-500 max-w-xs truncate" :title="entry.details || ''">
+                                                <span v-if="entry.source_type === 'transfer' && entry.transfer">
+                                                    <span v-if="entry.transaction_type === 'transfer_out'">
+                                                        To: {{ entry.transfer.destination_location?.name || 'Unknown' }}
+                                                    </span>
+                                                    <span v-else>
+                                                        From: {{ entry.transfer.source_location?.name || 'Unknown' }}
+                                                    </span>
+                                                </span>
+                                                <span v-else>
+                                                    {{ entry.details || '—' }}
+                                                </span>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <!-- Mobile Card View (visible only on mobile) -->
+                            <div class="md:hidden space-y-4">
+                                <div
+                                    v-for="entry in transactionHistory.data"
+                                    :key="`${entry.source_type}-${entry.id}`"
+                                    @click="handleRowClick(entry, $event)"
+                                    :class="[
+                                        'bg-white border border-gray-200 rounded-lg p-4',
+                                        isRowClickable(entry) ? 'cursor-pointer hover:bg-gray-50 hover:border-gray-300 transition-colors' : ''
+                                    ]"
+                                >
+                                    <!-- Date and Type -->
+                                    <div class="flex items-start justify-between mb-3">
+                                        <div>
+                                            <p class="text-xs text-gray-500">{{ formatDate(entry.created_at) }}</p>
+                                            <span
+                                                class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium mt-1"
+                                                :class="getTransactionTypeClass(entry.transaction_type)"
+                                            >
+                                                {{ formatTransactionType(entry.transaction_type) }}
+                                            </span>
+                                        </div>
+                                        <div class="text-right">
+                                            <span class="text-xs text-gray-500">Quantity</span>
+                                            <p class="text-sm font-medium" :class="getQuantityChangeClass(entry.quantity_change)">
+                                                <span v-if="entry.source_type === 'item_history'">
+                                                    {{ formatQuantityChange(entry.quantity_change) }}
+                                                </span>
+                                                <span v-else-if="entry.transfer">
+                                                    {{ entry.transfer.transfer_items.reduce((sum, item) => sum + item.quantity, 0) }}
+                                                </span>
+                                                <span v-else>—</span>
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    <!-- Item -->
+                                    <div class="mb-2">
+                                        <span class="text-xs text-gray-500">Item:</span>
+                                        <Link
+                                            v-if="entry.item"
+                                            :href="route('locations.items.show', [location.id, entry.item.id])"
+                                            class="block text-sm font-medium text-indigo-600 hover:text-indigo-900"
+                                        >
+                                            {{ entry.item.name }}
+                                        </Link>
+                                        <span v-else-if="entry.transfer && entry.transfer.transfer_items.length > 1" class="block text-sm text-gray-900">
+                                            Multiple items ({{ entry.transfer.transfer_items.length }})
+                                        </span>
+                                        <span v-else class="block text-sm text-gray-500">—</span>
+                                    </div>
+
+                                    <!-- User -->
+                                    <div class="mb-2">
+                                        <span class="text-xs text-gray-500">User:</span>
+                                        <p class="text-sm text-gray-900">{{ entry.user?.name || '—' }}</p>
+                                    </div>
+
+                                    <!-- Details -->
+                                    <div>
+                                        <span class="text-xs text-gray-500">Details:</span>
+                                        <p class="text-sm text-gray-900">
+                                            <span v-if="entry.source_type === 'transfer' && entry.transfer">
+                                                <span v-if="entry.transaction_type === 'transfer_out'">
+                                                    To: {{ entry.transfer.destination_location?.name || 'Unknown' }}
+                                                </span>
+                                                <span v-else>
+                                                    From: {{ entry.transfer.source_location?.name || 'Unknown' }}
+                                                </span>
+                                            </span>
+                                            <span v-else>
+                                                {{ entry.details || '—' }}
+                                            </span>
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Pagination -->
+                            <div v-if="transactionHistory.last_page > 1" class="mt-4 flex items-center justify-between border-t border-gray-200 pt-4">
+                                <div class="text-sm text-gray-700">
+                                    Showing {{ (transactionHistory.current_page - 1) * transactionHistory.per_page + 1 }} to
+                                    {{ Math.min(transactionHistory.current_page * transactionHistory.per_page, transactionHistory.total) }} of
+                                    {{ transactionHistory.total }} entries
+                                </div>
+                                <div class="flex gap-1">
+                                    <template v-for="link in transactionHistory.links" :key="link.label">
+                                        <Link
+                                            v-if="link.url"
+                                            :href="link.url"
+                                            class="px-3 py-1 text-sm border rounded"
+                                            :class="link.active ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'"
+                                            v-html="link.label"
+                                            preserve-scroll
+                                        />
+                                        <span
+                                            v-else
+                                            class="px-3 py-1 text-sm border rounded bg-gray-100 text-gray-400 border-gray-300"
+                                            v-html="link.label"
+                                        />
+                                    </template>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
