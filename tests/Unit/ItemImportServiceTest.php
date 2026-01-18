@@ -45,7 +45,7 @@ class ItemImportServiceTest extends TestCase
         $this->assertArrayHasKey('storage_location', $fields);
 
         $this->assertTrue($fields['name']['required']);
-        $this->assertTrue($fields['quantity_on_hand']['required']);
+        $this->assertFalse($fields['quantity_on_hand']['required']); // Not required in UI (conditional validation in backend)
         $this->assertFalse($fields['sku']['required']);
     }
 
@@ -356,6 +356,89 @@ class ItemImportServiceTest extends TestCase
         $this->assertEquals(0, $result['summary']['valid']);
         $this->assertEquals('quantity_on_hand', $result['invalid_rows'][0]['errors'][0]['field']);
         $this->assertStringContainsString('non-negative integer', $result['invalid_rows'][0]['errors'][0]['message']);
+    }
+
+    public function test_validates_missing_quantity_for_new_item(): void
+    {
+        // New item without quantity should fail validation
+        $rows = [
+            ['Name' => 'New Item', 'SKU' => 'NEW-SKU-001', 'Price' => '19.99'],
+        ];
+        $mappings = [
+            'Name' => 'name',
+            'SKU' => 'sku',
+            'Price' => 'price',
+        ];
+
+        $result = $this->service->validateData($rows, $mappings, $this->location);
+
+        $this->assertEquals(0, $result['summary']['valid']);
+        $this->assertEquals(1, $result['summary']['invalid']);
+        $this->assertEquals('quantity_on_hand', $result['invalid_rows'][0]['errors'][0]['field']);
+        $this->assertStringContainsString('Quantity is required for new items', $result['invalid_rows'][0]['errors'][0]['message']);
+    }
+
+    public function test_allows_missing_quantity_for_existing_item_update(): void
+    {
+        // Create an existing item
+        $existingItem = Item::create([
+            'location_id' => $this->location->id,
+            'name' => 'Existing Widget',
+            'sku' => 'WIDGET-001',
+            'quantity_on_hand' => 50,
+            'price' => 19.99,
+        ]);
+
+        // Update without quantity should pass validation
+        $rows = [
+            ['Name' => 'Existing Widget', 'SKU' => 'WIDGET-001', 'Price' => '24.99'],
+        ];
+        $mappings = [
+            'Name' => 'name',
+            'SKU' => 'sku',
+            'Price' => 'price',
+        ];
+
+        $result = $this->service->validateData($rows, $mappings, $this->location);
+
+        $this->assertEquals(1, $result['summary']['valid']);
+        $this->assertEquals(0, $result['summary']['invalid']);
+    }
+
+    public function test_update_without_quantity_preserves_existing_quantity(): void
+    {
+        // Create an existing item
+        $existingItem = Item::create([
+            'location_id' => $this->location->id,
+            'name' => 'Test Widget',
+            'sku' => 'TEST-WIDGET-001',
+            'quantity_on_hand' => 75,
+            'price' => 29.99,
+        ]);
+
+        // Import update without quantity
+        $validRows = [
+            [
+                'row_index' => 0,
+                'original' => ['Name' => 'Test Widget', 'SKU' => 'TEST-WIDGET-001', 'Price' => '34.99'],
+                'mapped' => [
+                    'name' => 'Test Widget',
+                    'sku' => 'TEST-WIDGET-001',
+                    'price' => '34.99',
+                    // Note: quantity_on_hand is intentionally omitted
+                ],
+            ],
+        ];
+
+        $results = $this->service->executeImport($validRows, [], $this->location, $this->user);
+
+        $this->assertEquals(0, $results['created']);
+        $this->assertEquals(1, $results['updated']);
+
+        // Verify quantity was preserved
+        $existingItem->refresh();
+        $this->assertEquals(75, $existingItem->quantity_on_hand); // Should remain unchanged
+        $this->assertEquals(34.99, $existingItem->price); // Should be updated
     }
 
     public function test_validates_invalid_price(): void

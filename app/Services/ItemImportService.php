@@ -46,7 +46,7 @@ class ItemImportService
         ],
         'quantity_on_hand' => [
             'label' => 'Quantity',
-            'required' => true,
+            'required' => false, // Required for new items, optional for updates (preserves existing value)
             'type' => 'integer',
         ],
         'restock_threshold' => [
@@ -539,12 +539,15 @@ class ItemImportService
         $invalidRows = [];
         $existingSkus = $this->getExistingSkus($location);
 
+        // Load existing items for conditional validation
+        $existingItems = $this->loadExistingItems($location);
+
         // Track SKUs within import file for duplicate detection
         $importSkus = [];
 
         foreach ($rows as $rowIndex => $row) {
             $mappedRow = $this->mapRowToFields($row, $mappings);
-            $errors = $this->validateRow($mappedRow, $rowIndex, $existingSkus, $importSkus, $location);
+            $errors = $this->validateRow($mappedRow, $rowIndex, $existingSkus, $importSkus, $location, $existingItems);
 
             if (empty($errors)) {
                 $validRows[] = [
@@ -609,12 +612,13 @@ class ItemImportService
         int $rowIndex,
         array $existingSkus,
         array $importSkus,
-        Location $location
+        Location $location,
+        array $existingItems
     ): array {
         $errors = [];
 
-        // Required field validation
-        $errors = array_merge($errors, $this->validateRequiredFields($mappedRow));
+        // Required field validation (with conditional quantity requirement)
+        $errors = array_merge($errors, $this->validateRequiredFields($mappedRow, $existingItems));
 
         // Type validation
         $errors = array_merge($errors, $this->validateFieldTypes($mappedRow));
@@ -636,20 +640,30 @@ class ItemImportService
 
     /**
      * Validate required fields are present and non-empty.
+     *
+     * Note: quantity_on_hand is conditionally required:
+     * - Required for new items (no existing match found)
+     * - Optional for updates (existing item found) - preserves existing quantity if not provided
      */
-    protected function validateRequiredFields(array $mappedRow): array
+    protected function validateRequiredFields(array $mappedRow, array $existingItems): array
     {
         $errors = [];
 
-        // Name is required
+        // Name is always required
         if (empty($mappedRow['name'])) {
             $errors[] = ['field' => 'name', 'message' => 'Name is required.'];
         }
 
-        // Quantity is required
-        if (!isset($mappedRow['quantity_on_hand']) || $mappedRow['quantity_on_hand'] === '') {
-            $errors[] = ['field' => 'quantity_on_hand', 'message' => 'Quantity is required.'];
+        // Quantity is conditionally required based on whether this is a new item or update
+        $isUpdate = $this->findExistingItem($mappedRow, $existingItems) !== null;
+
+        if (!$isUpdate) {
+            // For new items, quantity is required
+            if (!isset($mappedRow['quantity_on_hand']) || $mappedRow['quantity_on_hand'] === '') {
+                $errors[] = ['field' => 'quantity_on_hand', 'message' => 'Quantity is required for new items.'];
+            }
         }
+        // For updates, quantity is optional - if not provided, existing quantity will be preserved
 
         return $errors;
     }
