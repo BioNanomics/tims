@@ -7,6 +7,8 @@ import PullToRefresh from '@/Components/PullToRefresh.vue';
 interface TransferItem {
     id: number;
     quantity: number;
+    quantity_approved?: number | null;
+    transfer_type: string;
     source_item: { name: string; price: number | null } | null;
 }
 
@@ -21,6 +23,10 @@ interface Transfer {
     created_at: string;
     quantity_requested: number;
     quantity_approved: number | null;
+    // Charge amount fields
+    charge_amount?: number | null;
+    override_charge_amount?: number | null;
+    calculated_charge_amount?: number | null;
     // Price override fields
     awaiting_price_override_approval?: boolean;
     price_overridden?: boolean;
@@ -42,9 +48,33 @@ function getTotalQuantity(transfer: Transfer): number {
 }
 
 function getTransferValue(transfer: Transfer): number {
+    // Match backend logic: getEffectiveChargeAmount() method
+    // Priority: charge_amount > override_charge_amount > calculated_charge_amount > calculate from items
+
+    // First priority: final charge_amount (set after price approval or confirmation)
+    if (transfer.charge_amount !== null && transfer.charge_amount !== undefined) {
+        return transfer.charge_amount;
+    }
+
+    // Second priority: override amount if price was overridden
+    if (transfer.price_overridden && transfer.override_charge_amount !== null && transfer.override_charge_amount !== undefined) {
+        return transfer.override_charge_amount;
+    }
+
+    // Third priority: calculated amount
+    if (transfer.calculated_charge_amount !== null && transfer.calculated_charge_amount !== undefined) {
+        return transfer.calculated_charge_amount;
+    }
+
+    // Fourth priority: calculate from items (matching calculateTotalValue() method)
     let total = 0;
-    const quantity = transfer.quantity_approved ?? transfer.quantity_requested;
     for (const item of transfer.transfer_items ?? []) {
+        // Skip loan items - they are not charged since they will be returned
+        if (item.transfer_type === 'loan') {
+            continue;
+        }
+        // Use item-level quantity, not transfer-level quantity
+        const quantity = item.quantity_approved ?? item.quantity;
         const price = item.source_item?.price ?? 0;
         total += price * quantity;
     }

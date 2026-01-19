@@ -1277,7 +1277,8 @@ class TransferController extends Controller
                     continue;
                 }
                 $itemPrice = $transferItem->sourceItem?->price ?? 0;
-                $quantity = $transfer->quantity_approved ?? $transfer->quantity_requested;
+                // Use item-level quantity, not transfer-level quantity
+                $quantity = $transferItem->quantity_approved ?? $transferItem->quantity;
                 $transferValue += $itemPrice * $quantity;
             }
         }
