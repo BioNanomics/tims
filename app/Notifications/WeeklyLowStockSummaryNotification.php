@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Models\Item;
 use App\Models\Location;
 use App\Models\NotificationPreference;
 use App\Notifications\Concerns\HandlesNotificationFailures;
@@ -9,23 +10,43 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
+use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Collection;
 
 class WeeklyLowStockSummaryNotification extends Notification implements ShouldQueue
 {
-    use Queueable, HandlesNotificationFailures;
+    use Queueable, HandlesNotificationFailures, SerializesModels;
 
     /**
      * Create a new notification instance.
      *
-     * @param Location $location The location for this summary
-     * @param Collection $lowStockItems Collection of items that are low on stock
+     * Memory optimization: Store only IDs instead of full Collection to reduce
+     * serialized queue payload size and prevent memory leaks.
+     *
+     * @param int $locationId The location ID for this summary
+     * @param array $itemIds Array of item IDs that are low on stock
      */
     public function __construct(
-        public Location $location,
-        public Collection $lowStockItems
+        public int $locationId,
+        public array $itemIds
     ) {
         //
+    }
+
+    /**
+     * Get the location instance (lazy loaded when needed).
+     */
+    protected function getLocation(): Location
+    {
+        return Location::findOrFail($this->locationId);
+    }
+
+    /**
+     * Get the low stock items (lazy loaded when needed).
+     */
+    protected function getLowStockItems(): Collection
+    {
+        return Item::whereIn('id', $this->itemIds)->get();
     }
 
     /**
@@ -35,13 +56,14 @@ class WeeklyLowStockSummaryNotification extends Notification implements ShouldQu
      */
     public function via(object $notifiable): array
     {
+        $location = $this->getLocation();
         $channels = [];
 
-        if (NotificationPreference::shouldNotify($notifiable, 'low_stock', $this->location, 'in_app')) {
+        if (NotificationPreference::shouldNotify($notifiable, 'low_stock', $location, 'in_app')) {
             $channels[] = 'database';
         }
 
-        if (NotificationPreference::shouldNotify($notifiable, 'low_stock', $this->location, 'email')) {
+        if (NotificationPreference::shouldNotify($notifiable, 'low_stock', $location, 'email')) {
             $channels[] = 'mail';
         }
 
@@ -53,23 +75,26 @@ class WeeklyLowStockSummaryNotification extends Notification implements ShouldQu
      */
     public function toMail(object $notifiable): MailMessage
     {
+        $location = $this->getLocation();
+        $lowStockItems = $this->getLowStockItems();
+
         $message = (new MailMessage)
-            ->subject('Weekly Low Stock Summary: ' . $this->location->name)
+            ->subject('Weekly Low Stock Summary: ' . $location->name)
             ->greeting('Weekly Low Stock Summary')
-            ->line('The following items at **' . $this->location->name . '** are currently below their restock thresholds:')
+            ->line('The following items at **' . $location->name . '** are currently below their restock thresholds:')
             ->line(''); // Empty line for spacing
 
         // Build the table
         $tableHeader = '| Item Name | SKU | Current Qty | Threshold | Days Low |';
         $tableSeparator = '|-----------|-----|-------------|-----------|----------|';
-        
+
         $message->line($tableHeader);
         $message->line($tableSeparator);
 
-        foreach ($this->lowStockItems as $item) {
+        foreach ($lowStockItems as $item) {
             $daysLow = $this->calculateDaysLow($item);
             $sku = $item->sku ?? 'N/A';
-            
+
             $row = sprintf(
                 '| %s | %s | %d | %d | %s |',
                 $item->name,
@@ -78,12 +103,12 @@ class WeeklyLowStockSummaryNotification extends Notification implements ShouldQu
                 $item->restock_threshold,
                 $daysLow
             );
-            
+
             $message->line($row);
         }
 
         $message->line(''); // Empty line for spacing
-        $message->action('View Inventory', url('/locations/' . $this->location->id . '/items'))
+        $message->action('View Inventory', url('/locations/' . $location->id . '/items'))
             ->line('Please review and restock these items as needed.');
 
         return $message;
@@ -96,8 +121,11 @@ class WeeklyLowStockSummaryNotification extends Notification implements ShouldQu
      */
     public function toArray(object $notifiable): array
     {
+        $location = $this->getLocation();
+        $lowStockItems = $this->getLowStockItems();
+
         // Prepare items data for the notification
-        $itemsData = $this->lowStockItems->map(function ($item) {
+        $itemsData = $lowStockItems->map(function ($item) use ($location) {
             return [
                 'id' => $item->id,
                 'name' => $item->name,
@@ -105,23 +133,23 @@ class WeeklyLowStockSummaryNotification extends Notification implements ShouldQu
                 'quantity_on_hand' => $item->quantity_on_hand,
                 'restock_threshold' => $item->restock_threshold,
                 'days_low' => $this->calculateDaysLow($item),
-                'url' => url('/locations/' . $this->location->id . '/items/' . $item->id),
+                'url' => url('/locations/' . $location->id . '/items/' . $item->id),
             ];
         })->toArray();
 
         return [
             'type' => 'low_stock_summary',
             'title' => 'Weekly Low Stock Summary',
-            'location_id' => $this->location->id,
-            'location_name' => $this->location->name,
-            'items_count' => $this->lowStockItems->count(),
+            'location_id' => $location->id,
+            'location_name' => $location->name,
+            'items_count' => $lowStockItems->count(),
             'items' => $itemsData,
             'message' => sprintf(
                 '%d items at %s are below restock threshold',
-                $this->lowStockItems->count(),
-                $this->location->name
+                $lowStockItems->count(),
+                $location->name
             ),
-            'url' => url('/locations/' . $this->location->id . '/items'),
+            'url' => url('/locations/' . $location->id . '/items'),
         ];
     }
 

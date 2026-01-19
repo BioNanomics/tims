@@ -31,84 +31,95 @@ class GenerateWeeklyLowStockSummary extends Command
     {
         $this->info('Generating weekly low stock summaries...');
 
-        // Find all items where quantity_on_hand is less than or equal to restock_threshold
-        $lowStockItems = Item::whereColumn('quantity_on_hand', '<=', 'restock_threshold')
-            ->whereNotNull('restock_threshold')
-            ->with(['location.users'])
-            ->get();
+        $totalNotifications = 0;
+        $locationsProcessed = 0;
+        $totalItems = 0;
 
-        if ($lowStockItems->isEmpty()) {
+        // Process locations in chunks to avoid loading all data into memory at once
+        // This prevents memory leaks when dealing with large datasets
+        Location::chunk(50, function ($locations) use (&$totalNotifications, &$locationsProcessed, &$totalItems) {
+            foreach ($locations as $location) {
+                try {
+                    // Find low stock items for this location only
+                    $lowStockItems = $location->items()
+                        ->whereColumn('quantity_on_hand', '<=', 'restock_threshold')
+                        ->whereNotNull('restock_threshold')
+                        ->get();
+
+                    if ($lowStockItems->isEmpty()) {
+                        continue;
+                    }
+
+                    $totalItems += $lowStockItems->count();
+
+                    // Get all managers and admins for the location
+                    $recipients = $location->users()
+                        ->wherePivotIn('role', ['admin', 'inventory_manager'])
+                        ->get();
+
+                    if ($recipients->isEmpty()) {
+                        $this->warn("No managers/admins found for location: {$location->name}");
+                        continue;
+                    }
+
+                    // Send summary notification to all managers and admins
+                    // Pass only IDs to reduce memory usage in queue
+                    Notification::send($recipients, new WeeklyLowStockSummaryNotification(
+                        $location->id,
+                        $lowStockItems->pluck('id')->toArray()
+                    ));
+
+                    $totalNotifications += $recipients->count();
+                    $locationsProcessed++;
+
+                    $this->line(sprintf(
+                        "Sent summary for %s: %d items to %d users",
+                        $location->name,
+                        $lowStockItems->count(),
+                        $recipients->count()
+                    ));
+
+                    // Log the notification
+                    \Log::channel('notifications')->info('Weekly low stock summary sent', [
+                        'location_id' => $location->id,
+                        'location_name' => $location->name,
+                        'items_count' => $lowStockItems->count(),
+                        'recipients_count' => $recipients->count(),
+                        'items' => $lowStockItems->map(fn($item) => [
+                            'id' => $item->id,
+                            'name' => $item->name,
+                            'sku' => $item->sku,
+                            'quantity_on_hand' => $item->quantity_on_hand,
+                            'restock_threshold' => $item->restock_threshold,
+                        ])->toArray(),
+                    ]);
+
+                    // Explicitly unset to help garbage collection
+                    unset($lowStockItems, $recipients);
+                } catch (\Throwable $e) {
+                    // Log the error but continue processing other locations
+                    \Log::channel('notifications')->error('Failed to send weekly low stock summary', [
+                        'location_id' => $location->id,
+                        'location_name' => $location->name,
+                        'error' => $e->getMessage(),
+                        'trace' => $e->getTraceAsString(),
+                    ]);
+
+                    $this->error("Failed to send summary for location {$location->name}: {$e->getMessage()}");
+                }
+            }
+        });
+
+        if ($totalItems === 0) {
             $this->info('No low stock items found.');
             return 0;
         }
 
-        $this->info("Found {$lowStockItems->count()} low stock items.");
-
-        // Group items by location
-        $itemsByLocation = $lowStockItems->groupBy('location_id');
-
-        $totalNotifications = 0;
-        $locationsProcessed = 0;
-
-        foreach ($itemsByLocation as $locationId => $items) {
-            try {
-                $location = $items->first()->location;
-
-                // Get all managers and admins for the location
-                $recipients = $location->users()
-                    ->wherePivotIn('role', ['admin', 'inventory_manager'])
-                    ->get();
-
-                if ($recipients->isEmpty()) {
-                    $this->warn("No managers/admins found for location: {$location->name}");
-                    continue;
-                }
-
-                // Send summary notification to all managers and admins
-                Notification::send($recipients, new WeeklyLowStockSummaryNotification($location, $items));
-
-                $totalNotifications += $recipients->count();
-                $locationsProcessed++;
-
-                $this->line(sprintf(
-                    "Sent summary for %s: %d items to %d users",
-                    $location->name,
-                    $items->count(),
-                    $recipients->count()
-                ));
-
-                // Log the notification
-                \Log::channel('notifications')->info('Weekly low stock summary sent', [
-                    'location_id' => $location->id,
-                    'location_name' => $location->name,
-                    'items_count' => $items->count(),
-                    'recipients_count' => $recipients->count(),
-                    'items' => $items->map(fn($item) => [
-                        'id' => $item->id,
-                        'name' => $item->name,
-                        'sku' => $item->sku,
-                        'quantity_on_hand' => $item->quantity_on_hand,
-                        'restock_threshold' => $item->restock_threshold,
-                    ])->toArray(),
-                ]);
-            } catch (\Throwable $e) {
-                // Log the error but continue processing other locations
-                \Log::channel('notifications')->error('Failed to send weekly low stock summary', [
-                    'location_id' => $locationId,
-                    'location_name' => $items->first()->location->name ?? 'Unknown',
-                    'items_count' => $items->count(),
-                    'error' => $e->getMessage(),
-                    'trace' => $e->getTraceAsString(),
-                ]);
-
-                $this->error("Failed to send summary for location ID {$locationId}: {$e->getMessage()}");
-            }
-        }
-
         $this->info(sprintf(
-            "Successfully sent %d notifications for %d locations with low stock items.",
+            "Successfully sent %d notifications for %d locations with %d low stock items.",
             $totalNotifications,
-            $locationsProcessed
+            $locationsProcessed,
+            $totalItems
         ));
 
         return 0;

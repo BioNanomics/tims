@@ -9,10 +9,11 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
+use Illuminate\Queue\SerializesModels;
 
 class TrustRequestNotification extends Notification implements ShouldQueue
 {
-    use Queueable, HandlesNotificationFailures;
+    use Queueable, HandlesNotificationFailures, SerializesModels;
 
     /**
      * Create a new notification instance.
