@@ -2,6 +2,10 @@
 
 namespace App\Providers;
 
+use App\Models\Category;
+use App\Models\StorageLocation;
+use App\Observers\CategoryObserver;
+use App\Observers\StorageLocationObserver;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -22,6 +26,10 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Vite::prefetch(concurrency: 3);
+
+        // Register model observers for cache invalidation
+        Category::observe(CategoryObserver::class);
+        StorageLocation::observe(StorageLocationObserver::class);
 
         // Configure default password validation rules
         Password::defaults(function () {

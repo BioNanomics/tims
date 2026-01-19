@@ -11,6 +11,7 @@ use App\Services\FilterMetadataService;
 use App\Support\FractionParser;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
@@ -582,25 +583,39 @@ class ItemController extends Controller
     {
         Gate::authorize('manageInventory', $location);
 
-        // Get categories with hierarchy data for tree display
-        $categories = $this->getCategoriesWithHierarchy($location);
+        // Cache categories with hierarchy for 1 hour
+        $categories = Cache::remember(
+            "location.{$location->id}.categories.hierarchy",
+            3600,
+            fn() => $this->getCategoriesWithHierarchy($location)
+        );
+
         $vendors = \App\Models\Vendor::forLocation($location->id)->orderBy('name')->get();
 
-        // Get storage locations for hierarchy selection (5 levels deep)
-        $storageLocations = $location->rootStorageLocations()
-            ->with(['children' => function ($query) {
-                $query->orderBy('sort_order')->orderBy('name')
+        // Optimized storage location loading with caching (5 levels deep)
+        $storageLocations = Cache::remember(
+            "location.{$location->id}.storage_locations.tree",
+            1800, // 30 minutes
+            function () use ($location) {
+                return $location->rootStorageLocations()
                     ->with(['children' => function ($query) {
                         $query->orderBy('sort_order')->orderBy('name')
                             ->with(['children' => function ($query) {
                                 $query->orderBy('sort_order')->orderBy('name')
                                     ->with(['children' => function ($query) {
-                                        $query->orderBy('sort_order')->orderBy('name');
+                                        $query->orderBy('sort_order')->orderBy('name')
+                                            ->with(['children' => function ($query) {
+                                                $query->orderBy('sort_order')->orderBy('name')
+                                                    ->with(['children' => function ($query) {
+                                                        $query->orderBy('sort_order')->orderBy('name');
+                                                    }]);
+                                            }]);
                                     }]);
                             }]);
-                    }]);
-            }])
-            ->get();
+                    }])
+                    ->get();
+            }
+        );
 
         return Inertia::render('Locations/Items/Create', [
             'location' => $location,
@@ -770,26 +785,56 @@ class ItemController extends Controller
 
         abort_if($item->location_id !== $location->id, 404);
 
+        // Start performance tracking
+        $startTime = microtime(true);
+
         $item->load(['categories', 'vendors', 'storageLocations']);
-        // Get categories with hierarchy data for tree display
-        $categories = $this->getCategoriesWithHierarchy($location);
+
+        // Cache categories with hierarchy for 1 hour (they rarely change during editing)
+        $categories = Cache::remember(
+            "location.{$location->id}.categories.hierarchy",
+            3600,
+            fn() => $this->getCategoriesWithHierarchy($location)
+        );
+
         $vendors = \App\Models\Vendor::forLocation($location->id)->orderBy('name')->get();
 
-        // Get storage locations for hierarchy selection (5 levels deep)
-        $storageLocations = $location->rootStorageLocations()
-            ->with(['children' => function ($query) {
-                $query->orderBy('sort_order')->orderBy('name')
+        // Optimized storage location loading with caching (5 levels deep)
+        $storageLocations = Cache::remember(
+            "location.{$location->id}.storage_locations.tree",
+            1800, // 30 minutes
+            function () use ($location) {
+                return $location->rootStorageLocations()
                     ->with(['children' => function ($query) {
                         $query->orderBy('sort_order')->orderBy('name')
                             ->with(['children' => function ($query) {
                                 $query->orderBy('sort_order')->orderBy('name')
                                     ->with(['children' => function ($query) {
-                                        $query->orderBy('sort_order')->orderBy('name');
+                                        $query->orderBy('sort_order')->orderBy('name')
+                                            ->with(['children' => function ($query) {
+                                                $query->orderBy('sort_order')->orderBy('name')
+                                                    ->with(['children' => function ($query) {
+                                                        $query->orderBy('sort_order')->orderBy('name');
+                                                    }]);
+                                            }]);
                                     }]);
                             }]);
-                    }]);
-            }])
-            ->get();
+                    }])
+                    ->get();
+            }
+        );
+
+        // Log slow page loads
+        $loadTime = microtime(true) - $startTime;
+        if ($loadTime > 2.0) {
+            \Log::warning('Slow item edit page load', [
+                'location_id' => $location->id,
+                'item_id' => $item->id,
+                'load_time' => round($loadTime, 2),
+                'categories_count' => $categories->count(),
+                'storage_locations_count' => $storageLocations->count(),
+            ]);
+        }
 
         return Inertia::render('Locations/Items/Edit', [
             'location' => $location,
