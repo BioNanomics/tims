@@ -3533,6 +3533,9 @@ class TransferController extends Controller
      */
     protected function sendApprovalNotification(Transfer $transfer, string $approvalType): void
     {
+        // Eager load transfer items and their source items for the notification
+        $transfer->load('transferItems.sourceItem');
+
         // Determine which location needs to approve
         if ($approvalType === 'sender') {
             // Notify source location managers

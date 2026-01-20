@@ -65,11 +65,15 @@ class TransferRequestNotification extends Notification implements ShouldQueue
             $otherLocationName = $this->transfer->destinationLocation?->name ?? 'Unknown Location';
             $locationId = $this->transfer->source_location_id;
 
-            return (new MailMessage)
+            $message = (new MailMessage)
                 ->subject("{$transferType} Approval Required - Request from {$otherLocationName}")
                 ->line("Your approval is required for a {$transferType} request.")
-                ->line("To: {$otherLocationName}")
-                ->line("Quantity: {$this->transfer->quantity_requested}")
+                ->line("To: {$otherLocationName}");
+
+            // Add item information
+            $this->addItemInformation($message);
+
+            return $message
                 ->line("Type: {$transferType}")
                 ->action('Review & Approve', url('/locations/' . $locationId . '/transfers/' . $this->transfer->id))
                 ->line('Please review and approve or reject this request.');
@@ -78,14 +82,48 @@ class TransferRequestNotification extends Notification implements ShouldQueue
             $otherLocationName = $this->transfer->sourceLocation?->name ?? 'Unknown Location';
             $locationId = $this->transfer->destination_location_id;
 
-            return (new MailMessage)
+            $message = (new MailMessage)
                 ->subject("New {$transferType} Request from {$otherLocationName}")
                 ->line("You have received a new {$transferType} request.")
-                ->line("From: {$otherLocationName}")
-                ->line("Quantity: {$this->transfer->quantity_requested}")
+                ->line("From: {$otherLocationName}");
+
+            // Add item information
+            $this->addItemInformation($message);
+
+            return $message
                 ->line("Type: {$transferType}")
                 ->action('Review & Approve', url('/locations/' . $locationId . '/transfers/' . $this->transfer->id))
                 ->line('Please review and approve or reject this request.');
+        }
+    }
+
+    /**
+     * Add item information to the mail message.
+     */
+    protected function addItemInformation(MailMessage $message): void
+    {
+        $transferItems = $this->transfer->transferItems;
+
+        // Handle empty transfer items gracefully
+        if ($transferItems->isEmpty()) {
+            $message->line("Items: No items specified");
+            return;
+        }
+
+        // Single item transfer
+        if ($transferItems->count() === 1) {
+            $item = $transferItems->first();
+            $itemName = $item->sourceItem?->name ?? 'Unknown Item';
+            $quantity = $item->quantity;
+            $message->line("Item: {$itemName} (Qty: {$quantity})");
+        } else {
+            // Multi-item transfer
+            $message->line("Items:");
+            foreach ($transferItems as $item) {
+                $itemName = $item->sourceItem?->name ?? 'Unknown Item';
+                $quantity = $item->quantity;
+                $message->line("  • {$itemName} (Qty: {$quantity})");
+            }
         }
     }
 
