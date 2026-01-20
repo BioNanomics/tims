@@ -352,7 +352,7 @@ const deleteItem = () => {
                                     <!-- Item Number -->
                                     <div class="w-32">
                                         <InputLabel :for="`item_number_${index}`" value="Item #" class="text-xs" />
-                                        <TextInput :id="`item_number_${index}`" v-model="vendorAssoc.item_number" type="text" class="mt-1 block w-full text-sm" placeholder="SKU" />
+                                        <TextInput :id="`item_number_${index}`" v-model="vendorAssoc.item_number" type="text" class="mt-1 block w-full text-sm" placeholder="Item #" />
                                         <InputError :message="(form.errors as any)[`vendors.${index}.item_number`]" class="mt-1 text-xs" />
                                     </div>
                                     <!-- Vendor SKU -->
