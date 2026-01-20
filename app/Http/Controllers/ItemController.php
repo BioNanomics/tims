@@ -104,7 +104,9 @@ class ItemController extends Controller
                     break;
 
                 case 'boolean':
-                    if (!is_bool($value) && !in_array($value, [0, 1, '0', '1', true, false], true)) {
+                    // Accept same boolean-like values as import service for consistency
+                    $boolValues = ['true', 'false', '1', '0', 'yes', 'no', 'y', 'n'];
+                    if (!is_bool($value) && !is_int($value) && !in_array(strtolower(trim((string) $value)), $boolValues, true)) {
                         $errors["custom_field_values.{$fieldName}"] = "The {$fieldName} field must be true or false.";
                     }
                     break;
@@ -149,6 +151,63 @@ class ItemController extends Controller
         $timestamp = strtotime($value);
         return $timestamp !== false;
     }
+
+    /**
+     * Normalize custom field values based on their types.
+     * Converts boolean-like values to actual PHP booleans for consistency.
+     *
+     * @param array $categoryIds The selected category IDs
+     * @param array $customFieldValues The submitted custom field values
+     * @return array Normalized custom field values
+     */
+    protected function normalizeCustomFieldValues(array $categoryIds, array $customFieldValues): array
+    {
+        if (empty($categoryIds) || empty($customFieldValues)) {
+            return $customFieldValues;
+        }
+
+        // Get all custom field definitions from selected categories
+        $categories = Category::whereIn('id', $categoryIds)->get();
+        $fieldTypes = [];
+
+        foreach ($categories as $category) {
+            if (is_array($category->custom_fields)) {
+                foreach ($category->custom_fields as $field) {
+                    $fieldTypes[$field['name']] = $field['type'] ?? 'text';
+                }
+            }
+        }
+
+        // Normalize values based on field types
+        $normalized = [];
+        foreach ($customFieldValues as $fieldName => $value) {
+            $type = $fieldTypes[$fieldName] ?? 'text';
+
+            if ($type === 'boolean' && $value !== null && $value !== '') {
+                // Convert boolean-like values to actual PHP boolean
+                $normalized[$fieldName] = $this->parseBooleanValue($value);
+            } else {
+                $normalized[$fieldName] = $value;
+            }
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * Convert a boolean-like value to actual boolean.
+     * Matches the logic in ItemImportService for consistency.
+     */
+    protected function parseBooleanValue($value): bool
+    {
+        if (is_bool($value)) {
+            return $value;
+        }
+
+        $falseValues = ['false', '0', 'no', 'n', ''];
+        return !in_array(strtolower(trim((string) $value)), $falseValues, true);
+    }
+
     /**
      * Display a listing of items for a location.
      */
@@ -678,6 +737,9 @@ class ItemController extends Controller
             return back()->withErrors($customFieldErrors)->withInput();
         }
 
+        // Normalize custom field values (e.g., convert boolean-like values to actual booleans)
+        $validated['custom_field_values'] = $this->normalizeCustomFieldValues($categoryIds, $customFieldValues);
+
         $item = $location->items()->create($validated);
 
         if ($request->filled('category_ids')) {
@@ -901,6 +963,9 @@ class ItemController extends Controller
         if (!empty($customFieldErrors)) {
             return back()->withErrors($customFieldErrors)->withInput();
         }
+
+        // Normalize custom field values (e.g., convert boolean-like values to actual booleans)
+        $validated['custom_field_values'] = $this->normalizeCustomFieldValues($categoryIds, $customFieldValues);
 
         // Load relationships BEFORE updating to capture old values for change tracking
         $item->load(['categories', 'vendors', 'storageLocations']);

@@ -1269,6 +1269,166 @@ class ItemTest extends TestCase
         );
     }
 
+    public function test_boolean_custom_field_accepts_various_formats(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        // Create category with boolean custom fields
+        $category = $location->categories()->create([
+            'name' => 'Bearings',
+            'custom_fields' => [
+                ['name' => 'Shielded', 'type' => 'boolean', 'required' => false, 'options' => []],
+                ['name' => 'Flanged', 'type' => 'boolean', 'required' => false, 'options' => []],
+            ],
+        ]);
+
+        // Test with boolean true (as frontend would send)
+        $response = $this->actingAs($user)->post(route('locations.items.store', $location), [
+            'name' => 'Test Bearing 1',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+            'category_ids' => [$category->id],
+            'custom_field_values' => [
+                'Shielded' => true,
+                'Flanged' => false,
+            ],
+        ]);
+
+        $response->assertRedirect(route('locations.items.index', $location));
+        $item1 = Item::where('name', 'Test Bearing 1')->first();
+        $this->assertNotNull($item1);
+        $this->assertTrue($item1->custom_field_values['Shielded']);
+        $this->assertFalse($item1->custom_field_values['Flanged']);
+
+        // Test with string 'true'/'false' (as might come from form data)
+        $response = $this->actingAs($user)->post(route('locations.items.store', $location), [
+            'name' => 'Test Bearing 2',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+            'category_ids' => [$category->id],
+            'custom_field_values' => [
+                'Shielded' => 'true',
+                'Flanged' => 'false',
+            ],
+        ]);
+
+        $response->assertRedirect(route('locations.items.index', $location));
+        $item2 = Item::where('name', 'Test Bearing 2')->first();
+        $this->assertNotNull($item2);
+
+        // Test with integer 1/0
+        $response = $this->actingAs($user)->post(route('locations.items.store', $location), [
+            'name' => 'Test Bearing 3',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+            'category_ids' => [$category->id],
+            'custom_field_values' => [
+                'Shielded' => 1,
+                'Flanged' => 0,
+            ],
+        ]);
+
+        $response->assertRedirect(route('locations.items.index', $location));
+        $item3 = Item::where('name', 'Test Bearing 3')->first();
+        $this->assertNotNull($item3);
+
+        // Test with string '1'/'0'
+        $response = $this->actingAs($user)->post(route('locations.items.store', $location), [
+            'name' => 'Test Bearing 4',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+            'category_ids' => [$category->id],
+            'custom_field_values' => [
+                'Shielded' => '1',
+                'Flanged' => '0',
+            ],
+        ]);
+
+        $response->assertRedirect(route('locations.items.index', $location));
+        $item4 = Item::where('name', 'Test Bearing 4')->first();
+        $this->assertNotNull($item4);
+
+        // Test with 'yes'/'no' (for consistency with import)
+        $response = $this->actingAs($user)->post(route('locations.items.store', $location), [
+            'name' => 'Test Bearing 5',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+            'category_ids' => [$category->id],
+            'custom_field_values' => [
+                'Shielded' => 'yes',
+                'Flanged' => 'no',
+            ],
+        ]);
+
+        $response->assertRedirect(route('locations.items.index', $location));
+        $item5 = Item::where('name', 'Test Bearing 5')->first();
+        $this->assertNotNull($item5);
+    }
+
+    public function test_boolean_custom_field_update_accepts_various_formats(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        // Create category with boolean custom fields
+        $category = $location->categories()->create([
+            'name' => 'Bearings',
+            'custom_fields' => [
+                ['name' => 'Shielded', 'type' => 'boolean', 'required' => false, 'options' => []],
+                ['name' => 'Flanged', 'type' => 'boolean', 'required' => false, 'options' => []],
+            ],
+        ]);
+
+        $item = $location->items()->create([
+            'name' => 'Test Bearing',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+            'custom_field_values' => [
+                'Shielded' => false,
+                'Flanged' => false,
+            ],
+        ]);
+        $item->categories()->attach($category->id);
+
+        // Test updating with boolean true
+        $response = $this->actingAs($user)->patch(route('locations.items.update', [$location, $item]), [
+            'name' => 'Test Bearing',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+            'category_ids' => [$category->id],
+            'custom_field_values' => [
+                'Shielded' => true,
+                'Flanged' => true,
+            ],
+        ]);
+
+        $response->assertRedirect(route('locations.items.show', [$location, $item]));
+        $item->refresh();
+        $this->assertTrue($item->custom_field_values['Shielded']);
+        $this->assertTrue($item->custom_field_values['Flanged']);
+
+        // Test updating with string 'false'
+        $response = $this->actingAs($user)->patch(route('locations.items.update', [$location, $item]), [
+            'name' => 'Test Bearing',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+            'category_ids' => [$category->id],
+            'custom_field_values' => [
+                'Shielded' => 'false',
+                'Flanged' => 'no',
+            ],
+        ]);
+
+        $response->assertRedirect(route('locations.items.show', [$location, $item]));
+        $item->refresh();
+        // Values should be normalized to boolean
+        $this->assertFalse($item->custom_field_values['Shielded']);
+        $this->assertFalse($item->custom_field_values['Flanged']);
+    }
+
     public function test_combine_multiple_filters(): void
     {
         $user = User::factory()->create();
