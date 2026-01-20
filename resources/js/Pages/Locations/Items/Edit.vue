@@ -16,6 +16,7 @@ import VendorPreferenceButtons from '@/Components/VendorPreferenceButtons.vue';
 import StorageLocationInput, { type StorageLocationNode } from '@/Components/StorageLocationInput.vue';
 import VendorSelectWithCreate from '@/Components/VendorSelectWithCreate.vue';
 import { parseVendorUrl } from '@/Utils/vendorUrlParser';
+import { decimalToFraction } from '@/Utils/fractionUtils';
 
 interface Vendor {
     id: number;
@@ -118,6 +119,9 @@ const transformedCustomFieldValues = () => {
         if (fieldDef?.type === 'multiselect' && typeof value === 'string') {
             // Convert old comma-separated string to array
             transformed[key] = value.split(',').map(v => v.trim()).filter(v => v !== '');
+        } else if (fieldDef?.type === 'number' && typeof value === 'number') {
+            // Convert decimal to fraction for better UX (e.g., 0.75 -> "3/4")
+            transformed[key] = decimalToFraction(value);
         } else {
             transformed[key] = value;
         }

@@ -9,6 +9,7 @@ import InputLabel from '@/Components/InputLabel.vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputError from '@/Components/InputError.vue';
 import DangerButton from '@/Components/DangerButton.vue';
+import { decimalToFraction } from '@/Utils/fractionUtils';
 
 interface Checkout {
     id: number;
@@ -218,7 +219,20 @@ const sortedCustomFieldEntries = computed(() => {
     });
 });
 
-function formatCustomFieldValue(value: any): string {
+// Get custom field type by name from item's categories
+function getCustomFieldType(fieldName: string): string | null {
+    if (!props.item.categories) return null;
+
+    for (const category of props.item.categories) {
+        if (category.custom_fields) {
+            const field = category.custom_fields.find(f => f.name === fieldName);
+            if (field) return field.type;
+        }
+    }
+    return null;
+}
+
+function formatCustomFieldValue(fieldName: string, value: any): string {
     if (value === null || value === undefined || value === '') {
         return '—';
     }
@@ -228,6 +242,13 @@ function formatCustomFieldValue(value: any): string {
     if (Array.isArray(value)) {
         return value.join(', ') || '—';
     }
+
+    // Format number fields as fractions when appropriate
+    const fieldType = getCustomFieldType(fieldName);
+    if (fieldType === 'number' && typeof value === 'number') {
+        return decimalToFraction(value);
+    }
+
     return String(value);
 }
 
@@ -471,7 +492,7 @@ function getQuantityChangeClass(change: number | null): string {
                         <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <div v-for="[key, value] in sortedCustomFieldEntries" :key="key">
                                 <dt class="text-sm font-medium text-gray-500">{{ key }}</dt>
-                                <dd class="mt-1 text-sm text-gray-900">{{ formatCustomFieldValue(value) }}</dd>
+                                <dd class="mt-1 text-sm text-gray-900">{{ formatCustomFieldValue(key, value) }}</dd>
                             </div>
                         </dl>
                     </div>
