@@ -1429,6 +1429,207 @@ class ItemTest extends TestCase
         $this->assertFalse($item->custom_field_values['Flanged']);
     }
 
+    public function test_number_custom_field_accepts_various_formats(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        // Create category with number custom fields
+        $category = $location->categories()->create([
+            'name' => 'Fasteners',
+            'custom_fields' => [
+                ['name' => 'Diameter', 'type' => 'number', 'required' => false, 'options' => []],
+                ['name' => 'Length', 'type' => 'number', 'required' => false, 'options' => []],
+            ],
+        ]);
+
+        // Test with decimal format
+        $response = $this->actingAs($user)->post(route('locations.items.store', $location), [
+            'name' => 'Test Screw 1',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+            'category_ids' => [$category->id],
+            'custom_field_values' => [
+                'Diameter' => '1.25',
+                'Length' => '2.5',
+            ],
+        ]);
+
+        $response->assertRedirect();
+        $item = $location->items()->where('name', 'Test Screw 1')->first();
+        $this->assertNotNull($item);
+        $this->assertEquals(1.25, $item->custom_field_values['Diameter']);
+        $this->assertEquals(2.5, $item->custom_field_values['Length']);
+
+        // Test with simple fraction format
+        $response = $this->actingAs($user)->post(route('locations.items.store', $location), [
+            'name' => 'Test Screw 2',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+            'category_ids' => [$category->id],
+            'custom_field_values' => [
+                'Diameter' => '3/4',
+                'Length' => '1/2',
+            ],
+        ]);
+
+        $response->assertRedirect();
+        $item = $location->items()->where('name', 'Test Screw 2')->first();
+        $this->assertNotNull($item);
+        $this->assertEquals(0.75, $item->custom_field_values['Diameter']);
+        $this->assertEquals(0.5, $item->custom_field_values['Length']);
+
+        // Test with mixed fraction format
+        $response = $this->actingAs($user)->post(route('locations.items.store', $location), [
+            'name' => 'Test Screw 3',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+            'category_ids' => [$category->id],
+            'custom_field_values' => [
+                'Diameter' => '1-1/4',
+                'Length' => '2-1/2',
+            ],
+        ]);
+
+        $response->assertRedirect();
+        $item = $location->items()->where('name', 'Test Screw 3')->first();
+        $this->assertNotNull($item);
+        $this->assertEquals(1.25, $item->custom_field_values['Diameter']);
+        $this->assertEquals(2.5, $item->custom_field_values['Length']);
+
+        // Test with integer format
+        $response = $this->actingAs($user)->post(route('locations.items.store', $location), [
+            'name' => 'Test Screw 4',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+            'category_ids' => [$category->id],
+            'custom_field_values' => [
+                'Diameter' => '2',
+                'Length' => '5',
+            ],
+        ]);
+
+        $response->assertRedirect();
+        $item = $location->items()->where('name', 'Test Screw 4')->first();
+        $this->assertNotNull($item);
+        $this->assertEquals(2.0, $item->custom_field_values['Diameter']);
+        $this->assertEquals(5.0, $item->custom_field_values['Length']);
+
+        // Test with fraction format that appears in screenshot (3/16)
+        $response = $this->actingAs($user)->post(route('locations.items.store', $location), [
+            'name' => 'Test Rivet',
+            'quantity_on_hand' => 100,
+            'consumable' => false,
+            'category_ids' => [$category->id],
+            'custom_field_values' => [
+                'Diameter' => '3/16',
+                'Length' => '1/4',
+            ],
+        ]);
+
+        $response->assertRedirect();
+        $item = $location->items()->where('name', 'Test Rivet')->first();
+        $this->assertNotNull($item);
+        $this->assertEquals(0.1875, $item->custom_field_values['Diameter']); // 3/16 = 0.1875
+        $this->assertEquals(0.25, $item->custom_field_values['Length']); // 1/4 = 0.25
+    }
+
+    public function test_number_custom_field_update_accepts_various_formats(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        // Create category with number custom fields
+        $category = $location->categories()->create([
+            'name' => 'Fasteners',
+            'custom_fields' => [
+                ['name' => 'Diameter', 'type' => 'number', 'required' => false, 'options' => []],
+                ['name' => 'Length', 'type' => 'number', 'required' => false, 'options' => []],
+            ],
+        ]);
+
+        $item = $location->items()->create([
+            'name' => 'Test Screw',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+            'custom_field_values' => [
+                'Diameter' => 1.0,
+                'Length' => 2.0,
+            ],
+        ]);
+        $item->categories()->attach($category->id);
+
+        // Test updating with decimal format
+        $response = $this->actingAs($user)->patch(route('locations.items.update', [$location, $item]), [
+            'name' => 'Test Screw',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+            'category_ids' => [$category->id],
+            'custom_field_values' => [
+                'Diameter' => '1.25',
+                'Length' => '2.5',
+            ],
+        ]);
+
+        $response->assertRedirect(route('locations.items.show', [$location, $item]));
+        $item->refresh();
+        $this->assertEquals(1.25, $item->custom_field_values['Diameter']);
+        $this->assertEquals(2.5, $item->custom_field_values['Length']);
+
+        // Test updating with simple fraction format
+        $response = $this->actingAs($user)->patch(route('locations.items.update', [$location, $item]), [
+            'name' => 'Test Screw',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+            'category_ids' => [$category->id],
+            'custom_field_values' => [
+                'Diameter' => '3/4',
+                'Length' => '1/2',
+            ],
+        ]);
+
+        $response->assertRedirect(route('locations.items.show', [$location, $item]));
+        $item->refresh();
+        $this->assertEquals(0.75, $item->custom_field_values['Diameter']);
+        $this->assertEquals(0.5, $item->custom_field_values['Length']);
+
+        // Test updating with mixed fraction format
+        $response = $this->actingAs($user)->patch(route('locations.items.update', [$location, $item]), [
+            'name' => 'Test Screw',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+            'category_ids' => [$category->id],
+            'custom_field_values' => [
+                'Diameter' => '1-1/4',
+                'Length' => '2-1/2',
+            ],
+        ]);
+
+        $response->assertRedirect(route('locations.items.show', [$location, $item]));
+        $item->refresh();
+        $this->assertEquals(1.25, $item->custom_field_values['Diameter']);
+        $this->assertEquals(2.5, $item->custom_field_values['Length']);
+
+        // Test updating with the exact format from the screenshot (3/16)
+        $response = $this->actingAs($user)->patch(route('locations.items.update', [$location, $item]), [
+            'name' => 'Test Screw',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+            'category_ids' => [$category->id],
+            'custom_field_values' => [
+                'Diameter' => '3/16',
+                'Length' => '1/4',
+            ],
+        ]);
+
+        $response->assertRedirect(route('locations.items.show', [$location, $item]));
+        $item->refresh();
+        $this->assertEquals(0.1875, $item->custom_field_values['Diameter']); // 3/16 = 0.1875
+        $this->assertEquals(0.25, $item->custom_field_values['Length']); // 1/4 = 0.25
+    }
+
     public function test_combine_multiple_filters(): void
     {
         $user = User::factory()->create();

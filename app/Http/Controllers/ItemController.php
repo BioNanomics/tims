@@ -92,8 +92,10 @@ class ItemController extends Controller
             // Type-specific validation
             switch ($type) {
                 case 'number':
-                    if (!is_numeric($value)) {
-                        $errors["custom_field_values.{$fieldName}"] = "The {$fieldName} field must be a number.";
+                    // Accept same number/fraction formats as import service for consistency
+                    // Supports decimals (1.25), simple fractions (3/4), mixed numbers (1-1/4)
+                    if (!FractionParser::isValid($value)) {
+                        $errors["custom_field_values.{$fieldName}"] = "The {$fieldName} field must be a number (decimals like '1.25' or fractions like '3/4' or '1-1/4').";
                     }
                     break;
 
@@ -186,6 +188,10 @@ class ItemController extends Controller
             if ($type === 'boolean' && $value !== null && $value !== '') {
                 // Convert boolean-like values to actual PHP boolean
                 $normalized[$fieldName] = $this->parseBooleanValue($value);
+            } elseif ($type === 'number' && $value !== null && $value !== '') {
+                // Convert fraction/decimal values to float (e.g., "3/4" -> 0.75, "1-1/4" -> 1.25)
+                $parsedValue = FractionParser::parse($value);
+                $normalized[$fieldName] = $parsedValue !== null ? $parsedValue : $value;
             } else {
                 $normalized[$fieldName] = $value;
             }
