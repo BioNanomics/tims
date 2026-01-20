@@ -57,14 +57,7 @@ const startScanning = async () => {
 
         await html5QrCode.start(
             {
-                facingMode: 'environment', // Use back camera
-                // Advanced camera constraints for better scanning
-                advanced: [
-                    {
-                        focusMode: 'continuous',
-                        zoom: { ideal: 1.0, min: 1.0, max: 3.0 }
-                    }
-                ]
+                facingMode: 'environment' // Use back camera
             },
             {
                 fps: 15, // Increased from 10 for better responsiveness
