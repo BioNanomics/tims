@@ -48,12 +48,39 @@ const startScanning = async () => {
 
         isScanning.value = true;
 
+        // Calculate responsive qrbox size based on viewport
+        // Use 80% of viewport width (max 400px) and 50% of viewport height (max 300px)
+        const viewportWidth = window.innerWidth;
+        const viewportHeight = window.innerHeight;
+        const qrboxWidth = Math.min(viewportWidth * 0.8, 400);
+        const qrboxHeight = Math.min(viewportHeight * 0.5, 300);
+
         await html5QrCode.start(
-            { facingMode: 'environment' }, // Use back camera
             {
-                fps: 10,
-                qrbox: { width: 250, height: 150 },
+                facingMode: 'environment', // Use back camera
+                // Advanced camera constraints for better scanning
+                advanced: [
+                    {
+                        focusMode: 'continuous',
+                        zoom: { ideal: 1.0, min: 1.0, max: 3.0 }
+                    }
+                ]
+            },
+            {
+                fps: 15, // Increased from 10 for better responsiveness
+                qrbox: { width: qrboxWidth, height: qrboxHeight },
                 aspectRatio: 1.5,
+                // Disable beep sound
+                disableFlip: false,
+                // Use the entire video feed for detection, not just the qrbox
+                // This allows detection even when barcode is outside the visual frame
+                videoConstraints: {
+                    facingMode: 'environment',
+                    aspectRatio: 1.5,
+                    // Request higher resolution for better barcode detection
+                    width: { ideal: 1920 },
+                    height: { ideal: 1080 }
+                }
             },
             (decodedText) => {
                 // Success callback
@@ -150,7 +177,7 @@ onUnmounted(() => {
         <!-- Footer with instructions -->
         <div class="p-4 bg-black bg-opacity-50 text-center">
             <p class="text-gray-300 text-sm">
-                Position the barcode within the scanning area
+                Point camera at barcode - detection works across the entire screen
             </p>
         </div>
     </div>

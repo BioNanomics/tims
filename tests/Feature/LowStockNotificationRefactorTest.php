@@ -173,9 +173,9 @@ class LowStockNotificationRefactorTest extends TestCase
 
         $lowStockItems = collect([$item1, $item2]);
 
-        // Send weekly summary
-        $admin->notify(new WeeklyLowStockSummaryNotification($location, $lowStockItems));
-        $manager->notify(new WeeklyLowStockSummaryNotification($location, $lowStockItems));
+        // Send weekly summary - pass location ID and item IDs array
+        $admin->notify(new WeeklyLowStockSummaryNotification($location->id, $lowStockItems->pluck('id')->toArray()));
+        $manager->notify(new WeeklyLowStockSummaryNotification($location->id, $lowStockItems->pluck('id')->toArray()));
 
         // Should send to admin and manager
         Notification::assertSentTo($admin, WeeklyLowStockSummaryNotification::class);
@@ -200,12 +200,12 @@ class LowStockNotificationRefactorTest extends TestCase
             'restock_threshold' => 10,
         ]);
 
-        // Send weekly summary
-        $user->notify(new WeeklyLowStockSummaryNotification($location, $items));
+        // Send weekly summary - pass location ID and item IDs array
+        $user->notify(new WeeklyLowStockSummaryNotification($location->id, $items->pluck('id')->toArray()));
 
         // Verify notification was sent
-        Notification::assertSentTo($user, WeeklyLowStockSummaryNotification::class, function ($notification) use ($items) {
-            return $notification->lowStockItems->count() === 5;
+        Notification::assertSentTo($user, WeeklyLowStockSummaryNotification::class, function ($notification) {
+            return count($notification->itemIds) === 5;
         });
     }
 
