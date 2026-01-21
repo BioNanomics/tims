@@ -314,6 +314,83 @@ class TransferSeeder extends Seeder
             'quantity' => 3, // Approved quantity
             'transfer_type' => 'permanent',
         ]);
+
+        // ========================================
+        // Transfer 9: Completed Transfer with Price Override
+        // ========================================
+        // This transfer demonstrates a price override scenario where the sender
+        // reduced the price from the calculated amount
+        $transfer9 = Transfer::create([
+            'source_location_id' => $supplier->id,
+            'destination_location_id' => $teamAlpha->id,
+            'requested_by_user_id' => $supplyAdmin->id, // Sender initiated
+            'approved_by_user_id' => $supplyAdmin->id,
+            'quantity_requested' => 4,
+            'quantity_approved' => 4,
+            'status' => 'completed',
+            'is_trusted_transfer' => true,
+            'charge_applied' => true,
+            'calculated_charge_amount' => 240.00, // 4 x $60 (NEO motor price)
+            'override_charge_amount' => 200.00, // Sender gave a discount
+            'charge_amount' => 200.00, // Final charge matches override
+            'price_overridden' => true,
+            'price_overridden_by_user_id' => $supplyAdmin->id,
+            'price_overridden_at' => now()->subDays(8),
+            'price_override_approved' => true,
+            'price_override_approved_by_user_id' => $alphaAdmin->id,
+            'price_override_approved_at' => now()->subDays(8),
+            'awaiting_price_override_approval' => false,
+            'sender_approved_at' => now()->subDays(8),
+            'sender_approved_by_user_id' => $supplyAdmin->id,
+            'receiver_approved_at' => now()->subDays(8),
+            'receiver_approved_by_user_id' => $alphaAdmin->id,
+            'completed_at' => now()->subDays(7),
+            'notes' => 'NEO motors for Team Alpha - discounted from $240 to $200 as a team support gesture',
+            'created_at' => now()->subDays(9),
+        ]);
+
+        // Decrement supplier inventory
+        $neo->decrement('quantity_on_hand', 4);
+
+        // Create item at Team Alpha (destination)
+        $neoAtTeamAlpha = Item::create([
+            'location_id' => $teamAlpha->id,
+            'name' => 'NEO Brushless Motor',
+            'sku' => 'REV-21-1650',
+            'price' => 60.00,
+            'cost' => 48.00,
+            'quantity_on_hand' => 4,
+            'restock_threshold' => 2,
+            'consumable' => false,
+            'notes' => 'Received from Central Supply - discounted price $200 (was $240)',
+        ]);
+
+        // Create transfer item with both source and destination items (fully completed)
+        TransferItem::create([
+            'transfer_id' => $transfer9->id,
+            'source_item_id' => $neo->id,
+            'destination_item_id' => $neoAtTeamAlpha->id,
+            'quantity' => 4,
+            'quantity_approved' => 4,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Update trust relationship balance for the charge
+        $trustRelationshipAlpha = TrustRelationship::where(function ($query) use ($supplier, $teamAlpha) {
+            $query->where('requester_location_id', $teamAlpha->id)
+                  ->where('requested_location_id', $supplier->id);
+        })->orWhere(function ($query) use ($supplier, $teamAlpha) {
+            $query->where('requester_location_id', $supplier->id)
+                  ->where('requested_location_id', $teamAlpha->id);
+        })->first();
+
+        if ($trustRelationshipAlpha) {
+            if ($trustRelationshipAlpha->requester_location_id == $teamAlpha->id) {
+                $trustRelationshipAlpha->decrement('balance', 200.00);
+            } else {
+                $trustRelationshipAlpha->increment('balance', 200.00);
+            }
+        }
     }
 }
 

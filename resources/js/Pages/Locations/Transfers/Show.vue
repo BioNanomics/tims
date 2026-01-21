@@ -724,12 +724,26 @@ const getStatusColor = (status: string) => {
     <Head :title="`Transfer #${transfer.id} - ${location.name}`" />
     <AuthenticatedLayout>
         <template #header>
-            <div class="flex items-center gap-4">
-                <BackButton :href="route('locations.transfers.index', location.id)" aria-label="Back to transfers" />
-                <h2 class="text-xl font-semibold leading-tight text-gray-800">Transfer #{{ transfer.id }}</h2>
-                <span :class="['px-3 py-1 rounded-full text-sm font-medium', getStatusColor(transfer.status)]">
-                    {{ transfer.status.toUpperCase() }}
-                </span>
+            <div class="flex items-center justify-between gap-4">
+                <div class="flex items-center gap-4">
+                    <BackButton :href="route('locations.transfers.index', location.id)" aria-label="Back to transfers" />
+                    <h2 class="text-xl font-semibold leading-tight text-gray-800">Transfer #{{ transfer.id }}</h2>
+                    <span :class="['px-3 py-1 rounded-full text-sm font-medium', getStatusColor(transfer.status)]">
+                        {{ transfer.status.toUpperCase() }}
+                    </span>
+                </div>
+                <!-- Export PDF Button - Only visible for completed transfers -->
+                <a
+                    v-if="transfer.status === 'completed'"
+                    :href="route('locations.transfers.export-pdf', [location.id, transfer.id])"
+                    class="inline-flex items-center px-4 py-2 bg-white border border-gray-300 rounded-md font-semibold text-xs text-gray-700 uppercase tracking-widest shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-25 transition ease-in-out duration-150"
+                    target="_blank"
+                >
+                    <svg class="h-4 w-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                    Export PDF
+                </a>
             </div>
         </template>
         <div class="py-12">

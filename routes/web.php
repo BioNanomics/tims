@@ -336,6 +336,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('locations.transfers.show');
     Route::get('/locations/{location}/transfers/{transfer}/configure-receipt', [TransferController::class, 'configureReceipt'])
         ->name('locations.transfers.configure-receipt');
+    Route::get('/locations/{location}/transfers/{transfer}/export-pdf', [TransferController::class, 'exportPdf'])
+        ->name('locations.transfers.export-pdf');
 
     // Transfer routes - POST routes with rate limiting (60 requests per minute)
     // These perform complex database operations and should be rate limited

@@ -1410,6 +1410,61 @@ class TransferController extends Controller
     }
 
     /**
+     * Export a completed transfer as a PDF invoice.
+     */
+    public function exportPdf(Location $location, Transfer $transfer)
+    {
+        Gate::authorize('viewTransfers', $location);
+
+        // Verify transfer involves this location
+        $involvesLocation = $transfer->source_location_id === $location->id
+            || $transfer->destination_location_id === $location->id;
+
+        if (!$involvesLocation) {
+            abort(403, 'This transfer does not involve your location.');
+        }
+
+        // Only allow PDF export for completed transfers
+        if ($transfer->status !== 'completed') {
+            return back()->withErrors(['error' => 'PDF export is only available for completed transfers.']);
+        }
+
+        // Load necessary relationships
+        $transfer->load([
+            'sourceLocation',
+            'destinationLocation',
+            'requestedBy',
+            'transferItems.sourceItem',
+            'transferItems.destinationItem',
+        ]);
+
+        // Calculate transfer value (only permanent items)
+        $transferValue = $transfer->calculateTotalValue();
+
+        // Get the name of the user exporting the PDF
+        $exportedBy = auth()->user()->name;
+
+        // Generate PDF using dompdf
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('transfers.pdf-invoice', [
+            'transfer' => $transfer,
+            'transferValue' => $transferValue,
+            'exportedBy' => $exportedBy,
+        ]);
+
+        // Set paper size and orientation
+        $pdf->setPaper('letter', 'portrait');
+
+        // Download the PDF with a descriptive filename
+        $filename = sprintf(
+            'transfer-%d-%s.pdf',
+            $transfer->id,
+            now()->format('Y-m-d')
+        );
+
+        return $pdf->download($filename);
+    }
+
+    /**
      * Approve a transfer (with optional partial approval) - for trusted transfers.
      */
     public function approve(Request $request, Location $location, Transfer $transfer)
