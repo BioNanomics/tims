@@ -96,6 +96,29 @@ function formatShortDate(dateString: string): string {
     });
 }
 
+/**
+ * Determine which location ID to use for the transfer link.
+ * Returns a location ID that the current user has access to.
+ * Prefers the destination location if the user has access to it,
+ * otherwise falls back to the source location.
+ */
+function getAccessibleLocationId(transfer: Transfer): number {
+    const userLocationIds = props.dashboardLocations.map(loc => loc.id);
+
+    // If user has access to destination location, use it
+    if (transfer.destination_location_id && userLocationIds.includes(transfer.destination_location_id)) {
+        return transfer.destination_location_id;
+    }
+
+    // If user has access to source location, use it
+    if (transfer.source_location_id && userLocationIds.includes(transfer.source_location_id)) {
+        return transfer.source_location_id;
+    }
+
+    // Fallback to source location (shouldn't happen if backend filtering is correct)
+    return transfer.source_location_id ?? transfer.destination_location_id ?? 0;
+}
+
 // Track optimistic favorite states
 const optimisticFavorites = ref<Record<number, boolean>>({});
 
@@ -357,7 +380,7 @@ function isFavorite(location: Location): boolean {
                         <ul v-else class="divide-y divide-gray-200">
                             <li v-for="transfer in pendingTransfers" :key="transfer.id">
                                 <Link
-                                    :href="route('locations.transfers.show', [transfer.source_location_id ?? transfer.destination_location_id, transfer.id])"
+                                    :href="route('locations.transfers.show', [getAccessibleLocationId(transfer), transfer.id])"
                                     class="flex items-center justify-between px-6 py-4 hover:bg-gray-50 active:bg-gray-100"
                                 >
                                     <div>
