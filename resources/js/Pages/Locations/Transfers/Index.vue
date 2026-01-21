@@ -33,14 +33,8 @@ interface Transfer {
     price_override_approved?: boolean | null;
 }
 
-function getItemName(transfer: Transfer): string {
-    const firstItem = transfer.transfer_items?.[0];
-    const itemName = firstItem?.source_item?.name ?? 'Unknown Item';
-    const itemCount = transfer.transfer_items?.length ?? 0;
-    if (itemCount > 1) {
-        return `${itemName} (+${itemCount - 1} more)`;
-    }
-    return itemName;
+function getTransferId(transfer: Transfer): string {
+    return `#${transfer.id}`;
 }
 
 function getTotalQuantity(transfer: Transfer): number {
@@ -170,11 +164,10 @@ const handleRefresh = () => {
                             <table class="min-w-full divide-y divide-gray-200">
                                 <thead class="bg-gray-50">
                                     <tr>
-                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Item</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Transfer ID</th>
                                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">From → To</th>
-                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Qty</th>
+                                        <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Items</th>
                                         <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Value</th>
-                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Type</th>
                                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
                                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
                                     </tr>
@@ -186,17 +179,16 @@ const handleRefresh = () => {
                                         @click="navigateToTransfer(transfer)"
                                         class="cursor-pointer hover:bg-gray-50 transition-colors"
                                     >
-                                        <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{{ getItemName(transfer) }}</td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{{ getTransferId(transfer) }}</td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                                             {{ transfer.source_location?.name ?? 'Awaiting pairing' }} → {{ transfer.destination_location?.name ?? 'Awaiting pairing' }}
                                         </td>
-                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ getTotalQuantity(transfer) }}</td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-right text-gray-900">{{ getTotalQuantity(transfer) }}</td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-right" :class="transfer.source_location?.id === location.id ? 'text-green-600' : 'text-red-600'">
                                             <span v-if="transfer.source_location?.id === location.id">+</span>
                                             <span v-else>-</span>
                                             {{ formatCurrency(getTransferValue(transfer)) }}
                                         </td>
-                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 capitalize">{{ transfer.effective_transfer_type }}</td>
                                         <td class="px-6 py-4 whitespace-nowrap">
                                             <div class="flex flex-col gap-1">
                                                 <span :class="['inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium capitalize', statusColors[transfer.status]]">
@@ -224,11 +216,11 @@ const handleRefresh = () => {
                                 @click="navigateToTransfer(transfer)"
                                 class="bg-white border border-gray-200 rounded-lg p-4 cursor-pointer hover:shadow-md transition-shadow active:bg-gray-50"
                             >
-                                <!-- Header with Item and Status -->
+                                <!-- Header with Transfer ID and Status -->
                                 <div class="flex items-start justify-between mb-3">
                                     <div class="flex-1 min-w-0">
-                                        <h3 class="text-sm font-semibold text-gray-900 truncate">
-                                            {{ getItemName(transfer) }}
+                                        <h3 class="text-sm font-semibold text-gray-900">
+                                            {{ getTransferId(transfer) }}
                                         </h3>
                                         <p class="text-xs text-gray-500 mt-1">
                                             {{ transfer.source_location?.name ?? 'Awaiting pairing' }} → {{ transfer.destination_location?.name ?? 'Awaiting pairing' }}
@@ -248,22 +240,18 @@ const handleRefresh = () => {
                                 </div>
 
                                 <!-- Details Grid -->
-                                <div class="grid grid-cols-2 gap-3 text-sm">
+                                <div class="grid grid-cols-3 gap-3 text-sm">
                                     <div>
-                                        <span class="text-gray-500 text-xs">Quantity</span>
+                                        <span class="text-gray-500 text-xs">Items</span>
                                         <p class="font-medium text-gray-900">{{ getTotalQuantity(transfer) }}</p>
                                     </div>
-                                    <div class="text-right">
+                                    <div>
                                         <span class="text-gray-500 text-xs">Value</span>
                                         <p class="font-medium" :class="transfer.source_location?.id === location.id ? 'text-green-600' : 'text-red-600'">
                                             <span v-if="transfer.source_location?.id === location.id">+</span>
                                             <span v-else>-</span>
                                             {{ formatCurrency(getTransferValue(transfer)) }}
                                         </p>
-                                    </div>
-                                    <div>
-                                        <span class="text-gray-500 text-xs">Type</span>
-                                        <p class="font-medium text-gray-900 capitalize">{{ transfer.effective_transfer_type }}</p>
                                     </div>
                                     <div class="text-right">
                                         <span class="text-gray-500 text-xs">Date</span>
