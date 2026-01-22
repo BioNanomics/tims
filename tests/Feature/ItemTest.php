@@ -788,6 +788,96 @@ class ItemTest extends TestCase
         $this->assertEquals('SN-ABC123', $item->custom_field_values['Serial Number']);
     }
 
+    public function test_optional_select_field_allows_empty_value(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        // Create category with optional select field
+        $category = $location->categories()->create([
+            'name' => 'Equipment',
+            'custom_fields' => [
+                ['name' => 'Dimensions', 'type' => 'select', 'required' => false, 'options' => ['2" x 1" x 47"', '1" x 1" x 47"', '.625" ID x .750" OD x 36"']],
+            ],
+        ]);
+
+        // Create item with empty select field value (as frontend sends it)
+        $response = $this->actingAs($user)->post(route('locations.items.store', $location), [
+            'name' => 'Test Item',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+            'category_ids' => [$category->id],
+            'custom_field_values' => [
+                'Dimensions' => '', // Empty string as sent by frontend when no option selected
+            ],
+        ]);
+
+        $response->assertRedirect(route('locations.items.index', $location));
+        $response->assertSessionHasNoErrors();
+
+        $item = Item::where('name', 'Test Item')->first();
+        $this->assertNotNull($item);
+    }
+
+    public function test_optional_select_field_allows_null_value(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        // Create category with optional select field
+        $category = $location->categories()->create([
+            'name' => 'Equipment',
+            'custom_fields' => [
+                ['name' => 'Dimensions', 'type' => 'select', 'required' => false, 'options' => ['2" x 1" x 47"', '1" x 1" x 47"', '.625" ID x .750" OD x 36"']],
+            ],
+        ]);
+
+        // Create item without providing the optional field at all
+        $response = $this->actingAs($user)->post(route('locations.items.store', $location), [
+            'name' => 'Test Item',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+            'category_ids' => [$category->id],
+            'custom_field_values' => [], // Field not provided
+        ]);
+
+        $response->assertRedirect(route('locations.items.index', $location));
+        $response->assertSessionHasNoErrors();
+
+        $item = Item::where('name', 'Test Item')->first();
+        $this->assertNotNull($item);
+    }
+
+    public function test_optional_select_field_validates_non_empty_values(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        // Create category with optional select field
+        $category = $location->categories()->create([
+            'name' => 'Equipment',
+            'custom_fields' => [
+                ['name' => 'Dimensions', 'type' => 'select', 'required' => false, 'options' => ['2" x 1" x 47"', '1" x 1" x 47"', '.625" ID x .750" OD x 36"']],
+            ],
+        ]);
+
+        // Try to create item with invalid value for optional select field
+        $response = $this->actingAs($user)->post(route('locations.items.store', $location), [
+            'name' => 'Test Item',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+            'category_ids' => [$category->id],
+            'custom_field_values' => [
+                'Dimensions' => 'Invalid Option', // Invalid value
+            ],
+        ]);
+
+        $response->assertSessionHasErrors(['custom_field_values.Dimensions']);
+    }
+
     public function test_custom_fields_from_multiple_categories_are_merged(): void
     {
         $user = User::factory()->create();

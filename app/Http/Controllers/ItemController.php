@@ -75,6 +75,11 @@ class ItemController extends Controller
             $isRequired = !empty($field['required']);
             $options = $field['options'] ?? [];
 
+            // Trim string values to handle whitespace-only inputs
+            if (is_string($value)) {
+                $value = trim($value);
+            }
+
             // Check required fields
             if ($isRequired) {
                 $isEmpty = $value === null || $value === '' || (is_array($value) && empty($value));
@@ -85,7 +90,13 @@ class ItemController extends Controller
             }
 
             // Skip type validation if value is empty and not required
+            // This allows optional fields to be left blank
             if ($value === null || $value === '') {
+                continue;
+            }
+
+            // For array values (multiselect), skip if empty array
+            if (is_array($value) && empty($value)) {
                 continue;
             }
 

@@ -803,6 +803,11 @@ class ItemImportService
             $fieldName = str_replace('custom:', '', $field);
             $definition = $customFieldDefs[$fieldName] ?? null;
 
+            // Trim string values to handle whitespace-only inputs
+            if (is_string($value)) {
+                $value = trim($value);
+            }
+
             if ($definition === null) {
                 // Custom field doesn't exist in assigned categories
                 // Still validate type if a value is provided and we can find the definition globally
@@ -820,6 +825,7 @@ class ItemImportService
             }
 
             // Skip empty values for non-required fields
+            // This allows optional fields to be left blank in CSV imports
             if (($value === '' || $value === null) && !($definition['required'] ?? false)) {
                 continue;
             }
