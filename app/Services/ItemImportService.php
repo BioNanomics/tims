@@ -21,6 +21,21 @@ use PhpOffice\PhpSpreadsheet\Writer\Csv;
 class ItemImportService
 {
     /**
+     * Normalize quote characters in a string to straight quotes.
+     * Converts curly/smart quotes to straight quotes for consistent comparison.
+     */
+    protected function normalizeQuotes(string $value): string
+    {
+        // Replace curly double quotes with straight quotes
+        // U+201C (left) and U+201D (right)
+        $value = str_replace([chr(0xE2).chr(0x80).chr(0x9C), chr(0xE2).chr(0x80).chr(0x9D)], '"', $value);
+        // Replace curly single quotes with straight quotes
+        // U+2018 (left) and U+2019 (right)
+        $value = str_replace([chr(0xE2).chr(0x80).chr(0x98), chr(0xE2).chr(0x80).chr(0x99)], "'", $value);
+        return $value;
+    }
+
+    /**
      * Core item fields that can be imported.
      */
     public const IMPORTABLE_FIELDS = [
@@ -1026,11 +1041,13 @@ class ItemImportService
             case 'select':
                 $options = $definition['options'] ?? [];
                 if (!empty($options)) {
-                    // Normalize the input value to handle Unicode edge cases
+                    // Normalize the input value to handle Unicode edge cases and quote characters
                     $normalizedValue = UnicodeNormalizer::normalize($value);
+                    $normalizedValue = $this->normalizeQuotes($normalizedValue);
 
-                    // Normalize all options to handle Unicode edge cases
+                    // Normalize all options to handle Unicode edge cases and quote characters
                     $normalizedOptions = array_map([UnicodeNormalizer::class, 'normalize'], $options);
+                    $normalizedOptions = array_map([$this, 'normalizeQuotes'], $normalizedOptions);
 
                     // Case-insensitive comparison for better UX
                     $valueLower = strtolower($normalizedValue);
@@ -1061,12 +1078,14 @@ class ItemImportService
                     // Value could be comma-separated
                     $values = array_map('trim', explode(',', $value));
 
-                    // Normalize all options to handle Unicode edge cases
+                    // Normalize all options to handle Unicode edge cases and quote characters
                     $normalizedOptions = array_map([UnicodeNormalizer::class, 'normalize'], $options);
+                    $normalizedOptions = array_map([$this, 'normalizeQuotes'], $normalizedOptions);
                     $optionsLower = array_map('strtolower', $normalizedOptions);
 
                     foreach ($values as $v) {
                         $normalizedV = UnicodeNormalizer::normalize($v);
+                        $normalizedV = $this->normalizeQuotes($normalizedV);
                         if (!in_array(strtolower($normalizedV), $optionsLower)) {
                             return "Custom field '{$fieldName}' contains invalid option: {$v}. Valid options: " . implode(', ', $normalizedOptions);
                         }

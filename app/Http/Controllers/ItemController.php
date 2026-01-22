@@ -34,6 +34,21 @@ class ItemController extends Controller
     private const MAX_CATEGORY_DEPTH = 20;
 
     /**
+     * Normalize quote characters in a string to straight quotes.
+     * Converts curly/smart quotes to straight quotes for consistent comparison.
+     */
+    protected function normalizeQuotes(string $value): string
+    {
+        // Replace curly double quotes with straight quotes
+        // U+201C (left) and U+201D (right)
+        $value = str_replace([chr(0xE2).chr(0x80).chr(0x9C), chr(0xE2).chr(0x80).chr(0x9D)], '"', $value);
+        // Replace curly single quotes with straight quotes
+        // U+2018 (left) and U+2019 (right)
+        $value = str_replace([chr(0xE2).chr(0x80).chr(0x98), chr(0xE2).chr(0x80).chr(0x99)], "'", $value);
+        return $value;
+    }
+
+    /**
      * Validate custom field values against category field definitions.
      * Validates both required fields and type constraints.
      *
@@ -88,9 +103,20 @@ class ItemController extends Controller
             // Trim string values to handle whitespace-only inputs
             if (is_string($value)) {
                 $value = trim($value);
-                \Log::info("Custom field validation TRIMMED", [
+                // Normalize quote characters for consistent comparison
+                $value = $this->normalizeQuotes($value);
+                \Log::info("Custom field validation TRIMMED & NORMALIZED", [
                     'field_name' => $fieldName,
-                    'trimmed_value' => $value,
+                    'normalized_value' => $value,
+                ]);
+            }
+
+            // Normalize quote characters in options for select/multiselect fields
+            if (in_array($type, ['select', 'multiselect']) && !empty($options)) {
+                $options = array_map([$this, 'normalizeQuotes'], $options);
+                \Log::info("Custom field validation OPTIONS NORMALIZED", [
+                    'field_name' => $fieldName,
+                    'normalized_options' => $options,
                 ]);
             }
 
