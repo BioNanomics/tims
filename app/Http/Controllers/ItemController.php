@@ -75,14 +75,32 @@ class ItemController extends Controller
             $isRequired = !empty($field['required']);
             $options = $field['options'] ?? [];
 
+            // DEBUG: Log what we're validating
+            \Log::info("Custom field validation START", [
+                'field_name' => $fieldName,
+                'raw_value' => $value,
+                'value_type' => gettype($value),
+                'is_required' => $isRequired,
+                'field_type' => $type,
+                'options_count' => count($options),
+            ]);
+
             // Trim string values to handle whitespace-only inputs
             if (is_string($value)) {
                 $value = trim($value);
+                \Log::info("Custom field validation TRIMMED", [
+                    'field_name' => $fieldName,
+                    'trimmed_value' => $value,
+                ]);
             }
 
             // Check required fields
             if ($isRequired) {
                 $isEmpty = $value === null || $value === '' || (is_array($value) && empty($value));
+                \Log::info("Custom field validation REQUIRED CHECK", [
+                    'field_name' => $fieldName,
+                    'is_empty' => $isEmpty,
+                ]);
                 if ($isEmpty) {
                     $errors["custom_field_values.{$fieldName}"] = "The {$fieldName} field is required.";
                     continue; // Skip type validation for empty required fields
@@ -92,13 +110,27 @@ class ItemController extends Controller
             // Skip type validation if value is empty and not required
             // This allows optional fields to be left blank
             if ($value === null || $value === '') {
+                \Log::info("Custom field validation SKIPPED (empty optional)", [
+                    'field_name' => $fieldName,
+                    'value_is_null' => $value === null,
+                    'value_is_empty_string' => $value === '',
+                ]);
                 continue;
             }
 
             // For array values (multiselect), skip if empty array
             if (is_array($value) && empty($value)) {
+                \Log::info("Custom field validation SKIPPED (empty array)", [
+                    'field_name' => $fieldName,
+                ]);
                 continue;
             }
+
+            \Log::info("Custom field validation PROCEEDING to type validation", [
+                'field_name' => $fieldName,
+                'value' => $value,
+                'type' => $type,
+            ]);
 
             // Type-specific validation
             switch ($type) {
@@ -125,7 +157,19 @@ class ItemController extends Controller
                     break;
 
                 case 'select':
+                    \Log::info("Custom field validation SELECT", [
+                        'field_name' => $fieldName,
+                        'value' => $value,
+                        'options' => $options,
+                        'in_array_result' => in_array($value, $options, true),
+                    ]);
                     if (!empty($options) && !in_array($value, $options, true)) {
+                        \Log::error("Custom field validation SELECT FAILED", [
+                            'field_name' => $fieldName,
+                            'value' => $value,
+                            'value_length' => strlen($value),
+                            'options' => $options,
+                        ]);
                         $errors["custom_field_values.{$fieldName}"] = "The {$fieldName} field must be one of: " . implode(', ', $options) . '.';
                     }
                     break;
