@@ -134,7 +134,7 @@ const toggleMultiSelectOption = (option: string) => {
         <div v-else-if="field.type === 'boolean'" class="mt-1 flex items-center">
             <Checkbox
                 :id="fieldId"
-                :checked="!!modelValue"
+                :checked="modelValue === true"
                 @update:checked="updateValue($event)"
             />
             <span class="ml-2 text-sm text-gray-600">Yes</span>
