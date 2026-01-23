@@ -97,6 +97,25 @@ const initialVendors: VendorAssociation[] = (props.item.vendors || []).map(v => 
     preference: v.pivot?.preference || '',
 }));
 
+// Helper function to normalize boolean values (matches backend logic)
+const parseBooleanValue = (value: any): boolean => {
+    if (typeof value === 'boolean') {
+        return value;
+    }
+    if (value === null || value === undefined) {
+        return false;
+    }
+    if (typeof value === 'string') {
+        const lower = value.toLowerCase().trim();
+        const falseValues = ['false', '0', 'no', 'n', ''];
+        return !falseValues.includes(lower);
+    }
+    if (typeof value === 'number') {
+        return value !== 0;
+    }
+    return !!value;
+};
+
 // Transform custom field values for backward compatibility
 // Old imports stored multiselect as comma-separated strings, new imports store as arrays
 const transformedCustomFieldValues = () => {
@@ -122,6 +141,9 @@ const transformedCustomFieldValues = () => {
         } else if (fieldDef?.type === 'number' && typeof value === 'number') {
             // Convert decimal to fraction for better UX (e.g., 0.75 -> "3/4")
             transformed[key] = decimalToFraction(value);
+        } else if (fieldDef?.type === 'boolean') {
+            // Normalize boolean values to actual booleans
+            transformed[key] = parseBooleanValue(value);
         } else {
             transformed[key] = value;
         }
