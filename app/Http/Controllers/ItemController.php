@@ -1099,10 +1099,13 @@ class ItemController extends Controller
             $changeNotes
         );
 
-        // Get returnUrl from request, fallback to show page
-        $returnUrl = $request->query('returnUrl', route('locations.items.show', [$location, $item]));
+        // Always redirect to show page, preserving returnUrl query parameter
+        $showRoute = route('locations.items.show', [$location, $item]);
+        if ($request->has('returnUrl')) {
+            $showRoute .= '?returnUrl=' . urlencode($request->query('returnUrl'));
+        }
 
-        return redirect($returnUrl)
+        return redirect($showRoute)
             ->with('success', 'Item updated successfully.');
     }
 
@@ -1176,10 +1179,13 @@ class ItemController extends Controller
         // Check if item is low on stock and send notifications
         $item->checkAndNotifyLowStock();
 
-        // Get returnUrl from request, fallback to show page
-        $returnUrl = $request->query('returnUrl', route('locations.items.show', [$location, $item]));
+        // Always redirect to show page, preserving returnUrl query parameter
+        $showRoute = route('locations.items.show', [$location, $item]);
+        if ($request->has('returnUrl')) {
+            $showRoute .= '?returnUrl=' . urlencode($request->query('returnUrl'));
+        }
 
-        return redirect($returnUrl)
+        return redirect($showRoute)
             ->with('success', 'Quantity adjusted successfully.');
     }
 

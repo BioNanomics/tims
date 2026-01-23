@@ -108,10 +108,13 @@ class ItemCheckoutController extends Controller
             ['checkout_id' => $checkout->id]
         );
 
-        // Get returnUrl from request, fallback to show page
-        $returnUrl = $request->query('returnUrl', route('locations.items.show', [$location, $item]));
+        // Always redirect to show page, preserving returnUrl query parameter
+        $showRoute = route('locations.items.show', [$location, $item]);
+        if ($request->has('returnUrl')) {
+            $showRoute .= '?returnUrl=' . urlencode($request->query('returnUrl'));
+        }
 
-        return redirect($returnUrl)
+        return redirect($showRoute)
             ->with('success', 'Item checked out successfully.');
     }
 
@@ -152,10 +155,13 @@ class ItemCheckoutController extends Controller
             ['checkout_id' => $checkout->id]
         );
 
-        // Get returnUrl from request, fallback to show page
-        $returnUrl = $request->query('returnUrl', route('locations.items.show', [$location, $item]));
+        // Always redirect to show page, preserving returnUrl query parameter
+        $showRoute = route('locations.items.show', [$location, $item]);
+        if ($request->has('returnUrl')) {
+            $showRoute .= '?returnUrl=' . urlencode($request->query('returnUrl'));
+        }
 
-        return redirect($returnUrl)
+        return redirect($showRoute)
             ->with('success', 'Item checked in successfully.');
     }
 
@@ -255,10 +261,13 @@ class ItemCheckoutController extends Controller
 
             DB::commit();
 
-            // Get returnUrl from request, fallback to show page
-            $returnUrl = $request->query('returnUrl', route('locations.items.show', [$location, $item]));
+            // Always redirect to show page, preserving returnUrl query parameter
+            $showRoute = route('locations.items.show', [$location, $item]);
+            if ($request->has('returnUrl')) {
+                $showRoute .= '?returnUrl=' . urlencode($request->query('returnUrl'));
+            }
 
-            return redirect($returnUrl)
+            return redirect($showRoute)
                 ->with('success', 'Loan returned successfully.');
         } catch (\Exception $e) {
             DB::rollBack();

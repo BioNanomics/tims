@@ -2303,7 +2303,7 @@ class ItemTest extends TestCase
         $response->assertSee('Second Item');
     }
 
-    public function test_update_redirects_to_return_url_when_provided(): void
+    public function test_update_redirects_to_show_page_with_return_url_preserved(): void
     {
         $user = User::factory()->create();
         $location = Location::factory()->create();
@@ -2327,8 +2327,9 @@ class ItemTest extends TestCase
             ]
         );
 
-        // Should redirect to the returnUrl instead of the show page
-        $response->assertRedirect($returnUrl);
+        // Should redirect to the show page with returnUrl preserved as query parameter
+        $expectedRedirect = route('locations.items.show', [$location, $item]) . '?returnUrl=' . urlencode($returnUrl);
+        $response->assertRedirect($expectedRedirect);
 
         $this->assertDatabaseHas('items', [
             'id' => $item->id,
