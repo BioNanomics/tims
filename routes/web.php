@@ -296,6 +296,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Item routes
     Route::get('/locations/{location}/items', [ItemController::class, 'index'])
         ->name('locations.items.index');
+    Route::get('/locations/{location}/items/export', [ItemController::class, 'export'])
+        ->name('locations.items.export');
     Route::get('/locations/{location}/items/create', [ItemController::class, 'create'])
         ->name('locations.items.create');
     Route::post('/locations/{location}/items', [ItemController::class, 'store'])

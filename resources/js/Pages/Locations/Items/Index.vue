@@ -290,6 +290,25 @@ const hasActiveFilters = computed(() => {
         });
 });
 
+// Build export URL with current filters
+const exportUrl = computed(() => {
+    const params = buildFilterParams();
+    const queryString = new URLSearchParams();
+
+    for (const [key, value] of Object.entries(params)) {
+        if (Array.isArray(value)) {
+            value.forEach(v => queryString.append(`${key}[]`, String(v)));
+        } else if (typeof value === 'object' && value !== null) {
+            queryString.append(key, JSON.stringify(value));
+        } else {
+            queryString.append(key, String(value));
+        }
+    }
+
+    const baseUrl = route('locations.items.export', props.location.id);
+    return queryString.toString() ? `${baseUrl}?${queryString.toString()}` : baseUrl;
+});
+
 // Clear all filters
 const clearAllFilters = () => {
     searchQuery.value = '';
@@ -614,6 +633,14 @@ const navigateToItem = (item: Item): void => {
                 </div>
                 <!-- Desktop buttons (hidden on mobile) -->
                 <div v-if="canManageInventory" class="hidden md:flex gap-2">
+                    <a :href="exportUrl" class="inline-flex">
+                        <SecondaryButton>
+                            <svg class="h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                            </svg>
+                            Export
+                        </SecondaryButton>
+                    </a>
                     <Link :href="route('locations.items.import.index', location.id)">
                         <SecondaryButton>
                             <svg class="h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -633,7 +660,25 @@ const navigateToItem = (item: Item): void => {
             <div class="py-8">
                 <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
                 <!-- Mobile Action Buttons (visible only on mobile) -->
-                <div v-if="canManageInventory" class="md:hidden mb-4 px-4">
+                <div v-if="canManageInventory" class="md:hidden mb-4 px-4 space-y-2">
+                    <div class="flex gap-2">
+                        <a :href="exportUrl" class="flex-1">
+                            <SecondaryButton class="w-full justify-center min-h-[44px]">
+                                <svg class="h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                                </svg>
+                                Export
+                            </SecondaryButton>
+                        </a>
+                        <Link :href="route('locations.items.import.index', location.id)" class="flex-1">
+                            <SecondaryButton class="w-full justify-center min-h-[44px]">
+                                <svg class="h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                                </svg>
+                                Import
+                            </SecondaryButton>
+                        </Link>
+                    </div>
                     <Link :href="route('locations.items.create', location.id)" class="block">
                         <PrimaryButton class="w-full justify-center min-h-[44px]">Create Item</PrimaryButton>
                     </Link>

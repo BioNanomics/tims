@@ -8,6 +8,7 @@ use App\Models\ItemHistory;
 use App\Models\Location;
 use App\Models\StorageLocation;
 use App\Services\FilterMetadataService;
+use App\Services\ItemImportService;
 use App\Support\FractionParser;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -18,6 +19,8 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use League\Csv\Writer;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ItemController extends Controller
 {
@@ -719,6 +722,184 @@ class ItemController extends Controller
             'customFieldDefinitions' => array_values($allCustomFields),
             'totalCount' => $totalCount,
             'filteredCount' => $filteredCount,
+        ]);
+    }
+
+    /**
+     * Export items to CSV with all active filters applied.
+     */
+    public function export(Request $request, Location $location): StreamedResponse
+    {
+        Gate::authorize('manageInventory', $location);
+
+        // Build the same query as index() but without pagination
+        $query = $location->items()->with([
+            'categories',
+            'vendors',
+            'storageLocations',
+        ]);
+
+        // Apply search filter
+        if ($request->filled('search')) {
+            $search = $this->normalizeQuotes($request->input('search'));
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'ILIKE', "%{$search}%")
+                    ->orWhere('sku', 'ILIKE', "%{$search}%")
+                    ->orWhere('notes', 'ILIKE', "%{$search}%")
+                    ->orWhereHas('vendors', function ($vendorQuery) use ($search) {
+                        $vendorQuery->where('vendor_item_number', 'ILIKE', "%{$search}%");
+                    });
+            });
+        }
+
+        // Apply category filter (with descendants)
+        if ($request->filled('category_ids')) {
+            $categoryIds = (array) $request->input('category_ids');
+            // Expand category IDs to include all descendant categories
+            $expandedCategoryIds = Category::expandWithDescendants($categoryIds);
+            $query->whereHas('categories', function ($q) use ($expandedCategoryIds) {
+                $q->whereIn('categories.id', $expandedCategoryIds);
+            });
+        }
+
+        // Apply vendor filter
+        if ($request->filled('vendor_ids')) {
+            $vendorIds = (array) $request->input('vendor_ids');
+            $query->whereHas('vendors', function ($q) use ($vendorIds) {
+                $q->whereIn('vendors.id', $vendorIds);
+            });
+        }
+
+        // Apply storage location filter (with descendants)
+        if ($request->filled('storage_location_ids')) {
+            $storageLocationIds = (array) $request->input('storage_location_ids');
+            // Expand storage location IDs to include all descendant locations
+            $expandedStorageLocationIds = StorageLocation::expandWithDescendants($storageLocationIds);
+            $query->whereHas('storageLocations', function ($q) use ($expandedStorageLocationIds) {
+                $q->whereIn('storage_locations.id', $expandedStorageLocationIds);
+            });
+        }
+
+        // Apply consumable filter
+        if ($request->filled('consumable')) {
+            $consumable = $request->input('consumable');
+            if ($consumable !== '' && $consumable !== 'all') {
+                $query->where('consumable', $consumable === 'true' || $consumable === '1' || $consumable === true);
+            }
+        }
+
+        // Apply low stock filter
+        if ($request->boolean('low_stock')) {
+            $query->lowStock();
+        }
+
+        // Apply custom field filters
+        if ($request->filled('custom_fields')) {
+            $customFieldFilters = $request->input('custom_fields');
+            foreach ($customFieldFilters as $fieldName => $value) {
+                if ($value === null || $value === '') {
+                    continue;
+                }
+
+                // Get field definition to determine type
+                $fieldDef = null;
+                $categories = Category::where('location_id', $location->id)
+                    ->whereNotNull('custom_fields')
+                    ->get();
+
+                foreach ($categories as $category) {
+                    $customFields = $category->custom_fields ?? [];
+                    foreach ($customFields as $field) {
+                        if ($field['name'] === $fieldName) {
+                            $fieldDef = $field;
+                            break 2;
+                        }
+                    }
+                }
+
+                if (!$fieldDef) {
+                    continue;
+                }
+
+                $fieldType = $fieldDef['type'] ?? 'text';
+
+                // Apply filter based on field type
+                if ($fieldType === 'boolean') {
+                    $boolValue = filter_var($value, FILTER_VALIDATE_BOOLEAN);
+                    $matchingIds = $location->items()
+                        ->whereNotNull('custom_field_values')
+                        ->get()
+                        ->filter(function ($item) use ($fieldName, $boolValue) {
+                            $storedValue = $item->custom_field_values[$fieldName] ?? null;
+                            if ($storedValue === null) {
+                                return false;
+                            }
+                            return (bool) $storedValue === $boolValue;
+                        })
+                        ->pluck('id')
+                        ->all();
+                    $query->whereIn('id', $matchingIds ?: [0]);
+                } else {
+                    $query->whereRaw("custom_field_values->? ILIKE ?", [$fieldName, "%{$value}%"]);
+                }
+            }
+        }
+
+        // Get all items (no pagination)
+        $items = $query->orderBy('name')->get();
+
+        // Generate CSV
+        $importService = new ItemImportService();
+        $headers = array_keys(ItemImportService::IMPORTABLE_FIELDS);
+        $customFieldHeaders = $importService->getCustomFieldHeaders($location);
+        $allHeaders = array_merge($headers, $customFieldHeaders);
+
+        $csv = Writer::createFromString('');
+        $csv->insertOne($allHeaders);
+
+        // Add each item as a row
+        foreach ($items as $item) {
+            $row = [
+                $item->name,
+                $item->sku ?? '',
+                $item->price !== null ? number_format($item->price, 2, '.', '') : '',
+                $item->cost !== null ? number_format($item->cost, 2, '.', '') : '',
+                $item->quantity_on_hand ?? '',
+                $item->restock_threshold ?? '',
+                $item->consumable ? 'true' : 'false',
+                $item->notes ?? '',
+                $item->storage_location ?? '',
+                $item->categories->pluck('name')->implode(', '),
+                $item->vendors->first()->name ?? '',
+                $item->vendors->first()->pivot->vendor_item_number ?? '',
+                $item->vendors->first()->pivot->vendor_sku ?? '',
+                $item->vendors->first()->pivot->vendor_product_link ?? '',
+                $item->vendors->first()->pivot->preference ?? '',
+            ];
+
+            // Add custom field values
+            foreach ($customFieldHeaders as $header) {
+                $fieldName = str_replace('custom:', '', $header);
+                $value = $item->custom_field_values[$fieldName] ?? '';
+
+                // Format boolean values
+                if (is_bool($value)) {
+                    $value = $value ? 'true' : 'false';
+                }
+
+                $row[] = $value;
+            }
+
+            $csv->insertOne($row);
+        }
+
+        $csvContent = $csv->toString();
+        $filename = 'items-export-' . str_replace(' ', '-', strtolower($location->name)) . '-' . date('Y-m-d') . '.csv';
+
+        return response()->streamDownload(function () use ($csvContent) {
+            echo $csvContent;
+        }, $filename, [
+            'Content-Type' => 'text/csv',
         ]);
     }
 
