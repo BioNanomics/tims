@@ -3210,4 +3210,381 @@ class TransferTest extends TestCase
             'quantity_approved' => 8,
         ]);
     }
+
+    // ========================================
+    // MULTI-ITEM TRANSFER TESTS
+    // ========================================
+
+    public function test_can_create_multi_item_trusted_transfer(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Location A']);
+        $locationB = Location::factory()->create(['name' => 'Location B']);
+        $locationA->addUser($user, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item1 = $locationA->items()->create([
+            'name' => 'Item 1',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $item2 = $locationA->items()->create([
+            'name' => 'Item 2',
+            'quantity_on_hand' => 20,
+            'consumable' => false,
+        ]);
+
+        $response = $this->actingAs($user)->post(route('locations.transfers.store', $locationA), [
+            'direction' => 'outgoing',
+            'other_location_id' => $locationB->id,
+            'items' => [
+                [
+                    'item_id' => $item1->id,
+                    'quantity' => 5,
+                    'transfer_type' => 'permanent',
+                ],
+                [
+                    'item_id' => $item2->id,
+                    'quantity' => 3,
+                    'transfer_type' => 'permanent',
+                ],
+            ],
+        ]);
+
+        $response->assertRedirect();
+
+        // Verify transfer was created
+        $transfer = Transfer::latest()->first();
+        $this->assertNotNull($transfer);
+        $this->assertEquals($locationA->id, $transfer->source_location_id);
+        $this->assertEquals($locationB->id, $transfer->destination_location_id);
+        $this->assertTrue($transfer->is_trusted_transfer);
+
+        // Verify multiple items were created
+        $this->assertEquals(2, $transfer->transferItems->count());
+        $this->assertTrue($transfer->hasMultipleItems());
+
+        // Verify item details
+        $transferItem1 = $transfer->transferItems->where('source_item_id', $item1->id)->first();
+        $this->assertNotNull($transferItem1);
+        $this->assertEquals(5, $transferItem1->quantity);
+        $this->assertEquals('permanent', $transferItem1->transfer_type);
+
+        $transferItem2 = $transfer->transferItems->where('source_item_id', $item2->id)->first();
+        $this->assertNotNull($transferItem2);
+        $this->assertEquals(3, $transferItem2->quantity);
+        $this->assertEquals('permanent', $transferItem2->transfer_type);
+    }
+
+    public function test_can_create_multi_item_transfer_with_mixed_types(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Location A']);
+        $locationB = Location::factory()->create(['name' => 'Location B']);
+        $locationA->addUser($user, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item1 = $locationA->items()->create([
+            'name' => 'Item 1',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $item2 = $locationA->items()->create([
+            'name' => 'Item 2',
+            'quantity_on_hand' => 20,
+            'consumable' => false,
+        ]);
+
+        $expectedReturnDate = now()->addDays(7)->toDateTimeString();
+
+        $response = $this->actingAs($user)->post(route('locations.transfers.store', $locationA), [
+            'direction' => 'outgoing',
+            'other_location_id' => $locationB->id,
+            'items' => [
+                [
+                    'item_id' => $item1->id,
+                    'quantity' => 5,
+                    'transfer_type' => 'permanent',
+                ],
+                [
+                    'item_id' => $item2->id,
+                    'quantity' => 3,
+                    'transfer_type' => 'loan',
+                    'expected_return_at' => $expectedReturnDate,
+                ],
+            ],
+        ]);
+
+        $response->assertRedirect();
+
+        $transfer = Transfer::latest()->first();
+        $this->assertEquals(2, $transfer->transferItems->count());
+        $this->assertTrue($transfer->hasMultipleItems());
+        $this->assertTrue($transfer->hasMixedTypes());
+        $this->assertEquals('mixed', $transfer->effective_transfer_type);
+
+        // Verify loan item has expected return date
+        $loanItem = $transfer->transferItems->where('transfer_type', 'loan')->first();
+        $this->assertNotNull($loanItem);
+        $this->assertNotNull($loanItem->expected_return_at);
+    }
+
+    public function test_multi_item_transfer_requires_at_least_one_item(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Location A']);
+        $locationB = Location::factory()->create(['name' => 'Location B']);
+        $locationA->addUser($user, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $response = $this->actingAs($user)->post(route('locations.transfers.store', $locationA), [
+            'direction' => 'outgoing',
+            'other_location_id' => $locationB->id,
+            'items' => [], // Empty array
+        ]);
+
+        $response->assertSessionHasErrors('items');
+        $this->assertEquals(0, Transfer::count());
+    }
+
+    public function test_multi_item_transfer_validates_quantity_for_each_item(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Location A']);
+        $locationB = Location::factory()->create(['name' => 'Location B']);
+        $locationA->addUser($user, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item1 = $locationA->items()->create([
+            'name' => 'Item 1',
+            'quantity_on_hand' => 5, // Only 5 available
+            'consumable' => false,
+        ]);
+
+        $item2 = $locationA->items()->create([
+            'name' => 'Item 2',
+            'quantity_on_hand' => 20,
+            'consumable' => false,
+        ]);
+
+        // Try to transfer more than available for item1
+        $response = $this->actingAs($user)->post(route('locations.transfers.store', $locationA), [
+            'direction' => 'outgoing',
+            'other_location_id' => $locationB->id,
+            'items' => [
+                [
+                    'item_id' => $item1->id,
+                    'quantity' => 10, // More than available
+                    'transfer_type' => 'permanent',
+                ],
+                [
+                    'item_id' => $item2->id,
+                    'quantity' => 3,
+                    'transfer_type' => 'permanent',
+                ],
+            ],
+        ]);
+
+        $response->assertSessionHasErrors();
+        $this->assertEquals(0, Transfer::count());
+    }
+
+    public function test_can_create_multi_item_adhoc_transfer(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Location A']);
+        $locationA->addUser($user, 'admin');
+
+        $item1 = $locationA->items()->create([
+            'name' => 'Item 1',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $item2 = $locationA->items()->create([
+            'name' => 'Item 2',
+            'quantity_on_hand' => 20,
+            'consumable' => false,
+        ]);
+
+        // Create ad-hoc transfer with multiple items
+        $response = $this->actingAs($user)->post(route('locations.transfers.store', $locationA), [
+            'direction' => 'outgoing',
+            'use_pairing_code' => true,
+            'items' => [
+                [
+                    'item_id' => $item1->id,
+                    'quantity' => 5,
+                    'transfer_type' => 'permanent',
+                ],
+                [
+                    'item_id' => $item2->id,
+                    'quantity' => 3,
+                    'transfer_type' => 'permanent',
+                ],
+            ],
+        ]);
+
+        $response->assertRedirect();
+
+        $transfer = Transfer::latest()->first();
+        $this->assertNotNull($transfer);
+        $this->assertFalse($transfer->is_trusted_transfer);
+        $this->assertNotNull($transfer->join_token);
+        $this->assertEquals(2, $transfer->transferItems->count());
+        $this->assertTrue($transfer->hasMultipleItems());
+    }
+
+    public function test_multi_item_transfer_with_charge_calculation(): void
+    {
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Location A']);
+        $locationB = Location::factory()->create(['name' => 'Location B']);
+        $locationA->addUser($userA, 'admin');
+        $locationB->addUser($userB, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item1 = $locationA->items()->create([
+            'name' => 'Item 1',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+            'price' => 50.00,
+        ]);
+
+        $item2 = $locationA->items()->create([
+            'name' => 'Item 2',
+            'quantity_on_hand' => 20,
+            'consumable' => false,
+            'price' => 30.00,
+        ]);
+
+        // Create transfer with charge
+        $response = $this->actingAs($userA)->post(route('locations.transfers.store', $locationA), [
+            'direction' => 'outgoing',
+            'other_location_id' => $locationB->id,
+            'items' => [
+                [
+                    'item_id' => $item1->id,
+                    'quantity' => 2,
+                    'transfer_type' => 'permanent',
+                ],
+                [
+                    'item_id' => $item2->id,
+                    'quantity' => 3,
+                    'transfer_type' => 'permanent',
+                ],
+            ],
+            'charge_applied' => true,
+            'calculated_charge_amount' => 190.00, // (50 * 2) + (30 * 3) = 100 + 90 = 190
+            'price_confirmed' => true,
+        ]);
+
+        $response->assertRedirect();
+
+        $transfer = Transfer::latest()->first();
+        $this->assertEquals(190.00, $transfer->calculated_charge_amount);
+        $this->assertTrue($transfer->charge_applied);
+        $this->assertEquals(2, $transfer->transferItems->count());
+    }
+
+    public function test_can_complete_multi_item_transfer_with_different_receipt_options(): void
+    {
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Location A', 'require_transfer_approval' => false]);
+        $locationB = Location::factory()->create(['name' => 'Location B', 'require_transfer_approval' => false]);
+        $locationA->addUser($userA, 'admin');
+        $locationB->addUser($userB, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item1 = $locationA->items()->create([
+            'name' => 'Item 1',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $item2 = $locationA->items()->create([
+            'name' => 'Item 2',
+            'quantity_on_hand' => 20,
+            'consumable' => false,
+        ]);
+
+        // Create existing item at destination for merging
+        $existingItem = $locationB->items()->create([
+            'name' => 'Existing Item',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+        ]);
+
+        // Create multi-item transfer
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'approved',
+            'quantity_requested' => 8, // Total quantity (5 + 3)
+            'requested_by_user_id' => $userA->id,
+            'is_trusted_transfer' => true,
+            'sender_approved_at' => now(),
+            'sender_approved_by_user_id' => $userA->id,
+            'receiver_approved_at' => now(),
+            'receiver_approved_by_user_id' => $userB->id,
+        ]);
+
+        $transferItem1 = TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item1->id,
+            'quantity' => 5,
+            'transfer_type' => 'permanent',
+        ]);
+
+        $transferItem2 = TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item2->id,
+            'quantity' => 3,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Complete transfer with different receipt options for each item
+        $response = $this->actingAs($userB)->post(
+            route('locations.transfers.complete', [$locationB, $transfer]),
+            [
+                'items' => [
+                    [
+                        'transfer_item_id' => $transferItem1->id,
+                        'completion_option' => 'create_new',
+                        'new_item_name' => 'New Item 1',
+                    ],
+                    [
+                        'transfer_item_id' => $transferItem2->id,
+                        'completion_option' => 'merge_manual',
+                        'merge_with_item_id' => $existingItem->id,
+                    ],
+                ],
+            ]
+        );
+
+        $response->assertRedirect();
+
+        // Verify transfer is completed
+        $transfer->refresh();
+        $this->assertEquals('completed', $transfer->status);
+
+        // Verify new item was created for item1
+        $newItem = $locationB->items()->where('name', 'New Item 1')->first();
+        $this->assertNotNull($newItem);
+        $this->assertEquals(5, $newItem->quantity_on_hand);
+
+        // Verify item2 was merged with existing item
+        $existingItem->refresh();
+        $this->assertEquals(8, $existingItem->quantity_on_hand); // 5 + 3
+    }
 }

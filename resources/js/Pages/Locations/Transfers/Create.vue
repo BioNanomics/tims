@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, useForm, usePage } from '@inertiajs/vue3';
 import BackButton from '@/Components/BackButton.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
@@ -10,7 +10,8 @@ import InputError from '@/Components/InputError.vue';
 import SearchableSelect from '@/Components/SearchableSelect.vue';
 import type { SearchableOption } from '@/Components/SearchableSelect.vue';
 import Modal from '@/Components/Modal.vue';
-import { ref, watch, computed } from 'vue';
+import { ref, watch, computed, onMounted, nextTick } from 'vue';
+import type { PageProps } from '@/types';
 
 interface Location {
     id: number;
@@ -61,6 +62,29 @@ interface SelectedItem {
     expected_return_at: string;
 }
 
+interface DraftData {
+    timestamp: number;
+    selected_location_id: number | null;
+    direction: 'incoming' | 'outgoing';
+    use_pairing_code: boolean;
+    other_location_id: number | null;
+    selectedItems: {
+        item_id: number;
+        quantity: number;
+        transfer_type: 'permanent' | 'loan';
+        expected_return_at: string;
+    }[];
+    notes: string;
+    charge_applied: boolean;
+    // Pending item state (item selected but not yet added)
+    pending_item: {
+        item_id: number | string | null;
+        quantity: number;
+        transfer_type: 'permanent' | 'loan';
+        expected_return_at: string;
+    } | null;
+}
+
 interface EligibleLocation {
     id: number;
     name: string;
@@ -82,6 +106,24 @@ const props = defineProps<{
     // For shopping cart pre-selection
     preselectedCartItems?: string | null;
 }>();
+
+// Get page props for authenticated user
+const page = usePage<PageProps>();
+const userId = computed(() => page.props.auth.user?.id);
+
+// Draft state management
+const draftRestored = ref(false); // Indicates a draft was restored (for UI notification)
+const isRestoringDraft = ref(false); // Indicates restoration is in progress (prevents auto-save during restore)
+const showDraftNotification = ref(false);
+const draftSaveTimestamp = ref<number | null>(null);
+const showDraftSaveIndicator = ref(false);
+const pendingDraftRestore = ref<DraftData | null>(null); // Track draft waiting for items to load
+
+// Compute draft storage key
+const draftStorageKey = computed(() => {
+    if (!userId.value) return null;
+    return `transfer_draft_${props.location.id}_${userId.value}`;
+});
 
 // Determine if we should pre-select the location based on navigation context
 // Don't pre-select if coming from cross-location context (trusted inventory browsing)
@@ -414,6 +456,247 @@ const form = useForm({
     new_item_notes: '',
 });
 
+// ============================================================================
+// Draft/Auto-Save Helper Functions
+// ============================================================================
+
+/**
+ * Save current form state to localStorage as a draft
+ */
+const saveDraft = () => {
+    if (!draftStorageKey.value) return;
+
+    const draftData: DraftData = {
+        timestamp: Date.now(),
+        selected_location_id: selectedLocationId.value,
+        direction: form.direction,
+        use_pairing_code: form.use_pairing_code,
+        other_location_id: form.other_location_id ? Number(form.other_location_id) : null,
+        selectedItems: selectedItems.value.map(item => ({
+            item_id: item.item_id,
+            quantity: item.quantity,
+            transfer_type: item.transfer_type,
+            expected_return_at: item.expected_return_at,
+        })),
+        notes: form.notes,
+        charge_applied: form.charge_applied,
+        // Save pending item state (item selected but not yet added)
+        pending_item: currentItemId.value ? {
+            item_id: currentItemId.value,
+            quantity: currentQuantity.value,
+            transfer_type: currentTransferType.value,
+            expected_return_at: currentExpectedReturnAt.value,
+        } : null,
+    };
+
+    try {
+        localStorage.setItem(draftStorageKey.value, JSON.stringify(draftData));
+        draftSaveTimestamp.value = Date.now();
+
+        // Show save indicator briefly
+        showDraftSaveIndicator.value = true;
+        setTimeout(() => {
+            showDraftSaveIndicator.value = false;
+        }, 2000);
+    } catch (error) {
+        console.error('Failed to save draft:', error);
+    }
+};
+
+/**
+ * Load draft from localStorage and validate items
+ */
+const loadDraft = (): DraftData | null => {
+    if (!draftStorageKey.value) return null;
+
+    try {
+        const draftJson = localStorage.getItem(draftStorageKey.value);
+        if (!draftJson) return null;
+
+        const draft: DraftData = JSON.parse(draftJson);
+
+        // Check if draft is expired (older than 24 hours)
+        const age = Date.now() - draft.timestamp;
+        const maxAge = 24 * 60 * 60 * 1000; // 24 hours in milliseconds
+        if (age > maxAge) {
+            clearDraft();
+            return null;
+        }
+
+        return draft;
+    } catch (error) {
+        console.error('Failed to load draft:', error);
+        return null;
+    }
+};
+
+/**
+ * Clear draft from localStorage and reset entire form to initial state
+ */
+const clearDraft = () => {
+    if (!draftStorageKey.value) return;
+
+    try {
+        // Remove draft from localStorage
+        localStorage.removeItem(draftStorageKey.value);
+
+        // Reset UI state flags
+        showDraftNotification.value = false;
+        draftRestored.value = false;
+
+        // Clear selected items array
+        selectedItems.value = [];
+
+        // Reset form fields to initial values
+        form.direction = initialDirection as 'outgoing' | 'incoming';
+        form.other_location_id = '';
+        form.use_pairing_code = false;
+        form.notes = '';
+        form.charge_applied = false;
+        form.calculated_charge_amount = null;
+        form.override_charge_amount = null;
+        form.price_confirmed = false;
+
+        // Clear pending item state (item selected but not yet added)
+        currentItemId.value = null;
+        currentQuantity.value = 1;
+        currentTransferType.value = 'permanent';
+        currentExpectedReturnAt.value = '';
+    } catch (error) {
+        console.error('Failed to clear draft:', error);
+    }
+};
+
+/**
+ * Validate draft items against current available items
+ * Returns validated items and lists of removed/adjusted items
+ */
+const validateDraftItems = (draftItems: DraftData['selectedItems']): {
+    validatedItems: SelectedItem[];
+    removedItems: string[];
+    adjustedItems: string[];
+} => {
+    const validatedItems: SelectedItem[] = [];
+    const removedItems: string[] = [];
+    const adjustedItems: string[] = [];
+
+    for (const draftItem of draftItems) {
+        const item = availableItems.value.find(i => i.id === draftItem.item_id);
+
+        if (!item) {
+            // Item no longer exists
+            removedItems.push(`Item ID ${draftItem.item_id}`);
+            continue;
+        }
+
+        const availableQty = item.available_quantity ?? item.quantity_on_hand;
+
+        if (availableQty <= 0) {
+            // Item no longer available
+            removedItems.push(item.name);
+            continue;
+        }
+
+        let finalQuantity = draftItem.quantity;
+        if (draftItem.quantity > availableQty) {
+            // Quantity exceeds available stock - adjust it
+            finalQuantity = availableQty;
+            adjustedItems.push(`${item.name}: reduced from ${draftItem.quantity} to ${availableQty}`);
+        }
+
+        validatedItems.push({
+            item_id: item.id,
+            quantity: finalQuantity,
+            item: item,
+            transfer_type: draftItem.transfer_type,
+            expected_return_at: draftItem.expected_return_at,
+        });
+    }
+
+    return { validatedItems, removedItems, adjustedItems };
+};
+
+/**
+ * Restore draft to form state (Phase 1: Restore form metadata only)
+ * Items will be restored in Phase 2 after availableItems updates
+ */
+const restoreDraft = (draft: DraftData) => {
+    // Set flag to prevent auto-save during restoration
+    isRestoringDraft.value = true;
+
+    // Store draft for Phase 2 restoration
+    pendingDraftRestore.value = draft;
+
+    // Phase 1: Restore form fields (this triggers the watcher to load items)
+    if (draft.selected_location_id) {
+        selectedLocationId.value = draft.selected_location_id;
+    }
+    form.direction = draft.direction;
+    form.use_pairing_code = draft.use_pairing_code;
+    form.other_location_id = draft.other_location_id ? String(draft.other_location_id) : '';
+    form.notes = draft.notes;
+    form.charge_applied = draft.charge_applied;
+
+    // Restore pending item state (if any)
+    if (draft.pending_item) {
+        currentItemId.value = draft.pending_item.item_id;
+        currentQuantity.value = draft.pending_item.quantity;
+        currentTransferType.value = draft.pending_item.transfer_type;
+        currentExpectedReturnAt.value = draft.pending_item.expected_return_at;
+    }
+
+    // Phase 2 will happen in the availableItems watcher below
+};
+
+/**
+ * Complete draft restoration (Phase 2: Restore selected items after items are loaded)
+ */
+const completeDraftRestore = (draft: DraftData) => {
+    // Validate and restore selected items
+    const { validatedItems, removedItems, adjustedItems } = validateDraftItems(draft.selectedItems);
+    selectedItems.value = validatedItems;
+
+    // Show validation warnings if any items were removed or adjusted
+    if (removedItems.length > 0 || adjustedItems.length > 0) {
+        validationRemovedItems.value = removedItems;
+        validationAdjustedItems.value = adjustedItems;
+        showValidationModal.value = true;
+    }
+
+    draftRestored.value = true;
+    showDraftNotification.value = true;
+    pendingDraftRestore.value = null; // Clear pending flag
+
+    // Re-enable auto-save after restoration is complete
+    // Use a longer delay to ensure all reactive updates and watchers have fully settled
+    // This prevents auto-save from triggering during the restoration process
+    setTimeout(() => {
+        isRestoringDraft.value = false;
+    }, 1000); // 1 second delay to ensure restoration is fully complete
+};
+
+/**
+ * Check if we should restore draft (no pre-selection props present)
+ */
+const shouldRestoreDraft = (): boolean => {
+    return !props.preselectedCartItems &&
+           !props.preselectedItemId &&
+           !props.preselectedDirection &&
+           !props.preselectedOtherLocationId;
+};
+
+/**
+ * Check if a draft exists in localStorage
+ */
+const hasDraft = computed(() => {
+    if (!draftStorageKey.value) return false;
+    try {
+        return localStorage.getItem(draftStorageKey.value) !== null;
+    } catch {
+        return false;
+    }
+});
+
 // Check if there are any trusted partners for transfer
 // Either when a location is selected, or when we have a preselected source location
 const hasTrustedPartnersForTransfer = computed(() => {
@@ -504,6 +787,23 @@ watch(availableItems, (newItems) => {
         }
     }
 }, { immediate: true });
+
+// Watch availableItems to complete draft restoration (Phase 2)
+watch(availableItems, (newItems) => {
+    if (pendingDraftRestore.value) {
+        const draft = pendingDraftRestore.value;
+
+        // For outgoing transfers, wait for items to be loaded
+        // For incoming transfers, items might be empty initially until other_location_id is set
+        const shouldComplete = draft.direction === 'outgoing'
+            ? newItems.length > 0
+            : (draft.other_location_id ? newItems.length > 0 : true);
+
+        if (shouldComplete) {
+            completeDraftRestore(draft);
+        }
+    }
+}, { immediate: false });
 
 // Watch for selected location changes (for multi-location users)
 // Fetch new location data via API to preserve form state
@@ -703,6 +1003,85 @@ watch([() => props.eligibleLocations, () => form.use_pairing_code, () => form.di
     }
 }, { immediate: true });
 
+// ============================================================================
+// Draft Auto-Save Watchers
+// ============================================================================
+
+// Debounce helper function
+let draftSaveTimeout: ReturnType<typeof setTimeout> | null = null;
+const debouncedSaveDraft = () => {
+    if (draftSaveTimeout) {
+        clearTimeout(draftSaveTimeout);
+    }
+    draftSaveTimeout = setTimeout(() => {
+        saveDraft();
+    }, 500); // 500ms debounce delay
+};
+
+// Watch form fields for changes and auto-save
+watch(
+    () => ({
+        direction: form.direction,
+        use_pairing_code: form.use_pairing_code,
+        other_location_id: form.other_location_id,
+        notes: form.notes,
+        charge_applied: form.charge_applied,
+        selected_location_id: selectedLocationId.value,
+    }),
+    () => {
+        // Only auto-save if not currently restoring and no pre-selection
+        if (!isRestoringDraft.value && shouldRestoreDraft()) {
+            debouncedSaveDraft();
+        }
+    },
+    { deep: true }
+);
+
+// Watch selectedItems for changes and auto-save
+watch(
+    selectedItems,
+    () => {
+        // Only auto-save if not currently restoring and no pre-selection
+        if (!isRestoringDraft.value && shouldRestoreDraft()) {
+            debouncedSaveDraft();
+        }
+    },
+    { deep: true }
+);
+
+// Watch pending item fields for changes and auto-save
+watch(
+    () => ({
+        item_id: currentItemId.value,
+        quantity: currentQuantity.value,
+        transfer_type: currentTransferType.value,
+        expected_return_at: currentExpectedReturnAt.value,
+    }),
+    () => {
+        // Only auto-save if not currently restoring and no pre-selection
+        if (!isRestoringDraft.value && shouldRestoreDraft()) {
+            debouncedSaveDraft();
+        }
+    },
+    { deep: true }
+);
+
+// ============================================================================
+// Component Lifecycle - Draft Restoration
+// ============================================================================
+
+onMounted(() => {
+    // Only attempt to restore draft if no pre-selection props are present
+    if (shouldRestoreDraft()) {
+        const draft = loadDraft();
+        if (draft) {
+            // Start Phase 1 of draft restoration (form metadata)
+            // Phase 2 (items) will be completed by the availableItems watcher
+            restoreDraft(draft);
+        }
+    }
+});
+
 // Handle completion option change
 const handleCompletionOptionChange = (option: 'merge_suggested' | 'merge_manual' | 'create_new') => {
     form.completion_option = option;
@@ -859,6 +1238,9 @@ const submitForm = () => {
                 const cartKey = `cart_${props.preselectedOtherLocationId}`;
                 localStorage.removeItem(cartKey);
             }
+
+            // Clear draft from localStorage
+            clearDraft();
         },
     });
 };
@@ -945,6 +1327,38 @@ const handleValidationCancel = () => {
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
                 <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
+                        <!-- Draft Restored Notification -->
+                        <div v-if="showDraftNotification" class="mb-6 rounded-md bg-blue-50 border border-blue-200 p-4">
+                            <div class="flex items-start justify-between">
+                                <div class="flex">
+                                    <svg class="h-5 w-5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                    </svg>
+                                    <div class="ml-3">
+                                        <h3 class="text-sm font-medium text-blue-800">Draft Restored</h3>
+                                        <p class="mt-1 text-sm text-blue-700">Your previous work has been restored. You can continue where you left off or clear the form to start over.</p>
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    @click="showDraftNotification = false"
+                                    class="ml-4 text-blue-400 hover:text-blue-600"
+                                >
+                                    <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Draft Save Indicator -->
+                        <div v-if="showDraftSaveIndicator" class="mb-4 flex items-center gap-2 text-sm text-gray-600">
+                            <svg class="h-4 w-4 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                            </svg>
+                            <span>Draft saved</span>
+                        </div>
+
                         <!-- Global Error Display -->
                         <div v-if="Object.keys(form.errors).length > 0" class="mb-6 rounded-md bg-red-50 border border-red-200 p-4">
                             <div class="flex">
@@ -1496,7 +1910,18 @@ const handleValidationCancel = () => {
                                 </div>
                             </div>
 
-                            <div class="flex items-center justify-end gap-4">
+                            <div class="flex items-center justify-between gap-4">
+                                <!-- Clear Form Button (only show if draft was restored or draft exists) -->
+                                <SecondaryButton
+                                    v-if="draftRestored || hasDraft"
+                                    type="button"
+                                    @click="clearDraft"
+                                    class="min-h-[44px]"
+                                >
+                                    Clear Form
+                                </SecondaryButton>
+                                <div v-else></div>
+
                                 <PrimaryButton :disabled="!hasSelectedLocation || form.processing || loadingItems || (form.direction === 'outgoing' && !hasItemsToTransfer && !form.use_pairing_code) || (!form.use_pairing_code && !!form.other_location_id && !hasItemsToTransfer)" class="min-h-[44px] w-full sm:w-auto justify-center">
                                     <template v-if="form.use_pairing_code">
                                         {{ form.direction === 'incoming' ? 'Create Request & Get Pairing Code' : 'Create Transfer & Get Pairing Code' }}
