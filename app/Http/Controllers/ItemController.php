@@ -859,6 +859,9 @@ class ItemController extends Controller
 
         // Add each item as a row
         foreach ($items as $item) {
+            // Get first vendor for vendor-specific fields
+            $firstVendor = $item->vendors->first();
+
             $row = [
                 $item->name,
                 $item->sku ?? '',
@@ -870,11 +873,11 @@ class ItemController extends Controller
                 $item->notes ?? '',
                 $item->storage_location ?? '',
                 $item->categories->pluck('name')->implode(', '),
-                $item->vendors->first()->name ?? '',
-                $item->vendors->first()->pivot->vendor_item_number ?? '',
-                $item->vendors->first()->pivot->vendor_sku ?? '',
-                $item->vendors->first()->pivot->vendor_product_link ?? '',
-                $item->vendors->first()->pivot->preference ?? '',
+                $firstVendor ? $firstVendor->name : '',
+                $firstVendor ? ($firstVendor->pivot->item_number ?? '') : '',
+                $firstVendor ? ($firstVendor->pivot->vendor_sku ?? '') : '',
+                $firstVendor ? ($firstVendor->pivot->product_link ?? '') : '',
+                $firstVendor ? ($firstVendor->pivot->preference ?? '') : '',
             ];
 
             // Add custom field values
@@ -882,9 +885,17 @@ class ItemController extends Controller
                 $fieldName = str_replace('custom:', '', $header);
                 $value = $item->custom_field_values[$fieldName] ?? '';
 
-                // Format boolean values
-                if (is_bool($value)) {
+                // Format value for CSV export
+                if (is_array($value)) {
+                    // Convert arrays (multiselect fields) to comma-separated strings
+                    $sorted = $value;
+                    sort($sorted);
+                    $value = implode(', ', $sorted);
+                } elseif (is_bool($value)) {
+                    // Format boolean values
                     $value = $value ? 'true' : 'false';
+                } elseif ($value === null) {
+                    $value = '';
                 }
 
                 $row[] = $value;
