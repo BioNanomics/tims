@@ -726,6 +726,61 @@ class ItemController extends Controller
     }
 
     /**
+     * Search items for autocomplete (used in purchase orders, etc.).
+     * Returns JSON with matching items from the location's inventory.
+     */
+    public function search(Request $request, Location $location)
+    {
+        Gate::authorize('manageInventory', $location);
+
+        $request->validate([
+            'query' => 'required|string|min:1|max:255',
+        ]);
+
+        $query = $request->input('query');
+
+        // Split search query into words for fuzzy matching
+        $searchWords = $this->normalizeAndSplitSearchQuery($query);
+
+        // Search items in this location with fuzzy matching
+        $items = $location->items();
+
+        if (!empty($searchWords)) {
+            $items->where(function ($q) use ($searchWords) {
+                // For each word, it must appear in at least one of the searchable fields
+                foreach ($searchWords as $word) {
+                    $q->where(function ($subQ) use ($word) {
+                        $subQ->whereRaw('LOWER(name) LIKE ?', ["%{$word}%"])
+                             ->orWhereRaw('LOWER(sku) LIKE ?', ["%{$word}%"])
+                             ->orWhereRaw('LOWER(notes) LIKE ?', ["%{$word}%"])
+                             ->orWhereHas('vendors', function ($vq) use ($word) {
+                                 $vq->whereRaw('LOWER(item_vendor.item_number) LIKE ?', ["%{$word}%"])
+                                    ->orWhereRaw('LOWER(item_vendor.vendor_sku) LIKE ?', ["%{$word}%"]);
+                             });
+                    });
+                }
+            });
+        }
+
+        $items = $items->orderBy('name')
+            ->limit(15)
+            ->get(['id', 'name', 'sku', 'quantity_on_hand', 'cost']);
+
+        // Format results for autocomplete
+        $results = $items->map(function ($item) {
+            return [
+                'id' => $item->id,
+                'name' => $item->name,
+                'sku' => $item->sku,
+                'quantity_on_hand' => $item->quantity_on_hand,
+                'cost' => $item->cost,
+            ];
+        });
+
+        return response()->json(['results' => $results]);
+    }
+
+    /**
      * Export items to CSV with all active filters applied.
      */
     public function export(Request $request, Location $location): StreamedResponse

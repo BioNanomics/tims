@@ -298,6 +298,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Item routes
     Route::get('/locations/{location}/items', [ItemController::class, 'index'])
         ->name('locations.items.index');
+    Route::get('/locations/{location}/items/search', [ItemController::class, 'search'])
+        ->name('locations.items.search');
     Route::get('/locations/{location}/items/export', [ItemController::class, 'export'])
         ->name('locations.items.export');
     Route::get('/locations/{location}/items/create', [ItemController::class, 'create'])
@@ -348,6 +350,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('locations.purchase-orders.store');
     Route::get('/locations/{location}/purchase-orders/{purchaseOrder}', [PurchaseOrderController::class, 'show'])
         ->name('locations.purchase-orders.show');
+    Route::get('/locations/{location}/purchase-orders/{purchaseOrder}/edit', [PurchaseOrderController::class, 'edit'])
+        ->name('locations.purchase-orders.edit');
+    Route::patch('/locations/{location}/purchase-orders/{purchaseOrder}', [PurchaseOrderController::class, 'update'])
+        ->middleware(['throttle:30,1'])
+        ->name('locations.purchase-orders.update');
     Route::get('/locations/{location}/purchase-orders/{purchaseOrder}/receive', [PurchaseOrderController::class, 'receive'])
         ->name('locations.purchase-orders.receive');
     Route::post('/locations/{location}/purchase-orders/{purchaseOrder}/receive', [PurchaseOrderController::class, 'processReceive'])
@@ -356,6 +363,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::patch('/locations/{location}/purchase-orders/{purchaseOrder}/status', [PurchaseOrderController::class, 'updateStatus'])
         ->middleware(['throttle:30,1'])
         ->name('locations.purchase-orders.update-status');
+    Route::get('/locations/{location}/purchase-orders/{purchaseOrder}/confirmation', [PurchaseOrderController::class, 'downloadConfirmation'])
+        ->name('locations.purchase-orders.download-confirmation');
     Route::post('/locations/{location}/purchase-orders/{purchaseOrder}/cancel', [PurchaseOrderController::class, 'cancel'])
         ->middleware(['throttle:30,1'])
         ->name('locations.purchase-orders.cancel');

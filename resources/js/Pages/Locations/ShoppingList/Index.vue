@@ -219,10 +219,11 @@ const createOrderFromSelected = () => {
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
                 <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
-                    <div class="p-6">
+                    <div class="p-4 md:p-6">
                         <!-- Actions -->
-                        <div class="mb-6 flex justify-between items-center">
-                            <PrimaryButton @click="openAddModal">
+                        <!-- Desktop Actions (horizontal layout) -->
+                        <div class="hidden md:flex mb-6 justify-between items-center">
+                            <PrimaryButton @click="openAddModal" class="min-h-[44px]">
                                 Add Item
                             </PrimaryButton>
 
@@ -230,6 +231,23 @@ const createOrderFromSelected = () => {
                                 @click="createOrderFromSelected"
                                 :disabled="selectedItems.length === 0"
                                 v-if="shoppingListItems.length > 0"
+                                class="min-h-[44px]"
+                            >
+                                Create Order from Selected ({{ selectedItems.length }})
+                            </PrimaryButton>
+                        </div>
+
+                        <!-- Mobile Actions (stacked layout) -->
+                        <div class="flex md:hidden flex-col gap-3 mb-6">
+                            <PrimaryButton @click="openAddModal" class="w-full justify-center min-h-[44px]">
+                                Add Item
+                            </PrimaryButton>
+
+                            <PrimaryButton
+                                @click="createOrderFromSelected"
+                                :disabled="selectedItems.length === 0"
+                                v-if="shoppingListItems.length > 0"
+                                class="w-full justify-center min-h-[44px]"
                             >
                                 Create Order from Selected ({{ selectedItems.length }})
                             </PrimaryButton>
@@ -246,7 +264,7 @@ const createOrderFromSelected = () => {
                                         v-model="searchQuery"
                                         type="text"
                                         placeholder="Search by item name..."
-                                        class="mt-1 block w-full"
+                                        class="mt-1 block w-full min-h-[44px]"
                                     />
                                 </div>
 
@@ -256,7 +274,7 @@ const createOrderFromSelected = () => {
                                     <select
                                         id="vendor_filter"
                                         v-model="selectedVendorFilter"
-                                        class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                                        class="mt-1 block w-full min-h-[44px] border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
                                     >
                                         <option value="">All Vendors</option>
                                         <option v-for="vendor in vendors" :key="vendor.id" :value="vendor.id">
@@ -267,11 +285,11 @@ const createOrderFromSelected = () => {
 
                                 <!-- Overdue Filter -->
                                 <div class="flex items-end">
-                                    <label class="flex items-center space-x-2 cursor-pointer">
+                                    <label class="flex items-center space-x-2 cursor-pointer min-h-[44px]">
                                         <input
                                             type="checkbox"
                                             v-model="showOverdueOnly"
-                                            class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                            class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 w-5 h-5"
                                         />
                                         <span class="text-sm text-gray-700">Show Overdue Only</span>
                                     </label>
@@ -281,7 +299,7 @@ const createOrderFromSelected = () => {
                                 <div class="flex items-end">
                                     <SecondaryButton
                                         @click="clearFilters"
-                                        class="w-full justify-center"
+                                        class="w-full justify-center min-h-[44px]"
                                         v-if="hasActiveFilters"
                                     >
                                         Clear Filters
@@ -295,8 +313,8 @@ const createOrderFromSelected = () => {
                             </div>
                         </div>
 
-                        <!-- Shopping List Table -->
-                        <div v-if="shoppingListItems.length > 0" class="overflow-x-auto">
+                        <!-- Desktop Table View (hidden on mobile) -->
+                        <div v-if="shoppingListItems.length > 0" class="hidden md:block overflow-x-auto">
                             <table class="min-w-full divide-y divide-gray-200">
                                 <thead class="bg-gray-50">
                                     <tr>
@@ -422,7 +440,7 @@ const createOrderFromSelected = () => {
                                             {{ item.added_by }}
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap">
-                                            <DangerButton @click="removeItem(item.id)" class="text-sm">
+                                            <DangerButton @click="removeItem(item.id)" class="text-sm min-h-[44px]">
                                                 Remove
                                             </DangerButton>
                                         </td>
@@ -431,7 +449,93 @@ const createOrderFromSelected = () => {
                             </table>
                         </div>
 
-                        <div v-else class="text-center py-12 text-gray-500">
+                        <!-- Mobile Card View (visible only on mobile) -->
+                        <div v-if="shoppingListItems.length > 0" class="md:hidden space-y-4">
+                            <!-- No results message -->
+                            <div v-if="filteredAndSortedItems.length === 0" class="p-6 text-center text-gray-500">
+                                No items match your filters. <button @click="clearFilters" class="text-indigo-600 hover:text-indigo-900 underline min-h-[44px]">Clear filters</button>
+                            </div>
+
+                            <!-- Mobile Cards -->
+                            <div
+                                v-for="item in filteredAndSortedItems"
+                                :key="item.id"
+                                class="bg-white border border-gray-200 rounded-lg p-4"
+                            >
+                                <!-- Checkbox and Item Name Header -->
+                                <div class="mb-3 flex items-start gap-3">
+                                    <input
+                                        type="checkbox"
+                                        :value="item.id"
+                                        v-model="selectedItems"
+                                        class="rounded border-gray-300 mt-1 w-5 h-5"
+                                    />
+                                    <div class="flex-1">
+                                        <Link
+                                            v-if="item.item_id"
+                                            :href="route('locations.items.show', [location.id, item.item_id])"
+                                            class="text-sm font-semibold text-indigo-600 hover:text-indigo-900"
+                                        >
+                                            {{ item.item_name }}
+                                        </Link>
+                                        <span v-else class="text-sm font-semibold text-gray-900">{{ item.item_name }}</span>
+                                    </div>
+                                </div>
+
+                                <!-- Overdue Badge -->
+                                <div v-if="isOverdue(item.needed_by)" class="mb-3">
+                                    <span class="inline-flex items-center rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-medium text-red-800">
+                                        Overdue
+                                    </span>
+                                </div>
+
+                                <!-- Details Grid -->
+                                <div class="grid grid-cols-2 gap-3 text-sm mb-4">
+                                    <div>
+                                        <span class="text-gray-500 text-xs">Quantity</span>
+                                        <p class="font-medium text-gray-900">{{ item.quantity }}</p>
+                                    </div>
+                                    <div>
+                                        <span class="text-gray-500 text-xs">Needed By</span>
+                                        <p :class="['font-medium', isOverdue(item.needed_by) ? 'text-red-600' : 'text-gray-900']">
+                                            {{ formatDate(item.needed_by) }}
+                                        </p>
+                                    </div>
+                                    <div v-if="item.vendor">
+                                        <span class="text-gray-500 text-xs">Vendor</span>
+                                        <p class="font-medium text-gray-900">
+                                            <a
+                                                v-if="item.vendor.product_link"
+                                                :href="item.vendor.product_link"
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                class="text-indigo-600 hover:text-indigo-900"
+                                            >
+                                                {{ item.vendor.name }}
+                                            </a>
+                                            <span v-else>{{ item.vendor.name }}</span>
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <span class="text-gray-500 text-xs">Added By</span>
+                                        <p class="font-medium text-gray-900">{{ item.added_by }}</p>
+                                    </div>
+                                </div>
+
+                                <!-- Notes -->
+                                <div v-if="item.notes" class="mb-4">
+                                    <span class="text-gray-500 text-xs">Notes</span>
+                                    <p class="text-sm text-gray-900 mt-1">{{ item.notes }}</p>
+                                </div>
+
+                                <!-- Action Button -->
+                                <DangerButton @click="removeItem(item.id)" class="w-full justify-center min-h-[44px]">
+                                    Remove
+                                </DangerButton>
+                            </div>
+                        </div>
+
+                        <div v-else class="p-6 text-center text-gray-500">
                             No items in shopping list. Click "Add Item" to get started.
                         </div>
                     </div>
@@ -441,7 +545,7 @@ const createOrderFromSelected = () => {
 
         <!-- Add Item Modal -->
         <Modal :show="showAddModal" @close="showAddModal = false">
-            <div class="p-6">
+            <div class="p-4 md:p-6">
                 <h2 class="text-lg font-medium text-gray-900 mb-4">
                     Add Item to Shopping List
                 </h2>
@@ -454,7 +558,7 @@ const createOrderFromSelected = () => {
                                 id="item_name"
                                 v-model="addForm.item_name"
                                 type="text"
-                                class="mt-1 block w-full"
+                                class="mt-1 block w-full min-h-[44px]"
                                 required
                             />
                             <InputError :message="addForm.errors.item_name" class="mt-2" />
@@ -467,7 +571,7 @@ const createOrderFromSelected = () => {
                                 v-model="addForm.quantity"
                                 type="number"
                                 min="1"
-                                class="mt-1 block w-full"
+                                class="mt-1 block w-full min-h-[44px]"
                             />
                             <InputError :message="addForm.errors.quantity" class="mt-2" />
                         </div>
@@ -490,7 +594,7 @@ const createOrderFromSelected = () => {
                                 id="needed_by"
                                 v-model="addForm.needed_by"
                                 type="date"
-                                class="mt-1 block w-full"
+                                class="mt-1 block w-full min-h-[44px]"
                             />
                             <InputError :message="addForm.errors.needed_by" class="mt-2" />
                         </div>
@@ -500,18 +604,18 @@ const createOrderFromSelected = () => {
                             <textarea
                                 id="notes"
                                 v-model="addForm.notes"
-                                class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                                class="mt-1 block w-full min-h-[88px] border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
                                 rows="3"
                             ></textarea>
                             <InputError :message="addForm.errors.notes" class="mt-2" />
                         </div>
                     </div>
 
-                    <div class="mt-6 flex justify-end space-x-3">
-                        <SecondaryButton @click="showAddModal = false">
+                    <div class="mt-6 flex flex-col sm:flex-row justify-end gap-3">
+                        <SecondaryButton @click="showAddModal = false" class="w-full sm:w-auto justify-center min-h-[44px]">
                             Cancel
                         </SecondaryButton>
-                        <PrimaryButton :disabled="addForm.processing">
+                        <PrimaryButton :disabled="addForm.processing" class="w-full sm:w-auto justify-center min-h-[44px]">
                             Add to List
                         </PrimaryButton>
                     </div>

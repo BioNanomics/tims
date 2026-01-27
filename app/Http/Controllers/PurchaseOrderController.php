@@ -7,6 +7,7 @@ use App\Models\ItemHistory;
 use App\Models\Location;
 use App\Models\PurchaseOrder;
 use App\Models\ShoppingListItem;
+use App\Models\Vendor;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -184,6 +185,56 @@ class PurchaseOrderController extends Controller
     }
 
     /**
+     * Show the form for editing the specified purchase order.
+     */
+    public function edit(Location $location, PurchaseOrder $purchaseOrder): Response
+    {
+        Gate::authorize('manageInventory', $location);
+
+        abort_if($purchaseOrder->location_id !== $location->id, 404);
+
+        // Only allow editing draft or ordered purchase orders
+        abort_if(
+            !in_array($purchaseOrder->status, [PurchaseOrder::STATUS_DRAFT, PurchaseOrder::STATUS_ORDERED]),
+            403,
+            'Cannot edit purchase orders with status: ' . $purchaseOrder->status
+        );
+
+        $purchaseOrder->load(['vendor', 'items']);
+
+        // Get all vendors for the dropdown
+        $vendors = Vendor::where(function ($query) use ($location) {
+            $query->where('is_global', true)
+                ->orWhere('location_id', $location->id);
+        })->orderBy('name')->get();
+
+        return Inertia::render('Locations/PurchaseOrders/Edit', [
+            'location' => $location,
+            'vendors' => $vendors,
+            'order' => [
+                'id' => $purchaseOrder->id,
+                'order_number' => $purchaseOrder->order_number,
+                'vendor_id' => $purchaseOrder->vendor_id,
+                'vendor_order_number' => $purchaseOrder->vendor_order_number,
+                'order_date' => $purchaseOrder->order_date->format('Y-m-d'),
+                'tracking_number' => $purchaseOrder->tracking_number,
+                'expected_delivery_date' => $purchaseOrder->expected_delivery_date?->format('Y-m-d'),
+                'notes' => $purchaseOrder->notes,
+                'confirmation_file_path' => $purchaseOrder->confirmation_file_path,
+                'items' => $purchaseOrder->items->map(fn($item) => [
+                    'id' => $item->id,
+                    'item_id' => $item->item_id,
+                    'item_name' => $item->item_name,
+                    'quantity_ordered' => $item->quantity_ordered,
+                    'quantity_received' => $item->quantity_received,
+                    'unit_cost' => $item->unit_cost,
+                    'notes' => $item->notes,
+                ]),
+            ],
+        ]);
+    }
+
+    /**
      * Display a specific purchase order.
      */
     public function show(Location $location, PurchaseOrder $purchaseOrder): Response
@@ -199,6 +250,7 @@ class PurchaseOrderController extends Controller
             'order' => [
                 'id' => $purchaseOrder->id,
                 'order_number' => $purchaseOrder->order_number,
+                'vendor_order_number' => $purchaseOrder->vendor_order_number,
                 'vendor' => [
                     'id' => $purchaseOrder->vendor->id,
                     'name' => $purchaseOrder->vendor->name,
@@ -208,6 +260,10 @@ class PurchaseOrderController extends Controller
                 'tracking_number' => $purchaseOrder->tracking_number,
                 'expected_delivery_date' => $purchaseOrder->expected_delivery_date?->format('Y-m-d'),
                 'notes' => $purchaseOrder->notes,
+                'confirmation_file_path' => $purchaseOrder->confirmation_file_path,
+                'confirmation_file_url' => $purchaseOrder->confirmation_file_path
+                    ? route('locations.purchase-orders.download-confirmation', [$location, $purchaseOrder])
+                    : null,
                 'ordered_by' => $purchaseOrder->orderedBy->name,
                 'created_at' => $purchaseOrder->created_at,
                 'items' => $purchaseOrder->items->map(fn($item) => [
@@ -222,6 +278,130 @@ class PurchaseOrderController extends Controller
                 ]),
             ],
         ]);
+    }
+
+    /**
+     * Update the specified purchase order.
+     */
+    public function update(Request $request, Location $location, PurchaseOrder $purchaseOrder): RedirectResponse
+    {
+        Gate::authorize('manageInventory', $location);
+
+        abort_if($purchaseOrder->location_id !== $location->id, 404);
+
+        // Only allow editing draft or ordered purchase orders
+        abort_if(
+            !in_array($purchaseOrder->status, [PurchaseOrder::STATUS_DRAFT, PurchaseOrder::STATUS_ORDERED]),
+            403,
+            'Cannot edit purchase orders with status: ' . $purchaseOrder->status
+        );
+
+        $validated = $request->validate([
+            'vendor_id' => 'required|exists:vendors,id',
+            'order_date' => 'required|date',
+            'vendor_order_number' => 'nullable|string|max:255',
+            'tracking_number' => 'nullable|string|max:255',
+            'expected_delivery_date' => 'nullable|date|after_or_equal:order_date',
+            'notes' => 'nullable|string',
+            'confirmation_file' => 'nullable|file|mimes:pdf,png,jpg,jpeg|max:10240', // 10MB max
+            'items' => 'required|array|min:1',
+            'items.*.id' => 'nullable|exists:purchase_order_items,id',
+            'items.*.item_id' => 'nullable|exists:items,id',
+            'items.*.item_name' => 'required|string|max:255',
+            'items.*.quantity_ordered' => 'required|integer|min:1',
+            'items.*.quantity_received' => 'nullable|integer|min:0',
+            'items.*.unit_cost' => 'nullable|numeric|min:0',
+            'items.*.notes' => 'nullable|string',
+        ]);
+
+        // Validate that quantity_ordered is not less than quantity_received for existing items
+        foreach ($validated['items'] as $itemData) {
+            if (isset($itemData['id']) && isset($itemData['quantity_received'])) {
+                if ($itemData['quantity_ordered'] < $itemData['quantity_received']) {
+                    return back()->withErrors([
+                        'items' => 'Cannot reduce quantity ordered below quantity already received.'
+                    ]);
+                }
+            }
+        }
+
+        DB::transaction(function () use ($validated, $location, $purchaseOrder, $request) {
+            // Handle file upload if provided
+            if ($request->hasFile('confirmation_file')) {
+                // Delete old file if exists
+                if ($purchaseOrder->confirmation_file_path) {
+                    \Storage::delete($purchaseOrder->confirmation_file_path);
+                }
+
+                $file = $request->file('confirmation_file');
+                $extension = $file->getClientOriginalExtension();
+                $filename = 'confirmation_' . time() . '.' . $extension;
+                $finalPath = "purchase_orders/{$location->id}/{$purchaseOrder->id}/{$filename}";
+
+                $file->storeAs(dirname($finalPath), basename($finalPath));
+                $validated['confirmation_file_path'] = $finalPath;
+            }
+
+            // Update purchase order
+            $purchaseOrder->update([
+                'vendor_id' => $validated['vendor_id'],
+                'order_date' => $validated['order_date'],
+                'vendor_order_number' => $validated['vendor_order_number'] ?? null,
+                'tracking_number' => $validated['tracking_number'] ?? null,
+                'expected_delivery_date' => $validated['expected_delivery_date'] ?? null,
+                'notes' => $validated['notes'] ?? null,
+                'confirmation_file_path' => $validated['confirmation_file_path'] ?? $purchaseOrder->confirmation_file_path,
+            ]);
+
+            // Get existing item IDs
+            $existingItemIds = collect($validated['items'])
+                ->pluck('id')
+                ->filter()
+                ->toArray();
+
+            // Delete items that are not in the update (but only if they haven't been received)
+            $purchaseOrder->items()
+                ->whereNotIn('id', $existingItemIds)
+                ->where('quantity_received', 0)
+                ->delete();
+
+            // Update or create items
+            foreach ($validated['items'] as $itemData) {
+                if (isset($itemData['id'])) {
+                    // Update existing item (only if not received)
+                    $existingItem = $purchaseOrder->items()->find($itemData['id']);
+                    if ($existingItem && $existingItem->quantity_received == 0) {
+                        $existingItem->update([
+                            'item_id' => $itemData['item_id'] ?? null,
+                            'item_name' => $itemData['item_name'],
+                            'quantity_ordered' => $itemData['quantity_ordered'],
+                            'unit_cost' => $itemData['unit_cost'] ?? null,
+                            'notes' => $itemData['notes'] ?? null,
+                        ]);
+                    } elseif ($existingItem) {
+                        // Item has been received, only update quantity_ordered if it's >= quantity_received
+                        $existingItem->update([
+                            'quantity_ordered' => $itemData['quantity_ordered'],
+                            'unit_cost' => $itemData['unit_cost'] ?? null,
+                            'notes' => $itemData['notes'] ?? null,
+                        ]);
+                    }
+                } else {
+                    // Create new item
+                    $purchaseOrder->items()->create([
+                        'item_id' => $itemData['item_id'] ?? null,
+                        'item_name' => $itemData['item_name'],
+                        'quantity_ordered' => $itemData['quantity_ordered'],
+                        'unit_cost' => $itemData['unit_cost'] ?? null,
+                        'notes' => $itemData['notes'] ?? null,
+                    ]);
+                }
+            }
+        });
+
+        return redirect()
+            ->route('locations.purchase-orders.show', [$location, $purchaseOrder])
+            ->with('success', 'Purchase order updated successfully.');
     }
 
     /**
@@ -318,11 +498,11 @@ class PurchaseOrderController extends Controller
                             'event_type' => 'purchase_order_received',
                             'user_id' => auth()->id(),
                             'quantity_change' => $quantityToReceive,
-                            'quantity_after' => $item->quantity_on_hand,
                             'notes' => $historyNotes,
                             'metadata' => [
                                 'purchase_order_id' => $purchaseOrder->id,
                                 'purchase_order_number' => $purchaseOrder->order_number,
+                                'quantity_after' => $item->quantity_on_hand,
                                 'vendor_name' => $purchaseOrder->vendor->name,
                             ],
                         ]);
@@ -385,6 +565,32 @@ class PurchaseOrderController extends Controller
         return redirect()
             ->route('locations.purchase-orders.show', [$location, $purchaseOrder])
             ->with('success', 'Purchase order status updated successfully.');
+    }
+
+    /**
+     * Download/view the confirmation file for a purchase order.
+     */
+    public function downloadConfirmation(Location $location, PurchaseOrder $purchaseOrder)
+    {
+        Gate::authorize('manageInventory', $location);
+
+        abort_if($purchaseOrder->location_id !== $location->id, 404);
+        abort_if(!$purchaseOrder->confirmation_file_path, 404, 'No confirmation file found.');
+
+        // Check if file exists
+        if (!\Storage::exists($purchaseOrder->confirmation_file_path)) {
+            abort(404, 'File not found.');
+        }
+
+        // Get the file
+        $file = \Storage::get($purchaseOrder->confirmation_file_path);
+        $mimeType = \Storage::mimeType($purchaseOrder->confirmation_file_path);
+        $filename = basename($purchaseOrder->confirmation_file_path);
+
+        // Return the file as a response
+        return response($file, 200)
+            ->header('Content-Type', $mimeType)
+            ->header('Content-Disposition', 'inline; filename="' . $filename . '"');
     }
 
     /**
