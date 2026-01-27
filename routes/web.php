@@ -17,6 +17,8 @@ use App\Http\Controllers\LocationVendorNoteController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\NotificationPreferenceController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\PurchaseOrderController;
+use App\Http\Controllers\ShoppingListController;
 use App\Http\Controllers\StorageLocationController;
 use App\Http\Controllers\TransferController;
 use App\Http\Controllers\TrustAccountController;
@@ -322,6 +324,41 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('locations.items.checkout');
     Route::post('/locations/{location}/items/{item}/checkouts/{checkout}/checkin', [ItemCheckoutController::class, 'checkin'])
         ->name('locations.items.checkin');
+
+    // Shopping List routes
+    Route::get('/locations/{location}/shopping-list', [ShoppingListController::class, 'index'])
+        ->name('locations.shopping-list.index');
+    Route::post('/locations/{location}/shopping-list', [ShoppingListController::class, 'store'])
+        ->middleware(['throttle:60,1'])
+        ->name('locations.shopping-list.store');
+    Route::delete('/locations/{location}/shopping-list/{shoppingListItem}', [ShoppingListController::class, 'destroy'])
+        ->middleware(['throttle:60,1'])
+        ->name('locations.shopping-list.destroy');
+    Route::post('/locations/{location}/items/{item}/add-to-shopping-list', [ShoppingListController::class, 'addItem'])
+        ->middleware(['throttle:60,1'])
+        ->name('locations.items.add-to-shopping-list');
+
+    // Purchase Order routes
+    Route::get('/locations/{location}/purchase-orders', [PurchaseOrderController::class, 'index'])
+        ->name('locations.purchase-orders.index');
+    Route::get('/locations/{location}/purchase-orders/create', [PurchaseOrderController::class, 'create'])
+        ->name('locations.purchase-orders.create');
+    Route::post('/locations/{location}/purchase-orders', [PurchaseOrderController::class, 'store'])
+        ->middleware(['throttle:30,1'])
+        ->name('locations.purchase-orders.store');
+    Route::get('/locations/{location}/purchase-orders/{purchaseOrder}', [PurchaseOrderController::class, 'show'])
+        ->name('locations.purchase-orders.show');
+    Route::get('/locations/{location}/purchase-orders/{purchaseOrder}/receive', [PurchaseOrderController::class, 'receive'])
+        ->name('locations.purchase-orders.receive');
+    Route::post('/locations/{location}/purchase-orders/{purchaseOrder}/receive', [PurchaseOrderController::class, 'processReceive'])
+        ->middleware(['throttle:30,1'])
+        ->name('locations.purchase-orders.process-receive');
+    Route::patch('/locations/{location}/purchase-orders/{purchaseOrder}/status', [PurchaseOrderController::class, 'updateStatus'])
+        ->middleware(['throttle:30,1'])
+        ->name('locations.purchase-orders.update-status');
+    Route::post('/locations/{location}/purchase-orders/{purchaseOrder}/cancel', [PurchaseOrderController::class, 'cancel'])
+        ->middleware(['throttle:30,1'])
+        ->name('locations.purchase-orders.cancel');
 
     // Transfer routes - GET routes (no rate limiting needed)
     Route::get('/locations/{location}/transfers', [TransferController::class, 'index'])

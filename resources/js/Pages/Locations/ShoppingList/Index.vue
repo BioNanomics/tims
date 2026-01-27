@@ -1,0 +1,523 @@
+<script setup lang="ts">
+import { ref, computed } from 'vue';
+import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import { Head, useForm, router, Link } from '@inertiajs/vue3';
+import PrimaryButton from '@/Components/PrimaryButton.vue';
+import SecondaryButton from '@/Components/SecondaryButton.vue';
+import DangerButton from '@/Components/DangerButton.vue';
+import Modal from '@/Components/Modal.vue';
+import InputLabel from '@/Components/InputLabel.vue';
+import TextInput from '@/Components/TextInput.vue';
+import InputError from '@/Components/InputError.vue';
+import VendorSelectWithCreate from '@/Components/VendorSelectWithCreate.vue';
+
+interface Location {
+    id: number;
+    name: string;
+}
+
+interface Vendor {
+    id: number;
+    name: string;
+    is_global: boolean;
+}
+
+interface ShoppingListItem {
+    id: number;
+    item_id: number | null;
+    item_name: string;
+    quantity: number;
+    notes: string | null;
+    needed_by: string | null;
+    vendor: { id: number; name: string; product_link: string | null } | null;
+    added_by: string;
+    created_at: string;
+}
+
+const props = defineProps<{
+    location: Location;
+    shoppingListItems: ShoppingListItem[];
+    vendors: Vendor[];
+}>();
+
+const showAddModal = ref(false);
+const selectedItems = ref<number[]>([]);
+
+// Filter and sort state
+const searchQuery = ref('');
+const selectedVendorFilter = ref<number | ''>('');
+const showOverdueOnly = ref(false);
+const sortColumn = ref<'item_name' | 'quantity' | 'vendor' | 'needed_by' | 'added_by' | null>(null);
+const sortDirection = ref<'asc' | 'desc'>('asc');
+
+const addForm = useForm({
+    item_name: '',
+    quantity: 1,
+    notes: '',
+    needed_by: '',
+    vendor_id: '',
+});
+
+// Filtered and sorted items
+const filteredAndSortedItems = computed(() => {
+    let items = [...props.shoppingListItems];
+
+    // Apply search filter
+    if (searchQuery.value) {
+        const query = searchQuery.value.toLowerCase();
+        items = items.filter(item =>
+            item.item_name.toLowerCase().includes(query)
+        );
+    }
+
+    // Apply vendor filter
+    if (selectedVendorFilter.value !== '') {
+        items = items.filter(item =>
+            item.vendor?.id === selectedVendorFilter.value
+        );
+    }
+
+    // Apply overdue filter
+    if (showOverdueOnly.value) {
+        items = items.filter(item => isOverdue(item.needed_by));
+    }
+
+    // Apply sorting
+    if (sortColumn.value) {
+        items.sort((a, b) => {
+            let aValue: any;
+            let bValue: any;
+
+            switch (sortColumn.value) {
+                case 'item_name':
+                    aValue = a.item_name.toLowerCase();
+                    bValue = b.item_name.toLowerCase();
+                    break;
+                case 'quantity':
+                    aValue = a.quantity;
+                    bValue = b.quantity;
+                    break;
+                case 'vendor':
+                    aValue = a.vendor?.name.toLowerCase() || '';
+                    bValue = b.vendor?.name.toLowerCase() || '';
+                    break;
+                case 'needed_by':
+                    aValue = a.needed_by ? new Date(a.needed_by).getTime() : 0;
+                    bValue = b.needed_by ? new Date(b.needed_by).getTime() : 0;
+                    break;
+                case 'added_by':
+                    aValue = a.added_by.toLowerCase();
+                    bValue = b.added_by.toLowerCase();
+                    break;
+                default:
+                    return 0;
+            }
+
+            if (aValue < bValue) return sortDirection.value === 'asc' ? -1 : 1;
+            if (aValue > bValue) return sortDirection.value === 'asc' ? 1 : -1;
+            return 0;
+        });
+    }
+
+    return items;
+});
+
+const selectAll = computed({
+    get: () => selectedItems.value.length === filteredAndSortedItems.value.length && filteredAndSortedItems.value.length > 0,
+    set: (value: boolean) => {
+        selectedItems.value = value ? filteredAndSortedItems.value.map(item => item.id) : [];
+    }
+});
+
+// Format date to human-readable format
+const formatDate = (dateString: string | null): string => {
+    if (!dateString) return '-';
+    const date = new Date(dateString);
+    return date.toLocaleDateString('en-US', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric'
+    });
+};
+
+// Check if date has passed
+const isOverdue = (dateString: string | null): boolean => {
+    if (!dateString) return false;
+    const date = new Date(dateString);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return date < today;
+};
+
+// Sort function
+const sortBy = (column: 'item_name' | 'quantity' | 'vendor' | 'needed_by' | 'added_by') => {
+    if (sortColumn.value === column) {
+        // Toggle direction if same column
+        sortDirection.value = sortDirection.value === 'asc' ? 'desc' : 'asc';
+    } else {
+        // Set new column and default to ascending
+        sortColumn.value = column;
+        sortDirection.value = 'asc';
+    }
+};
+
+// Check if any filters are active
+const hasActiveFilters = computed(() => {
+    return searchQuery.value !== '' || selectedVendorFilter.value !== '' || showOverdueOnly.value;
+});
+
+// Clear all filters
+const clearFilters = () => {
+    searchQuery.value = '';
+    selectedVendorFilter.value = '';
+    showOverdueOnly.value = false;
+};
+
+const openAddModal = () => {
+    addForm.reset();
+    showAddModal.value = true;
+};
+
+const submitAdd = () => {
+    addForm.post(route('locations.shopping-list.store', props.location.id), {
+        onSuccess: () => {
+            showAddModal.value = false;
+            addForm.reset();
+        },
+    });
+};
+
+const removeItem = (itemId: number) => {
+    if (confirm('Are you sure you want to remove this item from the shopping list?')) {
+        router.delete(route('locations.shopping-list.destroy', [props.location.id, itemId]));
+    }
+};
+
+const createOrderFromSelected = () => {
+    if (selectedItems.value.length === 0) {
+        alert('Please select at least one item.');
+        return;
+    }
+
+    router.get(route('locations.purchase-orders.create', {
+        location: props.location.id,
+        shopping_list_items: selectedItems.value.join(',')
+    }));
+};
+</script>
+
+<template>
+    <AuthenticatedLayout>
+        <Head :title="`Shopping List - ${location.name}`" />
+
+        <template #header>
+            <h2 class="text-xl font-semibold leading-tight text-gray-800">
+                Shopping List - {{ location.name }}
+            </h2>
+        </template>
+
+        <div class="py-12">
+            <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
+                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div class="p-6">
+                        <!-- Actions -->
+                        <div class="mb-6 flex justify-between items-center">
+                            <PrimaryButton @click="openAddModal">
+                                Add Item
+                            </PrimaryButton>
+
+                            <PrimaryButton
+                                @click="createOrderFromSelected"
+                                :disabled="selectedItems.length === 0"
+                                v-if="shoppingListItems.length > 0"
+                            >
+                                Create Order from Selected ({{ selectedItems.length }})
+                            </PrimaryButton>
+                        </div>
+
+                        <!-- Filters -->
+                        <div v-if="shoppingListItems.length > 0" class="mb-6 space-y-4">
+                            <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                                <!-- Search -->
+                                <div>
+                                    <InputLabel for="search" value="Search Items" />
+                                    <TextInput
+                                        id="search"
+                                        v-model="searchQuery"
+                                        type="text"
+                                        placeholder="Search by item name..."
+                                        class="mt-1 block w-full"
+                                    />
+                                </div>
+
+                                <!-- Vendor Filter -->
+                                <div>
+                                    <InputLabel for="vendor_filter" value="Filter by Vendor" />
+                                    <select
+                                        id="vendor_filter"
+                                        v-model="selectedVendorFilter"
+                                        class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                                    >
+                                        <option value="">All Vendors</option>
+                                        <option v-for="vendor in vendors" :key="vendor.id" :value="vendor.id">
+                                            {{ vendor.name }}
+                                        </option>
+                                    </select>
+                                </div>
+
+                                <!-- Overdue Filter -->
+                                <div class="flex items-end">
+                                    <label class="flex items-center space-x-2 cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            v-model="showOverdueOnly"
+                                            class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                        />
+                                        <span class="text-sm text-gray-700">Show Overdue Only</span>
+                                    </label>
+                                </div>
+
+                                <!-- Clear Filters -->
+                                <div class="flex items-end">
+                                    <SecondaryButton
+                                        @click="clearFilters"
+                                        class="w-full justify-center"
+                                        v-if="hasActiveFilters"
+                                    >
+                                        Clear Filters
+                                    </SecondaryButton>
+                                </div>
+                            </div>
+
+                            <!-- Results count -->
+                            <div class="text-sm text-gray-600">
+                                Showing {{ filteredAndSortedItems.length }} of {{ shoppingListItems.length }} items
+                            </div>
+                        </div>
+
+                        <!-- Shopping List Table -->
+                        <div v-if="shoppingListItems.length > 0" class="overflow-x-auto">
+                            <table class="min-w-full divide-y divide-gray-200">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th class="px-6 py-3 text-left">
+                                            <input
+                                                type="checkbox"
+                                                v-model="selectAll"
+                                                class="rounded border-gray-300"
+                                            />
+                                        </th>
+                                        <th
+                                            @click="sortBy('item_name')"
+                                            class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase cursor-pointer hover:bg-gray-100 select-none"
+                                        >
+                                            <div class="flex items-center space-x-1">
+                                                <span>Item Name</span>
+                                                <span v-if="sortColumn === 'item_name'" class="text-indigo-600">
+                                                    {{ sortDirection === 'asc' ? '↑' : '↓' }}
+                                                </span>
+                                            </div>
+                                        </th>
+                                        <th
+                                            @click="sortBy('quantity')"
+                                            class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase cursor-pointer hover:bg-gray-100 select-none"
+                                        >
+                                            <div class="flex items-center space-x-1">
+                                                <span>Quantity</span>
+                                                <span v-if="sortColumn === 'quantity'" class="text-indigo-600">
+                                                    {{ sortDirection === 'asc' ? '↑' : '↓' }}
+                                                </span>
+                                            </div>
+                                        </th>
+                                        <th
+                                            @click="sortBy('vendor')"
+                                            class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase cursor-pointer hover:bg-gray-100 select-none"
+                                        >
+                                            <div class="flex items-center space-x-1">
+                                                <span>Vendor</span>
+                                                <span v-if="sortColumn === 'vendor'" class="text-indigo-600">
+                                                    {{ sortDirection === 'asc' ? '↑' : '↓' }}
+                                                </span>
+                                            </div>
+                                        </th>
+                                        <th
+                                            @click="sortBy('needed_by')"
+                                            class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase cursor-pointer hover:bg-gray-100 select-none"
+                                        >
+                                            <div class="flex items-center space-x-1">
+                                                <span>Needed By</span>
+                                                <span v-if="sortColumn === 'needed_by'" class="text-indigo-600">
+                                                    {{ sortDirection === 'asc' ? '↑' : '↓' }}
+                                                </span>
+                                            </div>
+                                        </th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                                            Notes
+                                        </th>
+                                        <th
+                                            @click="sortBy('added_by')"
+                                            class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase cursor-pointer hover:bg-gray-100 select-none"
+                                        >
+                                            <div class="flex items-center space-x-1">
+                                                <span>Added By</span>
+                                                <span v-if="sortColumn === 'added_by'" class="text-indigo-600">
+                                                    {{ sortDirection === 'asc' ? '↑' : '↓' }}
+                                                </span>
+                                            </div>
+                                        </th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                                            Actions
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody class="bg-white divide-y divide-gray-200">
+                                    <tr v-if="filteredAndSortedItems.length === 0">
+                                        <td colspan="8" class="px-6 py-12 text-center text-gray-500">
+                                            No items match your filters. <button @click="clearFilters" class="text-indigo-600 hover:text-indigo-900 underline">Clear filters</button>
+                                        </td>
+                                    </tr>
+                                    <tr v-for="item in filteredAndSortedItems" :key="item.id">
+                                        <td class="px-6 py-4">
+                                            <input
+                                                type="checkbox"
+                                                :value="item.id"
+                                                v-model="selectedItems"
+                                                class="rounded border-gray-300"
+                                            />
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap">
+                                            <Link
+                                                v-if="item.item_id"
+                                                :href="route('locations.items.show', [location.id, item.item_id])"
+                                                class="text-indigo-600 hover:text-indigo-900"
+                                            >
+                                                {{ item.item_name }}
+                                            </Link>
+                                            <span v-else>{{ item.item_name }}</span>
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap">
+                                            {{ item.quantity }}
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap">
+                                            <a
+                                                v-if="item.vendor?.product_link"
+                                                :href="item.vendor.product_link"
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                class="text-indigo-600 hover:text-indigo-900"
+                                            >
+                                                {{ item.vendor.name }}
+                                            </a>
+                                            <span v-else>{{ item.vendor?.name || '-' }}</span>
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap">
+                                            <span :class="{ 'text-red-600 font-semibold': isOverdue(item.needed_by) }">
+                                                {{ formatDate(item.needed_by) }}
+                                            </span>
+                                        </td>
+                                        <td class="px-6 py-4">
+                                            {{ item.notes || '-' }}
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap">
+                                            {{ item.added_by }}
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap">
+                                            <DangerButton @click="removeItem(item.id)" class="text-sm">
+                                                Remove
+                                            </DangerButton>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div v-else class="text-center py-12 text-gray-500">
+                            No items in shopping list. Click "Add Item" to get started.
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Add Item Modal -->
+        <Modal :show="showAddModal" @close="showAddModal = false">
+            <div class="p-6">
+                <h2 class="text-lg font-medium text-gray-900 mb-4">
+                    Add Item to Shopping List
+                </h2>
+
+                <form @submit.prevent="submitAdd">
+                    <div class="space-y-4">
+                        <div>
+                            <InputLabel for="item_name" value="Item Name" />
+                            <TextInput
+                                id="item_name"
+                                v-model="addForm.item_name"
+                                type="text"
+                                class="mt-1 block w-full"
+                                required
+                            />
+                            <InputError :message="addForm.errors.item_name" class="mt-2" />
+                        </div>
+
+                        <div>
+                            <InputLabel for="quantity" value="Quantity" />
+                            <TextInput
+                                id="quantity"
+                                v-model="addForm.quantity"
+                                type="number"
+                                min="1"
+                                class="mt-1 block w-full"
+                            />
+                            <InputError :message="addForm.errors.quantity" class="mt-2" />
+                        </div>
+
+                        <div>
+                            <InputLabel for="vendor_id" value="Vendor (Optional)" />
+                            <VendorSelectWithCreate
+                                v-model="addForm.vendor_id"
+                                :vendors="vendors"
+                                :location-id="location.id"
+                                :can-create-vendor="true"
+                                id="vendor_id"
+                            />
+                            <InputError :message="addForm.errors.vendor_id" class="mt-2" />
+                        </div>
+
+                        <div>
+                            <InputLabel for="needed_by" value="Needed By (Optional)" />
+                            <TextInput
+                                id="needed_by"
+                                v-model="addForm.needed_by"
+                                type="date"
+                                class="mt-1 block w-full"
+                            />
+                            <InputError :message="addForm.errors.needed_by" class="mt-2" />
+                        </div>
+
+                        <div>
+                            <InputLabel for="notes" value="Notes (Optional)" />
+                            <textarea
+                                id="notes"
+                                v-model="addForm.notes"
+                                class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                                rows="3"
+                            ></textarea>
+                            <InputError :message="addForm.errors.notes" class="mt-2" />
+                        </div>
+                    </div>
+
+                    <div class="mt-6 flex justify-end space-x-3">
+                        <SecondaryButton @click="showAddModal = false">
+                            Cancel
+                        </SecondaryButton>
+                        <PrimaryButton :disabled="addForm.processing">
+                            Add to List
+                        </PrimaryButton>
+                    </div>
+                </form>
+            </div>
+        </Modal>
+    </AuthenticatedLayout>
+</template>
+

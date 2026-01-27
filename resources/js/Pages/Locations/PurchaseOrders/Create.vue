@@ -1,0 +1,314 @@
+<script setup lang="ts">
+import { ref } from 'vue';
+import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import { Head, useForm } from '@inertiajs/vue3';
+import PrimaryButton from '@/Components/PrimaryButton.vue';
+import SecondaryButton from '@/Components/SecondaryButton.vue';
+import DangerButton from '@/Components/DangerButton.vue';
+import InputLabel from '@/Components/InputLabel.vue';
+import TextInput from '@/Components/TextInput.vue';
+import InputError from '@/Components/InputError.vue';
+import VendorSelectWithCreate from '@/Components/VendorSelectWithCreate.vue';
+
+interface Location {
+    id: number;
+    name: string;
+}
+
+interface Vendor {
+    id: number;
+    name: string;
+    is_global: boolean;
+}
+
+interface SelectedItem {
+    shopping_list_item_id?: number;
+    item_id: number | null;
+    item_name: string;
+    quantity: number;
+    notes: string | null;
+    vendor_id: number | null;
+}
+
+const props = defineProps<{
+    location: Location;
+    vendors: Vendor[];
+    selectedItems: SelectedItem[];
+}>();
+
+const form = useForm({
+    vendor_id: props.selectedItems.length > 0 && props.selectedItems[0].vendor_id
+        ? props.selectedItems[0].vendor_id
+        : '',
+    order_date: new Date().toISOString().split('T')[0],
+    vendor_order_number: '',
+    tracking_number: '',
+    expected_delivery_date: '',
+    notes: '',
+    confirmation_file: null as File | null,
+    items: props.selectedItems.length > 0
+        ? props.selectedItems.map(item => ({
+            item_id: item.item_id,
+            item_name: item.item_name,
+            quantity_ordered: item.quantity,
+            unit_cost: '',
+            notes: item.notes || '',
+        }))
+        : [{
+            item_id: null,
+            item_name: '',
+            quantity_ordered: 1,
+            unit_cost: '',
+            notes: '',
+        }],
+    shopping_list_item_ids: props.selectedItems
+        .filter(item => item.shopping_list_item_id)
+        .map(item => item.shopping_list_item_id),
+});
+
+const addItem = () => {
+    form.items.push({
+        item_id: null,
+        item_name: '',
+        quantity_ordered: 1,
+        unit_cost: '',
+        notes: '',
+    });
+};
+
+const removeItem = (index: number) => {
+    if (form.items.length > 1) {
+        form.items.splice(index, 1);
+    }
+};
+
+const handleFileChange = (event: Event) => {
+    const target = event.target as HTMLInputElement;
+    if (target.files && target.files.length > 0) {
+        form.confirmation_file = target.files[0];
+    }
+};
+
+const submit = () => {
+    form.post(route('locations.purchase-orders.store', props.location.id));
+};
+</script>
+
+<template>
+    <AuthenticatedLayout>
+        <Head :title="`Create Purchase Order - ${location.name}`" />
+
+        <template #header>
+            <h2 class="text-xl font-semibold leading-tight text-gray-800">
+                Create Purchase Order - {{ location.name }}
+            </h2>
+        </template>
+
+        <div class="py-12">
+            <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
+                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div class="p-6">
+                        <form @submit.prevent="submit">
+                            <div class="space-y-6">
+                                <!-- Vendor -->
+                                <div>
+                                    <InputLabel for="vendor_id" value="Vendor *" />
+                                    <VendorSelectWithCreate
+                                        v-model="form.vendor_id"
+                                        :vendors="vendors"
+                                        :location-id="location.id"
+                                        :can-create-vendor="true"
+                                        id="vendor_id"
+                                        required
+                                    />
+                                    <InputError :message="form.errors.vendor_id" class="mt-2" />
+                                </div>
+
+                                <!-- Order Date -->
+                                <div>
+                                    <InputLabel for="order_date" value="Order Date *" />
+                                    <TextInput
+                                        id="order_date"
+                                        v-model="form.order_date"
+                                        type="date"
+                                        class="mt-1 block w-full"
+                                        required
+                                    />
+                                    <InputError :message="form.errors.order_date" class="mt-2" />
+                                </div>
+
+                                <!-- Vendor Order Number -->
+                                <div>
+                                    <InputLabel for="vendor_order_number" value="Order Number (Optional)" />
+                                    <TextInput
+                                        id="vendor_order_number"
+                                        v-model="form.vendor_order_number"
+                                        type="text"
+                                        class="mt-1 block w-full"
+                                        placeholder="Vendor's order reference number"
+                                    />
+                                    <InputError :message="form.errors.vendor_order_number" class="mt-2" />
+                                </div>
+
+                                <!-- Tracking Number -->
+                                <div>
+                                    <InputLabel for="tracking_number" value="Tracking Number (Optional)" />
+                                    <TextInput
+                                        id="tracking_number"
+                                        v-model="form.tracking_number"
+                                        type="text"
+                                        class="mt-1 block w-full"
+                                    />
+                                    <InputError :message="form.errors.tracking_number" class="mt-2" />
+                                </div>
+
+                                <!-- Expected Delivery Date -->
+                                <div>
+                                    <InputLabel for="expected_delivery_date" value="Expected Delivery Date (Optional)" />
+                                    <TextInput
+                                        id="expected_delivery_date"
+                                        v-model="form.expected_delivery_date"
+                                        type="date"
+                                        class="mt-1 block w-full"
+                                    />
+                                    <InputError :message="form.errors.expected_delivery_date" class="mt-2" />
+                                </div>
+
+                                <!-- Notes -->
+                                <div>
+                                    <InputLabel for="notes" value="Notes (Optional)" />
+                                    <textarea
+                                        id="notes"
+                                        v-model="form.notes"
+                                        class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                                        rows="3"
+                                    ></textarea>
+                                    <InputError :message="form.errors.notes" class="mt-2" />
+                                </div>
+
+                                <!-- Order Confirmation/Receipt Upload -->
+                                <div>
+                                    <InputLabel for="confirmation_file" value="Order Confirmation/Receipt (Optional)" />
+                                    <input
+                                        id="confirmation_file"
+                                        type="file"
+                                        accept=".pdf,.png,.jpg,.jpeg"
+                                        @change="handleFileChange"
+                                        class="mt-1 block w-full text-sm text-gray-500
+                                            file:mr-4 file:py-2 file:px-4
+                                            file:rounded-md file:border-0
+                                            file:text-sm file:font-semibold
+                                            file:bg-indigo-50 file:text-indigo-700
+                                            hover:file:bg-indigo-100"
+                                    />
+                                    <p class="mt-1 text-sm text-gray-500">
+                                        Accepted formats: PDF, PNG, JPG, JPEG (Max 10MB)
+                                    </p>
+                                    <InputError :message="form.errors.confirmation_file" class="mt-2" />
+                                </div>
+
+                                <!-- Items -->
+                                <div>
+                                    <div class="flex justify-between items-center mb-4">
+                                        <InputLabel value="Order Items *" />
+                                        <SecondaryButton type="button" @click="addItem">
+                                            Add Item
+                                        </SecondaryButton>
+                                    </div>
+
+                                    <div class="overflow-x-auto">
+                                        <table class="min-w-full divide-y divide-gray-200">
+                                            <thead class="bg-gray-50">
+                                                <tr>
+                                                    <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">
+                                                        Item Name *
+                                                    </th>
+                                                    <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">
+                                                        Quantity *
+                                                    </th>
+                                                    <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">
+                                                        Unit Cost
+                                                    </th>
+                                                    <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">
+                                                        Notes
+                                                    </th>
+                                                    <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">
+                                                        Actions
+                                                    </th>
+                                                </tr>
+                                            </thead>
+                                            <tbody class="bg-white divide-y divide-gray-200">
+                                                <tr v-for="(item, index) in form.items" :key="index">
+                                                    <td class="px-4 py-2">
+                                                        <TextInput
+                                                            v-model="item.item_name"
+                                                            type="text"
+                                                            class="w-full"
+                                                            required
+                                                        />
+                                                        <InputError :message="form.errors[`items.${index}.item_name`]" class="mt-1" />
+                                                    </td>
+                                                    <td class="px-4 py-2">
+                                                        <TextInput
+                                                            v-model="item.quantity_ordered"
+                                                            type="number"
+                                                            min="1"
+                                                            class="w-24"
+                                                            required
+                                                        />
+                                                        <InputError :message="form.errors[`items.${index}.quantity_ordered`]" class="mt-1" />
+                                                    </td>
+                                                    <td class="px-4 py-2">
+                                                        <TextInput
+                                                            v-model="item.unit_cost"
+                                                            type="number"
+                                                            step="0.01"
+                                                            min="0"
+                                                            class="w-24"
+                                                        />
+                                                        <InputError :message="form.errors[`items.${index}.unit_cost`]" class="mt-1" />
+                                                    </td>
+                                                    <td class="px-4 py-2">
+                                                        <TextInput
+                                                            v-model="item.notes"
+                                                            type="text"
+                                                            class="w-full"
+                                                        />
+                                                    </td>
+                                                    <td class="px-4 py-2">
+                                                        <DangerButton
+                                                            v-if="form.items.length > 1"
+                                                            type="button"
+                                                            @click="removeItem(index)"
+                                                            class="text-sm"
+                                                        >
+                                                            Remove
+                                                        </DangerButton>
+                                                    </td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                    <InputError :message="form.errors.items" class="mt-2" />
+                                </div>
+                            </div>
+
+                            <div class="mt-6 flex justify-end space-x-3">
+                                <SecondaryButton
+                                    type="button"
+                                    @click="$inertia.visit(route('locations.purchase-orders.index', location.id))"
+                                >
+                                    Cancel
+                                </SecondaryButton>
+                                <PrimaryButton :disabled="form.processing">
+                                    Create Purchase Order
+                                </PrimaryButton>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </AuthenticatedLayout>
+</template>
+

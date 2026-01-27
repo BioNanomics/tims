@@ -1,0 +1,407 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Item;
+use App\Models\ItemHistory;
+use App\Models\Location;
+use App\Models\PurchaseOrder;
+use App\Models\ShoppingListItem;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class PurchaseOrderController extends Controller
+{
+    /**
+     * Display purchase orders for a location.
+     */
+    public function index(Request $request, Location $location): Response
+    {
+        Gate::authorize('manageInventory', $location);
+
+        $query = $location->purchaseOrders()
+            ->with(['vendor:id,name', 'orderedBy:id,name']);
+
+        // Filter by status
+        if ($request->filled('status')) {
+            $query->where('status', $request->status);
+        }
+
+        // Search by order number or tracking number
+        if ($request->filled('search')) {
+            $search = $request->search;
+            $query->where(function ($q) use ($search) {
+                $q->where('order_number', 'like', "%{$search}%")
+                  ->orWhere('tracking_number', 'like', "%{$search}%");
+            });
+        }
+
+        $orders = $query->latest('created_at')
+            ->paginate(20)
+            ->through(fn($order) => [
+                'id' => $order->id,
+                'order_number' => $order->order_number,
+                'vendor' => [
+                    'id' => $order->vendor->id,
+                    'name' => $order->vendor->name,
+                ],
+                'status' => $order->status,
+                'order_date' => $order->order_date->format('Y-m-d'),
+                'tracking_number' => $order->tracking_number,
+                'total_items' => $order->total_items,
+                'ordered_by' => $order->orderedBy->name,
+                'created_at' => $order->created_at,
+            ]);
+
+        return Inertia::render('Locations/PurchaseOrders/Index', [
+            'location' => $location,
+            'orders' => $orders,
+            'filters' => $request->only(['status', 'search']),
+        ]);
+    }
+
+    /**
+     * Show the form for creating a new purchase order.
+     */
+    public function create(Request $request, Location $location): Response
+    {
+        Gate::authorize('manageInventory', $location);
+
+        // Get selected shopping list items if provided
+        $selectedItems = [];
+        if ($request->filled('shopping_list_items')) {
+            $itemIds = explode(',', $request->shopping_list_items);
+            $selectedItems = ShoppingListItem::whereIn('id', $itemIds)
+                ->where('location_id', $location->id)
+                ->with(['item', 'vendor'])
+                ->get()
+                ->map(fn($listItem) => [
+                    'shopping_list_item_id' => $listItem->id,
+                    'item_id' => $listItem->item_id,
+                    'item_name' => $listItem->item_name,
+                    'quantity' => $listItem->quantity,
+                    'notes' => $listItem->notes,
+                    'vendor_id' => $listItem->vendor_id,
+                ]);
+        }
+
+        $vendors = \App\Models\Vendor::forLocation($location->id)
+            ->orderBy('name')
+            ->get(['id', 'name', 'is_global']);
+
+        return Inertia::render('Locations/PurchaseOrders/Create', [
+            'location' => $location,
+            'vendors' => $vendors,
+            'selectedItems' => $selectedItems,
+        ]);
+    }
+
+    /**
+     * Store a newly created purchase order.
+     */
+    public function store(Request $request, Location $location): RedirectResponse
+    {
+        Gate::authorize('manageInventory', $location);
+
+        $validated = $request->validate([
+            'vendor_id' => 'required|exists:vendors,id',
+            'order_date' => 'required|date',
+            'vendor_order_number' => 'nullable|string|max:255',
+            'tracking_number' => 'nullable|string|max:255',
+            'expected_delivery_date' => 'nullable|date|after_or_equal:order_date',
+            'notes' => 'nullable|string',
+            'confirmation_file' => 'nullable|file|mimes:pdf,png,jpg,jpeg|max:10240', // 10MB max
+            'items' => 'required|array|min:1',
+            'items.*.item_id' => 'nullable|exists:items,id',
+            'items.*.item_name' => 'required|string|max:255',
+            'items.*.quantity_ordered' => 'required|integer|min:1',
+            'items.*.unit_cost' => 'nullable|numeric|min:0',
+            'items.*.notes' => 'nullable|string',
+            'shopping_list_item_ids' => 'nullable|array',
+            'shopping_list_item_ids.*' => 'exists:shopping_list_items,id',
+        ]);
+
+        DB::transaction(function () use ($validated, $location, $request) {
+            // Handle file upload if provided
+            $confirmationFilePath = null;
+            if ($request->hasFile('confirmation_file')) {
+                $file = $request->file('confirmation_file');
+                // Store in a temporary location first, we'll move it after we have the order ID
+                $tempPath = $file->store('temp');
+            }
+
+            // Create purchase order
+            $order = $location->purchaseOrders()->create([
+                'vendor_id' => $validated['vendor_id'],
+                'order_date' => $validated['order_date'],
+                'vendor_order_number' => $validated['vendor_order_number'] ?? null,
+                'tracking_number' => $validated['tracking_number'] ?? null,
+                'expected_delivery_date' => $validated['expected_delivery_date'] ?? null,
+                'notes' => $validated['notes'] ?? null,
+                'ordered_by' => auth()->id(),
+                'status' => PurchaseOrder::STATUS_DRAFT,
+            ]);
+
+            // Move file to final location if uploaded
+            if (isset($tempPath)) {
+                $extension = $request->file('confirmation_file')->getClientOriginalExtension();
+                $filename = 'confirmation_' . time() . '.' . $extension;
+                $finalPath = "purchase_orders/{$location->id}/{$order->id}/{$filename}";
+
+                // Move from temp to final location
+                \Storage::move($tempPath, $finalPath);
+
+                // Update order with file path
+                $order->update(['confirmation_file_path' => $finalPath]);
+            }
+
+            // Create order items
+            foreach ($validated['items'] as $itemData) {
+                $order->items()->create([
+                    'item_id' => $itemData['item_id'] ?? null,
+                    'item_name' => $itemData['item_name'],
+                    'quantity_ordered' => $itemData['quantity_ordered'],
+                    'unit_cost' => $itemData['unit_cost'] ?? null,
+                    'notes' => $itemData['notes'] ?? null,
+                ]);
+            }
+
+            // Delete shopping list items if provided
+            if (!empty($validated['shopping_list_item_ids'])) {
+                ShoppingListItem::whereIn('id', $validated['shopping_list_item_ids'])
+                    ->where('location_id', $location->id)
+                    ->delete();
+            }
+        });
+
+        return redirect()
+            ->route('locations.purchase-orders.index', $location)
+            ->with('success', 'Purchase order created successfully.');
+    }
+
+    /**
+     * Display a specific purchase order.
+     */
+    public function show(Location $location, PurchaseOrder $purchaseOrder): Response
+    {
+        Gate::authorize('manageInventory', $location);
+
+        abort_if($purchaseOrder->location_id !== $location->id, 404);
+
+        $purchaseOrder->load(['vendor', 'orderedBy:id,name', 'items.item']);
+
+        return Inertia::render('Locations/PurchaseOrders/Show', [
+            'location' => $location,
+            'order' => [
+                'id' => $purchaseOrder->id,
+                'order_number' => $purchaseOrder->order_number,
+                'vendor' => [
+                    'id' => $purchaseOrder->vendor->id,
+                    'name' => $purchaseOrder->vendor->name,
+                ],
+                'status' => $purchaseOrder->status,
+                'order_date' => $purchaseOrder->order_date->format('Y-m-d'),
+                'tracking_number' => $purchaseOrder->tracking_number,
+                'expected_delivery_date' => $purchaseOrder->expected_delivery_date?->format('Y-m-d'),
+                'notes' => $purchaseOrder->notes,
+                'ordered_by' => $purchaseOrder->orderedBy->name,
+                'created_at' => $purchaseOrder->created_at,
+                'items' => $purchaseOrder->items->map(fn($item) => [
+                    'id' => $item->id,
+                    'item_id' => $item->item_id,
+                    'item_name' => $item->item_name,
+                    'quantity_ordered' => $item->quantity_ordered,
+                    'quantity_received' => $item->quantity_received,
+                    'remaining_quantity' => $item->remaining_quantity,
+                    'unit_cost' => $item->unit_cost,
+                    'notes' => $item->notes,
+                ]),
+            ],
+        ]);
+    }
+
+    /**
+     * Show the form for receiving a purchase order.
+     */
+    public function receive(Location $location, PurchaseOrder $purchaseOrder): Response
+    {
+        Gate::authorize('manageInventory', $location);
+
+        abort_if($purchaseOrder->location_id !== $location->id, 404);
+        abort_if($purchaseOrder->status === PurchaseOrder::STATUS_CANCELLED, 403, 'Cannot receive cancelled order.');
+
+        $purchaseOrder->load(['vendor', 'items.item']);
+
+        return Inertia::render('Locations/PurchaseOrders/Receive', [
+            'location' => $location,
+            'order' => [
+                'id' => $purchaseOrder->id,
+                'order_number' => $purchaseOrder->order_number,
+                'vendor' => [
+                    'id' => $purchaseOrder->vendor->id,
+                    'name' => $purchaseOrder->vendor->name,
+                ],
+                'order_date' => $purchaseOrder->order_date->format('Y-m-d'),
+                'tracking_number' => $purchaseOrder->tracking_number,
+                'items' => $purchaseOrder->items->map(fn($item) => [
+                    'id' => $item->id,
+                    'item_id' => $item->item_id,
+                    'item_name' => $item->item_name,
+                    'quantity_ordered' => $item->quantity_ordered,
+                    'quantity_received' => $item->quantity_received,
+                    'remaining_quantity' => $item->remaining_quantity,
+                    'unit_cost' => $item->unit_cost,
+                    'quantity_to_receive' => $item->remaining_quantity, // Default to remaining
+                ]),
+            ],
+        ]);
+    }
+
+    /**
+     * Process receiving items for a purchase order.
+     */
+    public function processReceive(Request $request, Location $location, PurchaseOrder $purchaseOrder): RedirectResponse
+    {
+        Gate::authorize('manageInventory', $location);
+
+        abort_if($purchaseOrder->location_id !== $location->id, 404);
+        abort_if($purchaseOrder->status === PurchaseOrder::STATUS_CANCELLED, 403, 'Cannot receive cancelled order.');
+
+        $validated = $request->validate([
+            'items' => 'required|array',
+            'items.*.id' => 'required|exists:purchase_order_items,id',
+            'items.*.quantity_to_receive' => 'required|integer|min:0',
+        ]);
+
+        DB::transaction(function () use ($validated, $purchaseOrder, $location) {
+            $receivedSummary = [];
+
+            foreach ($validated['items'] as $itemData) {
+                $orderItem = $purchaseOrder->items()->findOrFail($itemData['id']);
+                $quantityToReceive = $itemData['quantity_to_receive'];
+
+                if ($quantityToReceive <= 0) {
+                    continue;
+                }
+
+                // Validate we're not receiving more than ordered
+                $maxReceivable = $orderItem->quantity_ordered - $orderItem->quantity_received;
+                if ($quantityToReceive > $maxReceivable) {
+                    throw new \Exception("Cannot receive more than ordered for {$orderItem->item_name}");
+                }
+
+                // Update order item received quantity
+                $orderItem->quantity_received += $quantityToReceive;
+                $orderItem->save();
+
+                // If linked to an inventory item, update quantity on hand
+                if ($orderItem->item_id) {
+                    $item = Item::find($orderItem->item_id);
+                    if ($item && $item->location_id === $location->id) {
+                        $item->quantity_on_hand += $quantityToReceive;
+                        $item->save();
+
+                        // Create item history entry
+                        // Build notes with vendor order number if available
+                        $historyNotes = null;
+                        if ($purchaseOrder->vendor && $purchaseOrder->vendor_order_number) {
+                            $historyNotes = "{$purchaseOrder->vendor->name} Order: {$purchaseOrder->vendor_order_number}";
+                        }
+
+                        ItemHistory::create([
+                            'item_id' => $item->id,
+                            'location_id' => $location->id,
+                            'event_type' => 'purchase_order_received',
+                            'user_id' => auth()->id(),
+                            'quantity_change' => $quantityToReceive,
+                            'quantity_after' => $item->quantity_on_hand,
+                            'notes' => $historyNotes,
+                            'metadata' => [
+                                'purchase_order_id' => $purchaseOrder->id,
+                                'purchase_order_number' => $purchaseOrder->order_number,
+                                'vendor_name' => $purchaseOrder->vendor->name,
+                            ],
+                        ]);
+
+                        $receivedSummary[] = "{$item->name}: {$quantityToReceive} units";
+                    }
+                } else {
+                    $receivedSummary[] = "{$orderItem->item_name}: {$quantityToReceive} units";
+                }
+            }
+
+            // Update order status
+            $purchaseOrder->updateStatus();
+        });
+
+        return redirect()
+            ->route('locations.purchase-orders.show', [$location, $purchaseOrder])
+            ->with('success', 'Items received successfully.');
+    }
+
+    /**
+     * Update purchase order status.
+     */
+    public function updateStatus(Request $request, Location $location, PurchaseOrder $purchaseOrder): RedirectResponse
+    {
+        Gate::authorize('manageInventory', $location);
+
+        abort_if($purchaseOrder->location_id !== $location->id, 404);
+
+        $validated = $request->validate([
+            'status' => 'required|in:draft,ordered,partially_received,received,cancelled',
+        ]);
+
+        $newStatus = $validated['status'];
+
+        // Validate status transitions
+        if ($purchaseOrder->status === PurchaseOrder::STATUS_RECEIVED && $newStatus !== PurchaseOrder::STATUS_RECEIVED) {
+            return redirect()
+                ->back()
+                ->withErrors(['status' => 'Cannot change status of a fully received order.']);
+        }
+
+        if ($purchaseOrder->status === PurchaseOrder::STATUS_CANCELLED && $newStatus !== PurchaseOrder::STATUS_CANCELLED) {
+            return redirect()
+                ->back()
+                ->withErrors(['status' => 'Cannot change status of a cancelled order.']);
+        }
+
+        // Don't allow manually setting to partially_received or received
+        // These should only be set automatically when receiving items
+        if (in_array($newStatus, [PurchaseOrder::STATUS_PARTIALLY_RECEIVED, PurchaseOrder::STATUS_RECEIVED])) {
+            return redirect()
+                ->back()
+                ->withErrors(['status' => 'This status can only be set automatically when receiving items.']);
+        }
+
+        $purchaseOrder->status = $newStatus;
+        $purchaseOrder->save();
+
+        return redirect()
+            ->route('locations.purchase-orders.show', [$location, $purchaseOrder])
+            ->with('success', 'Purchase order status updated successfully.');
+    }
+
+    /**
+     * Cancel a purchase order.
+     */
+    public function cancel(Location $location, PurchaseOrder $purchaseOrder): RedirectResponse
+    {
+        Gate::authorize('manageInventory', $location);
+
+        abort_if($purchaseOrder->location_id !== $location->id, 404);
+        abort_if($purchaseOrder->status === PurchaseOrder::STATUS_RECEIVED, 403, 'Cannot cancel fully received order.');
+
+        $purchaseOrder->status = PurchaseOrder::STATUS_CANCELLED;
+        $purchaseOrder->save();
+
+        return redirect()
+            ->route('locations.purchase-orders.index', $location)
+            ->with('success', 'Purchase order cancelled.');
+    }
+}

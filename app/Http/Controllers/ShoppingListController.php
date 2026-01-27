@@ -1,0 +1,170 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Item;
+use App\Models\Location;
+use App\Models\ShoppingListItem;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class ShoppingListController extends Controller
+{
+    /**
+     * Display the shopping list for a location.
+     */
+    public function index(Location $location): Response
+    {
+        Gate::authorize('manageInventory', $location);
+
+        $shoppingListItems = $location->shoppingListItems()
+            ->with(['item.vendors', 'vendor', 'addedBy:id,name'])
+            ->latest()
+            ->get()
+            ->map(function ($listItem) {
+                // Get product_link from item-vendor pivot if available
+                $productLink = null;
+                if ($listItem->item && $listItem->vendor_id) {
+                    $itemVendor = $listItem->item->vendors->firstWhere('id', $listItem->vendor_id);
+                    $productLink = $itemVendor?->pivot?->product_link;
+                }
+
+                return [
+                    'id' => $listItem->id,
+                    'item_id' => $listItem->item_id,
+                    'item_name' => $listItem->item_name,
+                    'quantity' => $listItem->quantity,
+                    'notes' => $listItem->notes,
+                    'needed_by' => $listItem->needed_by?->format('Y-m-d'),
+                    'vendor' => $listItem->vendor ? [
+                        'id' => $listItem->vendor->id,
+                        'name' => $listItem->vendor->name,
+                        'product_link' => $productLink,
+                    ] : null,
+                    'added_by' => $listItem->addedBy->name,
+                    'created_at' => $listItem->created_at,
+                ];
+            });
+
+        $vendors = \App\Models\Vendor::forLocation($location->id)
+            ->orderBy('name')
+            ->get(['id', 'name', 'is_global']);
+
+        return Inertia::render('Locations/ShoppingList/Index', [
+            'location' => $location,
+            'shoppingListItems' => $shoppingListItems,
+            'vendors' => $vendors,
+        ]);
+    }
+
+    /**
+     * Store a new shopping list item.
+     */
+    public function store(Request $request, Location $location): RedirectResponse
+    {
+        Gate::authorize('manageInventory', $location);
+
+        $validated = $request->validate([
+            'item_id' => 'nullable|exists:items,id',
+            'item_name' => 'required|string|max:255',
+            'quantity' => 'nullable|integer|min:1',
+            'notes' => 'nullable|string',
+            'needed_by' => 'nullable|date',
+            'vendor_id' => 'nullable|exists:vendors,id',
+        ]);
+
+        // If item_id is provided, verify it belongs to this location
+        if (!empty($validated['item_id'])) {
+            $item = Item::findOrFail($validated['item_id']);
+            abort_if($item->location_id !== $location->id, 403);
+
+            // Use the item's name if not explicitly provided
+            if (empty($validated['item_name'])) {
+                $validated['item_name'] = $item->name;
+            }
+        }
+
+        $location->shoppingListItems()->create([
+            'item_id' => $validated['item_id'] ?? null,
+            'item_name' => $validated['item_name'],
+            'quantity' => $validated['quantity'] ?? 1,
+            'notes' => $validated['notes'] ?? null,
+            'needed_by' => $validated['needed_by'] ?? null,
+            'vendor_id' => $validated['vendor_id'] ?? null,
+            'added_by' => auth()->id(),
+        ]);
+
+        return redirect()
+            ->route('locations.shopping-list.index', $location)
+            ->with('success', 'Item added to shopping list.');
+    }
+
+    /**
+     * Remove an item from the shopping list.
+     */
+    public function destroy(Location $location, ShoppingListItem $shoppingListItem): RedirectResponse
+    {
+        Gate::authorize('manageInventory', $location);
+
+        abort_if($shoppingListItem->location_id !== $location->id, 404);
+
+        $shoppingListItem->delete();
+
+        return redirect()
+            ->route('locations.shopping-list.index', $location)
+            ->with('success', 'Item removed from shopping list.');
+    }
+
+    /**
+     * Add an existing item to the shopping list (from item show page).
+     */
+    public function addItem(Request $request, Location $location, Item $item): RedirectResponse
+    {
+        Gate::authorize('manageInventory', $location);
+
+        abort_if($item->location_id !== $location->id, 404);
+
+        $validated = $request->validate([
+            'quantity' => 'nullable|integer|min:1',
+            'notes' => 'nullable|string',
+            'needed_by' => 'nullable|date',
+            'vendor_id' => 'nullable|exists:vendors,id',
+        ]);
+
+        // Check if item already exists in shopping list
+        $existing = $location->shoppingListItems()
+            ->where('item_id', $item->id)
+            ->first();
+
+        if ($existing) {
+            // Update quantity if already exists
+            $existing->quantity += $validated['quantity'] ?? 1;
+            $existing->save();
+
+            return redirect()
+                ->back()
+                ->with('success', 'Shopping list quantity updated.');
+        }
+
+        // Determine vendor_id: use provided value, or default to first vendor if not provided
+        $vendorId = $validated['vendor_id'] ?? $item->vendors->first()?->id ?? null;
+
+        $location->shoppingListItems()->create([
+            'item_id' => $item->id,
+            'item_name' => $item->name,
+            'quantity' => $validated['quantity'] ?? 1,
+            'notes' => $validated['notes'] ?? null,
+            'needed_by' => $validated['needed_by'] ?? null,
+            'vendor_id' => $vendorId,
+            'added_by' => auth()->id(),
+        ]);
+
+        return redirect()
+            ->back()
+            ->with('success', 'Item added to shopping list.');
+    }
+}
+

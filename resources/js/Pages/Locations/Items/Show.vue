@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, useForm, router } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import BackButton from '@/Components/BackButton.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
@@ -9,6 +9,7 @@ import InputLabel from '@/Components/InputLabel.vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputError from '@/Components/InputError.vue';
 import DangerButton from '@/Components/DangerButton.vue';
+import Modal from '@/Components/Modal.vue';
 import { decimalToFraction } from '@/Utils/fractionUtils';
 
 interface Checkout {
@@ -122,6 +123,56 @@ const adjustForm = useForm({
     reason: '',
     confirm_negative: false,
 });
+
+const showAddToShoppingListModal = ref(false);
+
+const addToShoppingListForm = useForm({
+    quantity: 1,
+    notes: '',
+    needed_by: '',
+    vendor_id: '',
+});
+
+// Check if item has multiple vendors
+const hasMultipleVendors = computed(() => {
+    return props.item.vendors && props.item.vendors.length >= 2;
+});
+
+// Get preferred vendor if one exists
+const preferredVendor = computed(() => {
+    if (!props.item.vendors) return null;
+    return props.item.vendors.find(v => v.pivot?.preference === 'preferred') || null;
+});
+
+// Get default vendor ID (preferred vendor or first vendor if only one, or empty string)
+const defaultVendorId = computed(() => {
+    if (preferredVendor.value) {
+        return preferredVendor.value.id.toString();
+    }
+    if (props.item.vendors && props.item.vendors.length === 1) {
+        return props.item.vendors[0].id.toString();
+    }
+    return '';
+});
+
+// Open modal and set default vendor
+const openAddToShoppingListModal = () => {
+    addToShoppingListForm.reset();
+    addToShoppingListForm.vendor_id = defaultVendorId.value;
+    showAddToShoppingListModal.value = true;
+};
+
+const submitAddToShoppingList = () => {
+    addToShoppingListForm.post(
+        route('locations.items.add-to-shopping-list', [props.location.id, props.item.id]),
+        {
+            onSuccess: () => {
+                showAddToShoppingListModal.value = false;
+                addToShoppingListForm.reset();
+            },
+        }
+    );
+};
 
 const checkout = () => {
     checkoutForm.post(route('locations.items.checkout', [props.location.id, props.item.id]) + `?returnUrl=${encodeURIComponent(props.returnUrl)}`, {
@@ -348,6 +399,15 @@ function getQuantityChangeClass(change: number | null): string {
                 </div>
                 <!-- Desktop buttons -->
                 <div v-if="canManageInventory" class="hidden sm:flex items-center gap-2">
+                    <SecondaryButton
+                        @click="openAddToShoppingListModal"
+                        class="flex items-center gap-2 min-h-[44px]"
+                    >
+                        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+                        </svg>
+                        Add to Shopping List
+                    </SecondaryButton>
                     <Link :href="route('locations.transfers.create', { location: location.id, item_id: item.id })">
                         <SecondaryButton class="flex items-center gap-2 min-h-[44px]">
                             <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -365,6 +425,15 @@ function getQuantityChangeClass(change: number | null): string {
                     <Link :href="route('locations.items.edit', { location: location.id, item: item.id, returnUrl: returnUrl })" class="w-full">
                         <PrimaryButton class="w-full justify-center min-h-[44px]">Edit Item</PrimaryButton>
                     </Link>
+                    <SecondaryButton
+                        @click="openAddToShoppingListModal"
+                        class="w-full justify-center min-h-[44px]"
+                    >
+                        <svg class="h-4 w-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+                        </svg>
+                        Add to Shopping List
+                    </SecondaryButton>
                     <Link :href="route('locations.transfers.create', { location: location.id, item_id: item.id })" class="w-full">
                         <SecondaryButton class="w-full justify-center min-h-[44px]">
                             <svg class="h-4 w-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -922,6 +991,92 @@ function getQuantityChangeClass(change: number | null): string {
                 </div>
             </div>
         </div>
+
+        <!-- Add to Shopping List Modal -->
+        <Modal :show="showAddToShoppingListModal" @close="showAddToShoppingListModal = false">
+            <div class="p-6">
+                <h2 class="text-lg font-medium text-gray-900 mb-4">
+                    Add {{ item.name }} to Shopping List
+                </h2>
+
+                <form @submit.prevent="submitAddToShoppingList">
+                    <div class="space-y-4">
+                        <!-- Vendor Selection (only shown when multiple vendors) -->
+                        <div v-if="hasMultipleVendors">
+                            <InputLabel for="shopping_vendor" value="Select Vendor *" />
+                            <select
+                                id="shopping_vendor"
+                                v-model="addToShoppingListForm.vendor_id"
+                                class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                                required
+                            >
+                                <option value="">Select a vendor...</option>
+                                <option
+                                    v-for="vendor in item.vendors"
+                                    :key="vendor.id"
+                                    :value="vendor.id"
+                                >
+                                    {{ vendor.name }}
+                                    <template v-if="vendor.pivot?.item_number">
+                                        - Item #{{ vendor.pivot.item_number }}
+                                    </template>
+                                    <template v-if="vendor.pivot?.preference === 'preferred'">
+                                        ⭐ (Preferred)
+                                    </template>
+                                    <template v-else-if="vendor.pivot?.preference === 'discouraged'">
+                                        ⚠️ (Discouraged)
+                                    </template>
+                                </option>
+                            </select>
+                            <InputError :message="addToShoppingListForm.errors.vendor_id" class="mt-2" />
+                        </div>
+
+                        <div>
+                            <InputLabel for="shopping_quantity" value="Quantity" />
+                            <TextInput
+                                id="shopping_quantity"
+                                v-model="addToShoppingListForm.quantity"
+                                type="number"
+                                min="1"
+                                class="mt-1 block w-full"
+                            />
+                            <InputError :message="addToShoppingListForm.errors.quantity" class="mt-2" />
+                        </div>
+
+                        <div>
+                            <InputLabel for="shopping_needed_by" value="Needed By (Optional)" />
+                            <TextInput
+                                id="shopping_needed_by"
+                                v-model="addToShoppingListForm.needed_by"
+                                type="date"
+                                class="mt-1 block w-full"
+                            />
+                            <InputError :message="addToShoppingListForm.errors.needed_by" class="mt-2" />
+                        </div>
+
+                        <div>
+                            <InputLabel for="shopping_notes" value="Notes (Optional)" />
+                            <textarea
+                                id="shopping_notes"
+                                v-model="addToShoppingListForm.notes"
+                                class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                                rows="3"
+                            ></textarea>
+                            <InputError :message="addToShoppingListForm.errors.notes" class="mt-2" />
+                        </div>
+                    </div>
+
+                    <div class="mt-6 flex justify-end space-x-3">
+                        <SecondaryButton @click="showAddToShoppingListModal = false">
+                            Cancel
+                        </SecondaryButton>
+                        <PrimaryButton :disabled="addToShoppingListForm.processing">
+                            Add to List
+                        </PrimaryButton>
+                    </div>
+                </form>
+            </div>
+        </Modal>
     </AuthenticatedLayout>
 </template>
 

@@ -312,6 +312,22 @@ class Location extends Model
     }
 
     /**
+     * Get the shopping list items for this location.
+     */
+    public function shoppingListItems(): HasMany
+    {
+        return $this->hasMany(ShoppingListItem::class);
+    }
+
+    /**
+     * Get the purchase orders for this location.
+     */
+    public function purchaseOrders(): HasMany
+    {
+        return $this->hasMany(PurchaseOrder::class);
+    }
+
+    /**
      * Add a user to this location with a specific role.
      */
     public function addUser(User $user, string $role = 'member'): void

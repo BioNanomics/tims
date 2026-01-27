@@ -117,6 +117,8 @@ const subMenuItems = [
     { key: 'items', label: 'Items', route: 'locations.items.index', minRole: 'member' },
     { key: 'vendors', label: 'Vendors', route: 'locations.vendors.index', minRole: 'member' },
     { key: 'checkouts', label: 'Checkouts', route: 'locations.checkouts.index', minRole: 'member' },
+    { key: 'shopping-list', label: 'Shopping List', route: 'locations.shopping-list.index', minRole: 'inventory_manager' },
+    { key: 'purchase-orders', label: 'Purchase Orders', route: 'locations.purchase-orders.index', minRole: 'inventory_manager' },
     { key: 'transfers', label: 'Transfers', route: 'locations.transfers.index', minRole: 'inventory_manager' },
 ];
 
