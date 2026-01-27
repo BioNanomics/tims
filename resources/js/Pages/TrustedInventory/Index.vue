@@ -6,7 +6,15 @@ import CategoryTreeSelect, { type CategoryWithHierarchy } from '@/Components/Cat
 import PullToRefresh from '@/Components/PullToRefresh.vue';
 import BarcodeScanner from '@/Components/BarcodeScanner.vue';
 import Modal from '@/Components/Modal.vue';
+import Toast from '@/Components/Toast.vue';
+import PrimaryButton from '@/Components/PrimaryButton.vue';
+import SecondaryButton from '@/Components/SecondaryButton.vue';
 import { decimalToFraction } from '@/Utils/fractionUtils';
+
+interface CartItem {
+    item_id: number;
+    quantity: number;
+}
 
 interface CurrentUserLocation {
     id: number;
@@ -141,6 +149,181 @@ const getTransferUrl = (itemId: number): string | null => {
         `?direction=incoming&other_location_id=${props.trustedLocation.id}&item_id=${itemId}`;
 };
 
+// Shopping Cart State Management
+const cart = ref<CartItem[]>([]);
+const showCartModal = ref(false);
+const showToast = ref(false);
+const toastMessage = ref('');
+const toastType = ref<'success' | 'error' | 'info'>('success');
+
+// Cart storage key (isolated per trusted location)
+const cartStorageKey = computed(() => `cart_${props.trustedLocation.id}`);
+
+// Cart item count (total quantity across all items)
+const cartItemCount = computed(() => {
+    return cart.value.reduce((sum, item) => sum + item.quantity, 0);
+});
+
+// Load cart from localStorage
+const loadCartFromStorage = () => {
+    try {
+        const stored = localStorage.getItem(cartStorageKey.value);
+        cart.value = stored ? JSON.parse(stored) : [];
+    } catch (error) {
+        console.error('Failed to load cart from localStorage:', error);
+        cart.value = [];
+    }
+};
+
+// Save cart to localStorage
+const saveCartToStorage = () => {
+    try {
+        localStorage.setItem(cartStorageKey.value, JSON.stringify(cart.value));
+    } catch (error) {
+        console.error('Failed to save cart to localStorage:', error);
+        toastMessage.value = 'Failed to save cart. Storage may be full.';
+        toastType.value = 'error';
+        showToast.value = true;
+    }
+};
+
+// Add item to cart
+const addToCart = (itemId: number, quantity: number = 1) => {
+    const item = props.items.data.find(i => i.id === itemId);
+    if (!item) return;
+
+    const existingItem = cart.value.find(cartItem => cartItem.item_id === itemId);
+
+    if (existingItem) {
+        existingItem.quantity += quantity;
+        toastMessage.value = `Updated ${item.name} quantity in cart`;
+    } else {
+        cart.value.push({ item_id: itemId, quantity });
+        toastMessage.value = `Added ${item.name} to cart`;
+    }
+
+    saveCartToStorage();
+    toastType.value = 'success';
+    showToast.value = true;
+};
+
+// Remove item from cart
+const removeFromCart = (itemId: number) => {
+    const item = cart.value.find(cartItem => cartItem.item_id === itemId);
+    if (!item) return;
+
+    const itemData = props.items.data.find(i => i.id === itemId);
+    cart.value = cart.value.filter(cartItem => cartItem.item_id !== itemId);
+    saveCartToStorage();
+
+    toastMessage.value = `Removed ${itemData?.name || 'item'} from cart`;
+    toastType.value = 'info';
+    showToast.value = true;
+};
+
+// Update cart item quantity
+const updateCartItemQuantity = (itemId: number, quantity: number) => {
+    const item = cart.value.find(cartItem => cartItem.item_id === itemId);
+    if (item) {
+        item.quantity = Math.max(1, quantity);
+        saveCartToStorage();
+    }
+};
+
+// Clear entire cart
+const clearCart = () => {
+    cart.value = [];
+    localStorage.removeItem(cartStorageKey.value);
+    toastMessage.value = 'Cart cleared';
+    toastType.value = 'info';
+    showToast.value = true;
+    showCartModal.value = false;
+};
+
+// Get cart item for a specific item ID
+const getCartItemForItem = (itemId: number): CartItem | undefined => {
+    return cart.value.find(cartItem => cartItem.item_id === itemId);
+};
+
+// Increase item quantity in cart (for inline controls)
+const increaseCartQuantity = (itemId: number) => {
+    const item = props.items.data.find(i => i.id === itemId);
+    if (!item) return;
+
+    const cartItem = cart.value.find(ci => ci.item_id === itemId);
+    const availableQty = item.available_quantity ?? 0;
+
+    if (cartItem) {
+        // Check if we can increase
+        if (cartItem.quantity < availableQty) {
+            cartItem.quantity += 1;
+            saveCartToStorage();
+        }
+    } else {
+        // Add to cart with quantity 1
+        addToCart(itemId, 1);
+    }
+};
+
+// Decrease item quantity in cart (for inline controls)
+const decreaseCartQuantity = (itemId: number) => {
+    const cartItem = cart.value.find(ci => ci.item_id === itemId);
+    if (!cartItem) return;
+
+    if (cartItem.quantity > 1) {
+        cartItem.quantity -= 1;
+        saveCartToStorage();
+    } else {
+        // Remove from cart when quantity reaches 0
+        removeFromCart(itemId);
+    }
+};
+
+// Get cart quantity for a specific item
+const getCartQuantity = (itemId: number): number => {
+    const cartItem = cart.value.find(ci => ci.item_id === itemId);
+    return cartItem ? cartItem.quantity : 0;
+};
+
+// Check if item is in cart
+const isInCart = (itemId: number): boolean => {
+    return cart.value.some(ci => ci.item_id === itemId);
+};
+
+// Check if we can increase quantity for an item
+const canIncreaseQuantity = (itemId: number): boolean => {
+    const item = props.items.data.find(i => i.id === itemId);
+    if (!item) return false;
+
+    const cartQuantity = getCartQuantity(itemId);
+    const availableQty = item.available_quantity ?? 0;
+
+    return cartQuantity < availableQty;
+};
+
+// Navigate to transfer page with cart
+const navigateToTransferWithCart = () => {
+    if (!props.canInitiateTransfer || !props.currentUserLocations?.length) {
+        return;
+    }
+
+    const userLocation = props.currentUserLocations[0];
+    const cartData = encodeURIComponent(JSON.stringify(cart.value));
+    window.location.href = route('locations.transfers.create', userLocation.id) +
+        `?direction=incoming&other_location_id=${props.trustedLocation.id}&cart_items=${cartData}`;
+};
+
+// Get cart items with full item data for display
+const cartItemsWithData = computed(() => {
+    return cart.value.map(cartItem => {
+        const item = props.items.data.find(i => i.id === cartItem.item_id);
+        return {
+            ...cartItem,
+            item: item || null
+        };
+    }).filter(ci => ci.item !== null);
+});
+
 // Initialize filter values from props
 const searchQuery = ref(props.filters.search || '');
 const lowStockOnly = ref(props.filters.low_stock || false);
@@ -198,6 +381,9 @@ let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
 // On mount, if search query is present (from global search), scroll to and highlight the search input
 onMounted(() => {
+    // Load cart from localStorage
+    loadCartFromStorage();
+
     if (searchQuery.value) {
         nextTick(() => {
             searchInputRef.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -687,6 +873,23 @@ const sortedVendors = computed(() => {
                         </svg>
                         Read Only
                     </span>
+                    <!-- Cart Icon (Desktop) -->
+                    <button
+                        v-if="canInitiateTransfer && currentUserLocations?.length"
+                        @click="showCartModal = true"
+                        class="hidden md:inline-flex relative items-center px-3 py-2 min-h-[44px] min-w-[44px] border border-gray-300 rounded-md text-gray-700 bg-white hover:bg-gray-50 active:bg-gray-100"
+                        title="View cart"
+                    >
+                        <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+                        </svg>
+                        <span
+                            v-if="cartItemCount > 0"
+                            class="absolute -top-1 -right-1 inline-flex items-center justify-center px-2 py-1 text-xs font-bold leading-none text-white bg-red-600 rounded-full min-w-[20px]"
+                        >
+                            {{ cartItemCount }}
+                        </span>
+                    </button>
                 </div>
             </div>
         </template>
@@ -1110,7 +1313,7 @@ const sortedVendors = computed(() => {
                                             <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Price</th>
                                             <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Quantity</th>
                                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Type</th>
-                                            <th v-if="canInitiateTransfer" class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                                            <th v-if="canInitiateTransfer" class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Cart</th>
                                         </tr>
                                     </thead>
                                     <tbody class="bg-white divide-y divide-gray-200">
@@ -1165,17 +1368,45 @@ const sortedVendors = computed(() => {
                                                     {{ item.consumable ? 'Consumable' : 'Non-Consumable' }}
                                                 </span>
                                             </td>
-                                            <td v-if="canInitiateTransfer" class="px-6 py-4 whitespace-nowrap text-right" @click.stop>
-                                                <Link
-                                                    :href="getTransferUrl(item.id) ?? '#'"
-                                                    class="inline-flex items-center justify-center rounded-md border border-gray-300 bg-white px-3 py-1.5 min-h-[36px] text-xs font-medium text-gray-700 shadow-sm transition duration-150 ease-in-out hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
-                                                    :aria-label="`Initiate transfer for ${item.name}`"
+                                            <td v-if="canInitiateTransfer" class="px-6 py-4 whitespace-nowrap text-center" @click.stop>
+                                                <!-- Single "+" button when item is not in cart -->
+                                                <button
+                                                    v-if="!isInCart(item.id)"
+                                                    @click="increaseCartQuantity(item.id)"
+                                                    :disabled="item.available_quantity === 0"
+                                                    class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 text-indigo-600 hover:text-indigo-800 disabled:opacity-50 disabled:cursor-not-allowed"
+                                                    :title="item.available_quantity === 0 ? 'No stock available' : 'Add to cart'"
                                                 >
-                                                    <svg class="h-4 w-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                                                    <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
                                                     </svg>
-                                                    Initiate Transfer
-                                                </Link>
+                                                </button>
+
+                                                <!-- Inline quantity adjuster when item is in cart -->
+                                                <div v-else class="inline-flex items-center gap-2">
+                                                    <button
+                                                        @click="decreaseCartQuantity(item.id)"
+                                                        class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 text-indigo-600 hover:text-indigo-800"
+                                                        title="Decrease quantity"
+                                                    >
+                                                        <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4" />
+                                                        </svg>
+                                                    </button>
+                                                    <span class="min-w-[2rem] text-center font-medium text-gray-900">
+                                                        {{ getCartQuantity(item.id) }}
+                                                    </span>
+                                                    <button
+                                                        @click="increaseCartQuantity(item.id)"
+                                                        :disabled="!canIncreaseQuantity(item.id)"
+                                                        class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 text-indigo-600 hover:text-indigo-800 disabled:opacity-50 disabled:cursor-not-allowed"
+                                                        title="Increase quantity"
+                                                    >
+                                                        <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                                                        </svg>
+                                                    </button>
+                                                </div>
                                             </td>
                                         </tr>
                                     </tbody>
@@ -1248,18 +1479,47 @@ const sortedVendors = computed(() => {
                                         </div>
                                     </div>
 
-                                    <!-- Initiate Transfer Button (Mobile) -->
+                                    <!-- Action Buttons (Mobile) -->
                                     <div v-if="canInitiateTransfer" class="mt-3 pt-3 border-t border-gray-100" @click.stop>
-                                        <Link
-                                            :href="getTransferUrl(item.id) ?? '#'"
-                                            class="w-full inline-flex items-center justify-center rounded-md border border-gray-300 bg-white px-4 py-2 min-h-[44px] text-sm font-medium text-gray-700 shadow-sm transition duration-150 ease-in-out hover:bg-gray-50 active:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
-                                            :aria-label="`Initiate transfer for ${item.name}`"
+                                        <!-- Single "+" button when item is not in cart -->
+                                        <button
+                                            v-if="!isInCart(item.id)"
+                                            @click="increaseCartQuantity(item.id)"
+                                            :disabled="item.available_quantity === 0"
+                                            class="w-full inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 rounded-md border border-gray-300 bg-white text-indigo-600 hover:bg-gray-50 active:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
+                                            :title="item.available_quantity === 0 ? 'No stock available' : 'Add to cart'"
                                         >
-                                            <svg class="h-4 w-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                                            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
                                             </svg>
-                                            Initiate Transfer
-                                        </Link>
+                                            <span class="ml-2 text-sm font-medium">Add to Cart</span>
+                                        </button>
+
+                                        <!-- Inline quantity adjuster when item is in cart -->
+                                        <div v-else class="flex items-center justify-center gap-3 p-2 rounded-md border border-gray-300 bg-white">
+                                            <button
+                                                @click="decreaseCartQuantity(item.id)"
+                                                class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 text-indigo-600 hover:bg-gray-50 active:bg-gray-100 rounded-md"
+                                                title="Decrease quantity"
+                                            >
+                                                <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4" />
+                                                </svg>
+                                            </button>
+                                            <span class="min-w-[3rem] text-center font-medium text-gray-900 text-lg">
+                                                {{ getCartQuantity(item.id) }}
+                                            </span>
+                                            <button
+                                                @click="increaseCartQuantity(item.id)"
+                                                :disabled="!canIncreaseQuantity(item.id)"
+                                                class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 text-indigo-600 hover:bg-gray-50 active:bg-gray-100 rounded-md disabled:opacity-50 disabled:cursor-not-allowed"
+                                                title="Increase quantity"
+                                            >
+                                                <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                                                </svg>
+                                            </button>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -1511,6 +1771,110 @@ const sortedVendors = computed(() => {
                 </div>
             </div>
         </Modal>
+
+        <!-- Shopping Cart Modal -->
+        <Modal :show="showCartModal" @close="showCartModal = false" max-width="2xl">
+            <div class="p-6">
+                <div class="flex items-center justify-between mb-6">
+                    <h2 class="text-xl font-semibold text-gray-900">Shopping Cart</h2>
+                    <button
+                        @click="showCartModal = false"
+                        class="text-gray-400 hover:text-gray-500"
+                    >
+                        <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
+
+                <!-- Empty State -->
+                <div v-if="cart.length === 0" class="text-center py-12">
+                    <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+                    </svg>
+                    <h3 class="mt-2 text-sm font-medium text-gray-900">Cart is empty</h3>
+                    <p class="mt-1 text-sm text-gray-500">Add items from the inventory list to get started.</p>
+                </div>
+
+                <!-- Cart Items -->
+                <div v-else class="space-y-3 max-h-96 overflow-y-auto mb-6">
+                    <div
+                        v-for="cartItem in cartItemsWithData"
+                        :key="cartItem.item_id"
+                        class="flex items-center justify-between p-3 bg-gray-50 rounded-lg"
+                    >
+                        <div class="flex-1 min-w-0">
+                            <p class="font-medium text-gray-900 truncate">{{ cartItem.item?.name }}</p>
+                            <p class="text-sm text-gray-500">SKU: {{ cartItem.item?.sku || 'N/A' }}</p>
+                            <p class="text-xs text-gray-400 mt-1">
+                                Available: {{ cartItem.item?.available_quantity ?? 0 }}
+                            </p>
+                        </div>
+                        <div class="flex items-center gap-3 ml-4">
+                            <input
+                                v-model.number="cartItem.quantity"
+                                @change="updateCartItemQuantity(cartItem.item_id, cartItem.quantity)"
+                                type="number"
+                                min="1"
+                                :max="cartItem.item?.available_quantity ?? 1"
+                                class="w-20 rounded-md border-gray-300 min-h-[44px] text-center"
+                            />
+                            <button
+                                @click="removeFromCart(cartItem.item_id)"
+                                class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 text-red-600 hover:text-red-800"
+                                title="Remove from cart"
+                            >
+                                <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Cart Actions -->
+                <div v-if="cart.length > 0" class="flex flex-col sm:flex-row gap-3 pt-4 border-t border-gray-200">
+                    <SecondaryButton
+                        @click="clearCart"
+                        class="flex-1 justify-center"
+                    >
+                        Clear Cart
+                    </SecondaryButton>
+                    <PrimaryButton
+                        @click="navigateToTransferWithCart"
+                        class="flex-1 justify-center"
+                    >
+                        Initiate Transfer ({{ cartItemCount }} {{ cartItemCount === 1 ? 'item' : 'items' }})
+                    </PrimaryButton>
+                </div>
+            </div>
+        </Modal>
+
+        <!-- Mobile FAB (Floating Action Button) -->
+        <button
+            v-if="canInitiateTransfer && currentUserLocations?.length"
+            @click="showCartModal = true"
+            class="md:hidden fixed bottom-4 right-4 z-40 inline-flex items-center justify-center w-14 h-14 rounded-full bg-indigo-600 text-white shadow-lg hover:bg-indigo-700 active:bg-indigo-800"
+            title="View cart"
+        >
+            <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+            </svg>
+            <span
+                v-if="cartItemCount > 0"
+                class="absolute -top-1 -right-1 inline-flex items-center justify-center px-2 py-1 text-xs font-bold leading-none text-white bg-red-600 rounded-full min-w-[20px]"
+            >
+                {{ cartItemCount }}
+            </span>
+        </button>
+
+        <!-- Toast Notification -->
+        <Toast
+            :show="showToast"
+            :message="toastMessage"
+            :type="toastType"
+            @close="showToast = false"
+        />
     </AuthenticatedLayout>
 </template>
 

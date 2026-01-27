@@ -400,6 +400,8 @@ class TransferController extends Controller
             'preselectedOtherLocationId' => $preselectedOtherLocationId,
             'preselectedSourceItemId' => $preselectedSourceItemId,
             'preselectedSourceLocation' => $preselectedSourceLocation,
+            // For shopping cart pre-selection
+            'preselectedCartItems' => $request->query('cart_items'),
         ]);
     }
 

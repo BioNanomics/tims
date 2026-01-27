@@ -79,6 +79,8 @@ const props = defineProps<{
     preselectedOtherLocationId?: number | null;
     preselectedSourceItemId?: number | null;
     preselectedSourceLocation?: TrustedLocation | null;
+    // For shopping cart pre-selection
+    preselectedCartItems?: string | null;
 }>();
 
 // Determine if we should pre-select the location based on navigation context
@@ -142,6 +144,44 @@ const currentItemId = ref<number | string | null>(props.preselectedItemId ?? nul
 const currentQuantity = ref<number>(1);
 const currentTransferType = ref<'permanent' | 'loan'>('permanent');
 const currentExpectedReturnAt = ref<string>('');
+
+// Track if cart items have been parsed
+const hasAppliedCartItems = ref(false);
+
+// Parse cart items from query parameter
+const parseCartItems = (): SelectedItem[] => {
+    if (!props.preselectedCartItems || hasAppliedCartItems.value) return [];
+
+    try {
+        const cartData = JSON.parse(decodeURIComponent(props.preselectedCartItems));
+        const parsedItems: SelectedItem[] = [];
+
+        for (const cartItem of cartData) {
+            const item = availableItems.value.find(i => i.id === cartItem.item_id);
+            if (!item) continue;
+
+            // Validate quantity against available stock
+            const availableQty = item.available_quantity ?? item.quantity_on_hand;
+            const quantity = Math.min(cartItem.quantity, availableQty);
+
+            if (quantity > 0) {
+                parsedItems.push({
+                    item_id: item.id,
+                    quantity: quantity,
+                    item: item,
+                    transfer_type: item.consumable === false ? 'loan' : 'permanent',
+                    expected_return_at: '',
+                });
+            }
+        }
+
+        hasAppliedCartItems.value = true;
+        return parsedItems;
+    } catch (error) {
+        console.error('Failed to parse cart items:', error);
+        return [];
+    }
+};
 
 // Get current item for quantity validation
 const currentItem = computed(() => {
@@ -278,6 +318,19 @@ const updateItemQuantity = (index: number, qty: number) => {
     if (!selected) return;
     const baseQty = selected.item.available_quantity ?? selected.item.quantity_on_hand;
     selected.quantity = Math.min(Math.max(1, qty), baseQty);
+};
+
+// Update transfer type of a selected item
+const updateItemTransferType = (index: number, transferType: 'permanent' | 'loan') => {
+    const selected = selectedItems.value[index];
+    if (!selected) return;
+
+    selected.transfer_type = transferType;
+
+    // Clear expected return date when switching to permanent
+    if (transferType === 'permanent') {
+        selected.expected_return_at = '';
+    }
 };
 
 // Get total quantity of all selected items
@@ -439,6 +492,16 @@ watch([() => form.direction, () => form.other_location_id, () => form.use_pairin
         }
     } else {
         availableItems.value = [];
+    }
+}, { immediate: true });
+
+// Watch availableItems to parse cart items when loaded
+watch(availableItems, (newItems) => {
+    if (newItems.length > 0 && props.preselectedCartItems && !hasAppliedCartItems.value) {
+        const parsedItems = parseCartItems();
+        if (parsedItems.length > 0) {
+            selectedItems.value = parsedItems;
+        }
     }
 }, { immediate: true });
 
@@ -790,6 +853,12 @@ const submitForm = () => {
         },
         onSuccess: () => {
             console.log('Form submitted successfully');
+
+            // Clear cart from localStorage if this was a cart-based transfer
+            if (props.preselectedCartItems && props.preselectedOtherLocationId) {
+                const cartKey = `cart_${props.preselectedOtherLocationId}`;
+                localStorage.removeItem(cartKey);
+            }
         },
     });
 };
@@ -1095,33 +1164,52 @@ const handleValidationCancel = () => {
                                 <InputLabel value="Items to Transfer *" />
 
                                 <!-- Selected Items List -->
-                                <div v-if="selectedItems.length > 0" class="mt-2 mb-4 space-y-2">
-                                    <div v-for="(selected, index) in selectedItems" :key="`${selected.item_id}-${selected.transfer_type}`"
-                                         class="flex items-center gap-3 p-3 bg-gray-50 rounded-lg border border-gray-200">
-                                        <div class="flex-1">
-                                            <span class="font-medium text-gray-900">{{ selected.item.name }}</span>
-                                            <span v-if="selected.item.sku" class="text-gray-500 text-sm"> ({{ selected.item.sku }})</span>
-                                            <span :class="selected.transfer_type === 'loan' ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800'"
-                                                  class="ml-2 inline-flex items-center px-2 py-0.5 rounded text-xs font-medium">
-                                                {{ selected.transfer_type === 'loan' ? 'Loan' : 'Permanent' }}
-                                            </span>
-                                            <span v-if="selected.transfer_type === 'loan' && selected.expected_return_at" class="text-gray-500 text-xs ml-1">
-                                                (Return: {{ new Date(selected.expected_return_at).toLocaleDateString() }})
-                                            </span>
+                                <div v-if="selectedItems.length > 0" class="mt-2 mb-4 space-y-3">
+                                    <div v-for="(selected, index) in selectedItems" :key="`${selected.item_id}-${index}`"
+                                         class="p-3 bg-gray-50 rounded-lg border border-gray-200">
+                                        <!-- Item Header with Name, SKU, and Remove Button -->
+                                        <div class="flex items-start justify-between gap-3 mb-3">
+                                            <div class="flex-1">
+                                                <span class="font-medium text-gray-900">{{ selected.item.name }}</span>
+                                                <span v-if="selected.item.sku" class="text-gray-500 text-sm"> ({{ selected.item.sku }})</span>
+                                            </div>
+                                            <button type="button" @click="removeItem(index)"
+                                                    class="text-red-500 hover:text-red-700 p-1 flex-shrink-0">
+                                                <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                                                </svg>
+                                            </button>
                                         </div>
-                                        <div class="flex items-center gap-2">
-                                            <label class="text-sm text-gray-500">Qty:</label>
-                                            <input type="number" v-model.number="selected.quantity" min="1"
-                                                   :max="selected.item.available_quantity ?? selected.item.quantity_on_hand"
-                                                   class="w-20 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm"
-                                                   @change="updateItemQuantity(index, selected.quantity)" />
+
+                                        <!-- Controls: Quantity and Transfer Type -->
+                                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                            <!-- Quantity Input -->
+                                            <div>
+                                                <label class="block text-xs font-medium text-gray-700 mb-1">Quantity</label>
+                                                <input type="number" v-model.number="selected.quantity" min="1"
+                                                       :max="selected.item.available_quantity ?? selected.item.quantity_on_hand"
+                                                       class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm"
+                                                       @change="updateItemQuantity(index, selected.quantity)" />
+                                            </div>
+
+                                            <!-- Transfer Type Selector -->
+                                            <div>
+                                                <label class="block text-xs font-medium text-gray-700 mb-1">Transfer Type</label>
+                                                <select v-model="selected.transfer_type"
+                                                        @change="updateItemTransferType(index, selected.transfer_type)"
+                                                        class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm">
+                                                    <option value="permanent">Permanent</option>
+                                                    <option value="loan">Loan</option>
+                                                </select>
+                                            </div>
                                         </div>
-                                        <button type="button" @click="removeItem(index)"
-                                                class="text-red-500 hover:text-red-700 p-1">
-                                            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                                            </svg>
-                                        </button>
+
+                                        <!-- Expected Return Date (only for loans) -->
+                                        <div v-if="selected.transfer_type === 'loan'" class="mt-3">
+                                            <label class="block text-xs font-medium text-gray-700 mb-1">Expected Return Date</label>
+                                            <input type="date" v-model="selected.expected_return_at"
+                                                   class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm" />
+                                        </div>
                                     </div>
                                     <p class="text-sm text-gray-600">
                                         Total: {{ selectedItems.length }} item(s), {{ totalSelectedQuantity }} unit(s)
