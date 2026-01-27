@@ -54,11 +54,31 @@ class ShoppingListTest extends TestCase
         ]);
     }
 
-    public function test_member_can_remove_item_from_shopping_list(): void
+    public function test_member_cannot_remove_item_from_shopping_list(): void
     {
         $user = User::factory()->create();
         $location = Location::factory()->create();
         $location->addUser($user, 'member');
+
+        $shoppingListItem = ShoppingListItem::factory()->create([
+            'location_id' => $location->id,
+            'added_by' => $user->id,
+        ]);
+
+        $response = $this->actingAs($user)
+            ->delete(route('locations.shopping-list.destroy', [$location, $shoppingListItem]));
+
+        $response->assertForbidden();
+        $this->assertDatabaseHas('shopping_list_items', [
+            'id' => $shoppingListItem->id,
+        ]);
+    }
+
+    public function test_inventory_manager_can_remove_item_from_shopping_list(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'inventory_manager');
 
         $shoppingListItem = ShoppingListItem::factory()->create([
             'location_id' => $location->id,
