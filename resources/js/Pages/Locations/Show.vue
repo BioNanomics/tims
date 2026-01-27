@@ -39,6 +39,8 @@ interface Can {
     viewTrustRelationships: boolean;
     manageStorageLocations: boolean;
     viewTransactionHistory: boolean;
+    viewShoppingList: boolean;
+    viewPurchaseOrders: boolean;
 }
 
 interface TransactionHistoryEntry {
@@ -420,6 +422,18 @@ function handleRowClick(entry: TransactionHistoryEntry, event: MouseEvent): void
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
                                 </svg>
                                 <span class="text-sm font-medium text-gray-900">Vendors</span>
+                            </Link>
+                            <Link v-if="can.viewShoppingList" :href="route('locations.shopping-list.index', location.id)" class="flex flex-col items-center p-4 min-h-[100px] rounded-lg border border-gray-200 hover:border-indigo-500 hover:bg-indigo-50 active:bg-indigo-100 transition-colors">
+                                <svg class="h-8 w-8 text-indigo-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
+                                </svg>
+                                <span class="text-sm font-medium text-gray-900">Shopping List</span>
+                            </Link>
+                            <Link v-if="can.viewPurchaseOrders" :href="route('locations.purchase-orders.index', location.id)" class="flex flex-col items-center p-4 min-h-[100px] rounded-lg border border-gray-200 hover:border-indigo-500 hover:bg-indigo-50 active:bg-indigo-100 transition-colors">
+                                <svg class="h-8 w-8 text-indigo-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                </svg>
+                                <span class="text-sm font-medium text-gray-900">Purchase Orders</span>
                             </Link>
                         </div>
                     </div>

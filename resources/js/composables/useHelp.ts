@@ -408,6 +408,140 @@ const helpContentMap: Record<string, HelpContent> = {
         ],
     },
 
+    'locations.shopping-list.*': {
+        title: 'Shopping List',
+        description: 'Track items that need to be purchased and create purchase orders from your shopping list.',
+        sections: [
+            {
+                title: 'What is the Shopping List?',
+                content: 'The shopping list helps you track items that need to be ordered:',
+                items: [
+                    'Add items you need to purchase with quantities and notes',
+                    'Include vendor information and product URLs for easy ordering',
+                    'Set "needed by" dates to prioritize urgent purchases',
+                    'Create purchase orders directly from selected shopping list items',
+                ],
+            },
+            {
+                title: 'Adding Items to Shopping List',
+                content: 'Keep track of what needs to be ordered:',
+                items: [
+                    'Click "Add Item" to add a new item to the shopping list',
+                    'Enter item name, quantity, and optional notes',
+                    'Select a vendor if known (or add a new vendor)',
+                    'Add a product URL for quick reference when ordering',
+                    'Set a "needed by" date for time-sensitive items',
+                    'Items can be linked to existing inventory items or added as free text',
+                ],
+            },
+            {
+                title: 'Creating Purchase Orders',
+                content: 'Convert shopping list items into purchase orders (Inventory Manager and above):',
+                items: [
+                    'Select items from the shopping list using checkboxes',
+                    'Click "Create Order from Selected" to generate a purchase order',
+                    'Items are automatically grouped by vendor',
+                    'Shopping list items are removed once added to a purchase order',
+                    'Track the purchase order through ordering, receiving, and completion',
+                ],
+            },
+            {
+                title: 'Permission Levels',
+                content: 'Different roles have different access to shopping list features:',
+                items: [
+                    'Members: Can view shopping list and add items, but cannot delete items or create purchase orders',
+                    'Inventory Managers: Can view, add, delete items, and create purchase orders',
+                    'Admins: Full access to all shopping list features',
+                ],
+            },
+        ],
+        relatedLinks: [
+            { label: 'Purchase Orders', routeName: 'locations.purchase-orders.index', description: 'View and manage purchase orders' },
+            { label: 'Vendors', routeName: 'locations.vendors.index', description: 'Manage vendors' },
+            { label: 'Dashboard', routeName: 'dashboard', description: 'Return to dashboard' },
+        ],
+    },
+
+    'locations.purchase-orders.*': {
+        title: 'Purchase Orders',
+        description: 'Create, track, and receive purchase orders for your location inventory.',
+        sections: [
+            {
+                title: 'What are Purchase Orders?',
+                content: 'Purchase orders help you track items being ordered from vendors:',
+                items: [
+                    'Create orders from shopping list items or manually',
+                    'Track order status from draft through received',
+                    'Record order dates, tracking numbers, and confirmation files',
+                    'Receive items and automatically update inventory',
+                    'Maintain a complete history of all purchases',
+                ],
+            },
+            {
+                title: 'Creating Purchase Orders',
+                content: 'Start a new purchase order (Inventory Manager and above):',
+                items: [
+                    'Create from shopping list: Select items and click "Create Order from Selected"',
+                    'Create manually: Click "Create Purchase Order" and add items',
+                    'Select vendor and enter order date',
+                    'Add items with quantities and unit costs',
+                    'Upload order confirmation files (PDF, images)',
+                    'Save as draft or mark as ordered immediately',
+                ],
+            },
+            {
+                title: 'Order Workflow',
+                content: 'Purchase orders progress through several statuses:',
+                items: [
+                    'Draft: Order is being prepared, can be edited',
+                    'Ordered: Order has been placed with vendor, can still be edited',
+                    'Partially Received: Some items have been received, cannot be edited',
+                    'Received: All items received, order is complete',
+                    'Cancelled: Order was cancelled, no items received',
+                ],
+            },
+            {
+                title: 'Receiving Items',
+                content: 'Process incoming shipments (Inventory Manager and above):',
+                items: [
+                    'Open the purchase order and click "Receive Items"',
+                    'Enter quantities received for each item',
+                    'Items linked to inventory are automatically added to stock',
+                    'Partial receives are supported - receive items as they arrive',
+                    'Order status updates automatically based on received quantities',
+                    'Complete transaction history is maintained',
+                ],
+            },
+            {
+                title: 'Managing Orders',
+                content: 'Track and organize your purchase orders:',
+                items: [
+                    'Filter by status: Draft, Ordered, Partially Received, Received, Cancelled',
+                    'Search by order number, vendor, or item name',
+                    'View order details including items, costs, and tracking',
+                    'Download order confirmation files',
+                    'Edit draft and ordered purchase orders',
+                    'Cancel orders that are no longer needed',
+                ],
+            },
+            {
+                title: 'Permission Levels',
+                content: 'Different roles have different access to purchase orders:',
+                items: [
+                    'Members: Can view purchase orders and download confirmations (read-only access)',
+                    'Inventory Managers: Can create, edit, receive, and cancel purchase orders',
+                    'Admins: Full access to all purchase order features',
+                ],
+            },
+        ],
+        relatedLinks: [
+            { label: 'Shopping List', routeName: 'locations.shopping-list.index', description: 'View shopping list' },
+            { label: 'Vendors', routeName: 'locations.vendors.index', description: 'Manage vendors' },
+            { label: 'Items', routeName: 'locations.items.index', description: 'View inventory items' },
+            { label: 'Dashboard', routeName: 'dashboard', description: 'Return to dashboard' },
+        ],
+    },
+
     'locations.storage-locations.*': {
         title: 'Storage Locations',
         description: 'Track the physical location of items within your facility for quick retrieval.',
@@ -495,6 +629,8 @@ const helpContentMap: Record<string, HelpContent> = {
                     '✓ Manage trust relationship settings: edit charge settings, emergency override, notes, balance adjustments',
                     '✓ Manage categories and storage locations',
                     '✓ Manage vendors and view private vendor data (contacts, notes)',
+                    '✓ Manage shopping list: view, add, and delete items',
+                    '✓ Manage purchase orders: create, edit, receive, and cancel orders',
                     '✓ View audit logs and member activity',
                     '✓ Configure location settings',
                     '✓ Checkout items and return all checkouts (not just their own)',
@@ -510,6 +646,8 @@ const helpContentMap: Record<string, HelpContent> = {
                     '✓ Manage transfers: create, approve, reject transfers',
                     '✓ View trust relationships and their settings (read-only)',
                     '✓ Manage vendors and view private vendor data (contacts, notes)',
+                    '✓ Manage shopping list: view, add, and delete items',
+                    '✓ Manage purchase orders: create, edit, receive, and cancel orders',
                     '✓ Checkout items and return all checkouts (not just their own)',
                     '✓ Browse inventory of trusted locations (if granted permission)',
                     '✗ Cannot manage users, change roles, or invite members',
@@ -526,7 +664,12 @@ const helpContentMap: Record<string, HelpContent> = {
                     '✓ Adjust stock quantities',
                     '✓ Checkout items',
                     '✓ Return their own checkouts only',
+                    '✓ View shopping list and add items',
+                    '✓ View purchase orders (read-only)',
                     '✗ Cannot add, edit, or delete items',
+                    '✗ Cannot delete items from shopping list',
+                    '✗ Cannot create purchase orders from shopping list',
+                    '✗ Cannot create, edit, receive, or cancel purchase orders',
                     '✗ Cannot view or manage transfers',
                     '✗ Cannot view or manage trust relationships',
                     '✗ Cannot manage vendors, categories, or storage locations',

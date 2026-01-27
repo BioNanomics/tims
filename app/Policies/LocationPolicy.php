@@ -351,4 +351,54 @@ class LocationPolicy
 
         return $fromRequested;
     }
+
+    /**
+     * Determine whether the user can view the shopping list.
+     * Global admins can view shopping lists at any location.
+     * Location-level: member role and above can view shopping lists.
+     */
+    public function viewShoppingList(User $user, Location $location): bool
+    {
+        return $user->isAdmin() || $location->userHasRole($user, 'member');
+    }
+
+    /**
+     * Determine whether the user can manage the shopping list (add items).
+     * Global admins can manage shopping lists at any location.
+     * Location-level: member role and above can manage shopping lists.
+     */
+    public function manageShoppingList(User $user, Location $location): bool
+    {
+        return $user->isAdmin() || $location->userHasRole($user, 'member');
+    }
+
+    /**
+     * Determine whether the user can delete items from the shopping list.
+     * Global admins can delete shopping list items at any location.
+     * Location-level: inventory_manager role and above can delete shopping list items.
+     */
+    public function deleteShoppingListItems(User $user, Location $location): bool
+    {
+        return $user->isAdmin() || $location->userHasRole($user, 'inventory_manager');
+    }
+
+    /**
+     * Determine whether the user can view purchase orders.
+     * Global admins can view purchase orders at any location.
+     * Location-level: member role and above can view purchase orders.
+     */
+    public function viewPurchaseOrders(User $user, Location $location): bool
+    {
+        return $user->isAdmin() || $location->userHasRole($user, 'member');
+    }
+
+    /**
+     * Determine whether the user can manage purchase orders (create/edit/receive).
+     * Global admins can manage purchase orders at any location.
+     * Location-level: inventory_manager role and above can manage purchase orders.
+     */
+    public function managePurchaseOrders(User $user, Location $location): bool
+    {
+        return $user->isAdmin() || $location->userHasRole($user, 'inventory_manager');
+    }
 }

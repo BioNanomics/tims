@@ -15,6 +15,7 @@ class ShoppingListItemFactory extends Factory
             'item_name' => fake()->words(3, true),
             'quantity' => fake()->numberBetween(1, 10),
             'notes' => fake()->optional()->sentence(),
+            'product_url' => fake()->optional()->url(),
             'added_by' => User::factory(),
         ];
     }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
+import BackButton from '@/Components/BackButton.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 
 interface Location {
@@ -32,9 +33,12 @@ const navigateToVendor = (vendorId: number, locationId: number) => {
     <AuthenticatedLayout>
         <template #header>
             <div class="flex items-center justify-between">
-                <h2 class="text-xl font-semibold leading-tight text-gray-800">
-                    Vendors - {{ location.name }}
-                </h2>
+                <div class="flex items-center gap-4">
+                    <BackButton :href="route('locations.show', location.id)" aria-label="Back to location details" />
+                    <h2 class="text-xl font-semibold leading-tight text-gray-800">
+                        Vendors - {{ location.name }}
+                    </h2>
+                </div>
                 <!-- Desktop button (hidden on mobile) -->
                 <Link v-if="canCreateVendor" :href="route('vendors.create', { location_id: location.id })" class="hidden md:block">
                     <PrimaryButton>Create Vendor</PrimaryButton>

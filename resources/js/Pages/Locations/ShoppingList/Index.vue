@@ -2,6 +2,7 @@
 import { ref, computed } from 'vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, useForm, router, Link } from '@inertiajs/vue3';
+import BackButton from '@/Components/BackButton.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import DangerButton from '@/Components/DangerButton.vue';
@@ -28,16 +29,23 @@ interface ShoppingListItem {
     item_name: string;
     quantity: number;
     notes: string | null;
+    product_url: string | null;
     needed_by: string | null;
     vendor: { id: number; name: string; product_link: string | null } | null;
     added_by: string;
     created_at: string;
 }
 
+interface Can {
+    managePurchaseOrders: boolean;
+    deleteShoppingListItems: boolean;
+}
+
 const props = defineProps<{
     location: Location;
     shoppingListItems: ShoppingListItem[];
     vendors: Vendor[];
+    can: Can;
 }>();
 
 const showAddModal = ref(false);
@@ -52,6 +60,7 @@ const sortDirection = ref<'asc' | 'desc'>('asc');
 
 const addForm = useForm({
     item_name: '',
+    product_url: '',
     quantity: 1,
     notes: '',
     needed_by: '',
@@ -211,9 +220,12 @@ const createOrderFromSelected = () => {
         <Head :title="`Shopping List - ${location.name}`" />
 
         <template #header>
-            <h2 class="text-xl font-semibold leading-tight text-gray-800">
-                Shopping List - {{ location.name }}
-            </h2>
+            <div class="flex items-center gap-4">
+                <BackButton :href="route('locations.show', location.id)" aria-label="Back to location details" />
+                <h2 class="text-xl font-semibold leading-tight text-gray-800">
+                    Shopping List - {{ location.name }}
+                </h2>
+            </div>
         </template>
 
         <div class="py-12">
@@ -230,7 +242,7 @@ const createOrderFromSelected = () => {
                             <PrimaryButton
                                 @click="createOrderFromSelected"
                                 :disabled="selectedItems.length === 0"
-                                v-if="shoppingListItems.length > 0"
+                                v-if="can.managePurchaseOrders && shoppingListItems.length > 0"
                                 class="min-h-[44px]"
                             >
                                 Create Order from Selected ({{ selectedItems.length }})
@@ -246,7 +258,7 @@ const createOrderFromSelected = () => {
                             <PrimaryButton
                                 @click="createOrderFromSelected"
                                 :disabled="selectedItems.length === 0"
-                                v-if="shoppingListItems.length > 0"
+                                v-if="can.managePurchaseOrders && shoppingListItems.length > 0"
                                 class="w-full justify-center min-h-[44px]"
                             >
                                 Create Order from Selected ({{ selectedItems.length }})
@@ -318,7 +330,7 @@ const createOrderFromSelected = () => {
                             <table class="min-w-full divide-y divide-gray-200">
                                 <thead class="bg-gray-50">
                                     <tr>
-                                        <th class="px-6 py-3 text-left">
+                                        <th v-if="can.managePurchaseOrders" class="px-6 py-3 text-left">
                                             <input
                                                 type="checkbox"
                                                 v-model="selectAll"
@@ -383,19 +395,19 @@ const createOrderFromSelected = () => {
                                                 </span>
                                             </div>
                                         </th>
-                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                                        <th v-if="can.deleteShoppingListItems" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
                                             Actions
                                         </th>
                                     </tr>
                                 </thead>
                                 <tbody class="bg-white divide-y divide-gray-200">
                                     <tr v-if="filteredAndSortedItems.length === 0">
-                                        <td colspan="8" class="px-6 py-12 text-center text-gray-500">
+                                        <td :colspan="(can.managePurchaseOrders ? 1 : 0) + (can.deleteShoppingListItems ? 1 : 0) + 7" class="px-6 py-12 text-center text-gray-500">
                                             No items match your filters. <button @click="clearFilters" class="text-indigo-600 hover:text-indigo-900 underline">Clear filters</button>
                                         </td>
                                     </tr>
                                     <tr v-for="item in filteredAndSortedItems" :key="item.id">
-                                        <td class="px-6 py-4">
+                                        <td v-if="can.managePurchaseOrders" class="px-6 py-4">
                                             <input
                                                 type="checkbox"
                                                 :value="item.id"
@@ -418,13 +430,13 @@ const createOrderFromSelected = () => {
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap">
                                             <a
-                                                v-if="item.vendor?.product_link"
-                                                :href="item.vendor.product_link"
+                                                v-if="item.product_url || item.vendor?.product_link"
+                                                :href="item.product_url || item.vendor?.product_link || ''"
                                                 target="_blank"
                                                 rel="noopener noreferrer"
                                                 class="text-indigo-600 hover:text-indigo-900"
                                             >
-                                                {{ item.vendor.name }}
+                                                {{ item.vendor?.name || 'View Product' }}
                                             </a>
                                             <span v-else>{{ item.vendor?.name || '-' }}</span>
                                         </td>
@@ -439,7 +451,7 @@ const createOrderFromSelected = () => {
                                         <td class="px-6 py-4 whitespace-nowrap">
                                             {{ item.added_by }}
                                         </td>
-                                        <td class="px-6 py-4 whitespace-nowrap">
+                                        <td v-if="can.deleteShoppingListItems" class="px-6 py-4 whitespace-nowrap">
                                             <DangerButton @click="removeItem(item.id)" class="text-sm min-h-[44px]">
                                                 Remove
                                             </DangerButton>
@@ -465,6 +477,7 @@ const createOrderFromSelected = () => {
                                 <!-- Checkbox and Item Name Header -->
                                 <div class="mb-3 flex items-start gap-3">
                                     <input
+                                        v-if="can.managePurchaseOrders"
                                         type="checkbox"
                                         :value="item.id"
                                         v-model="selectedItems"
@@ -501,19 +514,19 @@ const createOrderFromSelected = () => {
                                             {{ formatDate(item.needed_by) }}
                                         </p>
                                     </div>
-                                    <div v-if="item.vendor">
+                                    <div v-if="item.vendor || item.product_url">
                                         <span class="text-gray-500 text-xs">Vendor</span>
                                         <p class="font-medium text-gray-900">
                                             <a
-                                                v-if="item.vendor.product_link"
-                                                :href="item.vendor.product_link"
+                                                v-if="item.product_url || item.vendor?.product_link"
+                                                :href="item.product_url || item.vendor?.product_link || ''"
                                                 target="_blank"
                                                 rel="noopener noreferrer"
                                                 class="text-indigo-600 hover:text-indigo-900"
                                             >
-                                                {{ item.vendor.name }}
+                                                {{ item.vendor?.name || 'View Product' }}
                                             </a>
-                                            <span v-else>{{ item.vendor.name }}</span>
+                                            <span v-else>{{ item.vendor?.name }}</span>
                                         </p>
                                     </div>
                                     <div>
@@ -529,7 +542,7 @@ const createOrderFromSelected = () => {
                                 </div>
 
                                 <!-- Action Button -->
-                                <DangerButton @click="removeItem(item.id)" class="w-full justify-center min-h-[44px]">
+                                <DangerButton v-if="can.deleteShoppingListItems" @click="removeItem(item.id)" class="w-full justify-center min-h-[44px]">
                                     Remove
                                 </DangerButton>
                             </div>
@@ -562,6 +575,18 @@ const createOrderFromSelected = () => {
                                 required
                             />
                             <InputError :message="addForm.errors.item_name" class="mt-2" />
+                        </div>
+
+                        <div>
+                            <InputLabel for="product_url" value="Product URL (Optional)" />
+                            <TextInput
+                                id="product_url"
+                                v-model="addForm.product_url"
+                                type="url"
+                                class="mt-1 block w-full min-h-[44px]"
+                                placeholder="https://example.com/product"
+                            />
+                            <InputError :message="addForm.errors.product_url" class="mt-2" />
                         </div>
 
                         <div>

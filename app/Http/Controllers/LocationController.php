@@ -133,6 +133,8 @@ class LocationController extends Controller
                 'viewTrustRelationships' => $isGlobalAdmin || Gate::allows('viewTrustRelationships', $location),
                 'manageStorageLocations' => $isGlobalAdmin || Gate::allows('manageStorageLocations', $location),
                 'viewTransactionHistory' => $canViewTransactionHistory,
+                'viewShoppingList' => $isGlobalAdmin || Gate::allows('viewShoppingList', $location),
+                'viewPurchaseOrders' => $isGlobalAdmin || Gate::allows('viewPurchaseOrders', $location),
             ],
             'transactionHistory' => $transactionHistory,
             'transactionFilters' => $canViewTransactionHistory ? $request->only(['date_from', 'date_to', 'transaction_type', 'item_search', 'user_id']) : null,

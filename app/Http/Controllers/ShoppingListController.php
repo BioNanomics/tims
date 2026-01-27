@@ -18,7 +18,7 @@ class ShoppingListController extends Controller
      */
     public function index(Location $location): Response
     {
-        Gate::authorize('manageInventory', $location);
+        Gate::authorize('viewShoppingList', $location);
 
         $shoppingListItems = $location->shoppingListItems()
             ->with(['item.vendors', 'vendor', 'addedBy:id,name'])
@@ -38,6 +38,7 @@ class ShoppingListController extends Controller
                     'item_name' => $listItem->item_name,
                     'quantity' => $listItem->quantity,
                     'notes' => $listItem->notes,
+                    'product_url' => $listItem->product_url,
                     'needed_by' => $listItem->needed_by?->format('Y-m-d'),
                     'vendor' => $listItem->vendor ? [
                         'id' => $listItem->vendor->id,
@@ -57,6 +58,10 @@ class ShoppingListController extends Controller
             'location' => $location,
             'shoppingListItems' => $shoppingListItems,
             'vendors' => $vendors,
+            'can' => [
+                'managePurchaseOrders' => Gate::allows('managePurchaseOrders', $location),
+                'deleteShoppingListItems' => Gate::allows('deleteShoppingListItems', $location),
+            ],
         ]);
     }
 
@@ -65,13 +70,14 @@ class ShoppingListController extends Controller
      */
     public function store(Request $request, Location $location): RedirectResponse
     {
-        Gate::authorize('manageInventory', $location);
+        Gate::authorize('manageShoppingList', $location);
 
         $validated = $request->validate([
             'item_id' => 'nullable|exists:items,id',
             'item_name' => 'required|string|max:255',
             'quantity' => 'nullable|integer|min:1',
             'notes' => 'nullable|string',
+            'product_url' => 'nullable|url|max:500',
             'needed_by' => 'nullable|date',
             'vendor_id' => 'nullable|exists:vendors,id',
         ]);
@@ -92,6 +98,7 @@ class ShoppingListController extends Controller
             'item_name' => $validated['item_name'],
             'quantity' => $validated['quantity'] ?? 1,
             'notes' => $validated['notes'] ?? null,
+            'product_url' => $validated['product_url'] ?? null,
             'needed_by' => $validated['needed_by'] ?? null,
             'vendor_id' => $validated['vendor_id'] ?? null,
             'added_by' => auth()->id(),
@@ -107,7 +114,7 @@ class ShoppingListController extends Controller
      */
     public function destroy(Location $location, ShoppingListItem $shoppingListItem): RedirectResponse
     {
-        Gate::authorize('manageInventory', $location);
+        Gate::authorize('deleteShoppingListItems', $location);
 
         abort_if($shoppingListItem->location_id !== $location->id, 404);
 
@@ -123,13 +130,14 @@ class ShoppingListController extends Controller
      */
     public function addItem(Request $request, Location $location, Item $item): RedirectResponse
     {
-        Gate::authorize('manageInventory', $location);
+        Gate::authorize('manageShoppingList', $location);
 
         abort_if($item->location_id !== $location->id, 404);
 
         $validated = $request->validate([
             'quantity' => 'nullable|integer|min:1',
             'notes' => 'nullable|string',
+            'product_url' => 'nullable|url|max:500',
             'needed_by' => 'nullable|date',
             'vendor_id' => 'nullable|exists:vendors,id',
         ]);
@@ -157,6 +165,7 @@ class ShoppingListController extends Controller
             'item_name' => $item->name,
             'quantity' => $validated['quantity'] ?? 1,
             'notes' => $validated['notes'] ?? null,
+            'product_url' => $validated['product_url'] ?? null,
             'needed_by' => $validated['needed_by'] ?? null,
             'vendor_id' => $vendorId,
             'added_by' => auth()->id(),

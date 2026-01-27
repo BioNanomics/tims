@@ -22,7 +22,7 @@ class PurchaseOrderController extends Controller
      */
     public function index(Request $request, Location $location): Response
     {
-        Gate::authorize('manageInventory', $location);
+        Gate::authorize('viewPurchaseOrders', $location);
 
         $query = $location->purchaseOrders()
             ->with(['vendor:id,name', 'orderedBy:id,name']);
@@ -62,6 +62,9 @@ class PurchaseOrderController extends Controller
             'location' => $location,
             'orders' => $orders,
             'filters' => $request->only(['status', 'search']),
+            'can' => [
+                'managePurchaseOrders' => Gate::allows('managePurchaseOrders', $location),
+            ],
         ]);
     }
 
@@ -70,7 +73,7 @@ class PurchaseOrderController extends Controller
      */
     public function create(Request $request, Location $location): Response
     {
-        Gate::authorize('manageInventory', $location);
+        Gate::authorize('managePurchaseOrders', $location);
 
         // Get selected shopping list items if provided
         $selectedItems = [];
@@ -106,7 +109,7 @@ class PurchaseOrderController extends Controller
      */
     public function store(Request $request, Location $location): RedirectResponse
     {
-        Gate::authorize('manageInventory', $location);
+        Gate::authorize('managePurchaseOrders', $location);
 
         $validated = $request->validate([
             'vendor_id' => 'required|exists:vendors,id',
@@ -189,7 +192,7 @@ class PurchaseOrderController extends Controller
      */
     public function edit(Location $location, PurchaseOrder $purchaseOrder): Response
     {
-        Gate::authorize('manageInventory', $location);
+        Gate::authorize('managePurchaseOrders', $location);
 
         abort_if($purchaseOrder->location_id !== $location->id, 404);
 
@@ -239,7 +242,7 @@ class PurchaseOrderController extends Controller
      */
     public function show(Location $location, PurchaseOrder $purchaseOrder): Response
     {
-        Gate::authorize('manageInventory', $location);
+        Gate::authorize('viewPurchaseOrders', $location);
 
         abort_if($purchaseOrder->location_id !== $location->id, 404);
 
@@ -277,6 +280,9 @@ class PurchaseOrderController extends Controller
                     'notes' => $item->notes,
                 ]),
             ],
+            'can' => [
+                'managePurchaseOrders' => Gate::allows('managePurchaseOrders', $location),
+            ],
         ]);
     }
 
@@ -285,7 +291,7 @@ class PurchaseOrderController extends Controller
      */
     public function update(Request $request, Location $location, PurchaseOrder $purchaseOrder): RedirectResponse
     {
-        Gate::authorize('manageInventory', $location);
+        Gate::authorize('managePurchaseOrders', $location);
 
         abort_if($purchaseOrder->location_id !== $location->id, 404);
 
@@ -409,7 +415,7 @@ class PurchaseOrderController extends Controller
      */
     public function receive(Location $location, PurchaseOrder $purchaseOrder): Response
     {
-        Gate::authorize('manageInventory', $location);
+        Gate::authorize('managePurchaseOrders', $location);
 
         abort_if($purchaseOrder->location_id !== $location->id, 404);
         abort_if($purchaseOrder->status === PurchaseOrder::STATUS_CANCELLED, 403, 'Cannot receive cancelled order.');
@@ -446,7 +452,7 @@ class PurchaseOrderController extends Controller
      */
     public function processReceive(Request $request, Location $location, PurchaseOrder $purchaseOrder): RedirectResponse
     {
-        Gate::authorize('manageInventory', $location);
+        Gate::authorize('managePurchaseOrders', $location);
 
         abort_if($purchaseOrder->location_id !== $location->id, 404);
         abort_if($purchaseOrder->status === PurchaseOrder::STATUS_CANCELLED, 403, 'Cannot receive cancelled order.');
@@ -528,7 +534,7 @@ class PurchaseOrderController extends Controller
      */
     public function updateStatus(Request $request, Location $location, PurchaseOrder $purchaseOrder): RedirectResponse
     {
-        Gate::authorize('manageInventory', $location);
+        Gate::authorize('managePurchaseOrders', $location);
 
         abort_if($purchaseOrder->location_id !== $location->id, 404);
 
@@ -572,7 +578,7 @@ class PurchaseOrderController extends Controller
      */
     public function downloadConfirmation(Location $location, PurchaseOrder $purchaseOrder)
     {
-        Gate::authorize('manageInventory', $location);
+        Gate::authorize('viewPurchaseOrders', $location);
 
         abort_if($purchaseOrder->location_id !== $location->id, 404);
         abort_if(!$purchaseOrder->confirmation_file_path, 404, 'No confirmation file found.');
@@ -598,7 +604,7 @@ class PurchaseOrderController extends Controller
      */
     public function cancel(Location $location, PurchaseOrder $purchaseOrder): RedirectResponse
     {
-        Gate::authorize('manageInventory', $location);
+        Gate::authorize('managePurchaseOrders', $location);
 
         abort_if($purchaseOrder->location_id !== $location->id, 404);
         abort_if($purchaseOrder->status === PurchaseOrder::STATUS_RECEIVED, 403, 'Cannot cancel fully received order.');

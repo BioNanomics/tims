@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
+import BackButton from '@/Components/BackButton.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputLabel from '@/Components/InputLabel.vue';
@@ -35,6 +36,10 @@ interface PaginatedOrders {
     last_page: number;
 }
 
+interface Can {
+    managePurchaseOrders: boolean;
+}
+
 const props = defineProps<{
     location: Location;
     orders: PaginatedOrders;
@@ -42,6 +47,7 @@ const props = defineProps<{
         status?: string;
         search?: string;
     };
+    can: Can;
 }>();
 
 const searchQuery = ref(props.filters.search || '');
@@ -85,9 +91,12 @@ const getStatusLabel = (status: string) => {
         <Head :title="`Purchase Orders - ${location.name}`" />
 
         <template #header>
-            <h2 class="text-xl font-semibold leading-tight text-gray-800">
-                Purchase Orders - {{ location.name }}
-            </h2>
+            <div class="flex items-center gap-4">
+                <BackButton :href="route('locations.show', location.id)" aria-label="Back to location details" />
+                <h2 class="text-xl font-semibold leading-tight text-gray-800">
+                    Purchase Orders - {{ location.name }}
+                </h2>
+            </div>
         </template>
 
         <div class="py-12">
@@ -97,7 +106,7 @@ const getStatusLabel = (status: string) => {
                         <!-- Actions and Filters -->
                         <div class="mb-6 space-y-4">
                             <!-- Create Button -->
-                            <Link :href="route('locations.purchase-orders.create', location.id)" class="block">
+                            <Link v-if="can.managePurchaseOrders" :href="route('locations.purchase-orders.create', location.id)" class="block">
                                 <PrimaryButton class="w-full md:w-auto justify-center min-h-[44px]">
                                     Create Purchase Order
                                 </PrimaryButton>

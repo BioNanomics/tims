@@ -45,9 +45,14 @@ interface PurchaseOrder {
     items: OrderItem[];
 }
 
+interface Can {
+    managePurchaseOrders: boolean;
+}
+
 const props = defineProps<{
     location: Location;
     order: PurchaseOrder;
+    can: Can;
 }>();
 
 const getStatusBadgeClass = (status: string) => {
@@ -100,7 +105,7 @@ const cancelOrder = () => {
                     </h2>
                 </div>
                 <!-- Desktop action buttons -->
-                <div class="hidden sm:flex items-center gap-2">
+                <div v-if="can.managePurchaseOrders" class="hidden sm:flex items-center gap-2">
                     <Link
                         v-if="order.status === 'draft' || order.status === 'ordered'"
                         :href="route('locations.purchase-orders.edit', [location.id, order.id])"
@@ -133,7 +138,7 @@ const cancelOrder = () => {
                     </DangerButton>
                 </div>
                 <!-- Mobile action buttons (stacked) -->
-                <div class="flex sm:hidden flex-col gap-2">
+                <div v-if="can.managePurchaseOrders" class="flex sm:hidden flex-col gap-2">
                     <Link
                         v-if="order.status === 'draft' || order.status === 'ordered'"
                         :href="route('locations.purchase-orders.edit', [location.id, order.id])"

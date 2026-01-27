@@ -16,6 +16,64 @@ class ShoppingListTest extends TestCase
 
     // ========== Authorization Tests ==========
 
+    public function test_member_can_view_shopping_list(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $response = $this->actingAs($user)
+            ->get(route('locations.shopping-list.index', $location));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/ShoppingList/Index')
+            ->has('location')
+            ->has('shoppingListItems')
+            ->has('vendors')
+        );
+    }
+
+    public function test_member_can_add_item_to_shopping_list(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $response = $this->actingAs($user)
+            ->post(route('locations.shopping-list.store', $location), [
+                'item_name' => 'Test Item',
+                'quantity' => 5,
+            ]);
+
+        $response->assertRedirect(route('locations.shopping-list.index', $location));
+        $this->assertDatabaseHas('shopping_list_items', [
+            'location_id' => $location->id,
+            'item_name' => 'Test Item',
+            'quantity' => 5,
+        ]);
+    }
+
+    public function test_member_can_remove_item_from_shopping_list(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $shoppingListItem = ShoppingListItem::factory()->create([
+            'location_id' => $location->id,
+            'added_by' => $user->id,
+        ]);
+
+        $response = $this->actingAs($user)
+            ->delete(route('locations.shopping-list.destroy', [$location, $shoppingListItem]));
+
+        $response->assertRedirect(route('locations.shopping-list.index', $location));
+        $this->assertDatabaseMissing('shopping_list_items', [
+            'id' => $shoppingListItem->id,
+        ]);
+    }
+
     public function test_inventory_manager_can_view_shopping_list(): void
     {
         $user = User::factory()->create();
@@ -34,11 +92,11 @@ class ShoppingListTest extends TestCase
         );
     }
 
-    public function test_member_cannot_view_shopping_list(): void
+    public function test_non_member_cannot_view_shopping_list(): void
     {
         $user = User::factory()->create();
         $location = Location::factory()->create();
-        $location->addUser($user, 'member');
+        // User is not a member of the location
 
         $response = $this->actingAs($user)
             ->get(route('locations.shopping-list.index', $location));
@@ -46,11 +104,11 @@ class ShoppingListTest extends TestCase
         $response->assertForbidden();
     }
 
-    public function test_member_cannot_add_item_to_shopping_list(): void
+    public function test_non_member_cannot_add_item_to_shopping_list(): void
     {
         $user = User::factory()->create();
         $location = Location::factory()->create();
-        $location->addUser($user, 'member');
+        // User is not a member of the location
 
         $response = $this->actingAs($user)
             ->post(route('locations.shopping-list.store', $location), [
@@ -61,18 +119,27 @@ class ShoppingListTest extends TestCase
         $response->assertForbidden();
     }
 
-    public function test_member_cannot_remove_item_from_shopping_list(): void
+    public function test_global_admin_can_view_shopping_list(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $location = Location::factory()->create();
+
+        $response = $this->actingAs($admin)
+            ->get(route('locations.shopping-list.index', $location));
+
+        $response->assertOk();
+    }
+
+    public function test_suspended_member_cannot_view_shopping_list(): void
     {
         $user = User::factory()->create();
+        $admin = User::factory()->create();
         $location = Location::factory()->create();
         $location->addUser($user, 'member');
-
-        $shoppingListItem = ShoppingListItem::factory()->create([
-            'location_id' => $location->id,
-        ]);
+        $location->suspendUser($user, $admin);
 
         $response = $this->actingAs($user)
-            ->delete(route('locations.shopping-list.destroy', [$location, $shoppingListItem]));
+            ->get(route('locations.shopping-list.index', $location));
 
         $response->assertForbidden();
     }

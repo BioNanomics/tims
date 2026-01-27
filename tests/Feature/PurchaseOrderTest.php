@@ -38,7 +38,51 @@ class PurchaseOrderTest extends TestCase
         );
     }
 
-    public function test_member_cannot_view_purchase_orders(): void
+    public function test_inventory_manager_can_create_purchase_order(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'inventory_manager');
+        $vendor = Vendor::factory()->create(['location_id' => $location->id]);
+
+        $response = $this->actingAs($user)
+            ->post(route('locations.purchase-orders.store', $location), [
+                'vendor_id' => $vendor->id,
+                'order_date' => now()->format('Y-m-d'),
+                'items' => [
+                    [
+                        'item_name' => 'Test Item',
+                        'quantity_ordered' => 10,
+                        'unit_cost' => 5.99,
+                    ],
+                ],
+            ]);
+
+        $response->assertRedirect(route('locations.purchase-orders.index', $location));
+        $this->assertDatabaseHas('purchase_orders', [
+            'location_id' => $location->id,
+            'vendor_id' => $vendor->id,
+        ]);
+    }
+
+    public function test_inventory_manager_can_receive_purchase_order(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'inventory_manager');
+
+        $purchaseOrder = PurchaseOrder::factory()->create([
+            'location_id' => $location->id,
+            'status' => PurchaseOrder::STATUS_ORDERED,
+        ]);
+
+        $response = $this->actingAs($user)
+            ->get(route('locations.purchase-orders.receive', [$location, $purchaseOrder]));
+
+        $response->assertOk();
+    }
+
+    public function test_member_can_view_purchase_orders(): void
     {
         $user = User::factory()->create();
         $location = Location::factory()->create();
@@ -47,7 +91,28 @@ class PurchaseOrderTest extends TestCase
         $response = $this->actingAs($user)
             ->get(route('locations.purchase-orders.index', $location));
 
-        $response->assertForbidden();
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/PurchaseOrders/Index')
+            ->has('location')
+            ->has('orders')
+        );
+    }
+
+    public function test_member_can_view_purchase_order_details(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $purchaseOrder = PurchaseOrder::factory()->create([
+            'location_id' => $location->id,
+        ]);
+
+        $response = $this->actingAs($user)
+            ->get(route('locations.purchase-orders.show', [$location, $purchaseOrder]));
+
+        $response->assertOk();
     }
 
     public function test_member_cannot_create_purchase_order(): void
@@ -65,6 +130,110 @@ class PurchaseOrderTest extends TestCase
                     ['item_name' => 'Test', 'quantity_ordered' => 1],
                 ],
             ]);
+
+        $response->assertForbidden();
+    }
+
+    public function test_member_cannot_edit_purchase_order(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $purchaseOrder = PurchaseOrder::factory()->create([
+            'location_id' => $location->id,
+            'status' => PurchaseOrder::STATUS_DRAFT,
+        ]);
+
+        $response = $this->actingAs($user)
+            ->get(route('locations.purchase-orders.edit', [$location, $purchaseOrder]));
+
+        $response->assertForbidden();
+    }
+
+    public function test_member_cannot_receive_purchase_order(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $purchaseOrder = PurchaseOrder::factory()->create([
+            'location_id' => $location->id,
+            'status' => PurchaseOrder::STATUS_ORDERED,
+        ]);
+
+        $response = $this->actingAs($user)
+            ->get(route('locations.purchase-orders.receive', [$location, $purchaseOrder]));
+
+        $response->assertForbidden();
+    }
+
+    public function test_member_cannot_cancel_purchase_order(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $purchaseOrder = PurchaseOrder::factory()->create([
+            'location_id' => $location->id,
+            'status' => PurchaseOrder::STATUS_ORDERED,
+        ]);
+
+        $response = $this->actingAs($user)
+            ->post(route('locations.purchase-orders.cancel', [$location, $purchaseOrder]));
+
+        $response->assertForbidden();
+    }
+
+    public function test_non_member_cannot_view_purchase_orders(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        // User is not a member of the location
+
+        $response = $this->actingAs($user)
+            ->get(route('locations.purchase-orders.index', $location));
+
+        $response->assertForbidden();
+    }
+
+    public function test_global_admin_can_manage_purchase_orders(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $location = Location::factory()->create();
+        $vendor = Vendor::factory()->create(['location_id' => $location->id]);
+
+        $response = $this->actingAs($admin)
+            ->get(route('locations.purchase-orders.index', $location));
+
+        $response->assertOk();
+
+        $response = $this->actingAs($admin)
+            ->post(route('locations.purchase-orders.store', $location), [
+                'vendor_id' => $vendor->id,
+                'order_date' => now()->format('Y-m-d'),
+                'items' => [
+                    [
+                        'item_name' => 'Test Item',
+                        'quantity_ordered' => 10,
+                        'unit_cost' => 5.99,
+                    ],
+                ],
+            ]);
+
+        $response->assertRedirect(route('locations.purchase-orders.index', $location));
+    }
+
+    public function test_suspended_inventory_manager_cannot_manage_purchase_orders(): void
+    {
+        $user = User::factory()->create();
+        $admin = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'inventory_manager');
+        $location->suspendUser($user, $admin);
+
+        $response = $this->actingAs($user)
+            ->get(route('locations.purchase-orders.index', $location));
 
         $response->assertForbidden();
     }

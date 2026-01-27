@@ -15,6 +15,7 @@ return new class extends Migration
             $table->string('item_name');
             $table->integer('quantity')->default(1);
             $table->text('notes')->nullable();
+            $table->string('product_url', 500)->nullable();
             $table->foreignId('vendor_id')->nullable()->constrained('vendors')->onDelete('set null');
             $table->foreignId('added_by')->constrained('users')->onDelete('cascade');
             $table->timestamps();

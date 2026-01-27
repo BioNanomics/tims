@@ -16,6 +16,7 @@ class ShoppingListItem extends Model
         'item_name',
         'quantity',
         'notes',
+        'product_url',
         'needed_by',
         'vendor_id',
         'added_by',
