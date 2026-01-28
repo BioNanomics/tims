@@ -110,6 +110,38 @@ class ShoppingListController extends Controller
     }
 
     /**
+     * Update the quantity of a shopping list item.
+     */
+    public function update(Request $request, Location $location, ShoppingListItem $shoppingListItem): RedirectResponse
+    {
+        Gate::authorize('manageShoppingList', $location);
+
+        abort_if($shoppingListItem->location_id !== $location->id, 404);
+
+        $validated = $request->validate([
+            'quantity' => 'required|integer|min:0',
+        ]);
+
+        // If quantity is 0, delete the item
+        if ($validated['quantity'] === 0) {
+            $shoppingListItem->delete();
+
+            return redirect()
+                ->route('locations.shopping-list.index', $location)
+                ->with('success', 'Item removed from shopping list.');
+        }
+
+        // Update the quantity
+        $shoppingListItem->update([
+            'quantity' => $validated['quantity'],
+        ]);
+
+        return redirect()
+            ->route('locations.shopping-list.index', $location)
+            ->with('success', 'Quantity updated.');
+    }
+
+    /**
      * Remove an item from the shopping list.
      */
     public function destroy(Location $location, ShoppingListItem $shoppingListItem): RedirectResponse

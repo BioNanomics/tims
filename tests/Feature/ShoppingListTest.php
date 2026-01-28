@@ -489,5 +489,117 @@ class ShoppingListTest extends TestCase
             'quantity' => 1,
         ]);
     }
+
+    // ========== Update Quantity Tests ==========
+
+    public function test_member_can_update_shopping_list_item_quantity(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $shoppingListItem = ShoppingListItem::factory()->create([
+            'location_id' => $location->id,
+            'item_name' => 'Test Item',
+            'quantity' => 5,
+            'added_by' => $user->id,
+        ]);
+
+        $response = $this->actingAs($user)
+            ->patch(route('locations.shopping-list.update', [$location, $shoppingListItem]), [
+                'quantity' => 10,
+            ]);
+
+        $response->assertRedirect(route('locations.shopping-list.index', $location));
+        $this->assertDatabaseHas('shopping_list_items', [
+            'id' => $shoppingListItem->id,
+            'quantity' => 10,
+        ]);
+    }
+
+    public function test_updating_quantity_to_zero_deletes_item(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $shoppingListItem = ShoppingListItem::factory()->create([
+            'location_id' => $location->id,
+            'item_name' => 'Test Item',
+            'quantity' => 5,
+            'added_by' => $user->id,
+        ]);
+
+        $response = $this->actingAs($user)
+            ->patch(route('locations.shopping-list.update', [$location, $shoppingListItem]), [
+                'quantity' => 0,
+            ]);
+
+        $response->assertRedirect(route('locations.shopping-list.index', $location));
+        $this->assertDatabaseMissing('shopping_list_items', [
+            'id' => $shoppingListItem->id,
+        ]);
+    }
+
+    public function test_update_quantity_must_be_non_negative(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $shoppingListItem = ShoppingListItem::factory()->create([
+            'location_id' => $location->id,
+            'item_name' => 'Test Item',
+            'quantity' => 5,
+            'added_by' => $user->id,
+        ]);
+
+        $response = $this->actingAs($user)
+            ->patch(route('locations.shopping-list.update', [$location, $shoppingListItem]), [
+                'quantity' => -1,
+            ]);
+
+        $response->assertSessionHasErrors('quantity');
+        $this->assertDatabaseHas('shopping_list_items', [
+            'id' => $shoppingListItem->id,
+            'quantity' => 5, // Unchanged
+        ]);
+    }
+
+    public function test_cannot_update_shopping_list_item_from_different_location(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+        $location1->addUser($user, 'member');
+
+        $shoppingListItem = ShoppingListItem::factory()->create([
+            'location_id' => $location2->id,
+            'item_name' => 'Test Item',
+            'quantity' => 5,
+        ]);
+
+        $response = $this->actingAs($user)
+            ->patch(route('locations.shopping-list.update', [$location1, $shoppingListItem]), [
+                'quantity' => 10,
+            ]);
+
+        $response->assertNotFound();
+    }
+
+    public function test_guest_cannot_update_shopping_list_item(): void
+    {
+        $location = Location::factory()->create();
+        $shoppingListItem = ShoppingListItem::factory()->create([
+            'location_id' => $location->id,
+            'quantity' => 5,
+        ]);
+
+        $response = $this->patch(route('locations.shopping-list.update', [$location, $shoppingListItem]), [
+            'quantity' => 10,
+        ]);
+
+        $response->assertRedirect(route('login'));
+    }
 }
 

@@ -109,6 +109,8 @@ const props = defineProps<{
     canAdjustStock: boolean;
     canViewHistory: boolean;
     returnUrl: string;
+    shoppingListQuantity: number;
+    onOrderQuantity: number;
 }>();
 
 const checkoutForm = useForm({
@@ -504,6 +506,25 @@ function getQuantityChangeClass(change: number | null): string {
                                 <dd class="mt-1 text-sm font-semibold" :class="item.available_quantity > 0 ? 'text-green-600' : 'text-red-600'">
                                     {{ item.available_quantity }}
                                 </dd>
+                            </div>
+                            <div v-if="shoppingListQuantity > 0">
+                                <dt class="text-sm font-medium text-gray-500">In Shopping List</dt>
+                                <dd class="mt-1 text-sm text-gray-900">
+                                    <Link
+                                        :href="route('locations.shopping-list.index', location.id)"
+                                        class="text-indigo-600 hover:text-indigo-900 font-semibold"
+                                    >
+                                        {{ shoppingListQuantity }}
+                                    </Link>
+                                </dd>
+                                <p class="mt-0.5 text-xs text-gray-500">Needed for purchase</p>
+                            </div>
+                            <div v-if="onOrderQuantity > 0">
+                                <dt class="text-sm font-medium text-gray-500">On Order</dt>
+                                <dd class="mt-1 text-sm text-gray-900">
+                                    <span class="text-purple-600 font-semibold">{{ onOrderQuantity }}</span>
+                                </dd>
+                                <p class="mt-0.5 text-xs text-gray-500">From purchase orders and transfers</p>
                             </div>
                             <div>
                                 <dt class="text-sm font-medium text-gray-500">Restock Threshold</dt>

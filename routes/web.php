@@ -333,6 +333,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/locations/{location}/shopping-list', [ShoppingListController::class, 'store'])
         ->middleware(['throttle:60,1'])
         ->name('locations.shopping-list.store');
+    Route::patch('/locations/{location}/shopping-list/{shoppingListItem}', [ShoppingListController::class, 'update'])
+        ->middleware(['throttle:60,1'])
+        ->name('locations.shopping-list.update');
     Route::delete('/locations/{location}/shopping-list/{shoppingListItem}', [ShoppingListController::class, 'destroy'])
         ->middleware(['throttle:60,1'])
         ->name('locations.shopping-list.destroy');

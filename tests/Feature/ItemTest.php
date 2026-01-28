@@ -6,6 +6,11 @@ use App\Models\Category;
 use App\Models\Item;
 use App\Models\ItemCheckout;
 use App\Models\Location;
+use App\Models\PurchaseOrder;
+use App\Models\PurchaseOrderItem;
+use App\Models\ShoppingListItem;
+use App\Models\Transfer;
+use App\Models\TransferItem;
 use App\Models\User;
 use App\Models\Vendor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -2389,6 +2394,280 @@ class ItemTest extends TestCase
             ->component('Locations/Items/Edit')
             ->has('returnUrl')
             ->where('returnUrl', route('locations.items.show', [$location, $item]))
+        );
+    }
+
+    // ========== Shopping List and On-Order Quantity Tests ==========
+
+    public function test_item_show_page_includes_shopping_list_quantity(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $item = Item::factory()->create([
+            'location_id' => $location->id,
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+        ]);
+
+        // Add item to shopping list with quantity 5
+        ShoppingListItem::factory()->create([
+            'location_id' => $location->id,
+            'item_id' => $item->id,
+            'item_name' => $item->name,
+            'quantity' => 5,
+            'added_by' => $user->id,
+        ]);
+
+        $response = $this->actingAs($user)->get(route('locations.items.show', [$location, $item]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Items/Show')
+            ->where('shoppingListQuantity', 5)
+        );
+    }
+
+    public function test_item_show_page_shopping_list_quantity_is_zero_when_not_in_list(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $item = Item::factory()->create([
+            'location_id' => $location->id,
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+        ]);
+
+        $response = $this->actingAs($user)->get(route('locations.items.show', [$location, $item]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Items/Show')
+            ->where('shoppingListQuantity', 0)
+        );
+    }
+
+    public function test_item_show_page_includes_on_order_quantity_from_purchase_orders(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+        $vendor = Vendor::factory()->create(['location_id' => $location->id]);
+
+        $item = Item::factory()->create([
+            'location_id' => $location->id,
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+        ]);
+
+        // Create a purchase order with this item
+        $purchaseOrder = PurchaseOrder::factory()->create([
+            'location_id' => $location->id,
+            'vendor_id' => $vendor->id,
+            'status' => 'ordered',
+            'ordered_by' => $user->id,
+        ]);
+
+        PurchaseOrderItem::factory()->create([
+            'purchase_order_id' => $purchaseOrder->id,
+            'item_id' => $item->id,
+            'item_name' => $item->name,
+            'quantity_ordered' => 20,
+            'quantity_received' => 5,
+        ]);
+
+        $response = $this->actingAs($user)->get(route('locations.items.show', [$location, $item]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Items/Show')
+            ->where('onOrderQuantity', 15) // 20 ordered - 5 received
+        );
+    }
+
+    public function test_item_show_page_includes_on_order_quantity_from_inbound_transfers(): void
+    {
+        $user = User::factory()->create();
+        $sourceLocation = Location::factory()->create();
+        $destLocation = Location::factory()->create();
+        $destLocation->addUser($user, 'member');
+
+        $item = Item::factory()->create([
+            'location_id' => $destLocation->id,
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+        ]);
+
+        // Create a pending inbound transfer
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $sourceLocation->id,
+            'destination_location_id' => $destLocation->id,
+            'status' => 'pending',
+            'requested_by_user_id' => $user->id,
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'destination_item_id' => $item->id,
+            'destination_item_name' => $item->name,
+            'quantity' => 8,
+            'transfer_type' => 'permanent',
+        ]);
+
+        $response = $this->actingAs($user)->get(route('locations.items.show', [$destLocation, $item]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Items/Show')
+            ->where('onOrderQuantity', 8)
+        );
+    }
+
+    public function test_item_show_page_on_order_excludes_loan_transfers(): void
+    {
+        $user = User::factory()->create();
+        $sourceLocation = Location::factory()->create();
+        $destLocation = Location::factory()->create();
+        $destLocation->addUser($user, 'member');
+
+        $item = Item::factory()->create([
+            'location_id' => $destLocation->id,
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+        ]);
+
+        // Create a pending inbound transfer with loan type (should NOT be counted)
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $sourceLocation->id,
+            'destination_location_id' => $destLocation->id,
+            'status' => 'pending',
+            'requested_by_user_id' => $user->id,
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'destination_item_id' => $item->id,
+            'destination_item_name' => $item->name,
+            'quantity' => 8,
+            'transfer_type' => 'loan', // Loan, not permanent
+        ]);
+
+        $response = $this->actingAs($user)->get(route('locations.items.show', [$destLocation, $item]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Items/Show')
+            ->where('onOrderQuantity', 0) // Loans should not be counted
+        );
+    }
+
+    public function test_item_show_page_includes_pending_transfers_with_merge_with_item_id(): void
+    {
+        $user = User::factory()->create();
+        $sourceLocation = Location::factory()->create();
+        $destLocation = Location::factory()->create();
+        $destLocation->addUser($user, 'member');
+
+        // Create source item at source location
+        $sourceItem = Item::factory()->create([
+            'location_id' => $sourceLocation->id,
+            'name' => 'Source Item',
+            'quantity_on_hand' => 20,
+        ]);
+
+        // Create destination item at destination location
+        $destItem = Item::factory()->create([
+            'location_id' => $destLocation->id,
+            'name' => 'Destination Item',
+            'quantity_on_hand' => 10,
+        ]);
+
+        // Create a pending inbound transfer with merge_with_item_id set
+        // This simulates a transfer where receipt configuration has been set to merge with destItem
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $sourceLocation->id,
+            'destination_location_id' => $destLocation->id,
+            'status' => 'pending',
+            'requested_by_user_id' => $user->id,
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem->id,
+            'source_item_name' => $sourceItem->name,
+            'destination_item_id' => null, // Not set yet (transfer not completed)
+            'destination_item_name' => null, // Not set yet
+            'merge_with_item_id' => $destItem->id, // Receipt configured to merge with this item
+            'completion_option' => 'merge',
+            'receipt_configured_at' => now(),
+            'quantity' => 8,
+            'transfer_type' => 'permanent',
+        ]);
+
+        $response = $this->actingAs($user)->get(route('locations.items.show', [$destLocation, $destItem]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Items/Show')
+            ->where('onOrderQuantity', 8) // Should count the pending transfer with merge_with_item_id
+        );
+    }
+
+    public function test_item_show_page_combines_purchase_orders_and_transfers_for_on_order(): void
+    {
+        $user = User::factory()->create();
+        $sourceLocation = Location::factory()->create();
+        $destLocation = Location::factory()->create();
+        $destLocation->addUser($user, 'member');
+        $vendor = Vendor::factory()->create(['location_id' => $destLocation->id]);
+
+        $item = Item::factory()->create([
+            'location_id' => $destLocation->id,
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+        ]);
+
+        // Create a purchase order
+        $purchaseOrder = PurchaseOrder::factory()->create([
+            'location_id' => $destLocation->id,
+            'vendor_id' => $vendor->id,
+            'status' => 'ordered',
+            'ordered_by' => $user->id,
+        ]);
+
+        PurchaseOrderItem::factory()->create([
+            'purchase_order_id' => $purchaseOrder->id,
+            'item_id' => $item->id,
+            'item_name' => $item->name,
+            'quantity_ordered' => 20,
+            'quantity_received' => 5,
+        ]);
+
+        // Create a pending inbound transfer
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $sourceLocation->id,
+            'destination_location_id' => $destLocation->id,
+            'status' => 'approved',
+            'requested_by_user_id' => $user->id,
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'destination_item_id' => $item->id,
+            'destination_item_name' => $item->name,
+            'quantity' => 8,
+            'transfer_type' => 'permanent',
+        ]);
+
+        $response = $this->actingAs($user)->get(route('locations.items.show', [$destLocation, $item]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Items/Show')
+            ->where('onOrderQuantity', 23) // 15 from PO + 8 from transfer
         );
     }
 }
