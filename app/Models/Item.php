@@ -47,6 +47,7 @@ class Item extends Model
         'checked_out_quantity',
         'pending_transfer_quantity',
         'available_quantity',
+        'on_order_quantity',
         'storage_location_display',
     ];
 
@@ -285,6 +286,48 @@ class Item extends Model
         $pendingTransferQuantity = $this->getPendingTransferQuantityExcludingTransfer($excludeTransferId);
 
         return $this->quantity_on_hand - $this->checked_out_quantity - $pendingTransferQuantity;
+    }
+
+    /**
+     * Get the quantity on order (from purchase orders and inbound transfers).
+     *
+     * This includes:
+     * - Items from purchase orders that haven't been fully received
+     * - Items from pending/approved inbound transfers (where this location is the destination)
+     *
+     * This helps users understand what inventory is expected to arrive.
+     */
+    public function getOnOrderQuantityAttribute(): int
+    {
+        // Get quantity from purchase orders (ordered but not yet received)
+        $purchaseOrderQuantity = \App\Models\PurchaseOrderItem::where('item_id', $this->id)
+            ->whereHas('purchaseOrder', function ($query) {
+                $query->where('location_id', $this->location_id)
+                    ->whereIn('status', ['draft', 'ordered', 'partially_received']);
+            })
+            ->get()
+            ->sum(function ($orderItem) {
+                return max(0, $orderItem->quantity_ordered - $orderItem->quantity_received);
+            });
+
+        // Get quantity from pending inbound transfers (where this location is the destination)
+        $inboundTransferQuantity = \App\Models\TransferItem::whereHas('transfer', function ($query) {
+                $query->where('destination_location_id', $this->location_id)
+                    ->whereIn('status', ['pending', 'approved']);
+            })
+            ->where(function ($query) {
+                // Match by destination_item_id if it exists, by item name, or by merge_with_item_id
+                $query->where('destination_item_id', $this->id)
+                    ->orWhere('destination_item_name', $this->name)
+                    ->orWhere('merge_with_item_id', $this->id);
+            })
+            ->where('transfer_type', 'permanent') // Only count permanent transfers, not loans
+            ->get()
+            ->sum(function ($transferItem) {
+                return $transferItem->quantity_approved ?? $transferItem->quantity;
+            });
+
+        return $purchaseOrderQuantity + $inboundTransferQuantity;
     }
 
     /**

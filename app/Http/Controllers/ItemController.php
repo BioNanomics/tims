@@ -1166,37 +1166,6 @@ class ItemController extends Controller
             ->where('item_id', $item->id)
             ->sum('quantity');
 
-        // Get on-order quantity (from non-received purchase orders)
-        $onOrderQuantity = \App\Models\PurchaseOrderItem::where('item_id', $item->id)
-            ->whereHas('purchaseOrder', function ($query) use ($location) {
-                $query->where('location_id', $location->id)
-                    ->whereIn('status', ['draft', 'ordered', 'partially_received']);
-            })
-            ->get()
-            ->sum(function ($orderItem) {
-                return max(0, $orderItem->quantity_ordered - $orderItem->quantity_received);
-            });
-
-        // Get pending inbound transfer quantity (transfers where this location is the destination)
-        $inboundTransferQuantity = \App\Models\TransferItem::whereHas('transfer', function ($query) use ($location) {
-                $query->where('destination_location_id', $location->id)
-                    ->whereIn('status', ['pending', 'approved']);
-            })
-            ->where(function ($query) use ($item) {
-                // Match by destination_item_id if it exists, by item name, or by merge_with_item_id
-                $query->where('destination_item_id', $item->id)
-                    ->orWhere('destination_item_name', $item->name)
-                    ->orWhere('merge_with_item_id', $item->id);
-            })
-            ->where('transfer_type', 'permanent') // Only count permanent transfers, not loans
-            ->get()
-            ->sum(function ($transferItem) {
-                return $transferItem->quantity_approved ?? $transferItem->quantity;
-            });
-
-        // Total on-order quantity
-        $totalOnOrderQuantity = $onOrderQuantity + $inboundTransferQuantity;
-
         return Inertia::render('Locations/Items/Show', [
             'location' => $location,
             'item' => $item,
@@ -1206,7 +1175,7 @@ class ItemController extends Controller
             'canViewHistory' => $canViewHistory,
             'returnUrl' => $request->query('returnUrl', route('locations.items.index', $location->id)),
             'shoppingListQuantity' => $shoppingListQuantity,
-            'onOrderQuantity' => $totalOnOrderQuantity,
+            'onOrderQuantity' => $item->on_order_quantity,
         ]);
     }
 

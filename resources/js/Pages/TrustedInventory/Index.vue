@@ -56,6 +56,7 @@ interface Item {
     checked_out_quantity: number;
     pending_transfer_quantity: number;
     available_quantity: number;
+    on_order_quantity: number;
     storage_location: string | null;
     storage_locations: StorageLocation[];
     storage_location_display: string | null;
@@ -1617,6 +1618,13 @@ const sortedVendors = computed(() => {
                                 <dt class="text-xs font-medium text-gray-500">Available for Checkout</dt>
                                 <dd class="mt-1 text-sm font-semibold" :class="selectedItem.available_quantity > 0 ? 'text-green-600' : 'text-red-600'">
                                     {{ selectedItem.available_quantity }}
+                                </dd>
+                            </div>
+                            <div>
+                                <dt class="text-xs font-medium text-gray-500">On Order</dt>
+                                <dd class="mt-1 text-sm text-gray-900">
+                                    <span v-if="selectedItem.on_order_quantity > 0" class="text-purple-600 font-semibold">{{ selectedItem.on_order_quantity }}</span>
+                                    <span v-else>0</span>
                                 </dd>
                             </div>
                             <div v-if="selectedItem.storage_locations?.length > 0 || selectedItem.storage_location">
