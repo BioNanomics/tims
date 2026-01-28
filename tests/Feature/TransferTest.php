@@ -3587,4 +3587,215 @@ class TransferTest extends TestCase
         $existingItem->refresh();
         $this->assertEquals(8, $existingItem->quantity_on_hand); // 5 + 3
     }
+
+    public function test_can_get_suggested_matches_for_incoming_transfer(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Location A']);
+        $locationB = Location::factory()->create(['name' => 'Location B']);
+        $locationB->addUser($user, 'admin');
+
+        // Create a source item at location A (the item being transferred)
+        $sourceItem = $locationA->items()->create([
+            'name' => 'Test Widget',
+            'sku' => 'WIDGET-001',
+            'quantity_on_hand' => 10,
+            'price' => 25.00,
+            'notes' => 'Original widget',
+            'consumable' => false,
+        ]);
+
+        // Create a matching item at location B (destination) - should be suggested
+        $matchingItem = $locationB->items()->create([
+            'name' => 'Test Widget', // Exact name match
+            'sku' => 'WIDGET-001', // Exact SKU match
+            'quantity_on_hand' => 5,
+            'price' => 25.00,
+            'consumable' => false,
+        ]);
+
+        // Create another item at location B (for manual selection)
+        $otherItem = $locationB->items()->create([
+            'name' => 'Different Item',
+            'sku' => 'OTHER-001',
+            'quantity_on_hand' => 3,
+            'price' => 15.00,
+            'consumable' => true,
+        ]);
+
+        // Request suggested matches for the source item
+        $response = $this->actingAs($user)->postJson(
+            route('locations.transfers.suggested-matches', $locationB),
+            [
+                'source_item_id' => $sourceItem->id,
+            ]
+        );
+
+        $response->assertOk();
+
+        // Verify response structure
+        $response->assertJsonStructure([
+            'suggestedMatch' => ['id', 'name', 'sku', 'quantity_on_hand', 'confidence', 'price'],
+            'destinationItems',
+            'sourceItem' => ['id', 'name', 'sku', 'price', 'notes'],
+        ]);
+
+        // Verify suggested match is the matching item
+        $response->assertJson([
+            'suggestedMatch' => [
+                'id' => $matchingItem->id,
+                'name' => 'Test Widget',
+                'sku' => 'WIDGET-001',
+                'quantity_on_hand' => 5,
+                'price' => 25.00,
+            ],
+            'sourceItem' => [
+                'id' => $sourceItem->id,
+                'name' => 'Test Widget',
+                'sku' => 'WIDGET-001',
+                'price' => 25.00,
+                'notes' => 'Original widget',
+            ],
+        ]);
+
+        // Verify destinationItems contains both items at location B
+        $data = $response->json();
+        $this->assertCount(2, $data['destinationItems']);
+
+        // Verify confidence score is high (exact match)
+        $this->assertGreaterThanOrEqual(70, $data['suggestedMatch']['confidence']);
+    }
+
+    public function test_suggested_matches_returns_all_destination_items_when_no_match(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Location A']);
+        $locationB = Location::factory()->create(['name' => 'Location B']);
+        $locationB->addUser($user, 'admin');
+
+        // Create a source item at location A
+        $sourceItem = $locationA->items()->create([
+            'name' => 'Unique Item',
+            'sku' => 'UNIQUE-001',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Create completely different items at location B (no match)
+        $item1 = $locationB->items()->create([
+            'name' => 'Different Item 1',
+            'sku' => 'DIFF-001',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+        ]);
+
+        $item2 = $locationB->items()->create([
+            'name' => 'Different Item 2',
+            'sku' => 'DIFF-002',
+            'quantity_on_hand' => 3,
+            'consumable' => true,
+        ]);
+
+        // Request suggested matches
+        $response = $this->actingAs($user)->postJson(
+            route('locations.transfers.suggested-matches', $locationB),
+            [
+                'source_item_id' => $sourceItem->id,
+            ]
+        );
+
+        $response->assertOk();
+
+        $data = $response->json();
+
+        // No suggested match (confidence too low or no match)
+        $this->assertNull($data['suggestedMatch']);
+
+        // But destinationItems should still contain all items at location B
+        $this->assertCount(2, $data['destinationItems']);
+
+        // Verify source item is returned
+        $this->assertEquals($sourceItem->id, $data['sourceItem']['id']);
+    }
+
+    public function test_suggested_matches_returns_empty_destination_items_when_location_has_no_items(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Location A']);
+        $locationB = Location::factory()->create(['name' => 'Location B']);
+        $locationB->addUser($user, 'admin');
+
+        // Create a source item at location A
+        $sourceItem = $locationA->items()->create([
+            'name' => 'Test Item',
+            'sku' => 'TEST-001',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Location B has no items
+
+        // Request suggested matches
+        $response = $this->actingAs($user)->postJson(
+            route('locations.transfers.suggested-matches', $locationB),
+            [
+                'source_item_id' => $sourceItem->id,
+            ]
+        );
+
+        $response->assertOk();
+
+        $data = $response->json();
+
+        // No suggested match
+        $this->assertNull($data['suggestedMatch']);
+
+        // destinationItems should be empty
+        $this->assertEmpty($data['destinationItems']);
+
+        // Source item should still be returned
+        $this->assertEquals($sourceItem->id, $data['sourceItem']['id']);
+    }
+
+    public function test_suggested_matches_requires_valid_source_item(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        // Request with non-existent item ID
+        $response = $this->actingAs($user)->postJson(
+            route('locations.transfers.suggested-matches', $location),
+            [
+                'source_item_id' => 99999,
+            ]
+        );
+
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['source_item_id']);
+    }
+
+    public function test_suggested_matches_requires_inventory_permission(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        // User has no access to locationB
+
+        $sourceItem = $locationA->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Request without permission
+        $response = $this->actingAs($user)->postJson(
+            route('locations.transfers.suggested-matches', $locationB),
+            [
+                'source_item_id' => $sourceItem->id,
+            ]
+        );
+
+        $response->assertForbidden();
+    }
 }
