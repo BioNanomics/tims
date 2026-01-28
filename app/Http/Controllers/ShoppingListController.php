@@ -50,7 +50,13 @@ class ShoppingListController extends Controller
                 ];
             });
 
-        $vendors = \App\Models\Vendor::forLocation($location->id)
+        // Only get vendors that have items on the shopping list
+        $vendorIds = $location->shoppingListItems()
+            ->whereNotNull('vendor_id')
+            ->pluck('vendor_id')
+            ->unique();
+
+        $vendors = \App\Models\Vendor::whereIn('id', $vendorIds)
             ->orderBy('name')
             ->get(['id', 'name', 'is_global']);
 
