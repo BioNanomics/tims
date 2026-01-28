@@ -45,6 +45,7 @@ const props = defineProps<{
     location: Location;
     shoppingListItems: ShoppingListItem[];
     vendors: Vendor[];
+    hasUnspecifiedVendorItems: boolean;
     can: Can;
 }>();
 
@@ -53,7 +54,7 @@ const selectedItems = ref<number[]>([]);
 
 // Filter and sort state
 const searchQuery = ref('');
-const selectedVendorFilter = ref<number | ''>('');
+const selectedVendorFilter = ref<number | 'unspecified' | ''>('');
 const showOverdueOnly = ref(false);
 const sortColumn = ref<'item_name' | 'quantity' | 'vendor' | 'needed_by' | 'added_by' | null>(null);
 const sortDirection = ref<'asc' | 'desc'>('asc');
@@ -81,9 +82,13 @@ const filteredAndSortedItems = computed(() => {
 
     // Apply vendor filter
     if (selectedVendorFilter.value !== '') {
-        items = items.filter(item =>
-            item.vendor?.id === selectedVendorFilter.value
-        );
+        if (selectedVendorFilter.value === 'unspecified') {
+            items = items.filter(item => item.vendor === null);
+        } else {
+            items = items.filter(item =>
+                item.vendor?.id === selectedVendorFilter.value
+            );
+        }
     }
 
     // Apply overdue filter
@@ -332,6 +337,7 @@ const createOrderFromSelected = () => {
                                         class="mt-1 block w-full min-h-[44px] border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
                                     >
                                         <option value="">All Vendors</option>
+                                        <option v-if="hasUnspecifiedVendorItems" value="unspecified">Unspecified</option>
                                         <option v-for="vendor in vendors" :key="vendor.id" :value="vendor.id">
                                             {{ vendor.name }}
                                         </option>

@@ -31,6 +31,7 @@ class ShoppingListTest extends TestCase
             ->has('location')
             ->has('shoppingListItems')
             ->has('vendors')
+            ->has('hasUnspecifiedVendorItems')
         );
     }
 
@@ -109,6 +110,7 @@ class ShoppingListTest extends TestCase
             ->has('location')
             ->has('shoppingListItems')
             ->has('vendors')
+            ->has('hasUnspecifiedVendorItems')
         );
     }
 

@@ -60,10 +60,16 @@ class ShoppingListController extends Controller
             ->orderBy('name')
             ->get(['id', 'name', 'is_global']);
 
+        // Check if there are any items without a vendor
+        $hasUnspecifiedVendorItems = $location->shoppingListItems()
+            ->whereNull('vendor_id')
+            ->exists();
+
         return Inertia::render('Locations/ShoppingList/Index', [
             'location' => $location,
             'shoppingListItems' => $shoppingListItems,
             'vendors' => $vendors,
+            'hasUnspecifiedVendorItems' => $hasUnspecifiedVendorItems,
             'can' => [
                 'managePurchaseOrders' => Gate::allows('managePurchaseOrders', $location),
                 'deleteShoppingListItems' => Gate::allows('deleteShoppingListItems', $location),
