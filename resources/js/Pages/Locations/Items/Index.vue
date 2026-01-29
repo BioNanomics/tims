@@ -617,6 +617,15 @@ const navigateToItem = (item: Item): void => {
         data: { returnUrl: currentUrl },
     });
 };
+
+// Navigate to create item page
+// Pass the current URL (with all filter query parameters) so the user returns to the filtered index after creating
+const navigateToCreate = (): void => {
+    const currentUrl = window.location.pathname + window.location.search;
+    router.visit(route('locations.items.create', props.location.id), {
+        data: { returnUrl: currentUrl },
+    });
+};
 </script>
 
 <template>
@@ -649,9 +658,7 @@ const navigateToItem = (item: Item): void => {
                             Import
                         </SecondaryButton>
                     </Link>
-                    <Link :href="route('locations.items.create', location.id)">
-                        <PrimaryButton>Create Item</PrimaryButton>
-                    </Link>
+                    <PrimaryButton @click="navigateToCreate">Create Item</PrimaryButton>
                 </div>
             </div>
         </template>
@@ -661,9 +668,7 @@ const navigateToItem = (item: Item): void => {
                 <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
                 <!-- Mobile Action Buttons (visible only on mobile) -->
                 <div v-if="canManageInventory" class="md:hidden mb-4 px-4">
-                    <Link :href="route('locations.items.create', location.id)" class="block">
-                        <PrimaryButton class="w-full justify-center min-h-[44px]">Create Item</PrimaryButton>
-                    </Link>
+                    <PrimaryButton @click="navigateToCreate" class="w-full justify-center min-h-[44px]">Create Item</PrimaryButton>
                 </div>
 
                 <!-- Search and Filter Controls -->
@@ -1128,9 +1133,7 @@ const navigateToItem = (item: Item): void => {
                                 </template>
                             </p>
                             <div v-if="canManageInventory && !hasActiveFilters" class="mt-6">
-                                <Link :href="route('locations.items.create', location.id)">
-                                    <PrimaryButton>Create Item</PrimaryButton>
-                                </Link>
+                                <PrimaryButton @click="navigateToCreate">Create Item</PrimaryButton>
                             </div>
                         </div>
 

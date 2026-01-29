@@ -972,7 +972,7 @@ class ItemController extends Controller
     /**
      * Show the form for creating a new item.
      */
-    public function create(Location $location): Response
+    public function create(Request $request, Location $location): Response
     {
         Gate::authorize('manageInventory', $location);
 
@@ -1017,6 +1017,7 @@ class ItemController extends Controller
             'storageLocations' => $storageLocations,
             'storageLocationMode' => $location->storage_location_mode,
             'canCreateVendor' => Gate::allows('createVendor', $location),
+            'returnUrl' => $request->query('returnUrl', route('locations.items.index', $location->id)),
         ]);
     }
 
@@ -1107,7 +1108,10 @@ class ItemController extends Controller
             'Item created'
         );
 
-        return redirect()->route('locations.items.index', $location)
+        // Get returnUrl from request, fallback to items index
+        $returnUrl = $request->query('returnUrl', route('locations.items.index', $location));
+
+        return redirect($returnUrl)
             ->with('success', 'Item created successfully.');
     }
 

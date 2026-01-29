@@ -56,6 +56,7 @@ const props = defineProps<{
     storageLocations: StorageLocationNode[];
     storageLocationMode: 'freeform' | 'hierarchy' | 'both';
     canCreateVendor: boolean;
+    returnUrl: string;
 }>();
 
 // Local vendors list that can be updated when new vendors are created
@@ -175,7 +176,7 @@ const handleProductLinkPaste = (event: ClipboardEvent, index: number) => {
 };
 
 const submit = () => {
-    form.post(route('locations.items.store', props.location.id));
+    form.post(route('locations.items.store', props.location.id) + `?returnUrl=${encodeURIComponent(props.returnUrl)}`);
 };
 </script>
 
