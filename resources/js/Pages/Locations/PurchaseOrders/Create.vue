@@ -27,6 +27,7 @@ interface SelectedItem {
     item_id: number | null;
     item_name: string;
     quantity: number;
+    unit_cost?: number | null;
     notes: string | null;
     vendor_id: number | null;
 }
@@ -52,7 +53,7 @@ const form = useForm({
             item_id: item.item_id,
             item_name: item.item_name,
             quantity_ordered: item.quantity,
-            unit_cost: '',
+            unit_cost: item.unit_cost ? item.unit_cost.toString() : '',
             notes: item.notes || '',
         }))
         : [{

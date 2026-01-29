@@ -88,6 +88,7 @@ class PurchaseOrderController extends Controller
                     'item_id' => $listItem->item_id,
                     'item_name' => $listItem->item_name,
                     'quantity' => $listItem->quantity,
+                    'unit_cost' => $listItem->item?->cost,
                     'notes' => $listItem->notes,
                     'vendor_id' => $listItem->vendor_id,
                 ]);

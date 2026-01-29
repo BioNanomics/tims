@@ -425,6 +425,122 @@ class PurchaseOrderTest extends TestCase
         $this->assertDatabaseMissing('shopping_list_items', ['id' => $shoppingListItem2->id]);
     }
 
+    public function test_unit_cost_prepopulated_from_linked_inventory_item(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'inventory_manager');
+
+        // Create an inventory item with a cost
+        $item = Item::factory()->create([
+            'location_id' => $location->id,
+            'name' => 'Test Item with Cost',
+            'cost' => 15.99,
+        ]);
+
+        // Create a shopping list item linked to the inventory item
+        $shoppingListItem = ShoppingListItem::factory()->create([
+            'location_id' => $location->id,
+            'item_id' => $item->id,
+            'item_name' => $item->name,
+            'quantity' => 5,
+            'added_by' => $user->id,
+        ]);
+
+        // Visit the create purchase order page with the shopping list item
+        $response = $this->actingAs($user)
+            ->get(route('locations.purchase-orders.create', [
+                'location' => $location->id,
+                'shopping_list_items' => $shoppingListItem->id,
+            ]));
+
+        // Verify the unit_cost is included in the selected items
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/PurchaseOrders/Create')
+            ->has('selectedItems', 1)
+            ->where('selectedItems.0.item_id', $item->id)
+            ->where('selectedItems.0.item_name', $item->name)
+            ->where('selectedItems.0.quantity', 5)
+            ->where('selectedItems.0.unit_cost', '15.99')
+        );
+    }
+
+    public function test_unit_cost_null_when_shopping_list_item_not_linked_to_inventory(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'inventory_manager');
+
+        // Create a shopping list item NOT linked to an inventory item (free-text entry)
+        $shoppingListItem = ShoppingListItem::factory()->create([
+            'location_id' => $location->id,
+            'item_id' => null, // Not linked to inventory
+            'item_name' => 'Free Text Item',
+            'quantity' => 3,
+            'added_by' => $user->id,
+        ]);
+
+        // Visit the create purchase order page with the shopping list item
+        $response = $this->actingAs($user)
+            ->get(route('locations.purchase-orders.create', [
+                'location' => $location->id,
+                'shopping_list_items' => $shoppingListItem->id,
+            ]));
+
+        // Verify the unit_cost is null for non-linked items
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/PurchaseOrders/Create')
+            ->has('selectedItems', 1)
+            ->where('selectedItems.0.item_id', null)
+            ->where('selectedItems.0.item_name', 'Free Text Item')
+            ->where('selectedItems.0.quantity', 3)
+            ->where('selectedItems.0.unit_cost', null)
+        );
+    }
+
+    public function test_unit_cost_null_when_inventory_item_has_no_cost(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'inventory_manager');
+
+        // Create an inventory item WITHOUT a cost
+        $item = Item::factory()->create([
+            'location_id' => $location->id,
+            'name' => 'Item Without Cost',
+            'cost' => null,
+        ]);
+
+        // Create a shopping list item linked to the inventory item
+        $shoppingListItem = ShoppingListItem::factory()->create([
+            'location_id' => $location->id,
+            'item_id' => $item->id,
+            'item_name' => $item->name,
+            'quantity' => 2,
+            'added_by' => $user->id,
+        ]);
+
+        // Visit the create purchase order page with the shopping list item
+        $response = $this->actingAs($user)
+            ->get(route('locations.purchase-orders.create', [
+                'location' => $location->id,
+                'shopping_list_items' => $shoppingListItem->id,
+            ]));
+
+        // Verify the unit_cost is null when the inventory item has no cost
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/PurchaseOrders/Create')
+            ->has('selectedItems', 1)
+            ->where('selectedItems.0.item_id', $item->id)
+            ->where('selectedItems.0.item_name', $item->name)
+            ->where('selectedItems.0.quantity', 2)
+            ->where('selectedItems.0.unit_cost', null)
+        );
+    }
+
     public function test_can_cancel_purchase_order(): void
     {
         $user = User::factory()->create();
