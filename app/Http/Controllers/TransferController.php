@@ -2022,12 +2022,19 @@ class TransferController extends Controller
                 $transfer->refresh();
 
                 // Send approval notification to source location managers
+                // Only send when both parties have approved (transfer is fully approved)
                 $this->sendTransferApprovedNotification($transfer);
 
                 // If receipt is pre-configured, auto-complete the transfer
                 if ($transfer->hasReceiptConfiguration()) {
                     $this->autoCompleteWithConfiguration($transfer, $request->user());
                     $transfer->refresh();
+                }
+            } else {
+                // Only one party has approved - notify the other party that still needs to approve
+                // Do NOT send this if both parties have approved (handled above)
+                if (!$transfer->receiver_approved_at && $transfer->destination_location_id) {
+                    $this->sendApprovalNotification($transfer, 'receiver');
                 }
             }
 
@@ -2041,11 +2048,6 @@ class TransferController extends Controller
                 "Sender approved transfer from {$location->name}",
                 ['transfer_id' => $transfer->id]
             );
-
-            // If receiver hasn't approved yet, notify them
-            if (!$transfer->receiver_approved_at && $transfer->destination_location_id) {
-                $this->sendApprovalNotification($transfer, 'receiver');
-            }
 
             DB::commit();
 
@@ -2147,12 +2149,19 @@ class TransferController extends Controller
                 $transfer->refresh();
 
                 // Send approval notification to source location managers
+                // Only send when both parties have approved (transfer is fully approved)
                 $this->sendTransferApprovedNotification($transfer);
 
                 // If receipt is pre-configured, auto-complete the transfer
                 if ($transfer->hasReceiptConfiguration()) {
                     $this->autoCompleteWithConfiguration($transfer, $request->user());
                     $transfer->refresh();
+                }
+            } else {
+                // Only one party has approved - notify the other party that still needs to approve
+                // Do NOT send this if both parties have approved (handled above)
+                if (!$transfer->sender_approved_at && $transfer->source_location_id) {
+                    $this->sendApprovalNotification($transfer, 'sender');
                 }
             }
 
@@ -2169,11 +2178,6 @@ class TransferController extends Controller
                         ['transfer_id' => $transfer->id, 'transfer_item_id' => $transferItem->id]
                     );
                 }
-            }
-
-            // If sender hasn't approved yet, notify them
-            if (!$transfer->sender_approved_at && $transfer->source_location_id) {
-                $this->sendApprovalNotification($transfer, 'sender');
             }
 
             DB::commit();
@@ -3527,9 +3531,14 @@ class TransferController extends Controller
                     );
                 }
 
-                // Notify destination location managers about the new transfer request
-                // Sender joined a receiver-initiated transfer, so receiver needs to approve
-                $this->sendApprovalNotification($transfer, 'receiver');
+                // Refresh to get updated approval status before checking
+                $transfer->refresh();
+
+                // Only notify receiver if they haven't approved yet AND both parties aren't already approved
+                // If both parties have approved, we'll send TransferApprovedNotification below instead
+                if (!$transfer->receiver_approved_at && !$transfer->isBothPartiesApproved()) {
+                    $this->sendApprovalNotification($transfer, 'receiver');
+                }
             } elseif ($needsDestination) {
                 // Sender-initiated transfer: this location becomes the destination (receiver)
                 // Prepare receipt configuration data if provided
@@ -3566,9 +3575,12 @@ class TransferController extends Controller
                     );
                 }
 
-                // Notify sender (source location) that receiver has joined and sender approval is needed
-                // Receiver auto-approved by joining, so sender needs to approve
-                if (!$transfer->sender_approved_at) {
+                // Refresh to get updated approval status before checking
+                $transfer->refresh();
+
+                // Only notify sender if they haven't approved yet AND both parties aren't already approved
+                // If both parties have approved, we'll send TransferApprovedNotification below instead
+                if (!$transfer->sender_approved_at && !$transfer->isBothPartiesApproved()) {
                     $this->sendApprovalNotification($transfer, 'sender');
                 }
             } elseif ($isExistingSource && !$transfer->sender_approved_at) {
@@ -3624,6 +3636,7 @@ class TransferController extends Controller
                 $transfer->refresh();
 
                 // Send approval notification to source location managers
+                // Only send when both parties have approved (transfer is fully approved)
                 $this->sendTransferApprovedNotification($transfer);
 
                 // If receipt is pre-configured, auto-complete the transfer

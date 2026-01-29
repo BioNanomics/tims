@@ -2690,15 +2690,15 @@ class TransferTest extends TestCase
         \Illuminate\Support\Facades\Notification::fake();
 
         $userA = User::factory()->create();
+        $managerA = User::factory()->create();
         $userB = User::factory()->create();
-        $managerB = User::factory()->create();
 
         $locationA = Location::factory()->create();
         $locationB = Location::factory()->create();
 
         $locationA->addUser($userA, 'admin');
+        $locationA->addUser($managerA, 'inventory_manager');
         $locationB->addUser($userB, 'member');
-        $locationB->addUser($managerB, 'inventory_manager');
 
         $item = $locationA->items()->create([
             'name' => 'Test Item',
@@ -2730,13 +2730,18 @@ class TransferTest extends TestCase
 
         $response->assertRedirect();
 
-        // Verify notification was sent to destination location managers (receiver approval needed)
+        // Verify notification was sent to source location managers (both parties approved)
+        // When sender joins and receiver has already approved, both parties are approved
+        // so TransferApprovedNotification should be sent to SOURCE location managers
         \Illuminate\Support\Facades\Notification::assertSentTo(
-            $managerB,
-            \App\Notifications\TransferRequestNotification::class,
-            function ($notification) {
-                return $notification->approvalType === 'receiver';
-            }
+            $managerA,
+            \App\Notifications\TransferApprovedNotification::class
+        );
+
+        // Verify TransferRequestNotification was NOT sent
+        \Illuminate\Support\Facades\Notification::assertNotSentTo(
+            $managerA,
+            \App\Notifications\TransferRequestNotification::class
         );
     }
 
@@ -3919,5 +3924,598 @@ class TransferTest extends TestCase
         );
 
         $response->assertForbidden();
+    }
+
+    // ========================================
+    // NOTIFICATION FIX TESTS - Dual Approval
+    // Tests for preventing duplicate notifications
+    // ========================================
+
+    /**
+     * Test that when sender approves and receiver already approved,
+     * ONLY TransferApprovedNotification is sent (NOT TransferRequestNotification).
+     */
+    public function test_sender_approve_when_receiver_already_approved_sends_only_approved_notification(): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+
+        $userA = User::factory()->create();
+        $managerA = User::factory()->create();
+        $userB = User::factory()->create();
+
+        // Both locations require approval for dual approval workflow
+        $locationA = Location::factory()->create(['require_transfer_approval' => true]);
+        $locationB = Location::factory()->create(['require_transfer_approval' => true]);
+
+        $locationA->addUser($userA, 'admin'); // Changed from 'member' to 'admin' for approval permission
+        $locationA->addUser($managerA, 'inventory_manager');
+        $locationB->addUser($userB, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item = $locationA->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Create transfer from A to B (sender-initiated)
+        // Receiver has already approved
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'pending',
+            'quantity_requested' => 5,
+            'requested_by_user_id' => $userA->id,
+            'is_trusted_transfer' => true,
+            'receiver_approved_at' => now(), // Receiver already approved
+            'receiver_approved_by_user_id' => $userB->id,
+        ]);
+
+        \App\Models\TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 5,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Clear any notifications from setup
+        \Illuminate\Support\Facades\Notification::fake();
+
+        // Sender approves - this should trigger ONLY TransferApprovedNotification
+        $response = $this->actingAs($userA)->post(route('locations.transfers.sender-approve', [$locationA, $transfer]));
+
+        $response->assertRedirect();
+
+        // Verify transfer is now approved
+        $transfer->refresh();
+        $this->assertEquals('approved', $transfer->status);
+
+        // Verify ONLY TransferApprovedNotification was sent to source location managers
+        \Illuminate\Support\Facades\Notification::assertSentTo(
+            $managerA,
+            \App\Notifications\TransferApprovedNotification::class
+        );
+
+        // Verify TransferRequestNotification was NOT sent
+        \Illuminate\Support\Facades\Notification::assertNotSentTo(
+            [$managerA, $userB],
+            \App\Notifications\TransferRequestNotification::class
+        );
+    }
+
+    /**
+     * Test that when receiver approves and sender already approved,
+     * ONLY TransferApprovedNotification is sent (NOT TransferRequestNotification).
+     */
+    public function test_receiver_approve_when_sender_already_approved_sends_only_approved_notification(): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+
+        $userA = User::factory()->create();
+        $managerA = User::factory()->create();
+        $userB = User::factory()->create();
+
+        // Both locations require approval for dual approval workflow
+        $locationA = Location::factory()->create(['require_transfer_approval' => true]);
+        $locationB = Location::factory()->create(['require_transfer_approval' => true]);
+
+        $locationA->addUser($userA, 'member');
+        $locationA->addUser($managerA, 'inventory_manager');
+        $locationB->addUser($userB, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item = $locationA->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Create transfer from A to B (sender-initiated)
+        // Sender has already approved
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'pending',
+            'quantity_requested' => 5,
+            'requested_by_user_id' => $userA->id,
+            'is_trusted_transfer' => true,
+            'sender_approved_at' => now(), // Sender already approved
+            'sender_approved_by_user_id' => $userA->id,
+        ]);
+
+        \App\Models\TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 5,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Clear any notifications from setup
+        \Illuminate\Support\Facades\Notification::fake();
+
+        // Receiver approves - this should trigger ONLY TransferApprovedNotification
+        $response = $this->actingAs($userB)->post(route('locations.transfers.receiver-approve', [$locationB, $transfer]));
+
+        $response->assertRedirect();
+
+        // Verify transfer is now approved
+        $transfer->refresh();
+        $this->assertEquals('approved', $transfer->status);
+
+        // Verify ONLY TransferApprovedNotification was sent to source location managers
+        \Illuminate\Support\Facades\Notification::assertSentTo(
+            $managerA,
+            \App\Notifications\TransferApprovedNotification::class
+        );
+
+        // Verify TransferRequestNotification was NOT sent
+        \Illuminate\Support\Facades\Notification::assertNotSentTo(
+            [$managerA, $userA, $userB],
+            \App\Notifications\TransferRequestNotification::class
+        );
+    }
+
+    /**
+     * Test that when sender approves and receiver hasn't approved,
+     * ONLY TransferRequestNotification is sent to receiver (NOT TransferApprovedNotification).
+     */
+    public function test_sender_approve_when_receiver_not_approved_sends_only_request_notification(): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+        $managerB = User::factory()->create();
+
+        // Both locations require approval for dual approval workflow
+        $locationA = Location::factory()->create(['require_transfer_approval' => true]);
+        $locationB = Location::factory()->create(['require_transfer_approval' => true]);
+
+        $locationA->addUser($userA, 'admin');
+        $locationB->addUser($userB, 'member');
+        $locationB->addUser($managerB, 'inventory_manager');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item = $locationA->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Create transfer from A to B (sender-initiated)
+        // Neither party has approved yet
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'pending',
+            'quantity_requested' => 5,
+            'requested_by_user_id' => $userA->id,
+            'is_trusted_transfer' => true,
+        ]);
+
+        \App\Models\TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 5,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Clear any notifications from setup
+        \Illuminate\Support\Facades\Notification::fake();
+
+        // Sender approves - this should trigger ONLY TransferRequestNotification to receiver
+        $response = $this->actingAs($userA)->post(route('locations.transfers.sender-approve', [$locationA, $transfer]));
+
+        $response->assertRedirect();
+
+        // Verify transfer is still pending (not approved yet)
+        $transfer->refresh();
+        $this->assertEquals('pending', $transfer->status);
+
+        // Verify ONLY TransferRequestNotification was sent to receiver managers
+        \Illuminate\Support\Facades\Notification::assertSentTo(
+            $managerB,
+            \App\Notifications\TransferRequestNotification::class,
+            function ($notification) {
+                return $notification->approvalType === 'receiver';
+            }
+        );
+
+        // Verify TransferApprovedNotification was NOT sent
+        \Illuminate\Support\Facades\Notification::assertNotSentTo(
+            [$userA, $userB, $managerB],
+            \App\Notifications\TransferApprovedNotification::class
+        );
+    }
+
+    /**
+     * Test that when receiver approves and sender hasn't approved,
+     * ONLY TransferRequestNotification is sent to sender (NOT TransferApprovedNotification).
+     */
+    public function test_receiver_approve_when_sender_not_approved_sends_only_request_notification(): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+
+        $userA = User::factory()->create();
+        $managerA = User::factory()->create();
+        $userB = User::factory()->create();
+
+        // Both locations require approval for dual approval workflow
+        $locationA = Location::factory()->create(['require_transfer_approval' => true]);
+        $locationB = Location::factory()->create(['require_transfer_approval' => true]);
+
+        $locationA->addUser($userA, 'member');
+        $locationA->addUser($managerA, 'inventory_manager');
+        $locationB->addUser($userB, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item = $locationA->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Create transfer from A to B (receiver-initiated)
+        // Neither party has approved yet
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'pending',
+            'quantity_requested' => 5,
+            'requested_by_user_id' => $userB->id,
+            'is_trusted_transfer' => true,
+        ]);
+
+        \App\Models\TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 5,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Clear any notifications from setup
+        \Illuminate\Support\Facades\Notification::fake();
+
+        // Receiver approves - this should trigger ONLY TransferRequestNotification to sender
+        $response = $this->actingAs($userB)->post(route('locations.transfers.receiver-approve', [$locationB, $transfer]));
+
+        $response->assertRedirect();
+
+        // Verify transfer is still pending (not approved yet)
+        $transfer->refresh();
+        $this->assertEquals('pending', $transfer->status);
+
+        // Verify ONLY TransferRequestNotification was sent to sender managers
+        \Illuminate\Support\Facades\Notification::assertSentTo(
+            $managerA,
+            \App\Notifications\TransferRequestNotification::class,
+            function ($notification) {
+                return $notification->approvalType === 'sender';
+            }
+        );
+
+        // Verify TransferApprovedNotification was NOT sent
+        \Illuminate\Support\Facades\Notification::assertNotSentTo(
+            [$userA, $userB, $managerA],
+            \App\Notifications\TransferApprovedNotification::class
+        );
+    }
+
+    /**
+     * Test that when sender joins ad-hoc transfer and receiver already approved,
+     * ONLY TransferApprovedNotification is sent (NOT TransferRequestNotification).
+     */
+    public function test_adhoc_sender_join_when_receiver_already_approved_sends_only_approved_notification(): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+
+        $userA = User::factory()->create();
+        $managerA = User::factory()->create();
+        $userB = User::factory()->create();
+
+        $locationA = Location::factory()->create(['require_transfer_approval' => true]);
+        $locationB = Location::factory()->create(['require_transfer_approval' => true]);
+
+        $locationA->addUser($userA, 'admin');
+        $locationA->addUser($managerA, 'inventory_manager');
+        $locationB->addUser($userB, 'admin');
+
+        $item = $locationA->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Create receiver-initiated ad-hoc transfer (destination is B, source unknown)
+        // Receiver has already approved
+        $transfer = Transfer::create([
+            'source_location_id' => null,
+            'destination_location_id' => $locationB->id,
+            'status' => 'pending',
+            'quantity_requested' => 0,
+            'requested_by_user_id' => $userB->id,
+            'is_trusted_transfer' => false,
+            'join_token' => $joinToken = Transfer::generateJoinToken(),
+            'join_token_expires_at' => now()->addDays(7),
+            'receiver_approved_at' => now(), // Receiver already approved
+            'receiver_approved_by_user_id' => $userB->id,
+        ]);
+
+        // Clear any notifications from setup
+        \Illuminate\Support\Facades\Notification::fake();
+
+        // Sender (locationA) joins with item selection
+        // This auto-approves sender, and since receiver already approved, should send ONLY TransferApprovedNotification
+        $response = $this->actingAs($userA)->post(route('locations.transfers.join.submit', $locationA), [
+            'token' => $joinToken,
+            'item_id' => $item->id,
+            'quantity' => 5,
+            'transfer_type' => 'permanent',
+        ]);
+
+        $response->assertRedirect();
+
+        // Verify transfer is now approved (both parties approved)
+        $transfer->refresh();
+        $this->assertEquals('approved', $transfer->status);
+
+        // Verify ONLY TransferApprovedNotification was sent to source location managers
+        \Illuminate\Support\Facades\Notification::assertSentTo(
+            $managerA,
+            \App\Notifications\TransferApprovedNotification::class
+        );
+
+        // Verify TransferRequestNotification was NOT sent
+        \Illuminate\Support\Facades\Notification::assertNotSentTo(
+            [$userA, $userB, $managerA],
+            \App\Notifications\TransferRequestNotification::class
+        );
+    }
+
+    /**
+     * Test that when receiver joins ad-hoc transfer and sender already approved,
+     * ONLY TransferApprovedNotification is sent (NOT TransferRequestNotification).
+     */
+    public function test_adhoc_receiver_join_when_sender_already_approved_sends_only_approved_notification(): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+
+        $userA = User::factory()->create();
+        $managerA = User::factory()->create();
+        $userB = User::factory()->create();
+
+        $locationA = Location::factory()->create(['require_transfer_approval' => true]);
+        $locationB = Location::factory()->create(['require_transfer_approval' => true]);
+
+        $locationA->addUser($userA, 'admin');
+        $locationA->addUser($managerA, 'inventory_manager');
+        $locationB->addUser($userB, 'admin');
+
+        $item = $locationA->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Create sender-initiated ad-hoc transfer (source is A, destination unknown)
+        // Sender has already approved
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => null,
+            'status' => 'pending',
+            'quantity_requested' => 5,
+            'requested_by_user_id' => $userA->id,
+            'is_trusted_transfer' => false,
+            'join_token' => $joinToken = Transfer::generateJoinToken(),
+            'join_token_expires_at' => now()->addDays(7),
+            'sender_approved_at' => now(), // Sender already approved
+            'sender_approved_by_user_id' => $userA->id,
+        ]);
+
+        \App\Models\TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 5,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Clear any notifications from setup
+        \Illuminate\Support\Facades\Notification::fake();
+
+        // Receiver (locationB) joins
+        // This auto-approves receiver, and since sender already approved, should send ONLY TransferApprovedNotification
+        $response = $this->actingAs($userB)->post(route('locations.transfers.join.submit', $locationB), [
+            'token' => $joinToken,
+        ]);
+
+        $response->assertRedirect();
+
+        // Verify transfer is now approved (both parties approved)
+        $transfer->refresh();
+        $this->assertEquals('approved', $transfer->status);
+
+        // Verify ONLY TransferApprovedNotification was sent to source location managers
+        \Illuminate\Support\Facades\Notification::assertSentTo(
+            $managerA,
+            \App\Notifications\TransferApprovedNotification::class
+        );
+
+        // Verify TransferRequestNotification was NOT sent
+        \Illuminate\Support\Facades\Notification::assertNotSentTo(
+            [$userA, $userB, $managerA],
+            \App\Notifications\TransferRequestNotification::class
+        );
+    }
+
+    /**
+     * Test that when sender joins ad-hoc transfer and receiver hasn't approved,
+     * ONLY TransferRequestNotification is sent to receiver (NOT TransferApprovedNotification).
+     */
+    public function test_adhoc_sender_join_when_receiver_not_approved_sends_only_request_notification(): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+        $managerB = User::factory()->create();
+
+        $locationA = Location::factory()->create(['require_transfer_approval' => true]);
+        $locationB = Location::factory()->create(['require_transfer_approval' => true]);
+
+        $locationA->addUser($userA, 'admin');
+        $locationB->addUser($userB, 'member');
+        $locationB->addUser($managerB, 'inventory_manager');
+
+        $item = $locationA->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Create receiver-initiated ad-hoc transfer (destination is B, source unknown)
+        // Receiver has NOT approved yet
+        $transfer = Transfer::create([
+            'source_location_id' => null,
+            'destination_location_id' => $locationB->id,
+            'status' => 'pending',
+            'quantity_requested' => 0,
+            'requested_by_user_id' => $userB->id,
+            'is_trusted_transfer' => false,
+            'join_token' => $joinToken = Transfer::generateJoinToken(),
+            'join_token_expires_at' => now()->addDays(7),
+        ]);
+
+        // Clear any notifications from setup
+        \Illuminate\Support\Facades\Notification::fake();
+
+        // Sender (locationA) joins with item selection
+        // This auto-approves sender, but receiver hasn't approved, so should send ONLY TransferRequestNotification
+        $response = $this->actingAs($userA)->post(route('locations.transfers.join.submit', $locationA), [
+            'token' => $joinToken,
+            'item_id' => $item->id,
+            'quantity' => 5,
+            'transfer_type' => 'permanent',
+        ]);
+
+        $response->assertRedirect();
+
+        // Verify transfer is still pending (not approved yet)
+        $transfer->refresh();
+        $this->assertEquals('pending', $transfer->status);
+
+        // Verify ONLY TransferRequestNotification was sent to receiver managers
+        \Illuminate\Support\Facades\Notification::assertSentTo(
+            $managerB,
+            \App\Notifications\TransferRequestNotification::class,
+            function ($notification) {
+                return $notification->approvalType === 'receiver';
+            }
+        );
+
+        // Verify TransferApprovedNotification was NOT sent
+        \Illuminate\Support\Facades\Notification::assertNotSentTo(
+            [$userA, $userB, $managerB],
+            \App\Notifications\TransferApprovedNotification::class
+        );
+    }
+
+    /**
+     * Test that when receiver joins ad-hoc transfer and sender hasn't approved,
+     * ONLY TransferRequestNotification is sent to sender (NOT TransferApprovedNotification).
+     */
+    public function test_adhoc_receiver_join_when_sender_not_approved_sends_only_request_notification(): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+
+        $userA = User::factory()->create();
+        $managerA = User::factory()->create();
+        $userB = User::factory()->create();
+
+        $locationA = Location::factory()->create(['require_transfer_approval' => true]);
+        $locationB = Location::factory()->create(['require_transfer_approval' => true]);
+
+        $locationA->addUser($userA, 'member');
+        $locationA->addUser($managerA, 'inventory_manager');
+        $locationB->addUser($userB, 'admin');
+
+        $item = $locationA->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Create sender-initiated ad-hoc transfer (source is A, destination unknown)
+        // Sender has NOT approved yet
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => null,
+            'status' => 'pending',
+            'quantity_requested' => 5,
+            'requested_by_user_id' => $userA->id,
+            'is_trusted_transfer' => false,
+            'join_token' => $joinToken = Transfer::generateJoinToken(),
+            'join_token_expires_at' => now()->addDays(7),
+        ]);
+
+        \App\Models\TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 5,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Clear any notifications from setup
+        \Illuminate\Support\Facades\Notification::fake();
+
+        // Receiver (locationB) joins
+        // This auto-approves receiver, but sender hasn't approved, so should send ONLY TransferRequestNotification
+        $response = $this->actingAs($userB)->post(route('locations.transfers.join.submit', $locationB), [
+            'token' => $joinToken,
+        ]);
+
+        $response->assertRedirect();
+
+        // Verify transfer is still pending (not approved yet)
+        $transfer->refresh();
+        $this->assertEquals('pending', $transfer->status);
+
+        // Verify ONLY TransferRequestNotification was sent to sender managers
+        \Illuminate\Support\Facades\Notification::assertSentTo(
+            $managerA,
+            \App\Notifications\TransferRequestNotification::class,
+            function ($notification) {
+                return $notification->approvalType === 'sender';
+            }
+        );
+
+        // Verify TransferApprovedNotification was NOT sent
+        \Illuminate\Support\Facades\Notification::assertNotSentTo(
+            [$userA, $userB, $managerA],
+            \App\Notifications\TransferApprovedNotification::class
+        );
     }
 }
