@@ -2,6 +2,7 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import BackButton from '@/Components/BackButton.vue';
+import { ref, watch } from 'vue';
 
 interface Item {
     id: number;
@@ -54,7 +55,16 @@ const props = defineProps<{
     checkouts: PaginatedCheckouts;
     overdueOnly: boolean;
     overdueCount: number;
+    filters: {
+        search?: string;
+    };
 }>();
+
+// Initialize search from props
+const searchQuery = ref(props.filters.search || '');
+
+// Debounce timer
+let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
 const checkin = (itemId: number, checkoutId: number) => {
     if (confirm('Check in this item?')) {
@@ -67,11 +77,45 @@ const formatDate = (date: string) => {
 };
 
 const toggleFilter = (overdueOnly: boolean) => {
-    router.get(route('locations.checkouts.index', props.location.id),
-        { overdue_only: overdueOnly ? 1 : undefined },
-        { preserveState: true }
-    );
+    const params: Record<string, any> = {};
+    if (overdueOnly) params.overdue_only = 1;
+    if (searchQuery.value.trim()) params.search = searchQuery.value.trim();
+
+    router.get(route('locations.checkouts.index', props.location.id), params, {
+        preserveState: true,
+        preserveScroll: true,
+    });
 };
+
+// Apply filters with debouncing for search
+const applyFilters = (immediate = false) => {
+    if (debounceTimer) clearTimeout(debounceTimer);
+
+    const doApply = () => {
+        const params: Record<string, any> = {};
+        if (props.overdueOnly) params.overdue_only = 1;
+
+        const trimmedSearch = searchQuery.value.trim();
+        if (trimmedSearch) params.search = trimmedSearch;
+
+        router.get(route('locations.checkouts.index', props.location.id), params, {
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+        });
+    };
+
+    if (immediate) {
+        doApply();
+    } else {
+        debounceTimer = setTimeout(doApply, 400);
+    }
+};
+
+// Watch search with debouncing
+watch(searchQuery, () => {
+    applyFilters(false);
+});
 </script>
 
 <template>
@@ -123,11 +167,45 @@ const toggleFilter = (overdueOnly: boolean) => {
         </template>
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
+                <!-- Search Bar -->
+                <div class="mb-4 px-4 sm:px-0">
+                    <div class="relative">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <svg class="h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                            </svg>
+                        </div>
+                        <input
+                            v-model="searchQuery"
+                            type="text"
+                            placeholder="Search by item, borrower, or notes..."
+                            class="block w-full pl-10 pr-10 py-2 border border-gray-300 rounded-md leading-5 bg-white placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                        />
+                        <!-- Clear button -->
+                        <button
+                            v-if="searchQuery"
+                            @click="searchQuery = ''"
+                            type="button"
+                            class="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600"
+                            title="Clear search"
+                        >
+                            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+
                 <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <div v-if="checkouts.data.length === 0" class="text-center py-12">
                             <p class="text-gray-600">
-                                {{ overdueOnly ? 'No overdue checkouts.' : 'No active checkouts.' }}
+                                <template v-if="searchQuery">
+                                    No checkouts found matching "{{ searchQuery }}".
+                                </template>
+                                <template v-else>
+                                    {{ overdueOnly ? 'No overdue checkouts.' : 'No active checkouts.' }}
+                                </template>
                             </p>
                         </div>
 

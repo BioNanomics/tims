@@ -27,7 +27,45 @@ class ItemCheckoutController extends Controller
         $query = ItemCheckout::whereHas('item', function ($query) use ($location) {
             $query->where('location_id', $location->id);
         })
-        ->with(['item', 'user', 'borrowingLocation', 'transferItem.transfer']);
+        ->with(['item.vendors', 'user', 'borrowingLocation', 'transferItem.transfer']);
+
+        // Search across item fields, borrower name, location name, and notes
+        if ($request->filled('search')) {
+            $search = $request->input('search');
+
+            // Split search query into words for fuzzy matching
+            $searchWords = $this->normalizeAndSplitSearchQuery($search);
+
+            if (!empty($searchWords)) {
+                $query->where(function ($q) use ($searchWords) {
+                    // For each word, it must appear in at least one of the searchable fields
+                    // Note: We use LOWER() for case-insensitive matching across all databases
+                    foreach ($searchWords as $word) {
+                        $q->where(function ($subQ) use ($word) {
+                            // Search in item fields
+                            $subQ->whereHas('item', function ($itemQuery) use ($word) {
+                                $itemQuery->whereRaw('LOWER(name) LIKE ?', ["%{$word}%"])
+                                    ->orWhereRaw('LOWER(sku) LIKE ?', ["%{$word}%"])
+                                    ->orWhereHas('vendors', function ($vq) use ($word) {
+                                        $vq->whereRaw('LOWER(item_vendor.vendor_sku) LIKE ?', ["%{$word}%"])
+                                           ->orWhereRaw('LOWER(item_vendor.item_number) LIKE ?', ["%{$word}%"]);
+                                    });
+                            })
+                            // Search in borrower name
+                            ->orWhereHas('user', function ($userQuery) use ($word) {
+                                $userQuery->whereRaw('LOWER(name) LIKE ?', ["%{$word}%"]);
+                            })
+                            // Search in borrowing location name
+                            ->orWhereHas('borrowingLocation', function ($locQuery) use ($word) {
+                                $locQuery->whereRaw('LOWER(name) LIKE ?', ["%{$word}%"]);
+                            })
+                            // Search in checkout notes
+                            ->orWhereRaw('LOWER(notes) LIKE ?', ["%{$word}%"]);
+                        });
+                    }
+                });
+            }
+        }
 
         if ($overdueOnly) {
             $query->overdue()->orderBy('expected_return_at');
@@ -56,6 +94,7 @@ class ItemCheckoutController extends Controller
             'checkouts' => $checkouts,
             'overdueOnly' => $overdueOnly,
             'overdueCount' => $overdueCount,
+            'filters' => $request->only(['search']),
         ]);
     }
 
@@ -274,6 +313,38 @@ class ItemCheckoutController extends Controller
             \Log::error('Failed to return loan from checkout', ['exception' => $e, 'checkout_id' => $checkout->id]);
             return back()->withErrors(['error' => 'Failed to return loan. Please try again.']);
         }
+    }
+
+    /**
+     * Normalize and split a search query into individual words for fuzzy matching.
+     * Removes special characters and splits on whitespace.
+     *
+     * @param string $query The raw search query
+     * @return array Array of normalized search words
+     */
+    private function normalizeAndSplitSearchQuery(string $query): array
+    {
+        // Normalize the query:
+        // 1. Convert to lowercase for case-insensitive matching
+        $normalized = mb_strtolower($query, 'UTF-8');
+
+        // 2. Replace common special characters with spaces or remove them
+        // This helps match items like '1" 120° Gusset' when searching for '120 gusset'
+        $specialChars = ['"', "\u{201C}", "\u{201D}", '°', "'", '`', "\u{2018}", "\u{2019}"];
+        $normalized = str_replace($specialChars, ' ', $normalized);
+
+        // 3. Remove other non-alphanumeric characters except spaces and hyphens
+        $normalized = preg_replace('/[^\p{L}\p{N}\s\-]/u', ' ', $normalized);
+
+        // 4. Split on whitespace and filter out empty strings
+        $words = preg_split('/\s+/', trim($normalized), -1, PREG_SPLIT_NO_EMPTY);
+
+        // 5. Filter out very short words (single characters) unless they're numbers
+        $words = array_filter($words, function ($word) {
+            return strlen($word) > 1 || is_numeric($word);
+        });
+
+        return array_values($words);
     }
 }
 
