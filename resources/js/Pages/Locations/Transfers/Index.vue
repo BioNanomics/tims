@@ -127,8 +127,13 @@ function formatDate(dateString: string): string {
     });
 }
 
+// Navigate to transfer details
+// Pass the current URL (with all filter query parameters) so the Show page can use it for the back button
 function navigateToTransfer(transfer: Transfer): void {
-    router.visit(route('locations.transfers.show', [props.location.id, transfer.id]));
+    const currentUrl = window.location.pathname + window.location.search;
+    router.visit(route('locations.transfers.show', [props.location.id, transfer.id]), {
+        data: { returnUrl: currentUrl },
+    });
 }
 
 // Handle pull-to-refresh

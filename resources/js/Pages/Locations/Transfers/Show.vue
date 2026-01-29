@@ -148,6 +148,8 @@ const props = defineProps<{
     // Pricing confirmation props
     calculatedPrice: number;
     effectivePrice: number;
+    // Return URL for back button (preserves filter state)
+    returnUrl: string;
     priceDifference: number | null;
     isReceiverInitiated: boolean;
     canApprovePriceOverride: boolean;
@@ -726,7 +728,7 @@ const getStatusColor = (status: string) => {
         <template #header>
             <div class="flex items-center justify-between gap-4">
                 <div class="flex items-center gap-4">
-                    <BackButton :href="route('locations.transfers.index', location.id)" aria-label="Back to transfers" />
+                    <BackButton :href="returnUrl" aria-label="Back to transfers" />
                     <h2 class="text-xl font-semibold leading-tight text-gray-800">Transfer #{{ transfer.id }}</h2>
                     <span :class="['px-3 py-1 rounded-full text-sm font-medium', getStatusColor(transfer.status)]">
                         {{ transfer.status.toUpperCase() }}

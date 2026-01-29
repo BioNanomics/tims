@@ -1193,7 +1193,7 @@ class TransferController extends Controller
     /**
      * Display the specified transfer.
      */
-    public function show(Location $location, Transfer $transfer): Response
+    public function show(Request $request, Location $location, Transfer $transfer): Response
     {
         Gate::authorize('viewTransfers', $location);
 
@@ -1472,6 +1472,8 @@ class TransferController extends Controller
             'isReceiverInitiated' => $isReceiverInitiated,
             'canApprovePriceOverride' => $canApprovePriceOverride,
             'pricingEnabled' => $pricingEnabled,
+            // Return URL for back button (preserves filter state)
+            'returnUrl' => $request->query('returnUrl', route('locations.transfers.index', $location->id)),
         ]);
     }
 
