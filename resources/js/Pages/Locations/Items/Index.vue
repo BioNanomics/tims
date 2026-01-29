@@ -20,6 +20,7 @@ interface Item {
     name: string;
     sku: string | null;
     quantity_on_hand: number;
+    available_quantity: number;
     restock_threshold: number | null;
     price: number | null;
     cost: number | null;
@@ -1147,6 +1148,7 @@ const navigateToCreate = (): void => {
                                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">SKU</th>
                                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Categories</th>
                                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Quantity</th>
+                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Available</th>
                                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Price</th>
                                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Type</th>
                                         </tr>
@@ -1181,6 +1183,9 @@ const navigateToCreate = (): void => {
                                                 <span :class="['text-sm', item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold ? 'text-red-600 font-semibold' : 'text-gray-900']">
                                                     {{ item.quantity_on_hand }}
                                                 </span>
+                                            </td>
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                                                {{ item.available_quantity }}
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                                                 <template v-if="item.price !== null">${{ Number(item.price).toFixed(2) }}</template>
@@ -1233,11 +1238,17 @@ const navigateToCreate = (): void => {
                                     </div>
 
                                     <!-- Details Grid -->
-                                    <div class="grid grid-cols-3 gap-3 text-sm">
+                                    <div class="grid grid-cols-2 gap-3 text-sm">
                                         <div>
                                             <span class="text-gray-500 text-xs">Quantity</span>
                                             <p :class="['font-medium', item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold ? 'text-red-600 font-semibold' : 'text-gray-900']">
                                                 {{ item.quantity_on_hand }}
+                                            </p>
+                                        </div>
+                                        <div>
+                                            <span class="text-gray-500 text-xs">Available</span>
+                                            <p class="font-medium text-gray-900">
+                                                {{ item.available_quantity }}
                                             </p>
                                         </div>
                                         <div>
