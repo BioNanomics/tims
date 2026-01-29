@@ -210,6 +210,9 @@ const removeItem = (itemId: number) => {
 // Track which items are currently being updated
 const updatingItems = ref<Set<number>>(new Set());
 
+// Track temporary quantity values for each item (for input field)
+const tempQuantities = ref<Record<number, number>>({});
+
 // Update quantity for a shopping list item
 const updateQuantity = (itemId: number, newQuantity: number) => {
     if (newQuantity < 0) return;
@@ -226,6 +229,56 @@ const updateQuantity = (itemId: number, newQuantity: number) => {
             }
         }
     );
+};
+
+// Handle manual quantity input change
+const handleQuantityInput = (item: ShoppingListItem, event: Event) => {
+    const input = event.target as HTMLInputElement;
+    const value = parseInt(input.value);
+
+    if (isNaN(value) || value < 1) {
+        // Reset to current quantity if invalid
+        tempQuantities.value[item.id] = item.quantity;
+        input.value = item.quantity.toString();
+        return;
+    }
+
+    tempQuantities.value[item.id] = value;
+};
+
+// Save quantity when input loses focus or Enter is pressed
+const saveQuantity = (item: ShoppingListItem) => {
+    const newQuantity = tempQuantities.value[item.id];
+
+    if (newQuantity === undefined || newQuantity === item.quantity) {
+        // No change, reset temp value
+        delete tempQuantities.value[item.id];
+        return;
+    }
+
+    if (newQuantity < 1) {
+        // Confirm before removing
+        if (confirm('Setting quantity to 0 will remove this item from the shopping list. Continue?')) {
+            updateQuantity(item.id, 0);
+        }
+        delete tempQuantities.value[item.id];
+        return;
+    }
+
+    updateQuantity(item.id, newQuantity);
+    delete tempQuantities.value[item.id];
+};
+
+// Handle Enter key press on quantity input
+const handleQuantityKeydown = (item: ShoppingListItem, event: KeyboardEvent) => {
+    if (event.key === 'Enter') {
+        (event.target as HTMLInputElement).blur();
+    }
+};
+
+// Get display quantity (temp value if being edited, otherwise actual value)
+const getDisplayQuantity = (item: ShoppingListItem): number => {
+    return tempQuantities.value[item.id] ?? item.quantity;
 };
 
 // Increment quantity
@@ -483,7 +536,17 @@ const createOrderFromSelected = () => {
                                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4" />
                                                     </svg>
                                                 </button>
-                                                <span class="min-w-[2rem] text-center font-medium">{{ item.quantity }}</span>
+                                                <input
+                                                    type="number"
+                                                    :value="getDisplayQuantity(item)"
+                                                    @input="handleQuantityInput(item, $event)"
+                                                    @blur="saveQuantity(item)"
+                                                    @keydown="handleQuantityKeydown(item, $event)"
+                                                    :disabled="updatingItems.has(item.id)"
+                                                    min="1"
+                                                    class="w-16 h-11 text-center font-medium border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                                                    aria-label="Quantity"
+                                                />
                                                 <button
                                                     @click="incrementQuantity(item)"
                                                     :disabled="updatingItems.has(item.id)"
@@ -580,7 +643,17 @@ const createOrderFromSelected = () => {
                                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4" />
                                                 </svg>
                                             </button>
-                                            <span class="min-w-[2rem] text-center font-medium text-gray-900">{{ item.quantity }}</span>
+                                            <input
+                                                type="number"
+                                                :value="getDisplayQuantity(item)"
+                                                @input="handleQuantityInput(item, $event)"
+                                                @blur="saveQuantity(item)"
+                                                @keydown="handleQuantityKeydown(item, $event)"
+                                                :disabled="updatingItems.has(item.id)"
+                                                min="1"
+                                                class="w-16 h-11 text-center font-medium border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                                                aria-label="Quantity"
+                                            />
                                             <button
                                                 @click="incrementQuantity(item)"
                                                 :disabled="updatingItems.has(item.id)"
