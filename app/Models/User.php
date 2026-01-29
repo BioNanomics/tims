@@ -149,19 +149,39 @@ class User extends Authenticatable implements MustVerifyEmail
             return $location->pivot->role === 'admin';
         });
 
-        // Low stock alerts - requires inventory_manager+ role
+        // Low stock alerts (immediate) - requires inventory_manager+ role
         if ($hasInventoryManagerRole) {
-            $eligibleTypes[] = 'low_stock';
+            $eligibleTypes[] = 'low_stock_immediate';
         }
 
-        // Transfer requests - requires admin role
-        if ($hasAdminRole) {
+        // Low stock summary (weekly) - requires inventory_manager+ role
+        if ($hasInventoryManagerRole) {
+            $eligibleTypes[] = 'low_stock_summary';
+        }
+
+        // Transfer requests - requires inventory_manager+ role
+        if ($hasInventoryManagerRole) {
             $eligibleTypes[] = 'transfer_request';
+        }
+
+        // Transfer approved - requires inventory_manager+ role
+        if ($hasInventoryManagerRole) {
+            $eligibleTypes[] = 'transfer_approved';
+        }
+
+        // Transfer rejected - requires inventory_manager+ role
+        if ($hasInventoryManagerRole) {
+            $eligibleTypes[] = 'transfer_rejected';
         }
 
         // Checkout overdue - all users can receive notifications about their own overdue checkouts
         // Inventory managers and admins also receive notifications about all overdue checkouts in their locations
         $eligibleTypes[] = 'checkout_overdue';
+
+        // Shopping list item ordered - all members can receive notifications about their shopping list items
+        if ($locations->isNotEmpty()) {
+            $eligibleTypes[] = 'shopping_list_item_ordered';
+        }
 
         // Access requests - requires admin role
         if ($hasAdminRole) {
@@ -173,8 +193,8 @@ class User extends Authenticatable implements MustVerifyEmail
             $eligibleTypes[] = 'trust_request';
         }
 
-        // Trust balance adjustments - requires admin role
-        if ($hasAdminRole) {
+        // Trust balance adjustments - requires inventory_manager+ role
+        if ($hasInventoryManagerRole) {
             $eligibleTypes[] = 'trust_balance_adjustment';
         }
 

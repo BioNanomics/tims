@@ -32,11 +32,11 @@ class LowStockNotification extends Notification implements ShouldQueue
     {
         $channels = [];
 
-        if (NotificationPreference::shouldNotify($notifiable, 'low_stock', $this->item->location, 'in_app')) {
+        if (NotificationPreference::shouldNotify($notifiable, 'low_stock_immediate', $this->item->location, 'in_app')) {
             $channels[] = 'database';
         }
 
-        if (NotificationPreference::shouldNotify($notifiable, 'low_stock', $this->item->location, 'email')) {
+        if (NotificationPreference::shouldNotify($notifiable, 'low_stock_immediate', $this->item->location, 'email')) {
             $channels[] = 'mail';
         }
 
@@ -65,7 +65,7 @@ class LowStockNotification extends Notification implements ShouldQueue
     public function toArray(object $notifiable): array
     {
         return [
-            'type' => 'low_stock',
+            'type' => 'low_stock_immediate',
             'title' => 'Low Stock Alert',
             'item_id' => $this->item->id,
             'item_name' => $this->item->name,

@@ -18,6 +18,7 @@ class PurchaseOrderItem extends Model
         'quantity_received',
         'unit_cost',
         'notes',
+        'shopping_list_item_id',
     ];
 
     protected $casts = [
@@ -40,6 +41,14 @@ class PurchaseOrderItem extends Model
     public function item(): BelongsTo
     {
         return $this->belongsTo(Item::class);
+    }
+
+    /**
+     * Get the associated shopping list item (if exists).
+     */
+    public function shoppingListItem(): BelongsTo
+    {
+        return $this->belongsTo(ShoppingListItem::class);
     }
 
     /**

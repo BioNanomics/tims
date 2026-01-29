@@ -2021,6 +2021,9 @@ class TransferController extends Controller
                 $transfer->update(['status' => 'approved']);
                 $transfer->refresh();
 
+                // Send approval notification to source location managers
+                $this->sendTransferApprovedNotification($transfer);
+
                 // If receipt is pre-configured, auto-complete the transfer
                 if ($transfer->hasReceiptConfiguration()) {
                     $this->autoCompleteWithConfiguration($transfer, $request->user());
@@ -2142,6 +2145,9 @@ class TransferController extends Controller
                 // Both trusted and ad-hoc transfers move to "approved" status
                 $transfer->update(['status' => 'approved']);
                 $transfer->refresh();
+
+                // Send approval notification to source location managers
+                $this->sendTransferApprovedNotification($transfer);
 
                 // If receipt is pre-configured, auto-complete the transfer
                 if ($transfer->hasReceiptConfiguration()) {
@@ -2267,6 +2273,9 @@ class TransferController extends Controller
                 // Move to "approved" status
                 $transfer->update(['status' => 'approved']);
                 $transfer->refresh();
+
+                // Send approval notification to source location managers
+                $this->sendTransferApprovedNotification($transfer);
 
                 // If receipt is pre-configured, auto-complete the transfer
                 if ($transfer->hasReceiptConfiguration()) {
@@ -2395,6 +2404,9 @@ class TransferController extends Controller
                 "Transfer rejected by {$location->name}",
                 ['transfer_id' => $transfer->id]
             );
+
+            // Send rejection notification to source location managers
+            $this->sendTransferRejectedNotification($transfer);
 
             DB::commit();
 
@@ -3611,6 +3623,9 @@ class TransferController extends Controller
 
                 $transfer->refresh();
 
+                // Send approval notification to source location managers
+                $this->sendTransferApprovedNotification($transfer);
+
                 // If receipt is pre-configured, auto-complete the transfer
                 if ($transfer->hasReceiptConfiguration()) {
                     $this->autoCompleteWithConfiguration($transfer, $request->user());
@@ -3701,6 +3716,76 @@ class TransferController extends Controller
                     'transfer_id' => $transfer->id,
                     'manager_id' => $manager->id,
                     'approval_type' => $approvalType,
+                    'error' => $e->getMessage(),
+                    'trace' => $e->getTraceAsString(),
+                ]);
+            }
+        }
+    }
+
+    /**
+     * Send transfer approved notification to source location managers.
+     */
+    private function sendTransferApprovedNotification(Transfer $transfer): void
+    {
+        // Notify source location managers (the requester)
+        if (!$transfer->source_location_id) {
+            return; // Can't notify if source location is not set
+        }
+
+        $location = Location::find($transfer->source_location_id);
+        if (!$location) {
+            return;
+        }
+
+        $managers = $location->users()
+            ->wherePivotIn('role', ['admin', 'inventory_manager'])
+            ->get();
+
+        // Send notification to each manager
+        foreach ($managers as $manager) {
+            try {
+                $manager->notify(new \App\Notifications\TransferApprovedNotification($transfer));
+            } catch (\Throwable $e) {
+                // Log the error but continue sending to other managers
+                \Log::channel('notifications')->error('Failed to send transfer approved notification', [
+                    'transfer_id' => $transfer->id,
+                    'manager_id' => $manager->id,
+                    'error' => $e->getMessage(),
+                    'trace' => $e->getTraceAsString(),
+                ]);
+            }
+        }
+    }
+
+    /**
+     * Send transfer rejected notification to source location managers.
+     */
+    private function sendTransferRejectedNotification(Transfer $transfer): void
+    {
+        // Notify source location managers (the requester)
+        if (!$transfer->source_location_id) {
+            return; // Can't notify if source location is not set
+        }
+
+        $location = Location::find($transfer->source_location_id);
+        if (!$location) {
+            return;
+        }
+
+        $managers = $location->users()
+            ->wherePivotIn('role', ['admin', 'inventory_manager'])
+            ->get();
+
+        // Send notification to each manager
+        foreach ($managers as $manager) {
+            try {
+                $manager->notify(new \App\Notifications\TransferRejectedNotification($transfer));
+            } catch (\Throwable $e) {
+                // Log the error but continue sending to other managers
+                \Log::channel('notifications')->error('Failed to send transfer rejected notification', [
+                    'transfer_id' => $transfer->id,
+                    'manager_id' => $manager->id,
                     'error' => $e->getMessage(),
                     'trace' => $e->getTraceAsString(),
                 ]);

@@ -2950,6 +2950,128 @@ class TransferTest extends TestCase
         \Illuminate\Support\Facades\Notification::assertNothingSent();
     }
 
+    public function test_transfer_approved_notification_sent_when_transfer_approved(): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+
+        $userA = User::factory()->create();
+        $managerA = User::factory()->create();
+        $userB = User::factory()->create();
+
+        // Both locations require approval for dual approval workflow
+        $locationA = Location::factory()->create(['require_transfer_approval' => true]);
+        $locationB = Location::factory()->create(['require_transfer_approval' => true]);
+
+        $locationA->addUser($userA, 'member');
+        $locationA->addUser($managerA, 'inventory_manager');
+        $locationB->addUser($userB, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item = $locationA->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Create transfer from A to B (sender-initiated)
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'pending',
+            'quantity_requested' => 5,
+            'requested_by_user_id' => $userA->id,
+            'is_trusted_transfer' => true,
+            'sender_approved_at' => now(),
+            'sender_approved_by_user_id' => $userA->id,
+        ]);
+
+        \App\Models\TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 5,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Clear any notifications from setup
+        \Illuminate\Support\Facades\Notification::fake();
+
+        // Receiver approves - this should trigger transfer approved notification
+        $response = $this->actingAs($userB)->post(route('locations.transfers.receiver-approve', [$locationB, $transfer]));
+
+        $response->assertRedirect();
+
+        // Verify transfer is now approved
+        $transfer->refresh();
+        $this->assertEquals('approved', $transfer->status);
+
+        // Verify TransferApprovedNotification was sent to source location managers
+        \Illuminate\Support\Facades\Notification::assertSentTo(
+            $managerA,
+            \App\Notifications\TransferApprovedNotification::class
+        );
+    }
+
+    public function test_transfer_rejected_notification_sent_when_transfer_rejected(): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+
+        $adminA = User::factory()->create();
+        $managerA = User::factory()->create();
+        $userB = User::factory()->create();
+
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+
+        $locationA->addUser($adminA, 'admin');
+        $locationA->addUser($managerA, 'inventory_manager');
+        $locationB->addUser($userB, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item = $locationA->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Create transfer from A to B
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'pending',
+            'quantity_requested' => 5,
+            'requested_by_user_id' => $userB->id,
+        ]);
+
+        \App\Models\TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 5,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Clear any notifications from setup
+        \Illuminate\Support\Facades\Notification::fake();
+
+        // Source location (A) admin rejects the transfer
+        $response = $this->actingAs($adminA)->post(route('locations.transfers.reject', [$locationA, $transfer]), [
+            'notes' => 'Not available',
+        ]);
+
+        $response->assertRedirect();
+
+        // Verify transfer is now rejected
+        $transfer->refresh();
+        $this->assertEquals('rejected', $transfer->status);
+
+        // Verify TransferRejectedNotification was sent to source location managers
+        \Illuminate\Support\Facades\Notification::assertSentTo(
+            $managerA,
+            \App\Notifications\TransferRejectedNotification::class
+        );
+    }
+
     /**
      * Test that transfer approval validates quantity inside transaction.
      * This tests Issue 1.2 fix: Transaction boundary in transfer approval.

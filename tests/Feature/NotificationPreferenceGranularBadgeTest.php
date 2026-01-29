@@ -22,7 +22,7 @@ class NotificationPreferenceGranularBadgeTest extends TestCase
         NotificationPreference::create([
             'user_id' => $user->id,
             'location_id' => null,
-            'notification_type' => 'low_stock',
+            'notification_type' => 'low_stock_immediate',
             'email_enabled' => true,
             'in_app_enabled' => true,
         ]);
@@ -31,7 +31,7 @@ class NotificationPreferenceGranularBadgeTest extends TestCase
         NotificationPreference::create([
             'user_id' => $user->id,
             'location_id' => $location->id,
-            'notification_type' => 'low_stock',
+            'notification_type' => 'low_stock_immediate',
             'email_enabled' => false,
             'in_app_enabled' => true,
         ]);
@@ -45,7 +45,7 @@ class NotificationPreferenceGranularBadgeTest extends TestCase
         $props = $response->viewData('page')['props'];
         $notifications = $props['availableNotifications'];
 
-        $lowStock = collect($notifications)->firstWhere('type', 'low_stock');
+        $lowStock = collect($notifications)->firstWhere('type', 'low_stock_immediate');
 
         $this->assertNotNull($lowStock);
         $this->assertTrue($lowStock['has_email_override'], 'Email should have override badge');
@@ -64,7 +64,7 @@ class NotificationPreferenceGranularBadgeTest extends TestCase
         NotificationPreference::create([
             'user_id' => $user->id,
             'location_id' => null,
-            'notification_type' => 'low_stock',
+            'notification_type' => 'low_stock_immediate',
             'email_enabled' => true,
             'in_app_enabled' => true,
         ]);
@@ -73,7 +73,7 @@ class NotificationPreferenceGranularBadgeTest extends TestCase
         NotificationPreference::create([
             'user_id' => $user->id,
             'location_id' => $location->id,
-            'notification_type' => 'low_stock',
+            'notification_type' => 'low_stock_immediate',
             'email_enabled' => true,
             'in_app_enabled' => false,
         ]);
@@ -87,7 +87,7 @@ class NotificationPreferenceGranularBadgeTest extends TestCase
         $props = $response->viewData('page')['props'];
         $notifications = $props['availableNotifications'];
 
-        $lowStock = collect($notifications)->firstWhere('type', 'low_stock');
+        $lowStock = collect($notifications)->firstWhere('type', 'low_stock_immediate');
 
         $this->assertNotNull($lowStock);
         $this->assertFalse($lowStock['has_email_override'], 'Email should NOT have override badge');
@@ -106,7 +106,7 @@ class NotificationPreferenceGranularBadgeTest extends TestCase
         NotificationPreference::create([
             'user_id' => $user->id,
             'location_id' => null,
-            'notification_type' => 'low_stock',
+            'notification_type' => 'low_stock_immediate',
             'email_enabled' => true,
             'in_app_enabled' => true,
         ]);
@@ -115,7 +115,7 @@ class NotificationPreferenceGranularBadgeTest extends TestCase
         NotificationPreference::create([
             'user_id' => $user->id,
             'location_id' => $location->id,
-            'notification_type' => 'low_stock',
+            'notification_type' => 'low_stock_immediate',
             'email_enabled' => false,
             'in_app_enabled' => false,
         ]);
@@ -129,7 +129,7 @@ class NotificationPreferenceGranularBadgeTest extends TestCase
         $props = $response->viewData('page')['props'];
         $notifications = $props['availableNotifications'];
 
-        $lowStock = collect($notifications)->firstWhere('type', 'low_stock');
+        $lowStock = collect($notifications)->firstWhere('type', 'low_stock_immediate');
 
         $this->assertNotNull($lowStock);
         $this->assertTrue($lowStock['has_email_override'], 'Email should have override badge');
@@ -155,7 +155,7 @@ class NotificationPreferenceGranularBadgeTest extends TestCase
         $props = $response->viewData('page')['props'];
         $notifications = $props['availableNotifications'];
 
-        $lowStock = collect($notifications)->firstWhere('type', 'low_stock');
+        $lowStock = collect($notifications)->firstWhere('type', 'low_stock_immediate');
 
         $this->assertNotNull($lowStock);
         $this->assertFalse($lowStock['has_email_override'] ?? false, 'Email should NOT have override badge');
@@ -174,19 +174,27 @@ class NotificationPreferenceGranularBadgeTest extends TestCase
         ]));
 
         $props = $response->viewData('page')['props'];
-        $lowStock = collect($props['availableNotifications'])->firstWhere('type', 'low_stock');
+        $lowStock = collect($props['availableNotifications'])->firstWhere('type', 'low_stock_immediate');
         $this->assertFalse($lowStock['has_email_override'] ?? false, 'Should not have override initially');
 
-        // Update preferences to disable email for low_stock
+        // Update preferences to disable email for low_stock_immediate
         $response = $this->actingAs($user)->patch(route('notification-preferences.update'), [
             'location_id' => $location->id,
             'preferences' => [
-                'low_stock_email' => false,
-                'low_stock_app' => true,
+                'low_stock_immediate_email' => false,
+                'low_stock_immediate_app' => true,
+                'low_stock_summary_email' => true,
+                'low_stock_summary_app' => true,
                 'transfer_request_email' => true,
                 'transfer_request_app' => true,
+                'transfer_approved_email' => true,
+                'transfer_approved_app' => true,
+                'transfer_rejected_email' => true,
+                'transfer_rejected_app' => true,
                 'checkout_overdue_email' => true,
                 'checkout_overdue_app' => true,
+                'shopping_list_item_ordered_email' => true,
+                'shopping_list_item_ordered_app' => true,
                 'access_request_email' => true,
                 'access_request_app' => true,
                 'trust_request_email' => true,
@@ -204,7 +212,7 @@ class NotificationPreferenceGranularBadgeTest extends TestCase
         ]));
 
         $props = $response->viewData('page')['props'];
-        $lowStock = collect($props['availableNotifications'])->firstWhere('type', 'low_stock');
+        $lowStock = collect($props['availableNotifications'])->firstWhere('type', 'low_stock_immediate');
 
         $this->assertTrue($lowStock['has_email_override'], 'Email should have override badge after update');
         $this->assertFalse($lowStock['has_in_app_override'], 'In-app should NOT have override badge');

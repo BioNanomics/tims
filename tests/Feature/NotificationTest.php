@@ -203,7 +203,7 @@ class NotificationTest extends TestCase
         $preference = NotificationPreference::create([
             'user_id' => $user->id,
             'location_id' => $location->id,
-            'notification_type' => 'low_stock',
+            'notification_type' => 'low_stock_immediate',
             'email_enabled' => false,
             'in_app_enabled' => true,
         ]);
@@ -211,7 +211,7 @@ class NotificationTest extends TestCase
         $this->assertDatabaseHas('notification_preferences', [
             'user_id' => $user->id,
             'location_id' => $location->id,
-            'notification_type' => 'low_stock',
+            'notification_type' => 'low_stock_immediate',
             'email_enabled' => false,
             'in_app_enabled' => true,
         ]);
@@ -226,17 +226,17 @@ class NotificationTest extends TestCase
         NotificationPreference::create([
             'user_id' => $user->id,
             'location_id' => $location->id,
-            'notification_type' => 'low_stock',
+            'notification_type' => 'low_stock_immediate',
             'email_enabled' => false,
             'in_app_enabled' => true,
         ]);
 
         $this->assertFalse(
-            NotificationPreference::shouldNotify($user, 'low_stock', $location, 'email')
+            NotificationPreference::shouldNotify($user, 'low_stock_immediate', $location, 'email')
         );
 
         $this->assertTrue(
-            NotificationPreference::shouldNotify($user, 'low_stock', $location, 'in_app')
+            NotificationPreference::shouldNotify($user, 'low_stock_immediate', $location, 'in_app')
         );
     }
 
@@ -247,11 +247,11 @@ class NotificationTest extends TestCase
 
         // No preference set, should default to enabled
         $this->assertTrue(
-            NotificationPreference::shouldNotify($user, 'low_stock', $location, 'email')
+            NotificationPreference::shouldNotify($user, 'low_stock_immediate', $location, 'email')
         );
 
         $this->assertTrue(
-            NotificationPreference::shouldNotify($user, 'low_stock', $location, 'in_app')
+            NotificationPreference::shouldNotify($user, 'low_stock_immediate', $location, 'in_app')
         );
     }
 
@@ -302,18 +302,18 @@ class NotificationTest extends TestCase
         NotificationPreference::create([
             'user_id' => $user->id,
             'location_id' => null,
-            'notification_type' => 'low_stock',
+            'notification_type' => 'low_stock_immediate',
             'email_enabled' => false,
             'in_app_enabled' => true,
         ]);
 
         // No location-specific preference, should fall back to global
         $this->assertFalse(
-            NotificationPreference::shouldNotify($user, 'low_stock', $location, 'email')
+            NotificationPreference::shouldNotify($user, 'low_stock_immediate', $location, 'email')
         );
 
         $this->assertTrue(
-            NotificationPreference::shouldNotify($user, 'low_stock', $location, 'in_app')
+            NotificationPreference::shouldNotify($user, 'low_stock_immediate', $location, 'in_app')
         );
     }
 
@@ -390,15 +390,39 @@ class NotificationTest extends TestCase
 
         $eligibleTypes = $member->getEligibleNotificationTypes();
 
-        // Member should only be eligible for overdue checkout notifications
-        $this->assertCount(1, $eligibleTypes);
+        // Member should be eligible for checkout_overdue and shopping_list_item_ordered notifications
+        $this->assertCount(2, $eligibleTypes);
         $this->assertContains('checkout_overdue', $eligibleTypes);
+        $this->assertContains('shopping_list_item_ordered', $eligibleTypes);
 
         // Member should NOT be eligible for other notification types
-        $this->assertNotContains('low_stock', $eligibleTypes);
+        $this->assertNotContains('low_stock_immediate', $eligibleTypes);
+        $this->assertNotContains('low_stock_summary', $eligibleTypes);
         $this->assertNotContains('transfer_request', $eligibleTypes);
         $this->assertNotContains('access_request', $eligibleTypes);
         $this->assertNotContains('trust_request', $eligibleTypes);
         $this->assertNotContains('trust_balance_adjustment', $eligibleTypes);
+    }
+
+    public function test_inventory_manager_eligible_for_transfer_requests()
+    {
+        $inventoryManager = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->users()->attach($inventoryManager->id, ['role' => 'inventory_manager']);
+
+        $eligibleTypes = $inventoryManager->getEligibleNotificationTypes();
+
+        // Inventory manager should be eligible for low_stock_immediate, low_stock_summary, transfer_request, transfer_approved, transfer_rejected, trust_balance_adjustment, and checkout_overdue
+        $this->assertContains('low_stock_immediate', $eligibleTypes);
+        $this->assertContains('low_stock_summary', $eligibleTypes);
+        $this->assertContains('transfer_request', $eligibleTypes);
+        $this->assertContains('transfer_approved', $eligibleTypes);
+        $this->assertContains('transfer_rejected', $eligibleTypes);
+        $this->assertContains('trust_balance_adjustment', $eligibleTypes);
+        $this->assertContains('checkout_overdue', $eligibleTypes);
+
+        // Inventory manager should NOT be eligible for admin-only notifications
+        $this->assertNotContains('access_request', $eligibleTypes);
+        $this->assertNotContains('trust_request', $eligibleTypes);
     }
 }

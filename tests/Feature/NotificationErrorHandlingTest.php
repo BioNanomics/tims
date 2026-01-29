@@ -139,15 +139,15 @@ class NotificationErrorHandlingTest extends TestCase
         ]);
 
         $notification = new LowStockNotification($item);
-        
+
         // Use reflection to test protected method
         $reflection = new \ReflectionClass($notification);
         $method = $reflection->getMethod('getNotificationType');
         $method->setAccessible(true);
-        
+
         $type = $method->invoke($notification);
 
-        $this->assertEquals('low_stock', $type);
+        $this->assertEquals('low_stock_immediate', $type);
     }
 }
 

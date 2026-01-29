@@ -17,9 +17,13 @@ class NotificationPreferenceController extends Controller
     private function getNotificationTypeMetadata(): array
     {
         return [
-            'low_stock' => [
-                'label' => 'Low Stock Alerts',
-                'description' => 'Notifications when items fall below restock threshold',
+            'low_stock_immediate' => [
+                'label' => 'Low Stock Alerts (Immediate)',
+                'description' => 'Real-time notifications when items first fall below restock threshold',
+            ],
+            'low_stock_summary' => [
+                'label' => 'Low Stock Summary (Weekly)',
+                'description' => 'Weekly summary of all items below restock threshold (sent Mondays at 8:00 AM)',
             ],
             'transfer_request' => [
                 'label' => 'Transfer Requests',
@@ -44,6 +48,10 @@ class NotificationPreferenceController extends Controller
             'global_vendor_approval' => [
                 'label' => 'Global Vendor Approvals',
                 'description' => 'Notifications for global vendor approval requests (System Admins only)',
+            ],
+            'shopping_list_item_ordered' => [
+                'label' => 'Shopping List Items Ordered',
+                'description' => 'Notifications when your shopping list items are added to a purchase order',
             ],
         ];
     }

@@ -7,7 +7,9 @@ use App\Models\ItemHistory;
 use App\Models\Location;
 use App\Models\PurchaseOrder;
 use App\Models\ShoppingListItem;
+use App\Models\User;
 use App\Models\Vendor;
+use App\Notifications\ShoppingListItemOrderedNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -130,7 +132,37 @@ class PurchaseOrderController extends Controller
             'shopping_list_item_ids.*' => 'exists:shopping_list_items,id',
         ]);
 
-        DB::transaction(function () use ($validated, $location, $request) {
+        DB::transaction(function () use ($validated, $location, $request, &$order) {
+            // Fetch shopping list items BEFORE deletion to get added_by users for notifications
+            $shoppingListItemsByUser = [];
+            $shoppingListItemsMap = [];
+
+            if (!empty($validated['shopping_list_item_ids'])) {
+                $shoppingListItems = ShoppingListItem::whereIn('id', $validated['shopping_list_item_ids'])
+                    ->where('location_id', $location->id)
+                    ->with('addedBy')
+                    ->get();
+
+                // Create a map of shopping list item ID to the item data
+                foreach ($shoppingListItems as $slItem) {
+                    $shoppingListItemsMap[$slItem->id] = $slItem;
+                }
+
+                // Group items by user for notifications
+                foreach ($shoppingListItems as $slItem) {
+                    if ($slItem->added_by) {
+                        if (!isset($shoppingListItemsByUser[$slItem->added_by])) {
+                            $shoppingListItemsByUser[$slItem->added_by] = [];
+                        }
+                        $shoppingListItemsByUser[$slItem->added_by][] = [
+                            'shopping_list_item_id' => $slItem->id,
+                            'name' => $slItem->item_name,
+                            'quantity' => $slItem->quantity,
+                        ];
+                    }
+                }
+            }
+
             // Handle file upload if provided
             $confirmationFilePath = null;
             if ($request->hasFile('confirmation_file')) {
@@ -164,15 +196,43 @@ class PurchaseOrderController extends Controller
                 $order->update(['confirmation_file_path' => $finalPath]);
             }
 
-            // Create order items
-            foreach ($validated['items'] as $itemData) {
+            // Create order items and track shopping_list_item_id
+            foreach ($validated['items'] as $index => $itemData) {
+                // Try to find matching shopping list item by comparing item details
+                $shoppingListItemId = null;
+
+                // If we have shopping list items, try to match this item to a shopping list item
+                if (!empty($shoppingListItemsMap)) {
+                    foreach ($shoppingListItemsMap as $slId => $slItem) {
+                        // Match by item_name and quantity (or item_id if available)
+                        $itemIdMatch = isset($itemData['item_id']) && $slItem->item_id == $itemData['item_id'];
+                        $nameMatch = $slItem->item_name === $itemData['item_name'];
+
+                        if ($itemIdMatch || $nameMatch) {
+                            $shoppingListItemId = $slId;
+                            // Remove from map so we don't match it again
+                            unset($shoppingListItemsMap[$slId]);
+                            break;
+                        }
+                    }
+                }
+
                 $order->items()->create([
                     'item_id' => $itemData['item_id'] ?? null,
                     'item_name' => $itemData['item_name'],
                     'quantity_ordered' => $itemData['quantity_ordered'],
                     'unit_cost' => $itemData['unit_cost'] ?? null,
                     'notes' => $itemData['notes'] ?? null,
+                    'shopping_list_item_id' => $shoppingListItemId,
                 ]);
+            }
+
+            // Send notifications to users whose shopping list items were ordered
+            foreach ($shoppingListItemsByUser as $userId => $items) {
+                $user = User::find($userId);
+                if ($user) {
+                    $user->notify(new ShoppingListItemOrderedNotification($order, $items));
+                }
             }
 
             // Delete shopping list items if provided

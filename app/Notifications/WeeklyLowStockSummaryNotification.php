@@ -59,11 +59,11 @@ class WeeklyLowStockSummaryNotification extends Notification implements ShouldQu
         $location = $this->getLocation();
         $channels = [];
 
-        if (NotificationPreference::shouldNotify($notifiable, 'low_stock', $location, 'in_app')) {
+        if (NotificationPreference::shouldNotify($notifiable, 'low_stock_summary', $location, 'in_app')) {
             $channels[] = 'database';
         }
 
-        if (NotificationPreference::shouldNotify($notifiable, 'low_stock', $location, 'email')) {
+        if (NotificationPreference::shouldNotify($notifiable, 'low_stock_summary', $location, 'email')) {
             $channels[] = 'mail';
         }
 
