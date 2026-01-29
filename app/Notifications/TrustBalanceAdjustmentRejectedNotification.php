@@ -31,7 +31,10 @@ class TrustBalanceAdjustmentRejectedNotification extends Notification implements
     public function via(object $notifiable): array
     {
         $channels = [];
-        $requestingLocation = $this->request->requestedByLocation;
+
+        // Explicitly load the requesting location to ensure it's available when queued
+        $requestingLocation = $this->request->requestedByLocation
+            ?? \App\Models\Location::find($this->request->requested_by_location_id);
 
         if (NotificationPreference::shouldNotify($notifiable, 'trust_balance_adjustment', $requestingLocation, 'in_app')) {
             $channels[] = 'database';

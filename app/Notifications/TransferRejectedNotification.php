@@ -32,11 +32,14 @@ class TransferRejectedNotification extends Notification implements ShouldQueue
     {
         $channels = [];
 
-        if (NotificationPreference::shouldNotify($notifiable, 'transfer_rejected', $this->transfer->sourceLocation, 'in_app')) {
+        // Explicitly load the source location to ensure it's available when queued
+        $location = $this->transfer->sourceLocation ?? \App\Models\Location::find($this->transfer->source_location_id);
+
+        if (NotificationPreference::shouldNotify($notifiable, 'transfer_rejected', $location, 'in_app')) {
             $channels[] = 'database';
         }
 
-        if (NotificationPreference::shouldNotify($notifiable, 'transfer_rejected', $this->transfer->sourceLocation, 'email')) {
+        if (NotificationPreference::shouldNotify($notifiable, 'transfer_rejected', $location, 'email')) {
             $channels[] = 'mail';
         }
 

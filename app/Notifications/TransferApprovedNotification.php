@@ -32,11 +32,16 @@ class TransferApprovedNotification extends Notification implements ShouldQueue
     {
         $channels = [];
 
-        if (NotificationPreference::shouldNotify($notifiable, 'transfer_approved', $this->transfer->sourceLocation, 'in_app')) {
+        // Explicitly load the source location to ensure it's available
+        // This is critical because the notification is queued and the relationship
+        // may not be loaded when the queue worker processes it
+        $location = $this->transfer->sourceLocation ?? \App\Models\Location::find($this->transfer->source_location_id);
+
+        if (NotificationPreference::shouldNotify($notifiable, 'transfer_approved', $location, 'in_app')) {
             $channels[] = 'database';
         }
 
-        if (NotificationPreference::shouldNotify($notifiable, 'transfer_approved', $this->transfer->sourceLocation, 'email')) {
+        if (NotificationPreference::shouldNotify($notifiable, 'transfer_approved', $location, 'email')) {
             $channels[] = 'mail';
         }
 

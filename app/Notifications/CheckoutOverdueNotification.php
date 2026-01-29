@@ -32,11 +32,16 @@ class CheckoutOverdueNotification extends Notification implements ShouldQueue
     {
         $channels = [];
 
-        if (NotificationPreference::shouldNotify($notifiable, 'checkout_overdue', $this->checkout->item->location, 'in_app')) {
+        // Handle nested relationship: checkout->item->location
+        // Explicitly load to ensure it's available when queued
+        $item = $this->checkout->item ?? \App\Models\Item::find($this->checkout->item_id);
+        $location = $item?->location ?? \App\Models\Location::find($item?->location_id);
+
+        if (NotificationPreference::shouldNotify($notifiable, 'checkout_overdue', $location, 'in_app')) {
             $channels[] = 'database';
         }
 
-        if (NotificationPreference::shouldNotify($notifiable, 'checkout_overdue', $this->checkout->item->location, 'email')) {
+        if (NotificationPreference::shouldNotify($notifiable, 'checkout_overdue', $location, 'email')) {
             $channels[] = 'mail';
         }
 

@@ -34,7 +34,8 @@ class UrgentShoppingListItemNotification extends Notification implements ShouldQ
      */
     public function via(object $notifiable): array
     {
-        $location = $this->shoppingListItem->location;
+        // Explicitly load the location to ensure it's available when queued
+        $location = $this->shoppingListItem->location ?? \App\Models\Location::find($this->shoppingListItem->location_id);
         $channels = [];
 
         if (NotificationPreference::shouldNotify($notifiable, 'shopping_list_urgent', $location, 'in_app')) {

@@ -32,11 +32,14 @@ class AccessRequestNotification extends Notification implements ShouldQueue
     {
         $channels = [];
 
-        if (NotificationPreference::shouldNotify($notifiable, 'access_request', $this->accessRequest->location, 'in_app')) {
+        // Explicitly load the location to ensure it's available when queued
+        $location = $this->accessRequest->location ?? \App\Models\Location::find($this->accessRequest->location_id);
+
+        if (NotificationPreference::shouldNotify($notifiable, 'access_request', $location, 'in_app')) {
             $channels[] = 'database';
         }
 
-        if (NotificationPreference::shouldNotify($notifiable, 'access_request', $this->accessRequest->location, 'email')) {
+        if (NotificationPreference::shouldNotify($notifiable, 'access_request', $location, 'email')) {
             $channels[] = 'mail';
         }
 

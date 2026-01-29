@@ -37,11 +37,14 @@ class ShoppingListItemOrderedNotification extends Notification implements Should
     {
         $channels = [];
 
-        if (NotificationPreference::shouldNotify($notifiable, 'shopping_list_item_ordered', $this->purchaseOrder->location, 'in_app')) {
+        // Explicitly load the location to ensure it's available when queued
+        $location = $this->purchaseOrder->location ?? \App\Models\Location::find($this->purchaseOrder->location_id);
+
+        if (NotificationPreference::shouldNotify($notifiable, 'shopping_list_item_ordered', $location, 'in_app')) {
             $channels[] = 'database';
         }
 
-        if (NotificationPreference::shouldNotify($notifiable, 'shopping_list_item_ordered', $this->purchaseOrder->location, 'email')) {
+        if (NotificationPreference::shouldNotify($notifiable, 'shopping_list_item_ordered', $location, 'email')) {
             $channels[] = 'mail';
         }
 

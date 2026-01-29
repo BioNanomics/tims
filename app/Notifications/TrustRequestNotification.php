@@ -30,18 +30,26 @@ class TrustRequestNotification extends Notification implements ShouldQueue
      */
     public function via(object $notifiable): array
     {
+        // Explicitly load the requested location to ensure it's available when queued
+        $requestedLocation = $this->trustRelationship->requestedLocation
+            ?? \App\Models\Location::find($this->trustRelationship->requested_location_id);
+
+        // Also check requester location to ensure it exists
+        $requesterLocation = $this->trustRelationship->requesterLocation
+            ?? \App\Models\Location::find($this->trustRelationship->requester_location_id);
+
         // If either location has been deleted, don't send notification
-        if (!$this->trustRelationship->requestedLocation || !$this->trustRelationship->requesterLocation) {
+        if (!$requestedLocation || !$requesterLocation) {
             return [];
         }
 
         $channels = [];
 
-        if (NotificationPreference::shouldNotify($notifiable, 'trust_request', $this->trustRelationship->requestedLocation, 'in_app')) {
+        if (NotificationPreference::shouldNotify($notifiable, 'trust_request', $requestedLocation, 'in_app')) {
             $channels[] = 'database';
         }
 
-        if (NotificationPreference::shouldNotify($notifiable, 'trust_request', $this->trustRelationship->requestedLocation, 'email')) {
+        if (NotificationPreference::shouldNotify($notifiable, 'trust_request', $requestedLocation, 'email')) {
             $channels[] = 'mail';
         }
 

@@ -32,11 +32,14 @@ class LowStockNotification extends Notification implements ShouldQueue
     {
         $channels = [];
 
-        if (NotificationPreference::shouldNotify($notifiable, 'low_stock_immediate', $this->item->location, 'in_app')) {
+        // Explicitly load the location to ensure it's available when queued
+        $location = $this->item->location ?? \App\Models\Location::find($this->item->location_id);
+
+        if (NotificationPreference::shouldNotify($notifiable, 'low_stock_immediate', $location, 'in_app')) {
             $channels[] = 'database';
         }
 
-        if (NotificationPreference::shouldNotify($notifiable, 'low_stock_immediate', $this->item->location, 'email')) {
+        if (NotificationPreference::shouldNotify($notifiable, 'low_stock_immediate', $location, 'email')) {
             $channels[] = 'mail';
         }
 

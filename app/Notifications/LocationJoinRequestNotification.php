@@ -32,11 +32,14 @@ class LocationJoinRequestNotification extends Notification implements ShouldQueu
     {
         $channels = [];
 
-        if (NotificationPreference::shouldNotify($notifiable, 'join_request', $this->pendingJoin->location, 'in_app')) {
+        // Explicitly load the location to ensure it's available when queued
+        $location = $this->pendingJoin->location ?? \App\Models\Location::find($this->pendingJoin->location_id);
+
+        if (NotificationPreference::shouldNotify($notifiable, 'join_request', $location, 'in_app')) {
             $channels[] = 'database';
         }
 
-        if (NotificationPreference::shouldNotify($notifiable, 'join_request', $this->pendingJoin->location, 'email')) {
+        if (NotificationPreference::shouldNotify($notifiable, 'join_request', $location, 'email')) {
             $channels[] = 'mail';
         }
 

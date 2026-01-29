@@ -31,7 +31,20 @@ class TrustBalanceAdjustmentRequestNotification extends Notification implements 
     public function via(object $notifiable): array
     {
         $channels = [];
-        $counterpartyLocation = $this->request->getCounterpartyLocation();
+
+        // Explicitly load the trust relationship and locations to ensure they're available when queued
+        $relationship = $this->request->trustRelationship ?? \App\Models\TrustRelationship::find($this->request->trust_relationship_id);
+
+        if (!$relationship) {
+            return [];
+        }
+
+        // Determine counterparty location based on who requested the adjustment
+        if ($this->request->requested_by_location_id === $relationship->requester_location_id) {
+            $counterpartyLocation = $relationship->requestedLocation ?? \App\Models\Location::find($relationship->requested_location_id);
+        } else {
+            $counterpartyLocation = $relationship->requesterLocation ?? \App\Models\Location::find($relationship->requester_location_id);
+        }
 
         if (NotificationPreference::shouldNotify($notifiable, 'trust_balance_adjustment', $counterpartyLocation, 'in_app')) {
             $channels[] = 'database';

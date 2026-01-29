@@ -38,11 +38,14 @@ class PurchaseOrderItemsReceivedNotification extends Notification implements Sho
     {
         $channels = [];
 
-        if (NotificationPreference::shouldNotify($notifiable, 'purchase_order_items_received', $this->purchaseOrder->location, 'in_app')) {
+        // Explicitly load the location to ensure it's available when queued
+        $location = $this->purchaseOrder->location ?? \App\Models\Location::find($this->purchaseOrder->location_id);
+
+        if (NotificationPreference::shouldNotify($notifiable, 'purchase_order_items_received', $location, 'in_app')) {
             $channels[] = 'database';
         }
 
-        if (NotificationPreference::shouldNotify($notifiable, 'purchase_order_items_received', $this->purchaseOrder->location, 'email')) {
+        if (NotificationPreference::shouldNotify($notifiable, 'purchase_order_items_received', $location, 'email')) {
             $channels[] = 'mail';
         }
 

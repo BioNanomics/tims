@@ -38,9 +38,12 @@ class TransferRequestNotification extends Notification implements ShouldQueue
         $channels = [];
 
         // Determine which location to use for preference checking
-        $location = $this->approvalType === 'sender'
-            ? $this->transfer->sourceLocation
-            : $this->transfer->destinationLocation;
+        // Explicitly load the location to ensure it's available when queued
+        if ($this->approvalType === 'sender') {
+            $location = $this->transfer->sourceLocation ?? \App\Models\Location::find($this->transfer->source_location_id);
+        } else {
+            $location = $this->transfer->destinationLocation ?? \App\Models\Location::find($this->transfer->destination_location_id);
+        }
 
         if (NotificationPreference::shouldNotify($notifiable, 'transfer_request', $location, 'in_app')) {
             $channels[] = 'database';
