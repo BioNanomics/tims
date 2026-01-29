@@ -336,7 +336,7 @@ class TrustRelationshipController extends Controller
 
         // Get transaction history (paginated)
         $transactions = $trustRelationship->transactions()
-            ->with(['performedBy', 'performedByLocation'])
+            ->with(['performedBy', 'performedByLocation', 'transfer'])
             ->latest()
             ->paginate(20);
 

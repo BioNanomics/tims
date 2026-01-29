@@ -99,12 +99,76 @@ class TransferController extends Controller
             }
         }
 
+        // Filter by partner location
+        if ($request->filled('partner_location')) {
+            $partnerLocationId = $request->input('partner_location');
+            $query->where(function ($q) use ($location, $partnerLocationId) {
+                $q->where(function ($subQ) use ($location, $partnerLocationId) {
+                    // Outgoing: partner is destination
+                    $subQ->where('source_location_id', $location->id)
+                         ->where('destination_location_id', $partnerLocationId);
+                })->orWhere(function ($subQ) use ($location, $partnerLocationId) {
+                    // Incoming: partner is source
+                    $subQ->where('destination_location_id', $location->id)
+                         ->where('source_location_id', $partnerLocationId);
+                });
+            });
+        }
+
         $transfers = $query->orderBy('created_at', 'desc')->paginate(20);
+
+        // Get all unique partner locations for filter dropdown
+        $partnerLocations = Location::query()
+            ->whereIn('id', function ($query) use ($location) {
+                $query->select('source_location_id')
+                    ->from('transfers')
+                    ->where('destination_location_id', $location->id)
+                    ->union(
+                        \DB::table('transfers')
+                            ->select('destination_location_id')
+                            ->where('source_location_id', $location->id)
+                    );
+            })
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
+        // Get available filter options (only show options that have data)
+        $baseQuery = Transfer::query()
+            ->where(function ($q) use ($location) {
+                $q->where('source_location_id', $location->id)
+                  ->orWhere('destination_location_id', $location->id);
+            });
+
+        // Available statuses
+        $availableStatuses = (clone $baseQuery)
+            ->select('status')
+            ->distinct()
+            ->pluck('status')
+            ->toArray();
+
+        // Available directions
+        $hasIncoming = (clone $baseQuery)
+            ->where('destination_location_id', $location->id)
+            ->exists();
+        $hasOutgoing = (clone $baseQuery)
+            ->where('source_location_id', $location->id)
+            ->exists();
+
+        $availableDirections = [];
+        if ($hasIncoming) {
+            $availableDirections[] = 'incoming';
+        }
+        if ($hasOutgoing) {
+            $availableDirections[] = 'outgoing';
+        }
 
         return Inertia::render('Locations/Transfers/Index', [
             'location' => $location,
             'transfers' => $transfers,
-            'filters' => $request->only(['status', 'type', 'direction']),
+            'filters' => $request->only(['status', 'type', 'direction', 'partner_location']),
+            'partnerLocations' => $partnerLocations,
+            'availableStatuses' => $availableStatuses,
+            'availableDirections' => $availableDirections,
         ]);
     }
 
@@ -1717,7 +1781,7 @@ class TransferController extends Controller
                 'transferred',
                 $user,
                 -$quantityApproved,
-                "Transferred to {$destinationLocation->name}",
+                "Transferred to {$destinationLocation->name} (Transfer #{$transfer->id})",
                 ['transfer_id' => $transfer->id]
             );
 
@@ -2857,7 +2921,7 @@ class TransferController extends Controller
                     'transferred',
                     $request->user(),
                     -$quantityApproved,
-                    "Transferred to {$destinationLocation->name}",
+                    "Transferred to {$destinationLocation->name} (Transfer #{$transfer->id})",
                     ['transfer_id' => $transfer->id]
                 );
 

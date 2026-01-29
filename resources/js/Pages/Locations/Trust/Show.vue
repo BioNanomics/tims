@@ -724,7 +724,14 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-gray-200 bg-white">
-                                    <tr v-for="transaction in transactions.data" :key="transaction.id">
+                                    <tr
+                                        v-for="transaction in transactions.data"
+                                        :key="transaction.id"
+                                        :class="[
+                                            transaction.type === 'transfer_charge' && transaction.transfer ? 'cursor-pointer hover:bg-gray-50 transition-colors' : ''
+                                        ]"
+                                        @click="transaction.type === 'transfer_charge' && transaction.transfer ? router.visit(route('locations.transfers.show', [location.id, transaction.transfer.id])) : null"
+                                    >
                                         <td class="whitespace-nowrap px-6 py-4 text-sm text-gray-500">
                                             {{ new Date(transaction.created_at).toLocaleDateString() }}
                                         </td>
@@ -744,7 +751,12 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                             <span v-else class="text-gray-400">—</span>
                                         </td>
                                         <td class="px-6 py-4 text-sm text-gray-500">
-                                            {{ transaction.description }}
+                                            <div class="flex items-center gap-2">
+                                                <span>{{ transaction.description }}</span>
+                                                <svg v-if="transaction.type === 'transfer_charge' && transaction.transfer" class="h-4 w-4 text-gray-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                                                </svg>
+                                            </div>
                                         </td>
                                         <td class="whitespace-nowrap px-6 py-4 text-sm text-gray-900">
                                             <span v-if="transaction.type !== 'audit'">${{ Number(transaction.balance_after).toFixed(2) }}</span>
@@ -770,7 +782,15 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                 No transactions yet
                             </div>
                             <div v-else class="divide-y divide-gray-200">
-                                <div v-for="transaction in transactions.data" :key="transaction.id" class="p-4">
+                                <div
+                                    v-for="transaction in transactions.data"
+                                    :key="transaction.id"
+                                    :class="[
+                                        'p-4 min-h-[44px]',
+                                        transaction.type === 'transfer_charge' && transaction.transfer ? 'cursor-pointer active:bg-gray-50 transition-colors' : ''
+                                    ]"
+                                    @click="transaction.type === 'transfer_charge' && transaction.transfer ? router.visit(route('locations.transfers.show', [location.id, transaction.transfer.id])) : null"
+                                >
                                     <!-- Date and Type -->
                                     <div class="flex items-center justify-between mb-3">
                                         <span class="text-sm text-gray-500">
@@ -799,7 +819,12 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                     <!-- Description -->
                                     <div class="mb-3">
                                         <span class="text-gray-500 text-xs">Description</span>
-                                        <p class="text-sm text-gray-900">{{ transaction.description }}</p>
+                                        <div class="flex items-center gap-2">
+                                            <p class="text-sm text-gray-900">{{ transaction.description }}</p>
+                                            <svg v-if="transaction.type === 'transfer_charge' && transaction.transfer" class="h-4 w-4 text-gray-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                                            </svg>
+                                        </div>
                                     </div>
 
                                     <!-- Balance After -->
