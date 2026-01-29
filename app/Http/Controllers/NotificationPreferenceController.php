@@ -77,7 +77,11 @@ class NotificationPreferenceController extends Controller
         $locationId = $request->query('location_id');
 
         // Get eligible notification types based on user's roles
-        $eligibleTypes = $user->getEligibleNotificationTypes();
+        // For location-specific view, only show types eligible for that location's role
+        // For global view, show all types eligible across all locations
+        $eligibleTypes = $locationId
+            ? $user->getEligibleNotificationTypesForLocation((int)$locationId)
+            : $user->getEligibleNotificationTypes();
 
         // Get user's locations for the location selector
         $userLocations = $user->locations()
@@ -177,7 +181,6 @@ class NotificationPreferenceController extends Controller
     {
         $user = $request->user();
         $locationId = $request->input('location_id');
-        $eligibleTypes = $user->getEligibleNotificationTypes();
 
         // If location_id is provided, validate that user belongs to this location
         if ($locationId) {
@@ -189,6 +192,13 @@ class NotificationPreferenceController extends Controller
                 abort(403, 'You do not have access to this location.');
             }
         }
+
+        // Get eligible notification types based on context
+        // For location-specific updates, only allow types eligible for that location's role
+        // For global updates, allow all types eligible across all locations
+        $eligibleTypes = $locationId
+            ? $user->getEligibleNotificationTypesForLocation((int)$locationId)
+            : $user->getEligibleNotificationTypes();
 
         // Build dynamic validation rules based on eligible notification types
         $rules = [

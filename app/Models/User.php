@@ -227,6 +227,97 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
+     * Get notification types that the user is eligible to receive at a specific location.
+     *
+     * @param int $locationId
+     * @return array<string> Array of notification type keys
+     */
+    public function getEligibleNotificationTypesForLocation(int $locationId): array
+    {
+        $eligibleTypes = [];
+
+        // Get the user's role at this specific location
+        $location = $this->locations()
+            ->wherePivotNull('suspended_at')
+            ->where('locations.id', $locationId)
+            ->first();
+
+        // If user doesn't belong to this location, return empty array
+        if (!$location) {
+            return [];
+        }
+
+        $role = $location->pivot->role;
+
+        // Check if user has inventory_manager+ role at this location
+        $hasInventoryManagerRole = in_array($role, ['inventory_manager', 'admin']);
+
+        // Check if user has admin role at this location
+        $hasAdminRole = $role === 'admin';
+
+        // Low stock alerts (immediate) - requires inventory_manager+ role
+        if ($hasInventoryManagerRole) {
+            $eligibleTypes[] = 'low_stock_immediate';
+        }
+
+        // Low stock summary (weekly) - requires inventory_manager+ role
+        if ($hasInventoryManagerRole) {
+            $eligibleTypes[] = 'low_stock_summary';
+        }
+
+        // Shopping list notifications - requires inventory_manager+ role
+        if ($hasInventoryManagerRole) {
+            $eligibleTypes[] = 'shopping_list_summary';
+            $eligibleTypes[] = 'shopping_list_urgent';
+        }
+
+        // Transfer requests - requires inventory_manager+ role
+        if ($hasInventoryManagerRole) {
+            $eligibleTypes[] = 'transfer_request';
+        }
+
+        // Transfer approved - requires inventory_manager+ role
+        if ($hasInventoryManagerRole) {
+            $eligibleTypes[] = 'transfer_approved';
+        }
+
+        // Transfer rejected - requires inventory_manager+ role
+        if ($hasInventoryManagerRole) {
+            $eligibleTypes[] = 'transfer_rejected';
+        }
+
+        // Checkout overdue - all users can receive notifications about their own overdue checkouts
+        $eligibleTypes[] = 'checkout_overdue';
+
+        // Shopping list item ordered - all members can receive notifications about their shopping list items
+        $eligibleTypes[] = 'shopping_list_item_ordered';
+
+        // Purchase order items received - all members can receive notifications for subscribed purchase orders
+        $eligibleTypes[] = 'purchase_order_items_received';
+
+        // Access requests - requires admin role
+        if ($hasAdminRole) {
+            $eligibleTypes[] = 'access_request';
+        }
+
+        // Trust relationship requests - requires admin role
+        if ($hasAdminRole) {
+            $eligibleTypes[] = 'trust_request';
+        }
+
+        // Trust balance adjustments - requires inventory_manager+ role
+        if ($hasInventoryManagerRole) {
+            $eligibleTypes[] = 'trust_balance_adjustment';
+        }
+
+        // Global vendor approval - requires global admin (not location-specific)
+        // This should NOT be included in location-specific preferences
+        // as it's a global permission, not tied to any specific location
+
+        return $eligibleTypes;
+    }
+
+    /**
      * Check if user is eligible to receive a specific notification type.
      *
      * @param string $notificationType
