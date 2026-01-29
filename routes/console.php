@@ -20,3 +20,10 @@ Schedule::command('notifications:generate-weekly-low-stock-summary')
     ->weeklyOn(1, '08:00') // Monday at 8:00 AM
     ->withoutOverlapping()
     ->runInBackground();
+
+// Schedule daily shopping list summary notifications to run daily at 8:00 AM
+// Note: Urgent shopping list notifications are sent in real-time when items are created
+Schedule::command('notifications:generate-daily-shopping-list-summary')
+    ->dailyAt('08:00')
+    ->withoutOverlapping()
+    ->runInBackground();

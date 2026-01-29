@@ -168,6 +168,12 @@ class User extends Authenticatable implements MustVerifyEmail
             $eligibleTypes[] = 'low_stock_summary';
         }
 
+        // Shopping list notifications - requires inventory_manager+ role
+        if ($hasInventoryManagerRole) {
+            $eligibleTypes[] = 'shopping_list_summary';
+            $eligibleTypes[] = 'shopping_list_urgent';
+        }
+
         // Transfer requests - requires inventory_manager+ role
         if ($hasInventoryManagerRole) {
             $eligibleTypes[] = 'transfer_request';

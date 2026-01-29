@@ -49,6 +49,14 @@ class NotificationPreferenceController extends Controller
                 'label' => 'Global Vendor Approvals',
                 'description' => 'Notifications for global vendor approval requests (System Admins only)',
             ],
+            'shopping_list_summary' => [
+                'label' => 'Shopping List Summary (Daily)',
+                'description' => 'Daily summary of shopping list items needed within 7 days or overdue',
+            ],
+            'shopping_list_urgent' => [
+                'label' => 'Urgent Shopping List Item',
+                'description' => 'Immediate notification when a shopping list item is added with less than 7 days until needed',
+            ],
             'shopping_list_item_ordered' => [
                 'label' => 'Shopping List Items Ordered',
                 'description' => 'Notifications when your shopping list items are added to a purchase order',

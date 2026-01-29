@@ -97,6 +97,32 @@ TIMS implements a two-tier low stock notification system to balance immediate aw
 - **Recipients**: Managers and admins of the requesting location
 - **Data**: Adjustment details, counterparty location
 
+### 15. Shopping List Notifications
+
+TIMS implements a two-tier shopping list notification system to ensure timely awareness of upcoming and overdue purchases:
+
+#### 15a. Urgent Shopping List Item Notification (Real-time)
+- **Trigger**: Sent immediately when a new shopping list item is created with a `needed_by` date within 7 days or less
+- **Frequency**: Once per item at creation time
+- **Recipients**: Location inventory managers and admins for the item's location
+- **Data**: Item details (name, quantity, vendor, product URL, notes), needed_by date, days until needed
+- **Implementation**: Triggered automatically in `ShoppingListController::store()` when item is created
+- **Purpose**: Provides immediate awareness of urgent purchasing needs
+
+#### 15b. Daily Shopping List Summary (Batch)
+- **Trigger**: Sent every day at 8:00 AM via scheduled command
+- **Frequency**: Daily, only if there are items needed within 7 days or overdue
+- **Recipients**: Location inventory managers and admins (grouped by location)
+- **Data**: Tabular summary of ALL shopping list items per location with:
+  - Item name
+  - Quantity needed
+  - Vendor
+  - Needed by date
+  - Status (overdue, due today, due in X days)
+  - Product URL (if available)
+- **Implementation**: `notifications:generate-daily-shopping-list-summary` command
+- **Purpose**: Provides consolidated daily overview of all upcoming and overdue shopping list items
+
 ## Scheduled Tasks
 
 TIMS uses Laravel's task scheduler to send periodic notifications. The scheduler is configured in `routes/console.php`.
@@ -110,6 +136,11 @@ TIMS uses Laravel's task scheduler to send periodic notifications. The scheduler
 - **Schedule**: Daily at 8:00 AM
 - **Command**: `notifications:generate-overdue-checkouts`
 - **Purpose**: Notifies users about overdue item checkouts
+
+### Daily Shopping List Summary
+- **Schedule**: Daily at 8:00 AM
+- **Command**: `notifications:generate-daily-shopping-list-summary`
+- **Purpose**: Sends consolidated shopping list summaries to location managers for items needed within 7 days or overdue
 
 To run the scheduler in development:
 
@@ -175,6 +206,20 @@ This command will:
 3. Send a consolidated summary notification to managers and admins of each location
 4. Display a summary of notifications sent
 
+### Generate Daily Shopping List Summary
+
+To test the daily shopping list summary notification:
+
+```bash
+php artisan notifications:generate-daily-shopping-list-summary
+```
+
+This command will:
+1. Find all shopping list items where needed_by is within 7 days or overdue
+2. Group items by location
+3. Send a consolidated summary notification to managers and admins of each location
+4. Display a summary of notifications sent
+
 ### Test Immediate Low Stock Notifications
 
 Immediate low stock notifications are triggered automatically when an item's quantity is adjusted.
@@ -193,6 +238,28 @@ php artisan tinker
 ```php
 $item = App\Models\Item::find(1);
 $item->checkAndNotifyLowStock();
+```
+
+### Test Urgent Shopping List Notifications
+
+Urgent shopping list notifications are triggered automatically when a shopping list item is created with a needed_by date within 7 days.
+To test this functionality:
+
+1. Create a shopping list item with a `needed_by` date within the next 7 days
+2. The system will automatically send an urgent notification to location managers and admins
+3. Check the notification log at `storage/logs/notifications.log`
+
+You can also manually trigger the notification in Tinker:
+
+```bash
+php artisan tinker
+```
+
+```php
+$item = App\Models\ShoppingListItem::first();
+$location = $item->location;
+$recipients = $location->users()->wherePivotIn('role', ['admin', 'inventory_manager'])->get();
+Notification::send($recipients, new App\Notifications\UrgentShoppingListItemNotification($item));
 ```
 
 ### Manual Testing

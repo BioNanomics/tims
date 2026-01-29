@@ -10,7 +10,7 @@ This guide explains how to send test notifications using the custom `notificatio
 php artisan notification:test --list
 ```
 
-This will show all 15 available notification types:
+This will show all 17 available notification types:
 - `low_stock`
 - `transfer_request`
 - `transfer_approved`
@@ -26,6 +26,8 @@ This will show all 15 available notification types:
 - `trust_balance_adjustment_approved`
 - `trust_balance_adjustment_rejected`
 - `weekly_low_stock_summary`
+- `shopping_list_summary`
+- `shopping_list_urgent`
 
 ### Send a Test Notification
 
@@ -142,6 +144,121 @@ php artisan notification:test low_stock
 php artisan notification:test transfer_request
 php artisan notification:test checkout_overdue
 ```
+
+## Testing Shopping List Notifications
+
+### Test Daily Shopping List Summary
+
+To test the daily shopping list summary notification:
+
+```bash
+php artisan notifications:generate-daily-shopping-list-summary
+```
+
+This command will:
+1. Find all shopping list items where `needed_by` is within 7 days or overdue
+2. Group items by location
+3. Send a consolidated summary notification to managers and admins of each location
+4. Display a summary of notifications sent
+
+**Prerequisites:**
+- At least one location with shopping list items
+- Shopping list items with `needed_by` dates within the next 7 days or in the past
+- Users with inventory_manager or admin role at the location
+
+**Creating Test Data:**
+
+```bash
+php artisan tinker
+```
+
+```php
+// Get or create a location
+$location = App\Models\Location::first();
+
+// Get or create a user with inventory_manager role
+$user = App\Models\User::first();
+if (!$location->users->contains($user)) {
+    $location->users()->attach($user, ['role' => 'inventory_manager']);
+}
+
+// Create shopping list items with various needed_by dates
+// Overdue item
+App\Models\ShoppingListItem::create([
+    'location_id' => $location->id,
+    'item_name' => 'Urgent Lab Supplies',
+    'quantity' => 5,
+    'needed_by' => now()->subDays(2),
+    'added_by' => $user->id,
+]);
+
+// Due today
+App\Models\ShoppingListItem::create([
+    'location_id' => $location->id,
+    'item_name' => 'Safety Goggles',
+    'quantity' => 10,
+    'needed_by' => now(),
+    'added_by' => $user->id,
+]);
+
+// Due in 3 days
+App\Models\ShoppingListItem::create([
+    'location_id' => $location->id,
+    'item_name' => 'Gloves Box',
+    'quantity' => 2,
+    'needed_by' => now()->addDays(3),
+    'added_by' => $user->id,
+]);
+```
+
+### Test Urgent Shopping List Item Notification
+
+Urgent shopping list notifications are triggered automatically when a shopping list item is created with a `needed_by` date within 7 days.
+
+**Via the Application:**
+1. Log in as a user with inventory_manager or admin role
+2. Navigate to Shopping List page
+3. Create a new shopping list item with a `needed_by` date within the next 7 days
+4. The system will automatically send an urgent notification to all inventory managers and admins
+
+**Via Tinker:**
+
+```bash
+php artisan tinker
+```
+
+```php
+// Get a location and user
+$location = App\Models\Location::first();
+$user = App\Models\User::first();
+
+// Create an urgent shopping list item (needed within 7 days)
+$item = App\Models\ShoppingListItem::create([
+    'location_id' => $location->id,
+    'item_name' => 'Critical Lab Equipment',
+    'quantity' => 1,
+    'needed_by' => now()->addDays(3),
+    'notes' => 'Urgent - needed for upcoming experiment',
+    'added_by' => $user->id,
+]);
+
+// Manually trigger the notification
+$recipients = $location->users()
+    ->wherePivotIn('role', ['admin', 'inventory_manager'])
+    ->get();
+
+Notification::send($recipients, new App\Notifications\UrgentShoppingListItemNotification($item));
+```
+
+**Verification:**
+1. Check the notification bell icon for the inventory manager/admin user
+2. The notification should show:
+   - Item name and quantity
+   - Needed by date
+   - Days until needed (or "overdue" if past due)
+   - Link to the shopping list page
+
+**Note:** Items with `needed_by` dates more than 7 days in the future will NOT trigger urgent notifications. They will only appear in the daily summary when they come within the 7-day window.
 
 ## Important Notes
 

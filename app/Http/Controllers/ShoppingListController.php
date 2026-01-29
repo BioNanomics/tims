@@ -105,7 +105,7 @@ class ShoppingListController extends Controller
             }
         }
 
-        $location->shoppingListItems()->create([
+        $shoppingListItem = $location->shoppingListItems()->create([
             'item_id' => $validated['item_id'] ?? null,
             'item_name' => $validated['item_name'],
             'quantity' => $validated['quantity'] ?? 1,
@@ -115,6 +115,24 @@ class ShoppingListController extends Controller
             'vendor_id' => $validated['vendor_id'] ?? null,
             'added_by' => auth()->id(),
         ]);
+
+        // Check if item needs urgent notification (needed_by within 7 days)
+        if (isset($validated['needed_by'])) {
+            $neededByDate = \Carbon\Carbon::parse($validated['needed_by']);
+            if ($neededByDate->lte(now()->addDays(7))) {
+                // Send urgent notification to location inventory managers and admins
+                $recipients = $location->users()
+                    ->wherePivotIn('role', ['admin', 'inventory_manager'])
+                    ->get();
+
+                if ($recipients->isNotEmpty()) {
+                    \Illuminate\Support\Facades\Notification::send(
+                        $recipients,
+                        new \App\Notifications\UrgentShoppingListItemNotification($shoppingListItem)
+                    );
+                }
+            }
+        }
 
         return redirect()
             ->route('locations.shopping-list.index', $location)

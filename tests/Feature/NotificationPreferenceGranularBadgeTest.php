@@ -168,6 +168,9 @@ class NotificationPreferenceGranularBadgeTest extends TestCase
         $location = Location::factory()->create();
         $location->users()->attach($user->id, ['role' => 'admin']);
 
+        // Refresh user to load the relationship
+        $user->refresh();
+
         // Initially no location-specific preferences
         $response = $this->actingAs($user)->get(route('notification-preferences.index', [
             'location_id' => $location->id,
@@ -193,6 +196,10 @@ class NotificationPreferenceGranularBadgeTest extends TestCase
                 'transfer_rejected_app' => true,
                 'checkout_overdue_email' => true,
                 'checkout_overdue_app' => true,
+                'shopping_list_summary_email' => true,
+                'shopping_list_summary_app' => true,
+                'shopping_list_urgent_email' => true,
+                'shopping_list_urgent_app' => true,
                 'shopping_list_item_ordered_email' => true,
                 'shopping_list_item_ordered_app' => true,
                 'purchase_order_items_received_email' => true,
@@ -207,6 +214,16 @@ class NotificationPreferenceGranularBadgeTest extends TestCase
         ]);
 
         $response->assertRedirect();
+        $response->assertSessionHasNoErrors();
+
+        // Verify the preference was created in the database
+        $this->assertDatabaseHas('notification_preferences', [
+            'user_id' => $user->id,
+            'location_id' => $location->id,
+            'notification_type' => 'low_stock_immediate',
+            'email_enabled' => false,
+            'in_app_enabled' => true,
+        ]);
 
         // Reload the page to see updated badges
         $response = $this->actingAs($user)->get(route('notification-preferences.index', [
@@ -216,7 +233,25 @@ class NotificationPreferenceGranularBadgeTest extends TestCase
         $props = $response->viewData('page')['props'];
         $lowStock = collect($props['availableNotifications'])->firstWhere('type', 'low_stock_immediate');
 
-        $this->assertTrue($lowStock['has_email_override'], 'Email should have override badge after update');
+        // Debug: Check what we actually got
+        if (!$lowStock) {
+            $this->fail('low_stock_immediate notification type not found in response');
+        }
+
+        $this->assertArrayHasKey('has_email_override', $lowStock, 'Response should include has_email_override key');
+        $this->assertArrayHasKey('email_enabled', $lowStock, 'Response should include email_enabled key');
+        $this->assertArrayHasKey('global_email_enabled', $lowStock, 'Response should include global_email_enabled key');
+
+        // Debug output
+        $this->assertTrue(
+            $lowStock['has_email_override'],
+            sprintf(
+                'Email should have override badge after update. Got: has_email_override=%s, email_enabled=%s, global_email_enabled=%s',
+                var_export($lowStock['has_email_override'], true),
+                var_export($lowStock['email_enabled'] ?? 'missing', true),
+                var_export($lowStock['global_email_enabled'] ?? 'missing', true)
+            )
+        );
         $this->assertFalse($lowStock['has_in_app_override'], 'In-app should NOT have override badge');
         $this->assertFalse($lowStock['email_enabled'], 'Email should be disabled');
         $this->assertTrue($lowStock['in_app_enabled'], 'In-app should be enabled');
