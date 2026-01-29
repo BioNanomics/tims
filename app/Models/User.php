@@ -110,6 +110,15 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
+     * Get purchase orders this user is subscribed to.
+     */
+    public function subscribedPurchaseOrders(): BelongsToMany
+    {
+        return $this->belongsToMany(PurchaseOrder::class, 'purchase_order_subscriptions')
+            ->withTimestamps();
+    }
+
+    /**
      * Get the user's role at a specific location.
      */
     public function getRoleAt(Location $location): ?string
@@ -181,6 +190,11 @@ class User extends Authenticatable implements MustVerifyEmail
         // Shopping list item ordered - all members can receive notifications about their shopping list items
         if ($locations->isNotEmpty()) {
             $eligibleTypes[] = 'shopping_list_item_ordered';
+        }
+
+        // Purchase order items received - all members can receive notifications for subscribed purchase orders
+        if ($locations->isNotEmpty()) {
+            $eligibleTypes[] = 'purchase_order_items_received';
         }
 
         // Access requests - requires admin role

@@ -23,7 +23,7 @@ class NotificationPreferenceController extends Controller
             ],
             'low_stock_summary' => [
                 'label' => 'Low Stock Summary (Weekly)',
-                'description' => 'Weekly summary of all items below restock threshold (sent Mondays at 8:00 AM)',
+                'description' => 'Weekly summary of all items below restock threshold',
             ],
             'transfer_request' => [
                 'label' => 'Transfer Requests',
@@ -52,6 +52,10 @@ class NotificationPreferenceController extends Controller
             'shopping_list_item_ordered' => [
                 'label' => 'Shopping List Items Ordered',
                 'description' => 'Notifications when your shopping list items are added to a purchase order',
+            ],
+            'purchase_order_items_received' => [
+                'label' => 'Purchase Order Items Received',
+                'description' => 'Notifications when items are received for purchase orders you are subscribed to',
             ],
         ];
     }

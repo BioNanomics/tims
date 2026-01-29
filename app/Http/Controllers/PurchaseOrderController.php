@@ -9,6 +9,7 @@ use App\Models\PurchaseOrder;
 use App\Models\ShoppingListItem;
 use App\Models\User;
 use App\Models\Vendor;
+use App\Notifications\PurchaseOrderItemsReceivedNotification;
 use App\Notifications\ShoppingListItemOrderedNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -235,6 +236,12 @@ class PurchaseOrderController extends Controller
                 }
             }
 
+            // Auto-subscribe users who added shopping list items to this purchase order
+            foreach ($shoppingListItemsByUser as $userId => $items) {
+                // Use firstOrCreate to avoid duplicate subscription errors
+                $order->subscribers()->syncWithoutDetaching([$userId]);
+            }
+
             // Delete shopping list items if provided
             if (!empty($validated['shopping_list_item_ids'])) {
                 ShoppingListItem::whereIn('id', $validated['shopping_list_item_ids'])
@@ -301,13 +308,18 @@ class PurchaseOrderController extends Controller
     /**
      * Display a specific purchase order.
      */
-    public function show(Location $location, PurchaseOrder $purchaseOrder): Response
+    public function show(Request $request, Location $location, PurchaseOrder $purchaseOrder): Response
     {
         Gate::authorize('viewPurchaseOrders', $location);
 
         abort_if($purchaseOrder->location_id !== $location->id, 404);
 
         $purchaseOrder->load(['vendor', 'orderedBy:id,name', 'items.item']);
+
+        // Check if current user is subscribed
+        $isSubscribed = $purchaseOrder->subscribers()
+            ->where('user_id', $request->user()->id)
+            ->exists();
 
         return Inertia::render('Locations/PurchaseOrders/Show', [
             'location' => $location,
@@ -330,6 +342,7 @@ class PurchaseOrderController extends Controller
                     : null,
                 'ordered_by' => $purchaseOrder->orderedBy->name,
                 'created_at' => $purchaseOrder->created_at,
+                'is_subscribed' => $isSubscribed,
                 'items' => $purchaseOrder->items->map(fn($item) => [
                     'id' => $item->id,
                     'item_id' => $item->item_id,
@@ -526,6 +539,7 @@ class PurchaseOrderController extends Controller
 
         DB::transaction(function () use ($validated, $purchaseOrder, $location) {
             $receivedSummary = [];
+            $receivedItems = [];
 
             foreach ($validated['items'] as $itemData) {
                 $orderItem = $purchaseOrder->items()->findOrFail($itemData['id']);
@@ -544,6 +558,12 @@ class PurchaseOrderController extends Controller
                 // Update order item received quantity
                 $orderItem->quantity_received += $quantityToReceive;
                 $orderItem->save();
+
+                // Track received items for notifications
+                $receivedItems[] = [
+                    'name' => $orderItem->item_name,
+                    'quantity_received' => $quantityToReceive,
+                ];
 
                 // If linked to an inventory item, update quantity on hand
                 if ($orderItem->item_id) {
@@ -583,6 +603,24 @@ class PurchaseOrderController extends Controller
 
             // Update order status
             $purchaseOrder->updateStatus();
+
+            // Send notifications to subscribed users if items were received
+            if (!empty($receivedItems)) {
+                // Refresh the purchase order to get updated status
+                $purchaseOrder->refresh();
+
+                $isFullyReceived = $purchaseOrder->status === PurchaseOrder::STATUS_RECEIVED;
+
+                // Get all subscribers and send notifications
+                $subscribers = $purchaseOrder->subscribers;
+                foreach ($subscribers as $subscriber) {
+                    $subscriber->notify(new PurchaseOrderItemsReceivedNotification(
+                        $purchaseOrder,
+                        $receivedItems,
+                        $isFullyReceived
+                    ));
+                }
+            }
         });
 
         return redirect()
@@ -676,5 +714,43 @@ class PurchaseOrderController extends Controller
         return redirect()
             ->route('locations.purchase-orders.index', $location)
             ->with('success', 'Purchase order cancelled.');
+    }
+
+    /**
+     * Subscribe to a purchase order to receive notifications when items are received.
+     */
+    public function subscribe(Request $request, Location $location, PurchaseOrder $purchaseOrder): RedirectResponse
+    {
+        // Any location member can subscribe to purchase orders
+        $membership = $request->user()->locations()->where('location_id', $location->id)->first();
+        abort_if(!$membership, 403);
+        abort_if($membership->pivot->suspended_at !== null, 403, 'Suspended users cannot subscribe to purchase orders.');
+        abort_if($purchaseOrder->location_id !== $location->id, 404);
+
+        // Subscribe the user (syncWithoutDetaching prevents duplicates)
+        $purchaseOrder->subscribers()->syncWithoutDetaching([$request->user()->id]);
+
+        return redirect()
+            ->route('locations.purchase-orders.show', [$location, $purchaseOrder])
+            ->with('success', 'You are now subscribed to this purchase order.');
+    }
+
+    /**
+     * Unsubscribe from a purchase order.
+     */
+    public function unsubscribe(Request $request, Location $location, PurchaseOrder $purchaseOrder): RedirectResponse
+    {
+        // Any location member can unsubscribe from purchase orders
+        $membership = $request->user()->locations()->where('location_id', $location->id)->first();
+        abort_if(!$membership, 403);
+        abort_if($membership->pivot->suspended_at !== null, 403, 'Suspended users cannot unsubscribe from purchase orders.');
+        abort_if($purchaseOrder->location_id !== $location->id, 404);
+
+        // Unsubscribe the user
+        $purchaseOrder->subscribers()->detach($request->user()->id);
+
+        return redirect()
+            ->route('locations.purchase-orders.show', [$location, $purchaseOrder])
+            ->with('success', 'You have been unsubscribed from this purchase order.');
     }
 }

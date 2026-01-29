@@ -390,10 +390,11 @@ class NotificationTest extends TestCase
 
         $eligibleTypes = $member->getEligibleNotificationTypes();
 
-        // Member should be eligible for checkout_overdue and shopping_list_item_ordered notifications
-        $this->assertCount(2, $eligibleTypes);
+        // Member should be eligible for checkout_overdue, shopping_list_item_ordered, and purchase_order_items_received notifications
+        $this->assertCount(3, $eligibleTypes);
         $this->assertContains('checkout_overdue', $eligibleTypes);
         $this->assertContains('shopping_list_item_ordered', $eligibleTypes);
+        $this->assertContains('purchase_order_items_received', $eligibleTypes);
 
         // Member should NOT be eligible for other notification types
         $this->assertNotContains('low_stock_immediate', $eligibleTypes);

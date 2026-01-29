@@ -195,6 +195,8 @@ class NotificationPreferenceGranularBadgeTest extends TestCase
                 'checkout_overdue_app' => true,
                 'shopping_list_item_ordered_email' => true,
                 'shopping_list_item_ordered_app' => true,
+                'purchase_order_items_received_email' => true,
+                'purchase_order_items_received_app' => true,
                 'access_request_email' => true,
                 'access_request_app' => true,
                 'trust_request_email' => true,
