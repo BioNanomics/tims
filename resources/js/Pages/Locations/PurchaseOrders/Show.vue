@@ -42,6 +42,7 @@ interface PurchaseOrder {
     confirmation_file_url: string | null;
     ordered_by: string;
     created_at: string;
+    is_subscribed: boolean;
     items: OrderItem[];
 }
 
@@ -90,6 +91,14 @@ const cancelOrder = () => {
         router.post(route('locations.purchase-orders.cancel', [props.location.id, props.order.id]));
     }
 };
+
+const toggleSubscription = () => {
+    if (props.order.is_subscribed) {
+        router.delete(route('locations.purchase-orders.unsubscribe', [props.location.id, props.order.id]));
+    } else {
+        router.post(route('locations.purchase-orders.subscribe', [props.location.id, props.order.id]));
+    }
+};
 </script>
 
 <template>
@@ -105,70 +114,106 @@ const cancelOrder = () => {
                     </h2>
                 </div>
                 <!-- Desktop action buttons -->
-                <div v-if="can.managePurchaseOrders" class="hidden sm:flex items-center gap-2">
-                    <Link
-                        v-if="order.status === 'draft' || order.status === 'ordered'"
-                        :href="route('locations.purchase-orders.edit', [location.id, order.id])"
-                    >
-                        <SecondaryButton class="min-h-[44px]">
-                            Edit Order
-                        </SecondaryButton>
-                    </Link>
+                <div class="hidden sm:flex items-center gap-2">
+                    <!-- Subscribe/Unsubscribe button (available to all users) -->
                     <SecondaryButton
-                        v-if="order.status === 'draft'"
-                        @click="markAsOrdered"
+                        @click="toggleSubscription"
                         class="min-h-[44px]"
+                        :title="order.is_subscribed ? 'Unsubscribe from notifications' : 'Subscribe to receive notifications when items are received'"
                     >
-                        Mark as Ordered
+                        <svg v-if="order.is_subscribed" class="w-5 h-5 mr-1.5" fill="currentColor" viewBox="0 0 20 20">
+                            <path d="M10 2a6 6 0 00-6 6v3.586l-.707.707A1 1 0 004 14h12a1 1 0 00.707-1.707L16 11.586V8a6 6 0 00-6-6zM10 18a3 3 0 01-3-3h6a3 3 0 01-3 3z" />
+                        </svg>
+                        <svg v-else class="w-5 h-5 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                        </svg>
+                        {{ order.is_subscribed ? 'Unsubscribe' : 'Subscribe' }}
                     </SecondaryButton>
-                    <Link
-                        v-if="order.status !== 'received' && order.status !== 'cancelled'"
-                        :href="route('locations.purchase-orders.receive', [location.id, order.id])"
-                    >
-                        <PrimaryButton class="min-h-[44px]">
-                            Receive Items
-                        </PrimaryButton>
-                    </Link>
-                    <DangerButton
-                        v-if="order.status !== 'received' && order.status !== 'cancelled'"
-                        @click="cancelOrder"
-                        class="min-h-[44px]"
-                    >
-                        Cancel Order
-                    </DangerButton>
+
+                    <!-- Management buttons (only for users with permission) -->
+                    <template v-if="can.managePurchaseOrders">
+                        <Link
+                            v-if="order.status === 'draft' || order.status === 'ordered'"
+                            :href="route('locations.purchase-orders.edit', [location.id, order.id])"
+                        >
+                            <SecondaryButton class="min-h-[44px]">
+                                Edit Order
+                            </SecondaryButton>
+                        </Link>
+                        <SecondaryButton
+                            v-if="order.status === 'draft'"
+                            @click="markAsOrdered"
+                            class="min-h-[44px]"
+                        >
+                            Mark as Ordered
+                        </SecondaryButton>
+                        <Link
+                            v-if="order.status !== 'received' && order.status !== 'cancelled'"
+                            :href="route('locations.purchase-orders.receive', [location.id, order.id])"
+                        >
+                            <PrimaryButton class="min-h-[44px]">
+                                Receive Items
+                            </PrimaryButton>
+                        </Link>
+                        <DangerButton
+                            v-if="order.status !== 'received' && order.status !== 'cancelled'"
+                            @click="cancelOrder"
+                            class="min-h-[44px]"
+                        >
+                            Cancel Order
+                        </DangerButton>
+                    </template>
                 </div>
                 <!-- Mobile action buttons (stacked) -->
-                <div v-if="can.managePurchaseOrders" class="flex sm:hidden flex-col gap-2">
-                    <Link
-                        v-if="order.status === 'draft' || order.status === 'ordered'"
-                        :href="route('locations.purchase-orders.edit', [location.id, order.id])"
-                    >
-                        <SecondaryButton class="w-full min-h-[44px]">
-                            Edit Order
-                        </SecondaryButton>
-                    </Link>
+                <div class="flex sm:hidden flex-col gap-2">
+                    <!-- Subscribe/Unsubscribe button (available to all users) -->
                     <SecondaryButton
-                        v-if="order.status === 'draft'"
-                        @click="markAsOrdered"
+                        @click="toggleSubscription"
                         class="w-full min-h-[44px]"
+                        :title="order.is_subscribed ? 'Unsubscribe from notifications' : 'Subscribe to receive notifications when items are received'"
                     >
-                        Mark as Ordered
+                        <svg v-if="order.is_subscribed" class="w-5 h-5 mr-1.5" fill="currentColor" viewBox="0 0 20 20">
+                            <path d="M10 2a6 6 0 00-6 6v3.586l-.707.707A1 1 0 004 14h12a1 1 0 00.707-1.707L16 11.586V8a6 6 0 00-6-6zM10 18a3 3 0 01-3-3h6a3 3 0 01-3 3z" />
+                        </svg>
+                        <svg v-else class="w-5 h-5 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                        </svg>
+                        {{ order.is_subscribed ? 'Unsubscribe' : 'Subscribe' }}
                     </SecondaryButton>
-                    <Link
-                        v-if="order.status !== 'received' && order.status !== 'cancelled'"
-                        :href="route('locations.purchase-orders.receive', [location.id, order.id])"
-                    >
-                        <PrimaryButton class="w-full min-h-[44px]">
-                            Receive Items
-                        </PrimaryButton>
-                    </Link>
-                    <DangerButton
-                        v-if="order.status !== 'received' && order.status !== 'cancelled'"
-                        @click="cancelOrder"
-                        class="w-full min-h-[44px]"
-                    >
-                        Cancel Order
-                    </DangerButton>
+
+                    <!-- Management buttons (only for users with permission) -->
+                    <template v-if="can.managePurchaseOrders">
+                        <Link
+                            v-if="order.status === 'draft' || order.status === 'ordered'"
+                            :href="route('locations.purchase-orders.edit', [location.id, order.id])"
+                        >
+                            <SecondaryButton class="w-full min-h-[44px]">
+                                Edit Order
+                            </SecondaryButton>
+                        </Link>
+                        <SecondaryButton
+                            v-if="order.status === 'draft'"
+                            @click="markAsOrdered"
+                            class="w-full min-h-[44px]"
+                        >
+                            Mark as Ordered
+                        </SecondaryButton>
+                        <Link
+                            v-if="order.status !== 'received' && order.status !== 'cancelled'"
+                            :href="route('locations.purchase-orders.receive', [location.id, order.id])"
+                        >
+                            <PrimaryButton class="w-full min-h-[44px]">
+                                Receive Items
+                            </PrimaryButton>
+                        </Link>
+                        <DangerButton
+                            v-if="order.status !== 'received' && order.status !== 'cancelled'"
+                            @click="cancelOrder"
+                            class="w-full min-h-[44px]"
+                        >
+                            Cancel Order
+                        </DangerButton>
+                    </template>
                 </div>
             </div>
         </template>

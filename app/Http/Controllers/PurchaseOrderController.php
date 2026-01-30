@@ -722,9 +722,8 @@ class PurchaseOrderController extends Controller
     public function subscribe(Request $request, Location $location, PurchaseOrder $purchaseOrder): RedirectResponse
     {
         // Any location member can subscribe to purchase orders
-        $membership = $request->user()->locations()->where('location_id', $location->id)->first();
-        abort_if(!$membership, 403);
-        abort_if($membership->pivot->suspended_at !== null, 403, 'Suspended users cannot subscribe to purchase orders.');
+        Gate::authorize('viewPurchaseOrders', $location);
+
         abort_if($purchaseOrder->location_id !== $location->id, 404);
 
         // Subscribe the user (syncWithoutDetaching prevents duplicates)
@@ -741,9 +740,8 @@ class PurchaseOrderController extends Controller
     public function unsubscribe(Request $request, Location $location, PurchaseOrder $purchaseOrder): RedirectResponse
     {
         // Any location member can unsubscribe from purchase orders
-        $membership = $request->user()->locations()->where('location_id', $location->id)->first();
-        abort_if(!$membership, 403);
-        abort_if($membership->pivot->suspended_at !== null, 403, 'Suspended users cannot unsubscribe from purchase orders.');
+        Gate::authorize('viewPurchaseOrders', $location);
+
         abort_if($purchaseOrder->location_id !== $location->id, 404);
 
         // Unsubscribe the user
