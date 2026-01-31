@@ -127,6 +127,8 @@ const adjustForm = useForm({
 });
 
 const showAddToShoppingListModal = ref(false);
+const showNegativeAdjustmentModal = ref(false);
+const negativeAdjustmentWarning = ref('');
 
 const addToShoppingListForm = useForm({
     quantity: 1,
@@ -191,17 +193,70 @@ const confirmOverbookCheckout = () => {
 };
 
 const adjust = () => {
+    // Client-side validation: Check if adjustment would result in negative inventory
+    const amount = parseInt(adjustForm.amount) || 0;
+    const newQuantityOnHand = props.item.quantity_on_hand + amount;
+    const checkedOutQuantity = props.item.checked_out_quantity;
+    const pendingTransferQuantity = props.item.pending_transfer_quantity;
+    const newAvailableQuantity = newQuantityOnHand - checkedOutQuantity - pendingTransferQuantity;
+
+    // If confirm_negative is already set, proceed with submission
+    if (adjustForm.confirm_negative) {
+        submitAdjustment();
+        return;
+    }
+
+    // Check if quantity on hand would go negative
+    if (newQuantityOnHand < 0) {
+        negativeAdjustmentWarning.value = `⚠️ This adjustment will result in negative inventory: ${newQuantityOnHand} items on hand.\n\n` +
+            `Current quantity on hand: ${props.item.quantity_on_hand}\n` +
+            `Adjustment amount: ${amount}\n\n` +
+            `This means you'll be recording inventory you don't physically have.\n\n` +
+            `Do you want to proceed?`;
+        showNegativeAdjustmentModal.value = true;
+        return;
+    }
+
+    // Check if available quantity would go negative (but quantity on hand is still positive)
+    if (newAvailableQuantity < 0) {
+        negativeAdjustmentWarning.value = `⚠️ This adjustment will result in negative available quantity: ${newAvailableQuantity} items available.\n\n` +
+            `Current quantity on hand: ${props.item.quantity_on_hand}\n` +
+            `Currently checked out: ${checkedOutQuantity}\n` +
+            `Pending transfers: ${pendingTransferQuantity}\n` +
+            `New quantity on hand: ${newQuantityOnHand}\n\n` +
+            `This means you'll have more items committed than physically available.\n\n` +
+            `Do you want to proceed?`;
+        showNegativeAdjustmentModal.value = true;
+        return;
+    }
+
+    // No issues, submit normally
+    submitAdjustment();
+};
+
+const submitAdjustment = () => {
     adjustForm.post(route('locations.items.adjust', [props.location.id, props.item.id]) + `?returnUrl=${encodeURIComponent(props.returnUrl)}`, {
         onSuccess: () => {
             adjustForm.reset();
             adjustForm.confirm_negative = false;
+            showNegativeAdjustmentModal.value = false;
+        },
+        onError: () => {
+            // If backend validation fails (safety net), close modal
+            showNegativeAdjustmentModal.value = false;
         },
     });
 };
 
 const confirmNegativeAdjustment = () => {
     adjustForm.confirm_negative = true;
-    adjust();
+    showNegativeAdjustmentModal.value = false;
+    submitAdjustment();
+};
+
+const cancelNegativeAdjustment = () => {
+    showNegativeAdjustmentModal.value = false;
+    adjustForm.confirm_negative = false;
 };
 
 const returnCheckout = (checkoutId: number) => {
@@ -759,28 +814,7 @@ function getQuantityChangeClass(change: number | null): string {
                                 On hand: {{ item.quantity_on_hand }} | Checked out: {{ item.checked_out_quantity }} | Pending transfers: {{ item.pending_transfer_quantity }} | Available: {{ item.available_quantity }}
                             </p>
 
-                            <!-- Warning for negative available quantity -->
-                            <div v-if="(adjustForm.errors as any).negative_warning" class="mb-4 p-4 bg-amber-50 border border-amber-300 rounded-lg">
-                                <div class="flex items-start">
-                                    <svg class="h-5 w-5 text-amber-600 mt-0.5 mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                                    </svg>
-                                    <div class="flex-1">
-                                        <h4 class="text-sm font-semibold text-amber-800">Warning: Negative Available Quantity</h4>
-                                        <p class="mt-1 text-sm text-amber-700">{{ (adjustForm.errors as any).negative_warning }}</p>
-                                        <div class="mt-3 flex gap-3">
-                                            <DangerButton @click="confirmNegativeAdjustment" :disabled="adjustForm.processing">
-                                                Yes, Proceed Anyway
-                                            </DangerButton>
-                                            <SecondaryButton @click="(adjustForm.clearErrors as any)('negative_warning')">
-                                                Cancel
-                                            </SecondaryButton>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <form v-if="!(adjustForm.errors as any).negative_warning" @submit.prevent="adjust" class="space-y-4">
+                            <form @submit.prevent="adjust" class="space-y-4">
                                 <div>
                                     <InputLabel for="adjust_amount" value="Adjustment (+ or -)" />
                                     <TextInput id="adjust_amount" v-model="adjustForm.amount" type="text" inputmode="numeric" class="mt-1 block w-full min-h-[44px]" required />
@@ -1096,6 +1130,36 @@ function getQuantityChangeClass(change: number | null): string {
                         </PrimaryButton>
                     </div>
                 </form>
+            </div>
+        </Modal>
+
+        <!-- Negative Adjustment Confirmation Modal -->
+        <Modal :show="showNegativeAdjustmentModal" @close="cancelNegativeAdjustment">
+            <div class="p-6">
+                <div class="flex items-start mb-4">
+                    <div class="flex-shrink-0">
+                        <svg class="h-6 w-6 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                        </svg>
+                    </div>
+                    <div class="ml-3 flex-1">
+                        <h3 class="text-lg font-medium text-gray-900">
+                            Confirm Negative Inventory Adjustment
+                        </h3>
+                        <div class="mt-2">
+                            <p class="text-sm text-gray-700 whitespace-pre-line">{{ negativeAdjustmentWarning }}</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-6 flex justify-end space-x-3">
+                    <SecondaryButton @click="cancelNegativeAdjustment">
+                        Cancel
+                    </SecondaryButton>
+                    <DangerButton @click="confirmNegativeAdjustment" :disabled="adjustForm.processing">
+                        Yes, Proceed Anyway
+                    </DangerButton>
+                </div>
             </div>
         </Modal>
     </AuthenticatedLayout>

@@ -259,6 +259,142 @@ class ItemTest extends TestCase
         ]);
     }
 
+    public function test_adjustment_warns_when_quantity_on_hand_would_go_negative(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $item = $location->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+        ]);
+
+        // Try to reduce quantity by more than available (5 - 10 = -5)
+        $response = $this->actingAs($user)->post(route('locations.items.adjust', [$location, $item]), [
+            'amount' => -10,
+            'reason' => 'Inventory correction',
+        ]);
+
+        // Should return with warning error
+        $response->assertSessionHasErrors(['negative_warning']);
+
+        // Verify the warning message mentions negative inventory
+        $errors = session('errors');
+        $this->assertStringContainsString('negative inventory', $errors->first('negative_warning'));
+        $this->assertStringContainsString('-5 items on hand', $errors->first('negative_warning'));
+
+        // Quantity should NOT be updated
+        $this->assertDatabaseHas('items', [
+            'id' => $item->id,
+            'quantity_on_hand' => 5, // unchanged
+        ]);
+    }
+
+    public function test_adjustment_allows_negative_quantity_on_hand_with_confirmation(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $item = $location->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+        ]);
+
+        // Reduce quantity with confirmation flag
+        $response = $this->actingAs($user)->post(route('locations.items.adjust', [$location, $item]), [
+            'amount' => -10,
+            'reason' => 'Inventory correction',
+            'confirm_negative' => true,
+        ]);
+
+        $response->assertRedirect(route('locations.items.show', [$location, $item]));
+
+        // Quantity should be updated to negative value
+        $this->assertDatabaseHas('items', [
+            'id' => $item->id,
+            'quantity_on_hand' => -5,
+        ]);
+    }
+
+    public function test_adjustment_warns_when_available_quantity_would_go_negative(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $item = $location->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Create a checkout to reduce available quantity
+        $checkout = $item->checkouts()->create([
+            'user_id' => $user->id,
+            'quantity' => 8,
+            'checked_out_at' => now(),
+        ]);
+
+        // Available quantity is now 2 (10 - 8)
+        // Try to reduce by 5, which would make available = -3
+        $response = $this->actingAs($user)->post(route('locations.items.adjust', [$location, $item]), [
+            'amount' => -5,
+            'reason' => 'Inventory correction',
+        ]);
+
+        // Should return with warning error
+        $response->assertSessionHasErrors(['negative_warning']);
+
+        // Verify the warning message mentions negative available quantity
+        $errors = session('errors');
+        $this->assertStringContainsString('negative available quantity', $errors->first('negative_warning'));
+
+        // Quantity should NOT be updated
+        $this->assertDatabaseHas('items', [
+            'id' => $item->id,
+            'quantity_on_hand' => 10, // unchanged
+        ]);
+    }
+
+    public function test_adjustment_allows_negative_available_quantity_with_confirmation(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $item = $location->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Create a checkout
+        $checkout = $item->checkouts()->create([
+            'user_id' => $user->id,
+            'quantity' => 8,
+            'checked_out_at' => now(),
+        ]);
+
+        // Reduce quantity with confirmation flag
+        $response = $this->actingAs($user)->post(route('locations.items.adjust', [$location, $item]), [
+            'amount' => -5,
+            'reason' => 'Inventory correction',
+            'confirm_negative' => true,
+        ]);
+
+        $response->assertRedirect(route('locations.items.show', [$location, $item]));
+
+        // Quantity should be updated
+        $this->assertDatabaseHas('items', [
+            'id' => $item->id,
+            'quantity_on_hand' => 5,
+        ]);
+    }
+
     public function test_item_can_be_assigned_to_categories(): void
     {
         $user = User::factory()->create();

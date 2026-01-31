@@ -1407,20 +1407,38 @@ class ItemController extends Controller
             'confirm_negative' => 'nullable|boolean',
         ]);
 
-        // Calculate what the new available quantity would be after this adjustment
+        // Calculate what the new quantities would be after this adjustment
         $newQuantityOnHand = $item->quantity_on_hand + $validated['amount'];
         $checkedOutQuantity = $item->checked_out_quantity;
-        $newAvailableQuantity = $newQuantityOnHand - $checkedOutQuantity;
+        $pendingTransferQuantity = $item->pending_transfer_quantity;
+        $newAvailableQuantity = $newQuantityOnHand - $checkedOutQuantity - $pendingTransferQuantity;
 
-        // Warn about adjustments that would result in negative available quantity
+        // Check if adjustment would result in negative inventory
         // Require explicit confirmation to proceed
-        if ($newAvailableQuantity < 0 && empty($validated['confirm_negative'])) {
-            return back()->withErrors([
-                'negative_warning' => "This adjustment will result in a negative available quantity ({$newAvailableQuantity}). " .
-                    "Current quantity on hand: {$item->quantity_on_hand}. " .
-                    "Currently checked out: {$checkedOutQuantity}. " .
-                    "Please confirm you want to proceed.",
-            ])->withInput();
+        if (empty($validated['confirm_negative'])) {
+            // Priority 1: Warn if quantity on hand would go negative
+            if ($newQuantityOnHand < 0) {
+                return back()->withErrors([
+                    'negative_warning' => "⚠️ This adjustment will result in negative inventory: {$newQuantityOnHand} items on hand. " .
+                        "Current quantity on hand: {$item->quantity_on_hand}. " .
+                        "Adjustment amount: {$validated['amount']}. " .
+                        "This means you'll be recording inventory you don't physically have. " .
+                        "Please confirm you want to proceed.",
+                ])->withInput();
+            }
+
+            // Priority 2: Warn if available quantity would go negative (but quantity on hand is still positive)
+            if ($newAvailableQuantity < 0) {
+                return back()->withErrors([
+                    'negative_warning' => "⚠️ This adjustment will result in negative available quantity: {$newAvailableQuantity} items available. " .
+                        "Current quantity on hand: {$item->quantity_on_hand}. " .
+                        "Currently checked out: {$checkedOutQuantity}. " .
+                        "Pending transfers: {$pendingTransferQuantity}. " .
+                        "New quantity on hand: {$newQuantityOnHand}. " .
+                        "This means you'll have more items committed than physically available. " .
+                        "Please confirm you want to proceed.",
+                ])->withInput();
+            }
         }
 
         $item->adjustQuantity($validated['amount'], $validated['reason'] ?? null);
