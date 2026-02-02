@@ -1378,7 +1378,7 @@ const sortedVendors = computed(() => {
                                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">SKU</th>
                                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Categories</th>
                                             <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Price</th>
-                                            <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Quantity</th>
+                                            <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Available</th>
                                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Type</th>
                                             <th v-if="canInitiateTransfer" class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Cart</th>
                                         </tr>
@@ -1414,14 +1414,14 @@ const sortedVendors = computed(() => {
                                                 <span
                                                     class="text-sm font-medium"
                                                     :class="{
-                                                        'text-red-600': item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold,
-                                                        'text-gray-900': item.restock_threshold === null || item.quantity_on_hand > item.restock_threshold
+                                                        'text-red-600': item.restock_threshold !== null && item.available_quantity <= item.restock_threshold,
+                                                        'text-gray-900': item.restock_threshold === null || item.available_quantity > item.restock_threshold
                                                     }"
                                                 >
-                                                    {{ item.quantity_on_hand }}
+                                                    {{ item.available_quantity }}
                                                 </span>
                                                 <span
-                                                    v-if="item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold"
+                                                    v-if="item.restock_threshold !== null && item.available_quantity <= item.restock_threshold"
                                                     class="ml-1 inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium bg-red-100 text-red-800"
                                                 >
                                                     Low
@@ -1517,16 +1517,16 @@ const sortedVendors = computed(() => {
                                             </p>
                                         </div>
                                         <div>
-                                            <span class="text-gray-500 text-xs">Quantity</span>
+                                            <span class="text-gray-500 text-xs">Available</span>
                                             <p class="font-medium flex items-center gap-1"
                                                :class="{
-                                                   'text-red-600': item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold,
-                                                   'text-gray-900': item.restock_threshold === null || item.quantity_on_hand > item.restock_threshold
+                                                   'text-red-600': item.restock_threshold !== null && item.available_quantity <= item.restock_threshold,
+                                                   'text-gray-900': item.restock_threshold === null || item.available_quantity > item.restock_threshold
                                                }"
                                             >
-                                                {{ item.quantity_on_hand }}
+                                                {{ item.available_quantity }}
                                                 <span
-                                                    v-if="item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold"
+                                                    v-if="item.restock_threshold !== null && item.available_quantity <= item.restock_threshold"
                                                     class="inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium bg-red-100 text-red-800"
                                                 >
                                                     Low
@@ -1661,9 +1661,9 @@ const sortedVendors = computed(() => {
                             </div>
                             <div>
                                 <dt class="text-xs font-medium text-gray-500">Quantity on Hand</dt>
-                                <dd class="mt-1 text-sm font-semibold" :class="selectedItem.restock_threshold !== null && selectedItem.quantity_on_hand <= selectedItem.restock_threshold ? 'text-red-600' : 'text-gray-900'">
+                                <dd class="mt-1 text-sm font-semibold" :class="selectedItem.restock_threshold !== null && selectedItem.available_quantity <= selectedItem.restock_threshold ? 'text-red-600' : 'text-gray-900'">
                                     {{ selectedItem.quantity_on_hand }}
-                                    <span v-if="selectedItem.restock_threshold !== null && selectedItem.quantity_on_hand <= selectedItem.restock_threshold" class="text-xs">(Low Stock)</span>
+                                    <span v-if="selectedItem.restock_threshold !== null && selectedItem.available_quantity <= selectedItem.restock_threshold" class="text-xs">(Low Stock)</span>
                                 </dd>
                             </div>
                             <div>
