@@ -638,6 +638,287 @@ class ItemTest extends TestCase
         $this->assertFalse($lowStockItems->contains($normalItem));
     }
 
+    public function test_low_available_stock_filter_basic(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        // Item with low available stock (quantity_on_hand is fine, but available is low)
+        $lowAvailableItem = $location->items()->create([
+            'name' => 'Low Available Item',
+            'quantity_on_hand' => 10,
+            'restock_threshold' => 5,
+            'consumable' => false,
+        ]);
+
+        // Create checkout to reduce available quantity to 4 (below threshold of 5)
+        ItemCheckout::create([
+            'item_id' => $lowAvailableItem->id,
+            'user_id' => $user->id,
+            'quantity' => 6,
+            'checked_out_at' => now(),
+            'expected_return_at' => now()->addDays(7),
+            'is_tracking_only' => false,
+        ]);
+
+        // Item with sufficient available stock
+        $normalItem = $location->items()->create([
+            'name' => 'Normal Item',
+            'quantity_on_hand' => 10,
+            'restock_threshold' => 5,
+            'consumable' => false,
+        ]);
+
+        // Item without restock threshold (should be excluded)
+        $noThresholdItem = $location->items()->create([
+            'name' => 'No Threshold Item',
+            'quantity_on_hand' => 2,
+            'restock_threshold' => null,
+            'consumable' => false,
+        ]);
+
+        $response = $this->actingAs($user)->get(route('locations.items.index', [
+            'location' => $location->id,
+            'low_available_stock' => true,
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Items/Index')
+            ->has('items.data', 1)
+            ->where('items.data.0.name', 'Low Available Item')
+            ->where('filteredCount', 1)
+        );
+    }
+
+    public function test_low_available_stock_filter_with_pending_transfer(): void
+    {
+        $user = User::factory()->create();
+        $sourceLocation = Location::factory()->create();
+        $destLocation = Location::factory()->create();
+        $sourceLocation->addUser($user, 'admin');
+        $destLocation->addUser($user, 'admin');
+
+        // Item with pending transfer that reduces available quantity
+        $item = $sourceLocation->items()->create([
+            'name' => 'Item with Pending Transfer',
+            'quantity_on_hand' => 10,
+            'restock_threshold' => 5,
+            'consumable' => false,
+        ]);
+
+        // Create a pending transfer that reduces available to 3 (below threshold)
+        $transfer = Transfer::create([
+            'source_location_id' => $sourceLocation->id,
+            'destination_location_id' => $destLocation->id,
+            'requested_by_user_id' => $user->id,
+            'quantity_requested' => 7, // Legacy field, still required
+            'status' => 'pending',
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 7,
+            'transfer_type' => 'permanent',
+        ]);
+
+        $response = $this->actingAs($user)->get(route('locations.items.index', [
+            'location' => $sourceLocation->id,
+            'low_available_stock' => true,
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->has('items.data', 1)
+            ->where('items.data.0.name', 'Item with Pending Transfer')
+        );
+    }
+
+    public function test_low_available_stock_filter_excludes_tracking_only_checkouts(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        // Item with tracking-only checkout (should not reduce available quantity)
+        $item = $location->items()->create([
+            'name' => 'Item with Tracking Checkout',
+            'quantity_on_hand' => 10,
+            'restock_threshold' => 5,
+            'consumable' => false,
+        ]);
+
+        // Create tracking-only checkout (should NOT affect available quantity)
+        ItemCheckout::create([
+            'item_id' => $item->id,
+            'user_id' => $user->id,
+            'quantity' => 8,
+            'checked_out_at' => now(),
+            'expected_return_at' => now()->addDays(7),
+            'is_tracking_only' => true,
+        ]);
+
+        // Available quantity should still be 10, which is above threshold of 5
+        $response = $this->actingAs($user)->get(route('locations.items.index', [
+            'location' => $location->id,
+            'low_available_stock' => true,
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->has('items.data', 0) // Should not appear in low available stock filter
+        );
+    }
+
+    public function test_low_available_stock_filter_excludes_returned_checkouts(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $item = $location->items()->create([
+            'name' => 'Item with Returned Checkout',
+            'quantity_on_hand' => 10,
+            'restock_threshold' => 5,
+            'consumable' => false,
+        ]);
+
+        // Create returned checkout (should NOT affect available quantity)
+        ItemCheckout::create([
+            'item_id' => $item->id,
+            'user_id' => $user->id,
+            'quantity' => 8,
+            'checked_out_at' => now()->subDays(7),
+            'expected_return_at' => now()->addDays(7),
+            'returned_at' => now(),
+            'is_tracking_only' => false,
+        ]);
+
+        // Available quantity should still be 10
+        $response = $this->actingAs($user)->get(route('locations.items.index', [
+            'location' => $location->id,
+            'low_available_stock' => true,
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->has('items.data', 0)
+        );
+    }
+
+    public function test_low_available_stock_filter_with_combined_checkouts_and_transfers(): void
+    {
+        $user = User::factory()->create();
+        $sourceLocation = Location::factory()->create();
+        $destLocation = Location::factory()->create();
+        $sourceLocation->addUser($user, 'admin');
+
+        // Item with both checkout and pending transfer
+        $item = $sourceLocation->items()->create([
+            'name' => 'Item with Multiple Reductions',
+            'quantity_on_hand' => 20,
+            'restock_threshold' => 10,
+            'consumable' => false,
+        ]);
+
+        // Checkout 5 items
+        ItemCheckout::create([
+            'item_id' => $item->id,
+            'user_id' => $user->id,
+            'quantity' => 5,
+            'checked_out_at' => now(),
+            'expected_return_at' => now()->addDays(7),
+            'is_tracking_only' => false,
+        ]);
+
+        // Pending transfer of 6 items
+        $transfer = Transfer::create([
+            'source_location_id' => $sourceLocation->id,
+            'destination_location_id' => $destLocation->id,
+            'requested_by_user_id' => $user->id,
+            'quantity_requested' => 6, // Legacy field, still required
+            'status' => 'pending',
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 6,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Available: 20 - 5 - 6 = 9, which is below threshold of 10
+        $response = $this->actingAs($user)->get(route('locations.items.index', [
+            'location' => $sourceLocation->id,
+            'low_available_stock' => true,
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->has('items.data', 1)
+            ->where('items.data.0.name', 'Item with Multiple Reductions')
+        );
+    }
+
+    public function test_low_available_stock_filter_combined_with_other_filters(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $electronics = $location->categories()->create(['name' => 'Electronics']);
+
+        // Low available stock consumable item in electronics category
+        $item1 = $location->items()->create([
+            'name' => 'Low Available Consumable',
+            'quantity_on_hand' => 10,
+            'restock_threshold' => 5,
+            'consumable' => true,
+        ]);
+        $item1->categories()->attach($electronics->id);
+
+        ItemCheckout::create([
+            'item_id' => $item1->id,
+            'user_id' => $user->id,
+            'quantity' => 6,
+            'checked_out_at' => now(),
+            'is_tracking_only' => false,
+        ]);
+
+        // Low available stock durable item in electronics category
+        $item2 = $location->items()->create([
+            'name' => 'Low Available Durable',
+            'quantity_on_hand' => 10,
+            'restock_threshold' => 5,
+            'consumable' => false,
+        ]);
+        $item2->categories()->attach($electronics->id);
+
+        ItemCheckout::create([
+            'item_id' => $item2->id,
+            'user_id' => $user->id,
+            'quantity' => 6,
+            'checked_out_at' => now(),
+            'is_tracking_only' => false,
+        ]);
+
+        // Filter by low_available_stock AND consumable=true AND category
+        $response = $this->actingAs($user)->get(route('locations.items.index', [
+            'location' => $location->id,
+            'low_available_stock' => true,
+            'consumable' => 'true',
+            'category_ids' => [$electronics->id],
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->has('items.data', 1)
+            ->where('items.data.0.name', 'Low Available Consumable')
+        );
+    }
+
     public function test_member_cannot_create_item(): void
     {
         $user = User::factory()->create();

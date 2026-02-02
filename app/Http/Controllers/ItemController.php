@@ -392,6 +392,37 @@ class ItemController extends Controller
             $query->lowStock();
         }
 
+        // Filter by low available stock (available_quantity <= restock_threshold)
+        if ($request->boolean('low_available_stock')) {
+            $query->whereNotNull('restock_threshold')
+                ->whereRaw('quantity_on_hand - (
+                    SELECT COALESCE(SUM(quantity), 0)
+                    FROM item_checkouts
+                    WHERE item_checkouts.item_id = items.id
+                    AND item_checkouts.returned_at IS NULL
+                    AND item_checkouts.is_tracking_only = false
+                ) - (
+                    SELECT COALESCE(SUM(
+                        CASE
+                            WHEN transfer_items.quantity_approved IS NOT NULL
+                            THEN transfer_items.quantity_approved
+                            ELSE transfer_items.quantity
+                        END
+                    ), 0)
+                    FROM transfer_items
+                    INNER JOIN transfers ON transfer_items.transfer_id = transfers.id
+                    WHERE transfer_items.source_item_id = items.id
+                    AND transfers.status IN (?, ?)
+                    AND (
+                        transfer_items.transfer_type = ?
+                        OR (
+                            transfer_items.transfer_type = ?
+                            AND transfer_items.actual_return_at IS NULL
+                        )
+                    )
+                ) <= restock_threshold', ['pending', 'approved', 'permanent', 'loan']);
+        }
+
         // Filter to hide items with no available quantity
         // Default to true (hide items with no available quantity) unless explicitly set to false
         $hideNoAvailable = $request->boolean('hide_no_available', true);
@@ -707,7 +738,7 @@ class ItemController extends Controller
         unset($field); // Break reference
 
         // Build filters array with actual values used
-        $filters = $request->only(['search', 'category_ids', 'vendor_ids', 'storage_location_ids', 'consumable', 'low_stock', 'custom_fields']);
+        $filters = $request->only(['search', 'category_ids', 'vendor_ids', 'storage_location_ids', 'consumable', 'low_stock', 'low_available_stock', 'custom_fields']);
         $filters['hide_no_available'] = $hideNoAvailable;
 
         return Inertia::render('Locations/Items/Index', [
@@ -846,6 +877,37 @@ class ItemController extends Controller
         // Apply low stock filter
         if ($request->boolean('low_stock')) {
             $query->lowStock();
+        }
+
+        // Apply low available stock filter
+        if ($request->boolean('low_available_stock')) {
+            $query->whereNotNull('restock_threshold')
+                ->whereRaw('quantity_on_hand - (
+                    SELECT COALESCE(SUM(quantity), 0)
+                    FROM item_checkouts
+                    WHERE item_checkouts.item_id = items.id
+                    AND item_checkouts.returned_at IS NULL
+                    AND item_checkouts.is_tracking_only = false
+                ) - (
+                    SELECT COALESCE(SUM(
+                        CASE
+                            WHEN transfer_items.quantity_approved IS NOT NULL
+                            THEN transfer_items.quantity_approved
+                            ELSE transfer_items.quantity
+                        END
+                    ), 0)
+                    FROM transfer_items
+                    INNER JOIN transfers ON transfer_items.transfer_id = transfers.id
+                    WHERE transfer_items.source_item_id = items.id
+                    AND transfers.status IN (?, ?)
+                    AND (
+                        transfer_items.transfer_type = ?
+                        OR (
+                            transfer_items.transfer_type = ?
+                            AND transfer_items.actual_return_at IS NULL
+                        )
+                    )
+                ) <= restock_threshold', ['pending', 'approved', 'permanent', 'loan']);
         }
 
         // Apply custom field filters
