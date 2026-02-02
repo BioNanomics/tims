@@ -37,13 +37,32 @@ class TransferApprovedNotification extends Notification implements ShouldQueue
         // may not be loaded when the queue worker processes it
         $location = $this->transfer->sourceLocation ?? \App\Models\Location::find($this->transfer->source_location_id);
 
+        \Log::channel('notifications')->debug('TransferApprovedNotification::via called', [
+            'notifiable_id' => $notifiable->id ?? 'unknown',
+            'notifiable_email' => $notifiable->email ?? 'unknown',
+            'transfer_id' => $this->transfer->id,
+            'source_location_id' => $this->transfer->source_location_id,
+            'location_loaded' => $location ? 'yes' : 'no',
+            'location_id' => $location?->id,
+            'location_name' => $location?->name,
+        ]);
+
         if (NotificationPreference::shouldNotify($notifiable, 'transfer_approved', $location, 'in_app')) {
             $channels[] = 'database';
+            \Log::channel('notifications')->debug('Added database channel for transfer_approved');
         }
 
         if (NotificationPreference::shouldNotify($notifiable, 'transfer_approved', $location, 'email')) {
             $channels[] = 'mail';
+            \Log::channel('notifications')->debug('Added mail channel for transfer_approved');
         }
+
+        \Log::channel('notifications')->debug('TransferApprovedNotification::via returning channels', [
+            'notifiable_id' => $notifiable->id ?? 'unknown',
+            'transfer_id' => $this->transfer->id,
+            'channels' => $channels,
+            'channels_count' => count($channels),
+        ]);
 
         return $channels;
     }

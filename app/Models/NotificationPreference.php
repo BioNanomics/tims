@@ -44,6 +44,15 @@ class NotificationPreference extends Model
      */
     public static function shouldNotify(User $user, string $type, ?Location $location = null, string $channel = 'in_app'): bool
     {
+        \Log::channel('notifications')->debug('NotificationPreference::shouldNotify called', [
+            'user_id' => $user->id,
+            'user_email' => $user->email,
+            'notification_type' => $type,
+            'location_id' => $location?->id,
+            'location_name' => $location?->name,
+            'channel' => $channel,
+        ]);
+
         // Try to find location-specific preference first
         if ($location) {
             $preference = static::where('user_id', $user->id)
@@ -52,7 +61,17 @@ class NotificationPreference extends Model
                 ->first();
 
             if ($preference) {
-                return $channel === 'email' ? $preference->email_enabled : $preference->in_app_enabled;
+                $result = $channel === 'email' ? $preference->email_enabled : $preference->in_app_enabled;
+                \Log::channel('notifications')->debug('Found location-specific preference', [
+                    'user_id' => $user->id,
+                    'notification_type' => $type,
+                    'location_id' => $location->id,
+                    'channel' => $channel,
+                    'email_enabled' => $preference->email_enabled,
+                    'in_app_enabled' => $preference->in_app_enabled,
+                    'result' => $result,
+                ]);
+                return $result;
             }
         }
 
@@ -63,10 +82,25 @@ class NotificationPreference extends Model
             ->first();
 
         if ($preference) {
-            return $channel === 'email' ? $preference->email_enabled : $preference->in_app_enabled;
+            $result = $channel === 'email' ? $preference->email_enabled : $preference->in_app_enabled;
+            \Log::channel('notifications')->debug('Found global preference', [
+                'user_id' => $user->id,
+                'notification_type' => $type,
+                'channel' => $channel,
+                'email_enabled' => $preference->email_enabled,
+                'in_app_enabled' => $preference->in_app_enabled,
+                'result' => $result,
+            ]);
+            return $result;
         }
 
         // Default to enabled if no preference set
+        \Log::channel('notifications')->debug('No preference found, defaulting to enabled', [
+            'user_id' => $user->id,
+            'notification_type' => $type,
+            'location_id' => $location?->id,
+            'channel' => $channel,
+        ]);
         return true;
     }
 }
