@@ -14,6 +14,12 @@ import { decimalToFraction } from '@/Utils/fractionUtils';
 interface CartItem {
     item_id: number;
     quantity: number;
+    item?: {
+        id: number;
+        name: string;
+        sku: string | null;
+        available_quantity: number;
+    };
 }
 
 interface CurrentUserLocation {
@@ -169,7 +175,30 @@ const cartItemCount = computed(() => {
 const loadCartFromStorage = () => {
     try {
         const stored = localStorage.getItem(cartStorageKey.value);
-        cart.value = stored ? JSON.parse(stored) : [];
+        if (stored) {
+            const parsed = JSON.parse(stored);
+            // Ensure backward compatibility with old cart format
+            cart.value = parsed.map((cartItem: any) => {
+                // If item data is missing, try to find it in current items
+                if (!cartItem.item) {
+                    const item = props.items.data.find(i => i.id === cartItem.item_id);
+                    if (item) {
+                        return {
+                            ...cartItem,
+                            item: {
+                                id: item.id,
+                                name: item.name,
+                                sku: item.sku,
+                                available_quantity: item.available_quantity
+                            }
+                        };
+                    }
+                }
+                return cartItem;
+            });
+        } else {
+            cart.value = [];
+        }
     } catch (error) {
         console.error('Failed to load cart from localStorage:', error);
         cart.value = [];
@@ -197,9 +226,25 @@ const addToCart = (itemId: number, quantity: number = 1) => {
 
     if (existingItem) {
         existingItem.quantity += quantity;
+        // Update item data in case it changed
+        existingItem.item = {
+            id: item.id,
+            name: item.name,
+            sku: item.sku,
+            available_quantity: item.available_quantity
+        };
         toastMessage.value = `Updated ${item.name} quantity in cart`;
     } else {
-        cart.value.push({ item_id: itemId, quantity });
+        cart.value.push({
+            item_id: itemId,
+            quantity,
+            item: {
+                id: item.id,
+                name: item.name,
+                sku: item.sku,
+                available_quantity: item.available_quantity
+            }
+        });
         toastMessage.value = `Added ${item.name} to cart`;
     }
 
@@ -210,14 +255,16 @@ const addToCart = (itemId: number, quantity: number = 1) => {
 
 // Remove item from cart
 const removeFromCart = (itemId: number) => {
-    const item = cart.value.find(cartItem => cartItem.item_id === itemId);
-    if (!item) return;
+    const cartItem = cart.value.find(ci => ci.item_id === itemId);
+    if (!cartItem) return;
 
-    const itemData = props.items.data.find(i => i.id === itemId);
-    cart.value = cart.value.filter(cartItem => cartItem.item_id !== itemId);
+    // Use stored item data if available, otherwise try to find in current items
+    const itemName = cartItem.item?.name || props.items.data.find(i => i.id === itemId)?.name || 'item';
+
+    cart.value = cart.value.filter(ci => ci.item_id !== itemId);
     saveCartToStorage();
 
-    toastMessage.value = `Removed ${itemData?.name || 'item'} from cart`;
+    toastMessage.value = `Removed ${itemName} from cart`;
     toastType.value = 'info';
     showToast.value = true;
 };
@@ -258,6 +305,13 @@ const increaseCartQuantity = (itemId: number) => {
         // Check if we can increase
         if (cartItem.quantity < availableQty) {
             cartItem.quantity += 1;
+            // Update item data in case it changed
+            cartItem.item = {
+                id: item.id,
+                name: item.name,
+                sku: item.sku,
+                available_quantity: item.available_quantity
+            };
             saveCartToStorage();
         }
     } else {
@@ -317,10 +371,22 @@ const navigateToTransferWithCart = () => {
 // Get cart items with full item data for display
 const cartItemsWithData = computed(() => {
     return cart.value.map(cartItem => {
-        const item = props.items.data.find(i => i.id === cartItem.item_id);
+        // Use stored item data if available, otherwise try to find in current items
+        let itemData = cartItem.item;
+        if (!itemData) {
+            const item = props.items.data.find(i => i.id === cartItem.item_id);
+            if (item) {
+                itemData = {
+                    id: item.id,
+                    name: item.name,
+                    sku: item.sku,
+                    available_quantity: item.available_quantity
+                };
+            }
+        }
         return {
             ...cartItem,
-            item: item || null
+            item: itemData || null
         };
     }).filter(ci => ci.item !== null);
 });
