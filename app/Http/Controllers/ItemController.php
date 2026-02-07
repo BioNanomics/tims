@@ -734,6 +734,15 @@ class ItemController extends Controller
                     $field['unique_values'] = [];
                 }
             }
+
+            // For text fields, provide filtered text values for autocomplete suggestions
+            if ($fieldType === 'text') {
+                if (isset($filteredMetadata['customFieldOptions'][$fieldName])) {
+                    $field['filtered_text_values'] = $filteredMetadata['customFieldOptions'][$fieldName];
+                } else {
+                    $field['filtered_text_values'] = [];
+                }
+            }
         }
         unset($field); // Break reference
 

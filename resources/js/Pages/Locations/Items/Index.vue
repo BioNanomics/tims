@@ -7,6 +7,7 @@ import SecondaryButton from '@/Components/SecondaryButton.vue';
 import CategoryTreeSelect, { type CategoryWithHierarchy } from '@/Components/CategoryTreeSelect.vue';
 import PullToRefresh from '@/Components/PullToRefresh.vue';
 import BarcodeScanner from '@/Components/BarcodeScanner.vue';
+import AutocompleteInput from '@/Components/AutocompleteInput.vue';
 import { ref, watch, computed, onMounted, nextTick } from 'vue';
 import { decimalToFraction } from '@/Utils/fractionUtils';
 
@@ -62,6 +63,7 @@ interface CustomFieldDefinition {
     required: boolean;
     options?: string[];
     filtered_options?: string[]; // Dynamically filtered options based on current results
+    filtered_text_values?: string[]; // Dynamically filtered text values for autocomplete
     sort_order?: number;
     unique_values?: NumberValueInfo[]; // For number fields with few distinct values
 }
@@ -979,14 +981,13 @@ const navigateToCreate = (): void => {
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-1">{{ field.name }}</label>
 
-                                <!-- Text field -->
-                                <input
+                                <!-- Text field with autocomplete -->
+                                <AutocompleteInput
                                     v-if="field.type === 'text'"
-                                    type="text"
-                                    :value="getCustomFieldValue(field.name)"
-                                    @input="setCustomFieldValue(field.name, ($event.target as HTMLInputElement).value)"
+                                    :model-value="String(getCustomFieldValue(field.name) || '')"
+                                    @update:model-value="setCustomFieldValue(field.name, $event)"
+                                    :suggestions="field.filtered_text_values || []"
                                     :placeholder="`Search ${field.name}...`"
-                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                                 />
 
                                 <!-- Number field with value list (few unique values) -->

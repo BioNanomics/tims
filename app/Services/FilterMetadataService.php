@@ -159,7 +159,7 @@ class FilterMetadataService
             }
         }
 
-        // For each select/multiselect field, collect unique values from filtered items
+        // For each field, collect unique values from filtered items
         foreach ($customFieldDefinitions as $fieldName => $field) {
             $fieldType = $field['type'] ?? 'text';
 
@@ -210,6 +210,31 @@ class FilterMetadataService
                         if ($aNum === null) return 1;
                         if ($bNum === null) return -1;
                         return $aNum <=> $bNum;
+                    });
+                }
+            } elseif ($fieldType === 'text') {
+                // For text fields, collect unique values to provide autocomplete suggestions
+                $uniqueValues = [];
+
+                foreach ($filteredItems as $item) {
+                    $values = $item->custom_field_values ?? [];
+                    if (isset($values[$fieldName])) {
+                        $value = $values[$fieldName];
+                        if ($value !== '' && $value !== null && is_string($value)) {
+                            // Trim and normalize the value
+                            $trimmedValue = trim($value);
+                            if ($trimmedValue !== '') {
+                                $uniqueValues[$trimmedValue] = true;
+                            }
+                        }
+                    }
+                }
+
+                if (!empty($uniqueValues)) {
+                    $availableOptions[$fieldName] = array_keys($uniqueValues);
+                    // Sort alphabetically (case-insensitive)
+                    usort($availableOptions[$fieldName], function ($a, $b) {
+                        return strcasecmp($a, $b);
                     });
                 }
             }
