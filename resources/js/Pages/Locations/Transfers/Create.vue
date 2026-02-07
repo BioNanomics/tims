@@ -127,11 +127,17 @@ const draftStorageKey = computed(() => {
 
 // Determine if we should pre-select the location based on navigation context
 // Don't pre-select if coming from cross-location context (trusted inventory browsing)
-const shouldPreSelectLocation = !props.preselectedDirection;
+// EXCEPT for cart transfers, where we know the exact user location initiating the transfer
+const shouldPreSelectLocation = !props.preselectedDirection || props.preselectedCartItems;
 
 // Track available items based on direction
-// Start with empty arrays if no location is pre-selected (cross-location context)
-const availableItems = ref<Item[]>(shouldPreSelectLocation ? props.items : []);
+// For incoming transfers (including cart transfers), start with empty array - items will be fetched from other location
+// For outgoing transfers with pre-selected location, use props.items from current location
+// For cross-location context without pre-selection, start with empty array
+const initialDirection = props.preselectedDirection ?? (props.preselectedItemId ? 'outgoing' : 'incoming');
+const availableItems = ref<Item[]>(
+    shouldPreSelectLocation && initialDirection === 'outgoing' ? props.items : []
+);
 const loadingItems = ref(false);
 
 // Track trusted partners for transfer (can change when location changes)
@@ -185,12 +191,21 @@ const currentExpectedReturnAt = ref<string>('');
 // Track if cart items have been parsed
 const hasAppliedCartItems = ref(false);
 
-// Parse cart items from query parameter
+// Parse cart items from session/query parameter
 const parseCartItems = (): SelectedItem[] => {
     if (!props.preselectedCartItems || hasAppliedCartItems.value) return [];
 
     try {
-        const cartData = JSON.parse(decodeURIComponent(props.preselectedCartItems));
+        // Cart data is now passed as JSON string from backend (not URL-encoded)
+        // For backward compatibility, try decoding first, then fall back to direct parse
+        let cartDataString = props.preselectedCartItems;
+
+        // Check if it's URL-encoded (contains % characters typical of URL encoding)
+        if (cartDataString.includes('%')) {
+            cartDataString = decodeURIComponent(cartDataString);
+        }
+
+        const cartData = JSON.parse(cartDataString);
         const parsedItems: SelectedItem[] = [];
 
         for (const cartItem of cartData) {
@@ -213,9 +228,11 @@ const parseCartItems = (): SelectedItem[] => {
         }
 
         hasAppliedCartItems.value = true;
+        console.log('Successfully parsed cart items:', parsedItems.length, 'items');
         return parsedItems;
     } catch (error) {
         console.error('Failed to parse cart items:', error);
+        console.error('Cart items string:', props.preselectedCartItems);
         return [];
     }
 };
@@ -419,9 +436,8 @@ const showLocationSelector = computed(() => {
     return props.eligibleLocations.length >= 2 || props.preselectedSourceLocation !== null;
 });
 
-// Determine initial direction: incoming pre-selection takes precedence, then outgoing pre-selection, default to incoming
-const initialDirection = props.preselectedDirection ?? (props.preselectedItemId ? 'outgoing' : 'incoming');
 // For outgoing, use preselectedItemId; for incoming, we'll set the item after items are loaded
+// Note: initialDirection is defined earlier (line 137) to determine availableItems initialization
 const initialItemId = props.preselectedItemId ? String(props.preselectedItemId) : '';
 // Pre-select the other location for incoming transfers
 const initialOtherLocationId = props.preselectedOtherLocationId ? String(props.preselectedOtherLocationId) : '';
@@ -797,9 +813,13 @@ watch([() => form.direction, () => form.other_location_id, () => form.use_pairin
 // Watch availableItems to parse cart items when loaded
 watch(availableItems, (newItems) => {
     if (newItems.length > 0 && props.preselectedCartItems && !hasAppliedCartItems.value) {
+        console.log('Parsing cart items - available items loaded:', newItems.length);
         const parsedItems = parseCartItems();
         if (parsedItems.length > 0) {
+            console.log('Setting selected items from cart:', parsedItems.length);
             selectedItems.value = parsedItems;
+        } else {
+            console.warn('No items were parsed from cart data');
         }
     }
 }, { immediate: true });

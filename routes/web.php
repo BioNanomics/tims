@@ -399,6 +399,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Transfer routes - POST routes with rate limiting (60 requests per minute)
     // These perform complex database operations and should be rate limited
     Route::middleware(['throttle:60,1'])->group(function () {
+        Route::post('/locations/{location}/transfers/prepare-cart', [TransferController::class, 'prepareCartTransfer'])
+            ->name('locations.transfers.prepare-cart');
         Route::post('/locations/{location}/transfers/join', [TransferController::class, 'joinWithPairingCode'])
             ->name('locations.transfers.join.submit');
         Route::post('/locations/{location}/transfers/lookup-code', [TransferController::class, 'lookupPairingCode'])

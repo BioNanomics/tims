@@ -265,6 +265,34 @@ class TransferController extends Controller
     }
 
     /**
+     * Store cart data in session and redirect to transfer create page.
+     * This avoids 414 Request-URI Too Large errors when cart data is too large for URL query params.
+     */
+    public function prepareCartTransfer(Request $request, Location $location)
+    {
+        Gate::authorize('manageInventory', $location);
+
+        $validated = $request->validate([
+            'cart_items' => 'required|array',
+            'cart_items.*.item_id' => 'required|integer',
+            'cart_items.*.quantity' => 'required|integer|min:1',
+            'direction' => 'required|string|in:incoming,outgoing',
+            'other_location_id' => 'required|integer',
+        ]);
+
+        // Store cart data in session using flash (will be retrieved by create() method)
+        // Flash data is specifically designed for redirect scenarios
+        $request->session()->flash('transfer_cart_data', [
+            'cart_items' => $validated['cart_items'],
+            'direction' => $validated['direction'],
+            'other_location_id' => $validated['other_location_id'],
+        ]);
+
+        // Redirect to create page
+        return redirect()->route('locations.transfers.create', $location->id);
+    }
+
+    /**
      * Show the form for creating a new transfer.
      */
     public function create(Request $request, Location $location): Response
@@ -451,6 +479,29 @@ class TransferController extends Controller
             }
         }
 
+        // Check for cart data in session flash (takes precedence over query params to avoid 414 errors)
+        // Flash data is automatically cleared after being retrieved
+        $cartData = $request->session()->get('transfer_cart_data');
+        $cartItemsJson = null;
+
+        if ($cartData) {
+            // Convert cart data to JSON string for frontend
+            $cartItemsJson = json_encode($cartData['cart_items']);
+
+            // Override query params with session data if present
+            if (!$preselectedDirection && isset($cartData['direction'])) {
+                $preselectedDirection = $cartData['direction'];
+            }
+            if (!$preselectedOtherLocationId && isset($cartData['other_location_id'])) {
+                $preselectedOtherLocationId = $cartData['other_location_id'];
+            }
+
+            // Note: Flash data is automatically cleared after this request
+        } else {
+            // Fall back to query parameter for backward compatibility
+            $cartItemsJson = $request->query('cart_items');
+        }
+
         return Inertia::render('Locations/Transfers/Create', [
             'location' => $location,
             'items' => $items,
@@ -464,8 +515,8 @@ class TransferController extends Controller
             'preselectedOtherLocationId' => $preselectedOtherLocationId,
             'preselectedSourceItemId' => $preselectedSourceItemId,
             'preselectedSourceLocation' => $preselectedSourceLocation,
-            // For shopping cart pre-selection
-            'preselectedCartItems' => $request->query('cart_items'),
+            // For shopping cart pre-selection (from session or query param)
+            'preselectedCartItems' => $cartItemsJson,
         ]);
     }
 

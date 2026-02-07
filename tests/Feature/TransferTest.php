@@ -4518,4 +4518,354 @@ class TransferTest extends TestCase
             \App\Notifications\TransferApprovedNotification::class
         );
     }
+
+    // ========================================
+    // Shopping Cart Session Storage Tests
+    // ========================================
+
+    public function test_can_prepare_cart_transfer_with_session_storage(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Location A']);
+        $locationB = Location::factory()->create(['name' => 'Location B']);
+        $locationA->addUser($user, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        // Create items for the cart
+        $item1 = $locationB->items()->create([
+            'name' => 'Item 1',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $item2 = $locationB->items()->create([
+            'name' => 'Item 2',
+            'quantity_on_hand' => 20,
+            'consumable' => false,
+        ]);
+
+        $cartData = [
+            ['item_id' => $item1->id, 'quantity' => 5],
+            ['item_id' => $item2->id, 'quantity' => 10],
+        ];
+
+        $response = $this->actingAs($user)->post(
+            route('locations.transfers.prepare-cart', $locationA->id),
+            [
+                'cart_items' => $cartData,
+                'direction' => 'incoming',
+                'other_location_id' => $locationB->id,
+            ]
+        );
+
+        // Should redirect to create page
+        $response->assertRedirect(route('locations.transfers.create', $locationA->id));
+
+        // Verify session contains cart data
+        $response->assertSessionHas('transfer_cart_data');
+        $sessionData = session('transfer_cart_data');
+        $this->assertEquals($cartData, $sessionData['cart_items']);
+        $this->assertEquals('incoming', $sessionData['direction']);
+        $this->assertEquals($locationB->id, $sessionData['other_location_id']);
+    }
+
+    public function test_prepare_cart_transfer_validates_cart_items_array(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationA->addUser($user, 'admin');
+
+        // Missing cart_items
+        $response = $this->actingAs($user)->post(
+            route('locations.transfers.prepare-cart', $locationA->id),
+            [
+                'direction' => 'incoming',
+                'other_location_id' => 1,
+            ]
+        );
+
+        $response->assertSessionHasErrors('cart_items');
+    }
+
+    public function test_prepare_cart_transfer_validates_cart_item_structure(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationA->addUser($user, 'admin');
+
+        // Invalid cart item structure (missing quantity)
+        $response = $this->actingAs($user)->post(
+            route('locations.transfers.prepare-cart', $locationA->id),
+            [
+                'cart_items' => [
+                    ['item_id' => 1], // Missing quantity
+                ],
+                'direction' => 'incoming',
+                'other_location_id' => 1,
+            ]
+        );
+
+        $response->assertSessionHasErrors('cart_items.0.quantity');
+    }
+
+    public function test_prepare_cart_transfer_validates_direction(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationA->addUser($user, 'admin');
+
+        // Invalid direction
+        $response = $this->actingAs($user)->post(
+            route('locations.transfers.prepare-cart', $locationA->id),
+            [
+                'cart_items' => [
+                    ['item_id' => 1, 'quantity' => 5],
+                ],
+                'direction' => 'invalid',
+                'other_location_id' => 1,
+            ]
+        );
+
+        $response->assertSessionHasErrors('direction');
+    }
+
+    public function test_prepare_cart_transfer_requires_authorization(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationA->addUser($user, 'member'); // Member cannot manage inventory
+
+        $response = $this->actingAs($user)->post(
+            route('locations.transfers.prepare-cart', $locationA->id),
+            [
+                'cart_items' => [
+                    ['item_id' => 1, 'quantity' => 5],
+                ],
+                'direction' => 'incoming',
+                'other_location_id' => 1,
+            ]
+        );
+
+        $response->assertForbidden();
+    }
+
+    public function test_create_retrieves_cart_from_session_and_clears_it(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $locationA->addUser($user, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item1 = $locationB->items()->create([
+            'name' => 'Item 1',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $cartData = [
+            ['item_id' => $item1->id, 'quantity' => 5],
+        ];
+
+        // First, make POST request to prepare cart (stores in flash)
+        $this->actingAs($user)->post(
+            route('locations.transfers.prepare-cart', $locationA->id),
+            [
+                'cart_items' => $cartData,
+                'direction' => 'incoming',
+                'other_location_id' => $locationB->id,
+            ]
+        );
+
+        // Then make GET request to create page (should retrieve and clear flash)
+        $response = $this->actingAs($user)->get(
+            route('locations.transfers.create', $locationA->id)
+        );
+
+        $response->assertSuccessful();
+
+        // Verify cart data was passed to view
+        $response->assertInertia(fn ($page) => $page
+            ->has('preselectedCartItems')
+            ->where('preselectedDirection', 'incoming')
+            ->where('preselectedOtherLocationId', $locationB->id)
+        );
+
+        // Make another GET request - flash data should be gone now
+        $response2 = $this->actingAs($user)->get(
+            route('locations.transfers.create', $locationA->id)
+        );
+
+        $response2->assertSuccessful();
+        $response2->assertInertia(fn ($page) => $page
+            ->where('preselectedCartItems', null)
+        );
+    }
+
+    public function test_create_falls_back_to_query_parameter_when_no_session_data(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $locationA->addUser($user, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item1 = $locationB->items()->create([
+            'name' => 'Item 1',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $cartData = [
+            ['item_id' => $item1->id, 'quantity' => 5],
+        ];
+
+        // Pass cart data via query parameter (old method)
+        $cartJson = json_encode($cartData);
+        $response = $this->actingAs($user)->get(
+            route('locations.transfers.create', $locationA->id) .
+            '?cart_items=' . urlencode($cartJson) .
+            '&direction=incoming' .
+            '&other_location_id=' . $locationB->id
+        );
+
+        $response->assertSuccessful();
+
+        // Verify cart data was passed to view from query parameter
+        $response->assertInertia(fn ($page) => $page
+            ->has('preselectedCartItems')
+            ->where('preselectedDirection', 'incoming')
+            ->where('preselectedOtherLocationId', $locationB->id)
+        );
+    }
+
+    public function test_session_cart_takes_precedence_over_query_parameter(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $locationA->addUser($user, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item1 = $locationB->items()->create([
+            'name' => 'Item 1',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $sessionCartData = [
+            ['item_id' => $item1->id, 'quantity' => 5],
+        ];
+
+        $queryCartData = [
+            ['item_id' => $item1->id, 'quantity' => 3],
+        ];
+
+        // First, make POST request to prepare cart with session data
+        $this->actingAs($user)->post(
+            route('locations.transfers.prepare-cart', $locationA->id),
+            [
+                'cart_items' => $sessionCartData,
+                'direction' => 'incoming',
+                'other_location_id' => $locationB->id,
+            ]
+        );
+
+        // Then make GET request with different query parameter data
+        // Session flash data should take precedence
+        $cartJson = json_encode($queryCartData);
+        $response = $this->actingAs($user)->get(
+            route('locations.transfers.create', $locationA->id) .
+            '?cart_items=' . urlencode($cartJson)
+        );
+
+        $response->assertSuccessful();
+
+        // Verify session data was used (not query parameter)
+        $response->assertInertia(fn ($page) => $page
+            ->where('preselectedCartItems', json_encode($sessionCartData))
+        );
+    }
+
+    public function test_can_handle_large_cart_with_many_items(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $locationA->addUser($user, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        // Create 25 items to simulate a large cart
+        $cartData = [];
+        for ($i = 1; $i <= 25; $i++) {
+            $item = $locationB->items()->create([
+                'name' => "Item $i",
+                'sku' => "SKU-$i",
+                'quantity_on_hand' => 100,
+                'consumable' => false,
+            ]);
+
+            $cartData[] = [
+                'item_id' => $item->id,
+                'quantity' => rand(1, 10),
+            ];
+        }
+
+        // Use session storage for large cart
+        $response = $this->actingAs($user)->post(
+            route('locations.transfers.prepare-cart', $locationA->id),
+            [
+                'cart_items' => $cartData,
+                'direction' => 'incoming',
+                'other_location_id' => $locationB->id,
+            ]
+        );
+
+        $response->assertRedirect(route('locations.transfers.create', $locationA->id));
+
+        // Follow the redirect and verify cart data is available
+        $response = $this->actingAs($user)->get(
+            route('locations.transfers.create', $locationA->id)
+        );
+
+        $response->assertSuccessful();
+        $response->assertInertia(fn ($page) => $page
+            ->has('preselectedCartItems')
+            ->where('preselectedDirection', 'incoming')
+            ->where('preselectedOtherLocationId', $locationB->id)
+        );
+
+        // Verify all 25 items are in the cart data
+        $cartItemsJson = $response->viewData('page')['props']['preselectedCartItems'];
+        $decodedCart = json_decode($cartItemsJson, true);
+        $this->assertCount(25, $decodedCart);
+    }
+
+
+
+    public function test_prepare_cart_transfer_validates_minimum_quantity(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationA->addUser($user, 'admin');
+
+        // Quantity less than 1
+        $response = $this->actingAs($user)->post(
+            route('locations.transfers.prepare-cart', $locationA->id),
+            [
+                'cart_items' => [
+                    ['item_id' => 1, 'quantity' => 0],
+                ],
+                'direction' => 'incoming',
+                'other_location_id' => 1,
+            ]
+        );
+
+        $response->assertSessionHasErrors('cart_items.0.quantity');
+    }
 }

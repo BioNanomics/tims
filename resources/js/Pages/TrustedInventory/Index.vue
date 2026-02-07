@@ -363,9 +363,14 @@ const navigateToTransferWithCart = () => {
     }
 
     const userLocation = props.currentUserLocations[0];
-    const cartData = encodeURIComponent(JSON.stringify(cart.value));
-    window.location.href = route('locations.transfers.create', userLocation.id) +
-        `?direction=incoming&other_location_id=${props.trustedLocation.id}&cart_items=${cartData}`;
+
+    // Use POST request to avoid 414 Request-URI Too Large errors with large carts
+    // The cart data is stored in session on the backend instead of being passed via URL
+    router.post(route('locations.transfers.prepare-cart', userLocation.id), {
+        cart_items: cart.value,
+        direction: 'incoming',
+        other_location_id: props.trustedLocation.id,
+    });
 };
 
 // Get cart items with full item data for display
