@@ -16,19 +16,31 @@ const scrollTopTolerance = 5; // Allow small scroll offset to account for moment
 let touchStartY = 0;
 let scrollElement: HTMLElement | null = null;
 let initialScrollTop = 0;
+let isTrackingGesture = false; // Flag to track if current gesture started at top
 
 const handleTouchStart = (e: TouchEvent) => {
     // Only start tracking if we're at or very near the top of the scroll container
     if (scrollElement && scrollElement.scrollTop <= scrollTopTolerance) {
+        // Gesture started at the top - enable tracking
+        isTrackingGesture = true;
         touchStartY = e.touches[0].clientY;
         startY.value = touchStartY;
         initialScrollTop = scrollElement.scrollTop;
         isPulling.value = false;
         pullDistance.value = 0;
+    } else {
+        // Gesture did NOT start at the top - disable tracking for this entire gesture
+        isTrackingGesture = false;
     }
 };
 
 const handleTouchMove = (e: TouchEvent) => {
+    // CRITICAL: If this gesture didn't start at the top, ignore all touch moves
+    // This prevents pull-to-refresh from activating when user scrolls up from middle of page
+    if (!isTrackingGesture) {
+        return;
+    }
+
     // Ensure we're still at the top - if user scrolled down, cancel the pull
     if (!scrollElement || scrollElement.scrollTop > scrollTopTolerance) {
         // Reset if user scrolled away from top
@@ -67,23 +79,27 @@ const handleTouchMove = (e: TouchEvent) => {
 };
 
 const handleTouchEnd = () => {
-    if (isPulling.value && pullDistance.value >= threshold && !isRefreshing.value) {
-        isRefreshing.value = true;
-        emit('refresh');
+    // Only process touch end if we were tracking this gesture
+    if (isTrackingGesture) {
+        if (isPulling.value && pullDistance.value >= threshold && !isRefreshing.value) {
+            isRefreshing.value = true;
+            emit('refresh');
 
-        // Reset after a delay (parent should handle actual refresh)
-        setTimeout(() => {
-            isRefreshing.value = false;
+            // Reset after a delay (parent should handle actual refresh)
+            setTimeout(() => {
+                isRefreshing.value = false;
+                isPulling.value = false;
+                pullDistance.value = 0;
+            }, 1500);
+        } else {
+            // Animate back to original position
             isPulling.value = false;
             pullDistance.value = 0;
-        }, 1500);
-    } else {
-        // Animate back to original position
-        isPulling.value = false;
-        pullDistance.value = 0;
+        }
     }
 
-    // Reset initial scroll position
+    // Reset tracking state for next gesture
+    isTrackingGesture = false;
     initialScrollTop = 0;
 };
 
