@@ -10,37 +10,59 @@ const isRefreshing = ref(false);
 const pullDistance = ref(0);
 const startY = ref(0);
 const threshold = 80; // Distance in pixels to trigger refresh
+const minPullDistance = 30; // Minimum distance before showing visual feedback
+const scrollTopTolerance = 5; // Allow small scroll offset to account for momentum scrolling
 
 let touchStartY = 0;
 let scrollElement: HTMLElement | null = null;
+let initialScrollTop = 0;
 
 const handleTouchStart = (e: TouchEvent) => {
-    // Only start tracking if we're at the top of the scroll container
-    if (scrollElement && scrollElement.scrollTop === 0) {
+    // Only start tracking if we're at or very near the top of the scroll container
+    if (scrollElement && scrollElement.scrollTop <= scrollTopTolerance) {
         touchStartY = e.touches[0].clientY;
         startY.value = touchStartY;
+        initialScrollTop = scrollElement.scrollTop;
         isPulling.value = false;
+        pullDistance.value = 0;
     }
 };
 
 const handleTouchMove = (e: TouchEvent) => {
-    if (!scrollElement || scrollElement.scrollTop > 0) {
+    // Ensure we're still at the top - if user scrolled down, cancel the pull
+    if (!scrollElement || scrollElement.scrollTop > scrollTopTolerance) {
+        // Reset if user scrolled away from top
+        if (isPulling.value) {
+            isPulling.value = false;
+            pullDistance.value = 0;
+        }
         return;
     }
 
     const currentY = e.touches[0].clientY;
     const distance = currentY - touchStartY;
 
-    // Only track pull down (positive distance)
-    if (distance > 0) {
-        isPulling.value = true;
-        // Apply resistance: the further you pull, the harder it gets
-        pullDistance.value = Math.min(distance * 0.5, threshold * 1.5);
-        
-        // Prevent default scrolling when pulling
-        if (distance > 10) {
+    // Only track pull down (positive distance) and only if we started at the top
+    if (distance > 0 && initialScrollTop <= scrollTopTolerance) {
+        // Only show visual feedback after minimum pull distance is reached
+        if (distance >= minPullDistance) {
+            isPulling.value = true;
+            // Apply resistance: the further you pull, the harder it gets
+            // Subtract minPullDistance so the visual feedback starts from 0
+            const effectiveDistance = distance - minPullDistance;
+            pullDistance.value = Math.min(effectiveDistance * 0.5, threshold * 1.5);
+
+            // Prevent default scrolling when pulling beyond minimum distance
             e.preventDefault();
+        } else {
+            // Below minimum distance - allow normal scrolling behavior
+            isPulling.value = false;
+            pullDistance.value = 0;
         }
+    } else if (distance < 0) {
+        // User is scrolling up - reset pull state
+        isPulling.value = false;
+        pullDistance.value = 0;
     }
 };
 
@@ -48,7 +70,7 @@ const handleTouchEnd = () => {
     if (isPulling.value && pullDistance.value >= threshold && !isRefreshing.value) {
         isRefreshing.value = true;
         emit('refresh');
-        
+
         // Reset after a delay (parent should handle actual refresh)
         setTimeout(() => {
             isRefreshing.value = false;
@@ -60,6 +82,9 @@ const handleTouchEnd = () => {
         isPulling.value = false;
         pullDistance.value = 0;
     }
+
+    // Reset initial scroll position
+    initialScrollTop = 0;
 };
 
 onMounted(() => {
