@@ -17,6 +17,7 @@ import StorageLocationInput, { type StorageLocationNode } from '@/Components/Sto
 import VendorSelectWithCreate from '@/Components/VendorSelectWithCreate.vue';
 import { parseVendorUrl } from '@/Utils/vendorUrlParser';
 import { decimalToFraction } from '@/Utils/fractionUtils';
+import { useProductScraper } from '@/composables/useProductScraper';
 
 interface Vendor {
     id: number;
@@ -87,6 +88,9 @@ const props = defineProps<{
 
 // Local vendors list that can be updated when new vendors are created
 const localVendors = ref<Vendor[]>([...props.vendors]);
+
+// Product scraper composable
+const { scrapeProduct, loading: scrapingProduct, error: scrapeError } = useProductScraper();
 
 // Transform existing vendors to the form format
 const initialVendors: VendorAssociation[] = (props.item.vendors || []).map(v => ({
@@ -242,7 +246,7 @@ const handleVendorCreated = (vendor: Vendor) => {
 /**
  * Handle paste event on product link field to auto-populate vendor and item number
  */
-const handleProductLinkPaste = (event: ClipboardEvent, index: number) => {
+const handleProductLinkPaste = async (event: ClipboardEvent, index: number) => {
     const pastedText = event.clipboardData?.getData('text')?.trim();
     if (!pastedText) return;
 
@@ -262,6 +266,31 @@ const handleProductLinkPaste = (event: ClipboardEvent, index: number) => {
     // Auto-fill product number if extracted and field is empty
     if (result.productNumber && !vendorAssoc.item_number) {
         vendorAssoc.item_number = result.productNumber;
+    }
+
+    // Fetch product data from vendor website
+    const productData = await scrapeProduct(pastedText, props.location.id);
+
+    if (productData?.success && productData.data) {
+        // Auto-populate item name (only if empty)
+        if (productData.data.name && !form.name) {
+            form.name = productData.data.name;
+        }
+
+        // Auto-populate price (only if empty)
+        if (productData.data.price !== null && !form.price) {
+            form.price = productData.data.price.toString();
+        }
+
+        // Auto-populate cost (only if empty)
+        if (productData.data.price !== null && !form.cost) {
+            form.cost = productData.data.price.toString();
+        }
+
+        // Auto-populate item number from SKU if not already filled
+        if (productData.data.sku && !vendorAssoc.item_number) {
+            vendorAssoc.item_number = productData.data.sku;
+        }
     }
 };
 
@@ -388,14 +417,21 @@ const deleteItem = () => {
                                         <InputError :message="(form.errors as any)[`vendors.${index}.vendor_sku`]" class="mt-1 text-xs" />
                                     </div>
                                     <!-- Product Link -->
-                                    <div class="flex-1 min-w-[120px]" @paste="handleProductLinkPaste($event, index)">
-                                        <InputLabel :for="`product_link_${index}`" value="Link" class="text-xs" />
+                                    <div class="flex-1 min-w-[120px]">
+                                        <div class="flex items-center gap-2">
+                                            <InputLabel :for="`product_link_${index}`" value="Link" class="text-xs" />
+                                            <svg v-if="scrapingProduct" class="animate-spin h-3 w-3 text-indigo-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                            </svg>
+                                        </div>
                                         <TextInput
                                             :id="`product_link_${index}`"
                                             v-model="vendorAssoc.product_link"
                                             type="url"
                                             class="mt-1 block w-full text-sm"
                                             placeholder="https://..."
+                                            @paste="handleProductLinkPaste($event, index)"
                                         />
                                         <InputError :message="(form.errors as any)[`vendors.${index}.product_link`]" class="mt-1 text-xs" />
                                     </div>

@@ -1,0 +1,320 @@
+<?php
+
+namespace Tests\Feature\Api;
+
+use App\Models\Location;
+use App\Models\User;
+use App\Models\Vendor;
+use App\Services\ProductScraperService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class ProductScraperControllerTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_unauthenticated_request_returns_401(): void
+    {
+        $response = $this->postJson('/api/scrape-product', [
+            'url' => 'https://example.myshopify.com/products/test',
+        ]);
+
+        $response->assertStatus(401);
+    }
+
+    public function test_authenticated_user_can_scrape_product(): void
+    {
+        Http::fake([
+            'https://example.myshopify.com/products/test.json' => Http::response([
+                'product' => [
+                    'title' => 'Test Product',
+                    'variants' => [
+                        ['price' => '29.99']
+                    ],
+                    'body_html' => '<p>Test description</p>',
+                ]
+            ], 200),
+        ]);
+
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $vendor = Vendor::factory()->create([
+            'website' => 'https://example.myshopify.com',
+            'location_id' => $location->id,
+        ]);
+
+        $response = $this->actingAs($user)->postJson('/api/scrape-product', [
+            'url' => 'https://example.myshopify.com/products/test',
+        ]);
+
+        $response->assertStatus(200);
+        $response->assertJson([
+            'success' => true,
+            'data' => [
+                'name' => 'Test Product',
+                'price' => 29.99,
+            ],
+            'platform' => 'shopify',
+        ]);
+    }
+
+    public function test_missing_url_parameter_returns_422(): void
+    {
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->postJson('/api/scrape-product', []);
+
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['url']);
+    }
+
+    public function test_invalid_url_format_returns_422(): void
+    {
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->postJson('/api/scrape-product', [
+            'url' => 'not-a-valid-url',
+        ]);
+
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['url']);
+    }
+
+    public function test_url_exceeding_max_length_returns_422(): void
+    {
+        $user = User::factory()->create();
+        $longUrl = 'https://example.com/' . str_repeat('a', 2100);
+
+        $response = $this->actingAs($user)->postJson('/api/scrape-product', [
+            'url' => $longUrl,
+        ]);
+
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors(['url']);
+    }
+
+    public function test_vendor_not_in_whitelist_returns_422(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        // Create vendor with different website
+        Vendor::factory()->create([
+            'website' => 'https://different-store.com',
+            'location_id' => $location->id,
+        ]);
+
+        $response = $this->actingAs($user)->postJson('/api/scrape-product', [
+            'url' => 'https://example.myshopify.com/products/test',
+        ]);
+
+        $response->assertStatus(422);
+        $response->assertJsonStructure(['error']);
+    }
+
+    public function test_user_can_scrape_from_global_vendor(): void
+    {
+        Http::fake([
+            'https://global-vendor.com/products/test.json' => Http::response([
+                'product' => [
+                    'title' => 'Global Product',
+                    'variants' => [
+                        ['price' => '49.99']
+                    ],
+                    'body_html' => '<p>Description</p>',
+                ]
+            ], 200),
+        ]);
+
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        // Create global vendor
+        Vendor::factory()->create([
+            'website' => 'https://global-vendor.com',
+            'is_global' => true,
+            'location_id' => null,
+        ]);
+
+        $response = $this->actingAs($user)->postJson('/api/scrape-product', [
+            'url' => 'https://global-vendor.com/products/test',
+        ]);
+
+        $response->assertStatus(200);
+        $response->assertJson([
+            'success' => true,
+        ]);
+    }
+
+    public function test_rate_limiting_blocks_excessive_requests(): void
+    {
+        Http::fake([
+            '*' => Http::response([
+                'product' => [
+                    'title' => 'Test Product',
+                    'variants' => [['price' => '29.99']],
+                    'body_html' => '<p>Description</p>',
+                ]
+            ], 200),
+        ]);
+
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $vendor = Vendor::factory()->create([
+            'website' => 'https://example.myshopify.com',
+            'location_id' => $location->id,
+        ]);
+
+        // Make 10 requests (should all succeed)
+        for ($i = 0; $i < 10; $i++) {
+            $response = $this->actingAs($user)->postJson('/api/scrape-product', [
+                'url' => "https://example.myshopify.com/products/test-{$i}",
+            ]);
+            $response->assertStatus(200);
+        }
+
+        // 11th request should be rate limited
+        $response = $this->actingAs($user)->postJson('/api/scrape-product', [
+            'url' => 'https://example.myshopify.com/products/test-11',
+        ]);
+
+        $response->assertStatus(429); // Too Many Requests
+    }
+
+    public function test_user_with_multiple_locations_can_access_all_vendors(): void
+    {
+        Http::fake([
+            'https://vendor1.com/products/test.json' => Http::response([
+                'product' => [
+                    'title' => 'Product 1',
+                    'variants' => [['price' => '19.99']],
+                    'body_html' => '<p>Description</p>',
+                ]
+            ], 200),
+        ]);
+
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location1->addUser($user, 'member');
+        $location2->addUser($user, 'member');
+
+        // Vendor in location1
+        Vendor::factory()->create([
+            'website' => 'https://vendor1.com',
+            'location_id' => $location1->id,
+        ]);
+
+        // User should be able to scrape from vendor1 even when accessing from location2
+        $response = $this->actingAs($user)->postJson('/api/scrape-product', [
+            'url' => 'https://vendor1.com/products/test',
+        ]);
+
+        $response->assertStatus(200);
+    }
+
+    public function test_non_shopify_url_returns_500(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $vendor = Vendor::factory()->create([
+            'website' => 'https://example.com',
+            'location_id' => $location->id,
+        ]);
+
+        $response = $this->actingAs($user)->postJson('/api/scrape-product', [
+            'url' => 'https://example.com/items/123',
+        ]);
+
+        $response->assertStatus(500);
+        $response->assertJsonStructure(['error']);
+        $response->assertJsonFragment(['success' => false]);
+    }
+
+    public function test_shopify_error_returns_500(): void
+    {
+        Http::fake([
+            'https://example.myshopify.com/products/error.json' => Http::response(null, 500),
+        ]);
+
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $vendor = Vendor::factory()->create([
+            'website' => 'https://example.myshopify.com',
+            'location_id' => $location->id,
+        ]);
+
+        $response = $this->actingAs($user)->postJson('/api/scrape-product', [
+            'url' => 'https://example.myshopify.com/products/error',
+        ]);
+
+        $response->assertStatus(500);
+        $response->assertJsonStructure(['error']);
+        $response->assertJsonFragment(['success' => false]);
+    }
+
+    public function test_user_without_locations_cannot_scrape(): void
+    {
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->postJson('/api/scrape-product', [
+            'url' => 'https://example.myshopify.com/products/test',
+        ]);
+
+        $response->assertStatus(403);
+        $response->assertJsonFragment(['success' => false]);
+        $response->assertJsonStructure(['error']);
+    }
+
+    public function test_response_includes_all_expected_fields(): void
+    {
+        Http::fake([
+            'https://example.myshopify.com/products/test.json' => Http::response([
+                'product' => [
+                    'title' => 'Complete Product',
+                    'variants' => [
+                        ['price' => '99.99']
+                    ],
+                    'body_html' => '<p>Full description</p>',
+                ]
+            ], 200),
+        ]);
+
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $vendor = Vendor::factory()->create([
+            'website' => 'https://example.myshopify.com',
+            'location_id' => $location->id,
+        ]);
+
+        $response = $this->actingAs($user)->postJson('/api/scrape-product', [
+            'url' => 'https://example.myshopify.com/products/test',
+        ]);
+
+        $response->assertStatus(200);
+        $response->assertJsonStructure([
+            'success',
+            'data' => [
+                'name',
+                'price',
+                'description',
+            ],
+            'platform',
+            'error',
+        ]);
+    }
+}
