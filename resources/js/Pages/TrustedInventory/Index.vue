@@ -1396,7 +1396,7 @@ const sortedVendors = computed(() => {
                                             @click="openItemModal(item)"
                                             class="hover:bg-gray-50 cursor-pointer"
                                         >
-                                            <td class="px-6 py-4 whitespace-nowrap">
+                                            <td class="px-6 py-4 max-w-xs">
                                                 <span class="text-sm font-medium text-gray-900">{{ item.name }}</span>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ item.sku || '—' }}</td>

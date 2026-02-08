@@ -1182,7 +1182,7 @@ const navigateToCreate = (): void => {
                                             @click="navigateToItem(item)"
                                             class="cursor-pointer hover:bg-gray-50 transition-colors"
                                         >
-                                            <td class="px-6 py-4 whitespace-nowrap">
+                                            <td class="px-6 py-4 max-w-xs">
                                                 <span class="text-sm font-medium text-indigo-600">
                                                     {{ item.name }}
                                                 </span>
