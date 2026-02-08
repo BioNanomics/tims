@@ -1,7 +1,7 @@
-# Trusted Inventory Horizontal Scroll Fix
+# Table Horizontal Scroll Fix - Trusted Inventory & Items
 
 ## Issue
-The Trusted Inventory Index page (`resources/js/Pages/TrustedInventory/Index.vue`) was causing horizontal scrolling on iPad Mini (768px viewport width) and other tablet devices in portrait mode.
+The Trusted Inventory Index page (`resources/js/Pages/TrustedInventory/Index.vue`) and Items Index page (`resources/js/Pages/Locations/Items/Index.vue`) were causing horizontal scrolling on iPad Mini (768px viewport width) and other tablet devices in portrait mode.
 
 ## Root Cause
 - The page used the `md:` breakpoint (768px) to toggle between mobile card view and desktop table view
@@ -13,9 +13,10 @@ The Trusted Inventory Index page (`resources/js/Pages/TrustedInventory/Index.vue
 Changed the responsive breakpoint from `md:` (768px) to `lg:` (1024px) for the table/card view toggle.
 
 ### Files Modified
-**resources/js/Pages/TrustedInventory/Index.vue**
 
-#### Change 1 - Desktop Table View (Line 1379)
+#### File 1: resources/js/Pages/TrustedInventory/Index.vue
+
+**Change 1 - Desktop Table View (Line 1379)**
 ```vue
 <!-- Before -->
 <div class="hidden md:block overflow-x-auto">
@@ -24,7 +25,27 @@ Changed the responsive breakpoint from `md:` (768px) to `lg:` (1024px) for the t
 <div class="hidden lg:block overflow-x-auto">
 ```
 
-#### Change 2 - Mobile Card View (Line 1490)
+**Change 2 - Mobile Card View (Line 1490)**
+```vue
+<!-- Before -->
+<div class="md:hidden space-y-4">
+
+<!-- After -->
+<div class="lg:hidden space-y-4">
+```
+
+#### File 2: resources/js/Pages/Locations/Items/Index.vue
+
+**Change 1 - Desktop Table View (Line 1165)**
+```vue
+<!-- Before -->
+<div class="hidden md:block overflow-x-auto">
+
+<!-- After -->
+<div class="hidden lg:block overflow-x-auto">
+```
+
+**Change 2 - Mobile Card View (Line 1223)**
 ```vue
 <!-- Before -->
 <div class="md:hidden space-y-4">
@@ -60,7 +81,7 @@ Test at these specific viewport widths:
 3. **1280px** (typical laptop) - Should show desktop table view
 
 ### Verification Steps
-1. Navigate to a Trusted Inventory page
+1. Navigate to a Trusted Inventory page or Items page
 2. Resize browser to 768px width
 3. Verify mobile card view is displayed (not table)
 4. Resize to 1024px width
@@ -72,8 +93,9 @@ Test at these specific viewport widths:
 - This fix implements the recommended solution from that document (lines 76-95)
 
 ## Notes
-- The mobile card view was already fully functional and optimized
+- The mobile card view was already fully functional and optimized on both pages
 - All table columns are represented in the card view
 - Touch targets in card view already meet 44px minimum requirement
-- This change aligns the Trusted Inventory page with best practices for responsive table design
+- This change aligns both the Trusted Inventory and Items pages with best practices for responsive table design
+- Both pages have 7 columns in their tables, making them equally susceptible to horizontal scroll issues on tablets
 

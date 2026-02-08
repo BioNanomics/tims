@@ -1161,8 +1161,8 @@ const navigateToCreate = (): void => {
                         </div>
 
                         <div v-else>
-                            <!-- Desktop Table View (hidden on mobile) -->
-                            <div class="hidden md:block overflow-x-auto">
+                            <!-- Desktop Table View (hidden below 1024px to prevent horizontal scroll on tablets) -->
+                            <div class="hidden lg:block overflow-x-auto">
                                 <table class="min-w-full divide-y divide-gray-200">
                                     <thead class="bg-gray-50">
                                         <tr>
@@ -1219,8 +1219,8 @@ const navigateToCreate = (): void => {
                                 </table>
                             </div>
 
-                            <!-- Mobile Card View (visible only on mobile) -->
-                            <div class="md:hidden space-y-4">
+                            <!-- Mobile Card View (visible below 1024px for mobile and tablet devices) -->
+                            <div class="lg:hidden space-y-4">
                                 <div
                                     v-for="item in items.data"
                                     :key="item.id"
