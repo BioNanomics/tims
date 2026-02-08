@@ -48,17 +48,8 @@ class ProductScraperController extends Controller
             // Fallback: Get vendors from all user's locations
             $locationIds = $user->locations()->pluck('locations.id')->toArray();
 
-            // DEBUG: Log location check
-            \Log::info('Product Scraper - Location check:', [
-                'locationIds' => $locationIds,
-                'isEmpty' => empty($locationIds),
-                'isAdmin' => $user->isAdmin(),
-                'shouldDeny' => empty($locationIds) && !$user->isAdmin(),
-            ]);
-
             // If user has no locations and is not an admin, deny access
             if (empty($locationIds) && !$user->isAdmin()) {
-                \Log::info('Product Scraper - Denying access: user has no locations');
                 return response()->json([
                     'success' => false,
                     'error' => 'No vendors available. Please contact your administrator.',
@@ -74,32 +65,10 @@ class ProductScraperController extends Controller
         // Remove duplicates (global vendors might appear multiple times)
         $vendors = $vendors->unique('id')->values();
 
-        // DEBUG: Log all vendors found
-        \Log::info('Product Scraper - All vendors found:', [
-            'count' => $vendors->count(),
-            'vendors' => $vendors->map(fn($v) => [
-                'id' => $v->id,
-                'name' => $v->name,
-                'website' => $v->website,
-                'is_global' => $v->is_global,
-                'location_id' => $v->location_id,
-            ])->toArray()
-        ]);
-
         // Filter to only vendors with websites configured (required for URL matching)
         $vendorsWithWebsites = $vendors->filter(function ($vendor) {
             return !empty($vendor->website);
         })->values()->all();
-
-        // DEBUG: Log vendors with websites
-        \Log::info('Product Scraper - Vendors with websites:', [
-            'count' => count($vendorsWithWebsites),
-            'vendors' => array_map(fn($v) => [
-                'id' => $v->id,
-                'name' => $v->name,
-                'website' => $v->website,
-            ], $vendorsWithWebsites)
-        ]);
 
         // If user has no vendors with websites, return a helpful error
         if (empty($vendorsWithWebsites)) {

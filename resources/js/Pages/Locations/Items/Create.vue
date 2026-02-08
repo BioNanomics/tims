@@ -158,41 +158,32 @@ const handleVendorCreated = (vendor: Vendor) => {
  */
 const handleProductLinkPaste = async (event: ClipboardEvent, index: number) => {
     const pastedText = event.clipboardData?.getData('text')?.trim();
-    console.log('[Product Scraper] Paste event triggered, text:', pastedText);
 
     if (!pastedText) return;
 
     // Only process if it looks like a URL
     if (!pastedText.startsWith('http://') && !pastedText.startsWith('https://')) {
-        console.log('[Product Scraper] Not a URL, skipping');
         return;
     }
 
     const result = parseVendorUrl(pastedText, localVendors.value);
-    console.log('[Product Scraper] Vendor parse result:', result);
 
     const vendorAssoc = form.vendors[index];
 
     // Auto-select vendor if matched and not already selected
     if (result.vendor && !vendorAssoc.vendor_id) {
         vendorAssoc.vendor_id = result.vendor.id;
-        console.log('[Product Scraper] Auto-selected vendor:', result.vendor.name);
     }
 
     // Auto-fill product number if extracted and field is empty
     if (result.productNumber && !vendorAssoc.item_number) {
         vendorAssoc.item_number = result.productNumber;
-        console.log('[Product Scraper] Auto-filled item number:', result.productNumber);
     }
 
     // Fetch product data from vendor website
-    console.log('[Product Scraper] Calling scrapeProduct API...');
     const productData = await scrapeProduct(pastedText, props.location.id);
-    console.log('[Product Scraper] API response:', productData);
 
     if (productData?.success && productData.data) {
-        console.log('[Product Scraper] Success! Product data:', productData.data);
-
         // Auto-populate item name (only if empty)
         if (productData.data.name && !form.name) {
             form.name = productData.data.name;
@@ -211,10 +202,7 @@ const handleProductLinkPaste = async (event: ClipboardEvent, index: number) => {
         // Auto-populate item number from SKU if not already filled
         if (productData.data.sku && !vendorAssoc.item_number) {
             vendorAssoc.item_number = productData.data.sku;
-            console.log('[Product Scraper] Auto-filled item number from SKU:', productData.data.sku);
         }
-    } else if (productData?.error) {
-        console.error('[Product Scraper] Error:', productData.error);
     }
 };
 
