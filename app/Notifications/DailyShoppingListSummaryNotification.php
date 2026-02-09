@@ -12,6 +12,7 @@ use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Collection;
+use Illuminate\Support\HtmlString;
 
 class DailyShoppingListSummaryNotification extends Notification implements ShouldQueue
 {
@@ -87,7 +88,7 @@ class DailyShoppingListSummaryNotification extends Notification implements Shoul
 
         // Build mobile-responsive HTML table
         $tableHtml = $this->buildResponsiveTable($items);
-        $message->line($tableHtml);
+        $message->line(new HtmlString($tableHtml));
 
         $message->action('View Shopping List', url('/locations/' . $location->id . '/shopping-list'))
             ->line('Please review and order these items as needed.');

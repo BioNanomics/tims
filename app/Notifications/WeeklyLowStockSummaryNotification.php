@@ -12,6 +12,7 @@ use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Collection;
+use Illuminate\Support\HtmlString;
 
 class WeeklyLowStockSummaryNotification extends Notification implements ShouldQueue
 {
@@ -85,7 +86,7 @@ class WeeklyLowStockSummaryNotification extends Notification implements ShouldQu
 
         // Build mobile-responsive HTML table
         $tableHtml = $this->buildResponsiveTable($lowStockItems);
-        $message->line($tableHtml);
+        $message->line(new HtmlString($tableHtml));
 
         $message->action('View Inventory', url('/locations/' . $location->id . '/items'))
             ->line('Please review and restock these items as needed.');
