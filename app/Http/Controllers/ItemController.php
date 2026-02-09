@@ -877,11 +877,11 @@ class ItemController extends Controller
         if ($request->filled('search')) {
             $search = $this->normalizeQuotes($request->input('search'));
             $query->where(function ($q) use ($search) {
-                $q->where('name', 'ILIKE', "%{$search}%")
-                    ->orWhere('sku', 'ILIKE', "%{$search}%")
-                    ->orWhere('notes', 'ILIKE', "%{$search}%")
+                $q->whereRaw('LOWER(name) LIKE ?', ["%{$search}%"])
+                    ->orWhereRaw('LOWER(sku) LIKE ?', ["%{$search}%"])
+                    ->orWhereRaw('LOWER(notes) LIKE ?', ["%{$search}%"])
                     ->orWhereHas('vendors', function ($vendorQuery) use ($search) {
-                        $vendorQuery->where('vendor_item_number', 'ILIKE', "%{$search}%");
+                        $vendorQuery->whereRaw('LOWER(vendor_item_number) LIKE ?', ["%{$search}%"]);
                     });
             });
         }
@@ -1005,7 +1005,21 @@ class ItemController extends Controller
                         ->all();
                     $query->whereIn('id', $matchingIds ?: [0]);
                 } else {
-                    $query->whereRaw("custom_field_values->? ILIKE ?", [$fieldName, "%{$value}%"]);
+                    // Text search (partial match) - filter in PHP for database compatibility
+                    $matchingIds = $location->items()
+                        ->whereNotNull('custom_field_values')
+                        ->get()
+                        ->filter(function ($item) use ($fieldName, $value) {
+                            $storedValue = $item->custom_field_values[$fieldName] ?? null;
+                            if ($storedValue === null) {
+                                return false;
+                            }
+                            // Case-insensitive partial match
+                            return stripos((string) $storedValue, $value) !== false;
+                        })
+                        ->pluck('id')
+                        ->all();
+                    $query->whereIn('id', $matchingIds ?: [0]);
                 }
             }
         }
