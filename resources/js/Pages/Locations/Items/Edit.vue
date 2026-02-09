@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, useForm, router } from '@inertiajs/vue3';
 import BackButton from '@/Components/BackButton.vue';
@@ -17,7 +17,7 @@ import StorageLocationInput, { type StorageLocationNode } from '@/Components/Sto
 import VendorSelectWithCreate from '@/Components/VendorSelectWithCreate.vue';
 import { parseVendorUrl } from '@/Utils/vendorUrlParser';
 import { decimalToFraction } from '@/Utils/fractionUtils';
-import { useProductScraper } from '@/composables/useProductScraper';
+import { useProductScraper, type ProductData } from '@/composables/useProductScraper';
 
 interface Vendor {
     id: number;
@@ -91,6 +91,9 @@ const localVendors = ref<Vendor[]>([...props.vendors]);
 
 // Product scraper composable
 const { scrapeProduct, loading: scrapingProduct, error: scrapeError } = useProductScraper();
+
+// Store last scraped data for category selection edge case
+const lastScrapedData = ref<ProductData | null>(null);
 
 // Transform existing vendors to the form format
 const initialVendors: VendorAssociation[] = (props.item.vendors || []).map(v => ({
@@ -216,6 +219,172 @@ const mergedCustomFields = computed(() => {
     });
 });
 
+/**
+ * Map scraped product data to custom fields
+ */
+const mapScrapedDataToCustomFields = (productData: ProductData, customFields: CustomFieldDefinition[]): Record<string, any> => {
+    const mappedValues: Record<string, any> = {};
+
+    // Create a searchable data structure from product data
+    const searchableData: Record<string, any> = {
+        ...productData,
+    };
+
+    // Add tags as individual searchable items
+    if (productData.tags && Array.isArray(productData.tags)) {
+        productData.tags.forEach(tag => {
+            const tagLower = tag.toLowerCase();
+            searchableData[tagLower] = tag;
+        });
+    }
+
+    // Add options as searchable items
+    if (productData.options && Array.isArray(productData.options)) {
+        productData.options.forEach(option => {
+            if (option.name && option.values) {
+                searchableData[option.name.toLowerCase()] = option.values;
+            }
+        });
+    }
+
+    // Add variant data
+    if (productData.variants && productData.variants.length > 0) {
+        const firstVariant = productData.variants[0];
+        if (firstVariant.weight !== null) {
+            searchableData['weight'] = firstVariant.weight;
+            searchableData['weight_unit'] = firstVariant.weight_unit;
+        }
+    }
+
+    for (const field of customFields) {
+        // Skip if field already has a value
+        if (form.custom_field_values[field.name]) continue;
+
+        const fieldNameLower = field.name.toLowerCase();
+        let value: any = null;
+
+        switch (field.type) {
+            case 'text':
+                // Look for exact or partial match in searchable data
+                for (const [key, val] of Object.entries(searchableData)) {
+                    if (key.includes(fieldNameLower) || fieldNameLower.includes(key)) {
+                        if (typeof val === 'string') {
+                            value = val;
+                            break;
+                        }
+                    }
+                }
+                break;
+
+            case 'number':
+                // Look for numeric values
+                for (const [key, val] of Object.entries(searchableData)) {
+                    if (key.includes(fieldNameLower) || fieldNameLower.includes(key)) {
+                        if (typeof val === 'number') {
+                            value = val;
+                            break;
+                        } else if (typeof val === 'string') {
+                            // Extract number from string (e.g., "12V" -> 12, "120 PSI" -> 120)
+                            const match = val.match(/(\d+\.?\d*)/);
+                            if (match) {
+                                value = parseFloat(match[1]);
+                                break;
+                            }
+                        }
+                    }
+                }
+                break;
+
+            case 'select':
+                // Try to match against available options
+                if (field.options && field.options.length > 0) {
+                    for (const [key, val] of Object.entries(searchableData)) {
+                        if (key.includes(fieldNameLower) || fieldNameLower.includes(key)) {
+                            if (typeof val === 'string') {
+                                // Check if value matches any option (case-insensitive)
+                                const matchedOption = field.options.find(opt =>
+                                    opt.toLowerCase() === val.toLowerCase()
+                                );
+                                if (matchedOption) {
+                                    value = matchedOption;
+                                    break;
+                                }
+                            } else if (Array.isArray(val)) {
+                                // If it's an array, try to match the first value
+                                const matchedOption = field.options.find(opt =>
+                                    val.some(v => opt.toLowerCase() === v.toLowerCase())
+                                );
+                                if (matchedOption) {
+                                    value = matchedOption;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                break;
+
+            case 'multiselect':
+                // Try to match multiple values against available options
+                if (field.options && field.options.length > 0) {
+                    const matchedOptions: string[] = [];
+                    for (const [key, val] of Object.entries(searchableData)) {
+                        if (key.includes(fieldNameLower) || fieldNameLower.includes(key)) {
+                            if (Array.isArray(val)) {
+                                val.forEach(v => {
+                                    const matchedOption = field.options!.find(opt =>
+                                        opt.toLowerCase() === v.toLowerCase()
+                                    );
+                                    if (matchedOption && !matchedOptions.includes(matchedOption)) {
+                                        matchedOptions.push(matchedOption);
+                                    }
+                                });
+                            }
+                        }
+                    }
+                    if (matchedOptions.length > 0) {
+                        value = matchedOptions;
+                    }
+                }
+                break;
+
+            case 'boolean':
+                // Look for boolean indicators
+                for (const [key, val] of Object.entries(searchableData)) {
+                    if (key.includes(fieldNameLower) || fieldNameLower.includes(key)) {
+                        if (typeof val === 'boolean') {
+                            value = val;
+                            break;
+                        } else if (typeof val === 'string') {
+                            const valLower = val.toLowerCase();
+                            if (['yes', 'true', '1', 'on'].includes(valLower)) {
+                                value = true;
+                                break;
+                            } else if (['no', 'false', '0', 'off'].includes(valLower)) {
+                                value = false;
+                                break;
+                            }
+                        }
+                        // Check if the field name appears in tags (e.g., "waterproof" tag)
+                        if (productData.tags && productData.tags.some(tag =>
+                            tag.toLowerCase().includes(fieldNameLower)
+                        )) {
+                            value = true;
+                            break;
+                        }
+                    }
+                }
+                break;
+        }
+
+        if (value !== null) {
+            mappedValues[field.name] = value;
+        }
+    }
+
+    return mappedValues;
+};
+
 const addVendor = () => {
     form.vendors.push({
         vendor_id: '',
@@ -272,6 +441,9 @@ const handleProductLinkPaste = async (event: ClipboardEvent, index: number) => {
     const productData = await scrapeProduct(pastedText, props.location.id);
 
     if (productData?.success && productData.data) {
+        // Store scraped data for later use (if categories are selected after pasting)
+        lastScrapedData.value = productData.data;
+
         // Auto-populate item name (only if empty)
         if (productData.data.name && !form.name) {
             form.name = productData.data.name;
@@ -291,8 +463,27 @@ const handleProductLinkPaste = async (event: ClipboardEvent, index: number) => {
         if (productData.data.sku && !vendorAssoc.item_number) {
             vendorAssoc.item_number = productData.data.sku;
         }
+
+        // Auto-populate custom fields if categories are selected
+        if (mergedCustomFields.value.length > 0) {
+            const mappedValues = mapScrapedDataToCustomFields(productData.data, mergedCustomFields.value);
+            Object.assign(form.custom_field_values, mappedValues);
+        }
     }
 };
+
+// Watch for category changes to auto-populate custom fields if we have scraped data
+watch(() => form.category_ids, () => {
+    if (lastScrapedData.value && mergedCustomFields.value.length > 0) {
+        const mappedValues = mapScrapedDataToCustomFields(lastScrapedData.value, mergedCustomFields.value);
+        // Only populate fields that are still empty
+        for (const [key, value] of Object.entries(mappedValues)) {
+            if (!form.custom_field_values[key]) {
+                form.custom_field_values[key] = value;
+            }
+        }
+    }
+}, { deep: true });
 
 const submit = () => {
     form.patch(route('locations.items.update', [props.location.id, props.item.id]) + `?returnUrl=${encodeURIComponent(props.returnUrl)}`);

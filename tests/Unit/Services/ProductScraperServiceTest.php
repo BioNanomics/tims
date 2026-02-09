@@ -140,6 +140,11 @@ class ProductScraperServiceTest extends TestCase
             'website' => 'https://example.com',
         ]);
 
+        // Mock HTTP response with no Schema.org JSON-LD data
+        Http::fake([
+            'example.com/*' => Http::response('<html><body>No structured data here</body></html>', 200),
+        ]);
+
         $result = $this->service->scrapeProduct(
             'https://example.com/items/123',
             [$vendor]
@@ -147,7 +152,8 @@ class ProductScraperServiceTest extends TestCase
 
         $this->assertFalse($result['success']);
         $this->assertNull($result['data']);
-        $this->assertStringContainsString('Unsupported vendor platform', $result['error']);
+        // Now expects Schema.org error since it's used as fallback
+        $this->assertStringContainsString('Could not find Schema.org structured data', $result['error']);
     }
 
     public function test_handles_shopify_404_error(): void
@@ -277,5 +283,697 @@ class ProductScraperServiceTest extends TestCase
         $this->assertFalse($result['success']);
         $this->assertNull($result['data']);
         $this->assertNotNull($result['error']);
+    }
+
+    public function test_extracts_tags_from_shopify_product(): void
+    {
+        Http::fake([
+            'https://example.myshopify.com/products/test.json' => Http::response([
+                'product' => [
+                    'title' => 'Test Product',
+                    'variants' => [['price' => '29.99', 'sku' => 'TEST-123']],
+                    'body_html' => '<p>Description</p>',
+                    'tags' => ['electronics', 'waterproof', 'portable'],
+                ]
+            ], 200),
+        ]);
+
+        $vendor = Vendor::factory()->create([
+            'website' => 'https://example.myshopify.com',
+        ]);
+
+        $result = $this->service->scrapeProduct(
+            'https://example.myshopify.com/products/test',
+            [$vendor]
+        );
+
+        $this->assertTrue($result['success']);
+        $this->assertArrayHasKey('tags', $result['data']);
+        $this->assertIsArray($result['data']['tags']);
+        $this->assertCount(3, $result['data']['tags']);
+        $this->assertContains('electronics', $result['data']['tags']);
+        $this->assertContains('waterproof', $result['data']['tags']);
+        $this->assertContains('portable', $result['data']['tags']);
+    }
+
+    public function test_extracts_product_type_from_shopify_product(): void
+    {
+        Http::fake([
+            'https://example.myshopify.com/products/test.json' => Http::response([
+                'product' => [
+                    'title' => 'Test Product',
+                    'variants' => [['price' => '29.99']],
+                    'body_html' => '<p>Description</p>',
+                    'product_type' => 'Electronics',
+                ]
+            ], 200),
+        ]);
+
+        $vendor = Vendor::factory()->create([
+            'website' => 'https://example.myshopify.com',
+        ]);
+
+        $result = $this->service->scrapeProduct(
+            'https://example.myshopify.com/products/test',
+            [$vendor]
+        );
+
+        $this->assertTrue($result['success']);
+        $this->assertArrayHasKey('product_type', $result['data']);
+        $this->assertEquals('Electronics', $result['data']['product_type']);
+    }
+
+    public function test_extracts_vendor_from_shopify_product(): void
+    {
+        Http::fake([
+            'https://example.myshopify.com/products/test.json' => Http::response([
+                'product' => [
+                    'title' => 'Test Product',
+                    'variants' => [['price' => '29.99']],
+                    'body_html' => '<p>Description</p>',
+                    'vendor' => 'ACME Corporation',
+                ]
+            ], 200),
+        ]);
+
+        $vendor = Vendor::factory()->create([
+            'website' => 'https://example.myshopify.com',
+        ]);
+
+        $result = $this->service->scrapeProduct(
+            'https://example.myshopify.com/products/test',
+            [$vendor]
+        );
+
+        $this->assertTrue($result['success']);
+        $this->assertArrayHasKey('vendor', $result['data']);
+        $this->assertEquals('ACME Corporation', $result['data']['vendor']);
+    }
+
+    public function test_extracts_variants_with_weight_and_options(): void
+    {
+        Http::fake([
+            'https://example.myshopify.com/products/test.json' => Http::response([
+                'product' => [
+                    'title' => 'Test Product',
+                    'variants' => [
+                        [
+                            'title' => 'Small / Red',
+                            'price' => '19.99',
+                            'sku' => 'TEST-SM-RED',
+                            'weight' => 1.5,
+                            'weight_unit' => 'lb',
+                            'option1' => 'Small',
+                            'option2' => 'Red',
+                            'option3' => null,
+                        ],
+                        [
+                            'title' => 'Large / Blue',
+                            'price' => '29.99',
+                            'sku' => 'TEST-LG-BLUE',
+                            'weight' => 2.5,
+                            'weight_unit' => 'lb',
+                            'option1' => 'Large',
+                            'option2' => 'Blue',
+                            'option3' => null,
+                        ],
+                    ],
+                    'body_html' => '<p>Description</p>',
+                ]
+            ], 200),
+        ]);
+
+        $vendor = Vendor::factory()->create([
+            'website' => 'https://example.myshopify.com',
+        ]);
+
+        $result = $this->service->scrapeProduct(
+            'https://example.myshopify.com/products/test',
+            [$vendor]
+        );
+
+        $this->assertTrue($result['success']);
+        $this->assertArrayHasKey('variants', $result['data']);
+        $this->assertIsArray($result['data']['variants']);
+        $this->assertCount(2, $result['data']['variants']);
+
+        // Check first variant
+        $this->assertEquals('Small / Red', $result['data']['variants'][0]['title']);
+        $this->assertEquals(19.99, $result['data']['variants'][0]['price']);
+        $this->assertEquals('TEST-SM-RED', $result['data']['variants'][0]['sku']);
+        $this->assertEquals(1.5, $result['data']['variants'][0]['weight']);
+        $this->assertEquals('lb', $result['data']['variants'][0]['weight_unit']);
+        $this->assertEquals('Small', $result['data']['variants'][0]['option1']);
+        $this->assertEquals('Red', $result['data']['variants'][0]['option2']);
+        $this->assertNull($result['data']['variants'][0]['option3']);
+
+        // Check second variant
+        $this->assertEquals('Large / Blue', $result['data']['variants'][1]['title']);
+        $this->assertEquals(29.99, $result['data']['variants'][1]['price']);
+        $this->assertEquals('TEST-LG-BLUE', $result['data']['variants'][1]['sku']);
+        $this->assertEquals(2.5, $result['data']['variants'][1]['weight']);
+        $this->assertEquals('lb', $result['data']['variants'][1]['weight_unit']);
+        $this->assertEquals('Large', $result['data']['variants'][1]['option1']);
+        $this->assertEquals('Blue', $result['data']['variants'][1]['option2']);
+        $this->assertNull($result['data']['variants'][1]['option3']);
+    }
+
+    public function test_extracts_product_options(): void
+    {
+        Http::fake([
+            'https://example.myshopify.com/products/test.json' => Http::response([
+                'product' => [
+                    'title' => 'Test Product',
+                    'variants' => [['price' => '29.99']],
+                    'body_html' => '<p>Description</p>',
+                    'options' => [
+                        [
+                            'name' => 'Size',
+                            'values' => ['Small', 'Medium', 'Large'],
+                        ],
+                        [
+                            'name' => 'Color',
+                            'values' => ['Red', 'Blue', 'Green'],
+                        ],
+                    ],
+                ]
+            ], 200),
+        ]);
+
+        $vendor = Vendor::factory()->create([
+            'website' => 'https://example.myshopify.com',
+        ]);
+
+        $result = $this->service->scrapeProduct(
+            'https://example.myshopify.com/products/test',
+            [$vendor]
+        );
+
+        $this->assertTrue($result['success']);
+        $this->assertArrayHasKey('options', $result['data']);
+        $this->assertIsArray($result['data']['options']);
+        $this->assertCount(2, $result['data']['options']);
+
+        // Check first option
+        $this->assertEquals('Size', $result['data']['options'][0]['name']);
+        $this->assertIsArray($result['data']['options'][0]['values']);
+        $this->assertCount(3, $result['data']['options'][0]['values']);
+        $this->assertContains('Small', $result['data']['options'][0]['values']);
+        $this->assertContains('Medium', $result['data']['options'][0]['values']);
+        $this->assertContains('Large', $result['data']['options'][0]['values']);
+
+        // Check second option
+        $this->assertEquals('Color', $result['data']['options'][1]['name']);
+        $this->assertIsArray($result['data']['options'][1]['values']);
+        $this->assertCount(3, $result['data']['options'][1]['values']);
+        $this->assertContains('Red', $result['data']['options'][1]['values']);
+        $this->assertContains('Blue', $result['data']['options'][1]['values']);
+        $this->assertContains('Green', $result['data']['options'][1]['values']);
+    }
+
+    public function test_handles_missing_optional_fields_gracefully(): void
+    {
+        Http::fake([
+            'https://example.myshopify.com/products/test.json' => Http::response([
+                'product' => [
+                    'title' => 'Minimal Product',
+                    'variants' => [['price' => '29.99']],
+                    'body_html' => '<p>Description</p>',
+                    // No tags, product_type, vendor, options
+                ]
+            ], 200),
+        ]);
+
+        $vendor = Vendor::factory()->create([
+            'website' => 'https://example.myshopify.com',
+        ]);
+
+        $result = $this->service->scrapeProduct(
+            'https://example.myshopify.com/products/test',
+            [$vendor]
+        );
+
+        $this->assertTrue($result['success']);
+        $this->assertArrayHasKey('tags', $result['data']);
+        $this->assertArrayHasKey('product_type', $result['data']);
+        $this->assertArrayHasKey('vendor', $result['data']);
+        $this->assertArrayHasKey('variants', $result['data']);
+        $this->assertArrayHasKey('options', $result['data']);
+
+        // These should be empty/null but present
+        $this->assertEquals([], $result['data']['tags']);
+        $this->assertNull($result['data']['product_type']);
+        $this->assertNull($result['data']['vendor']);
+        $this->assertIsArray($result['data']['variants']);
+        $this->assertIsArray($result['data']['options']);
+    }
+
+    /** @test */
+    public function test_scrapes_bigcommerce_product_successfully()
+    {
+        // Mock HTML response from REV Robotics (BigCommerce)
+        $html = <<<'HTML'
+<!DOCTYPE html>
+<html>
+<head><title>Blinkin LED Driver</title></head>
+<body>
+<script>
+var BCData = {"product_attributes":{"sku":"REV-11-1105","upc":"635963686833","price":{"without_tax":{"formatted":"$49.68","value":49.68,"currency":"USD"}}}};
+var currentProduct = JSON.parse("{\"sku\":\"REV-11-1105\",\"title\":\"Blinkin LED Driver\"}");
+</script>
+</body>
+</html>
+HTML;
+
+        Http::fake([
+            'revrobotics.com/*' => Http::response($html, 200),
+        ]);
+
+        $vendor = Vendor::factory()->create([
+            'website' => 'https://www.revrobotics.com',
+        ]);
+
+        $service = new ProductScraperService();
+        $result = $service->scrapeProduct('https://www.revrobotics.com/rev-11-1105/', [$vendor]);
+
+        $this->assertTrue($result['success']);
+        $this->assertEquals('bigcommerce', $result['platform']);
+        $this->assertNull($result['error']);
+        $this->assertEquals('Blinkin LED Driver', $result['data']['name']);
+        $this->assertEquals(49.68, $result['data']['price']);
+        $this->assertEquals('REV-11-1105', $result['data']['sku']);
+        $this->assertNull($result['data']['description']); // BigCommerce doesn't expose description
+        $this->assertIsArray($result['data']['tags']);
+        $this->assertEmpty($result['data']['tags']);
+    }
+
+    /** @test */
+    public function test_bigcommerce_scrape_handles_missing_bcdata()
+    {
+        // Mock HTML response without BCData variable
+        $html = <<<'HTML'
+<!DOCTYPE html>
+<html>
+<head><title>Product Page</title></head>
+<body>
+<h1>Product Name</h1>
+</body>
+</html>
+HTML;
+
+        Http::fake([
+            'revrobotics.com/*' => Http::response($html, 200),
+        ]);
+
+        $vendor = Vendor::factory()->create([
+            'website' => 'https://www.revrobotics.com',
+        ]);
+
+        $service = new ProductScraperService();
+        $result = $service->scrapeProduct('https://www.revrobotics.com/rev-11-1105/', [$vendor]);
+
+        $this->assertFalse($result['success']);
+        $this->assertEquals('bigcommerce', $result['platform']);
+        $this->assertEquals('Could not find product data in page', $result['error']);
+        $this->assertNull($result['data']);
+    }
+
+    /** @test */
+    public function test_bigcommerce_scrape_handles_malformed_json()
+    {
+        // Mock HTML response with malformed BCData JSON
+        $html = <<<'HTML'
+<!DOCTYPE html>
+<html>
+<head><title>Product Page</title></head>
+<body>
+<script>
+var BCData = {invalid json here};
+</script>
+</body>
+</html>
+HTML;
+
+        Http::fake([
+            'revrobotics.com/*' => Http::response($html, 200),
+        ]);
+
+        $vendor = Vendor::factory()->create([
+            'website' => 'https://www.revrobotics.com',
+        ]);
+
+        $service = new ProductScraperService();
+        $result = $service->scrapeProduct('https://www.revrobotics.com/rev-11-1105/', [$vendor]);
+
+        $this->assertFalse($result['success']);
+        $this->assertEquals('bigcommerce', $result['platform']);
+        $this->assertNotNull($result['error']);
+    }
+
+    /** @test */
+    public function test_bigcommerce_scrape_handles_http_error()
+    {
+        Http::fake([
+            'revrobotics.com/*' => Http::response('', 404),
+        ]);
+
+        $vendor = Vendor::factory()->create([
+            'website' => 'https://www.revrobotics.com',
+        ]);
+
+        $service = new ProductScraperService();
+        $result = $service->scrapeProduct('https://www.revrobotics.com/rev-11-1105/', [$vendor]);
+
+        $this->assertFalse($result['success']);
+        $this->assertEquals('bigcommerce', $result['platform']);
+        $this->assertEquals('Failed to fetch product data from vendor website', $result['error']);
+    }
+
+    /** @test */
+    public function test_bigcommerce_scrape_without_current_product_variable()
+    {
+        // Mock HTML response with BCData but without currentProduct variable
+        $html = <<<'HTML'
+<!DOCTYPE html>
+<html>
+<head><title>Product Page</title></head>
+<body>
+<script>
+var BCData = {"product_attributes":{"sku":"REV-11-1105","price":{"without_tax":{"value":49.68}}}};
+</script>
+</body>
+</html>
+HTML;
+
+        Http::fake([
+            'revrobotics.com/*' => Http::response($html, 200),
+        ]);
+
+        $vendor = Vendor::factory()->create([
+            'website' => 'https://www.revrobotics.com',
+        ]);
+
+        $service = new ProductScraperService();
+        $result = $service->scrapeProduct('https://www.revrobotics.com/rev-11-1105/', [$vendor]);
+
+        $this->assertTrue($result['success']);
+        $this->assertEquals('bigcommerce', $result['platform']);
+        $this->assertNull($result['data']['name']); // No title without currentProduct
+        $this->assertEquals(49.68, $result['data']['price']);
+        $this->assertEquals('REV-11-1105', $result['data']['sku']);
+    }
+
+    // Schema.org JSON-LD Tests (WooCommerce, Magento, etc.)
+
+    public function test_bigcommerce_url_detection_only_matches_known_stores(): void
+    {
+        // Test that generic URLs are NOT detected as BigCommerce
+        $reflection = new \ReflectionClass($this->service);
+        $method = $reflection->getMethod('isBigCommerceUrl');
+        $method->setAccessible(true);
+
+        // These should NOT be detected as BigCommerce
+        $this->assertFalse($method->invoke($this->service, 'https://example-woocommerce.com/product/test-product/'));
+        $this->assertFalse($method->invoke($this->service, 'https://example.com/product/'));
+        $this->assertFalse($method->invoke($this->service, 'https://example.com/some-product/'));
+
+        // Only REV Robotics should be detected
+        $this->assertTrue($method->invoke($this->service, 'https://www.revrobotics.com/rev-11-1105/'));
+    }
+
+    public function test_successfully_scrapes_schema_org_product(): void
+    {
+        $html = <<<'HTML'
+<!DOCTYPE html>
+<html>
+<head>
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": "Product",
+        "name": "Test WooCommerce Product",
+        "description": "This is a test product description",
+        "sku": "WC-12345",
+        "offers": {
+            "@type": "Offer",
+            "price": "49.99",
+            "priceCurrency": "USD"
+        }
+    }
+    </script>
+</head>
+<body>Product page</body>
+</html>
+HTML;
+
+        Http::fake([
+            'https://example-woocommerce.com/product/test-product/' => Http::response($html, 200),
+        ]);
+
+        $vendor = Vendor::factory()->create([
+            'website' => 'https://example-woocommerce.com',
+        ]);
+
+        $result = $this->service->scrapeProduct(
+            'https://example-woocommerce.com/product/test-product/',
+            [$vendor]
+        );
+
+        $this->assertTrue($result['success']);
+        $this->assertEquals('schema.org', $result['platform']);
+        $this->assertEquals('Test WooCommerce Product', $result['data']['name']);
+        $this->assertEquals(49.99, $result['data']['price']);
+        $this->assertEquals('This is a test product description', $result['data']['description']);
+        $this->assertEquals('WC-12345', $result['data']['sku']);
+    }
+
+    public function test_successfully_scrapes_schema_org_with_offers_array(): void
+    {
+        $html = <<<'HTML'
+<!DOCTYPE html>
+<html>
+<head>
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": "Product",
+        "name": "Magento Product",
+        "description": "Magento product description",
+        "sku": "MAG-67890",
+        "offers": [
+            {
+                "@type": "Offer",
+                "price": "21.95",
+                "priceCurrency": "USD"
+            }
+        ]
+    }
+    </script>
+</head>
+<body>Product page</body>
+</html>
+HTML;
+
+        Http::fake([
+            'https://example-magento.com/product.html' => Http::response($html, 200),
+        ]);
+
+        $vendor = Vendor::factory()->create([
+            'website' => 'https://example-magento.com',
+        ]);
+
+        $result = $this->service->scrapeProduct(
+            'https://example-magento.com/product.html',
+            [$vendor]
+        );
+
+        $this->assertTrue($result['success']);
+        $this->assertEquals('schema.org', $result['platform']);
+        $this->assertEquals('Magento Product', $result['data']['name']);
+        $this->assertEquals(21.95, $result['data']['price']);
+        $this->assertEquals('MAG-67890', $result['data']['sku']);
+    }
+
+    public function test_schema_org_handles_graph_structure(): void
+    {
+        $html = <<<'HTML'
+<!DOCTYPE html>
+<html>
+<head>
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@graph": [
+            {
+                "@type": "WebSite",
+                "name": "Example Store"
+            },
+            {
+                "@type": "Product",
+                "name": "Graph Product",
+                "sku": "GRAPH-123",
+                "offers": {
+                    "@type": "Offer",
+                    "price": "99.99"
+                }
+            }
+        ]
+    }
+    </script>
+</head>
+<body>Product page</body>
+</html>
+HTML;
+
+        Http::fake([
+            'https://example.com/product/' => Http::response($html, 200),
+        ]);
+
+        $vendor = Vendor::factory()->create([
+            'website' => 'https://example.com',
+        ]);
+
+        $result = $this->service->scrapeProduct(
+            'https://example.com/product/',
+            [$vendor]
+        );
+
+        $this->assertTrue($result['success']);
+        $this->assertEquals('Graph Product', $result['data']['name']);
+        $this->assertEquals('GRAPH-123', $result['data']['sku']);
+    }
+
+    public function test_schema_org_fails_when_no_json_ld_found(): void
+    {
+        $html = '<html><body>No structured data here</body></html>';
+
+        Http::fake([
+            'https://example.com/product/' => Http::response($html, 200),
+        ]);
+
+        $vendor = Vendor::factory()->create([
+            'website' => 'https://example.com',
+        ]);
+
+        $result = $this->service->scrapeProduct(
+            'https://example.com/product/',
+            [$vendor]
+        );
+
+        $this->assertFalse($result['success']);
+        $this->assertEquals('schema.org', $result['platform']);
+        $this->assertStringContainsString('Could not find Schema.org structured data', $result['error']);
+    }
+
+    public function test_schema_org_fails_when_no_product_schema_found(): void
+    {
+        $html = <<<'HTML'
+<!DOCTYPE html>
+<html>
+<head>
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "Example Store"
+    }
+    </script>
+</head>
+<body>Product page</body>
+</html>
+HTML;
+
+        Http::fake([
+            'https://example.com/product/' => Http::response($html, 200),
+        ]);
+
+        $vendor = Vendor::factory()->create([
+            'website' => 'https://example.com',
+        ]);
+
+        $result = $this->service->scrapeProduct(
+            'https://example.com/product/',
+            [$vendor]
+        );
+
+        $this->assertFalse($result['success']);
+        $this->assertEquals('schema.org', $result['platform']);
+        $this->assertStringContainsString('Could not find Product schema', $result['error']);
+    }
+
+    public function test_schema_org_fails_when_missing_required_fields(): void
+    {
+        $html = <<<'HTML'
+<!DOCTYPE html>
+<html>
+<head>
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": "Product",
+        "name": "Product Without SKU"
+    }
+    </script>
+</head>
+<body>Product page</body>
+</html>
+HTML;
+
+        Http::fake([
+            'https://example.com/product/' => Http::response($html, 200),
+        ]);
+
+        $vendor = Vendor::factory()->create([
+            'website' => 'https://example.com',
+        ]);
+
+        $result = $this->service->scrapeProduct(
+            'https://example.com/product/',
+            [$vendor]
+        );
+
+        $this->assertFalse($result['success']);
+        $this->assertEquals('schema.org', $result['platform']);
+        $this->assertStringContainsString('Missing required product information', $result['error']);
+    }
+
+    public function test_schema_org_handles_http_errors(): void
+    {
+        Http::fake([
+            'https://example.com/product/' => Http::response('', 404),
+        ]);
+
+        $vendor = Vendor::factory()->create([
+            'website' => 'https://example.com',
+        ]);
+
+        $result = $this->service->scrapeProduct(
+            'https://example.com/product/',
+            [$vendor]
+        );
+
+        $this->assertFalse($result['success']);
+        $this->assertEquals('schema.org', $result['platform']);
+        $this->assertStringContainsString('Failed to fetch product data', $result['error']);
+    }
+
+    public function test_schema_org_handles_timeout(): void
+    {
+        Http::fake(function () {
+            throw new \Illuminate\Http\Client\ConnectionException('Connection timeout');
+        });
+
+        $vendor = Vendor::factory()->create([
+            'website' => 'https://example.com',
+        ]);
+
+        $result = $this->service->scrapeProduct(
+            'https://example.com/product/',
+            [$vendor]
+        );
+
+        $this->assertFalse($result['success']);
+        $this->assertEquals('schema.org', $result['platform']);
+        $this->assertStringContainsString('timed out', $result['error']);
     }
 }

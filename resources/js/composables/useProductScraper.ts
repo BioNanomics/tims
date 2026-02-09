@@ -8,11 +8,32 @@
 import { ref } from 'vue';
 import axios from 'axios';
 
+export interface ProductVariant {
+    title: string | null;
+    price: number | null;
+    sku: string | null;
+    weight: number | null;
+    weight_unit: string | null;
+    option1: string | null;
+    option2: string | null;
+    option3: string | null;
+}
+
+export interface ProductOption {
+    name: string | null;
+    values: string[];
+}
+
 export interface ProductData {
     name: string | null;
     price: number | null;
     description: string | null;
     sku: string | null;
+    tags?: string[];
+    product_type?: string | null;
+    vendor?: string | null;
+    variants?: ProductVariant[];
+    options?: ProductOption[];
 }
 
 export interface ScraperResult {

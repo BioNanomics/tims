@@ -41,12 +41,12 @@ class ProductScraperService
             return $this->scrapeShopify($url);
         }
 
-        return [
-            'success' => false,
-            'data' => null,
-            'platform' => null,
-            'error' => 'Unsupported vendor platform. Only Shopify is currently supported.',
-        ];
+        if ($this->isBigCommerceUrl($url)) {
+            return $this->scrapeBigCommerce($url);
+        }
+
+        // Try Schema.org JSON-LD as fallback (WooCommerce, Magento, and other platforms)
+        return $this->scrapeSchemaOrg($url);
     }
 
     /**
@@ -99,6 +99,143 @@ class ProductScraperService
     }
 
     /**
+     * Check if URL is a BigCommerce product URL.
+     * Only detects known BigCommerce stores explicitly (e.g., REV Robotics).
+     * Updated to prevent false positives with WooCommerce/Magento URLs.
+     *
+     * @param string $url
+     * @return bool
+     */
+    protected function isBigCommerceUrl(string $url): bool
+    {
+        $host = parse_url($url, PHP_URL_HOST);
+        if (!$host) {
+            return false;
+        }
+
+        // Only detect known BigCommerce stores explicitly
+        // REV Robotics uses BigCommerce
+        if (str_contains($host, 'revrobotics.com')) {
+            return true;
+        }
+
+        // Return false for all other URLs to allow Schema.org fallback
+        return false;
+    }
+
+    /**
+     * Scrape product data from BigCommerce.
+     * BigCommerce embeds product data in the HTML as JavaScript variables.
+     *
+     * @param string $url
+     * @return array{success: bool, data: array|null, platform: string|null, error: string|null}
+     */
+    protected function scrapeBigCommerce(string $url): array
+    {
+        try {
+            // Fetch HTML page with 5-second timeout
+            $response = Http::timeout(5)
+                ->withHeaders([
+                    'User-Agent' => 'Mozilla/5.0 (compatible; TIMS/1.0)',
+                ])
+                ->get($url);
+
+            if (!$response->successful()) {
+                Log::warning('BigCommerce scrape failed', [
+                    'url' => $url,
+                    'status' => $response->status(),
+                ]);
+
+                return [
+                    'success' => false,
+                    'data' => null,
+                    'platform' => 'bigcommerce',
+                    'error' => 'Failed to fetch product data from vendor website',
+                ];
+            }
+
+            $html = $response->body();
+
+            // Extract BCData variable: var BCData = {...};
+            // This contains detailed product attributes
+            $bcDataPattern = '/var\s+BCData\s*=\s*(\{.*?\});/s';
+            if (!preg_match($bcDataPattern, $html, $bcDataMatches)) {
+                return [
+                    'success' => false,
+                    'data' => null,
+                    'platform' => 'bigcommerce',
+                    'error' => 'Could not find product data in page',
+                ];
+            }
+
+            $bcDataJson = $bcDataMatches[1];
+            $bcData = json_decode($bcDataJson, true);
+
+            if (!$bcData || !isset($bcData['product_attributes'])) {
+                return [
+                    'success' => false,
+                    'data' => null,
+                    'platform' => 'bigcommerce',
+                    'error' => 'Invalid product data format',
+                ];
+            }
+
+            // Extract currentProduct variable: var currentProduct = JSON.parse("{...}");
+            // This contains the product title
+            $currentProductPattern = '/var\s+currentProduct\s*=\s*JSON\.parse\(["\'](\{.*?\})["\']\);/s';
+            $title = null;
+            if (preg_match($currentProductPattern, $html, $currentProductMatches)) {
+                $currentProductJson = stripslashes($currentProductMatches[1]);
+                $currentProduct = json_decode($currentProductJson, true);
+                $title = $currentProduct['title'] ?? null;
+            }
+
+            $attrs = $bcData['product_attributes'];
+
+            return [
+                'success' => true,
+                'platform' => 'bigcommerce',
+                'error' => null,
+                'data' => [
+                    'name' => $title,
+                    'price' => $attrs['price']['without_tax']['value'] ?? null,
+                    'description' => null, // BigCommerce doesn't expose description in BCData
+                    'sku' => $attrs['sku'] ?? null,
+                    'tags' => [], // BigCommerce doesn't expose tags in BCData
+                    'product_type' => null,
+                    'vendor' => null,
+                    'variants' => [],
+                    'options' => [],
+                ],
+            ];
+        } catch (\Illuminate\Http\Client\ConnectionException $e) {
+            Log::warning('BigCommerce scrape timeout', [
+                'url' => $url,
+                'error' => $e->getMessage(),
+            ]);
+
+            return [
+                'success' => false,
+                'data' => null,
+                'platform' => 'bigcommerce',
+                'error' => 'Request timed out. Please try again.',
+            ];
+        } catch (\Exception $e) {
+            Log::error('BigCommerce scrape error', [
+                'url' => $url,
+                'error' => $e->getMessage(),
+            ]);
+
+            return [
+                'success' => false,
+                'data' => null,
+                'platform' => 'bigcommerce',
+                'error' => 'An error occurred while fetching product data',
+            ];
+        }
+    }
+
+    /**
      * Scrape product data from Shopify.
      *
      * @param string $url
@@ -144,6 +281,34 @@ class ProductScraperService
 
             $product = $data['product'];
 
+            // Extract variant data for custom field mapping
+            $variants = [];
+            if (isset($product['variants']) && is_array($product['variants'])) {
+                foreach ($product['variants'] as $variant) {
+                    $variants[] = [
+                        'title' => $variant['title'] ?? null,
+                        'price' => isset($variant['price']) ? (float) $variant['price'] : null,
+                        'sku' => $variant['sku'] ?? null,
+                        'weight' => isset($variant['weight']) ? (float) $variant['weight'] : null,
+                        'weight_unit' => $variant['weight_unit'] ?? null,
+                        'option1' => $variant['option1'] ?? null,
+                        'option2' => $variant['option2'] ?? null,
+                        'option3' => $variant['option3'] ?? null,
+                    ];
+                }
+            }
+
+            // Extract product options (e.g., Color, Size)
+            $options = [];
+            if (isset($product['options']) && is_array($product['options'])) {
+                foreach ($product['options'] as $option) {
+                    $options[] = [
+                        'name' => $option['name'] ?? null,
+                        'values' => $option['values'] ?? [],
+                    ];
+                }
+            }
+
             return [
                 'success' => true,
                 'platform' => 'shopify',
@@ -157,6 +322,11 @@ class ProductScraperService
                         ? strip_tags($product['body_html'])
                         : null,
                     'sku' => $product['variants'][0]['sku'] ?? null,
+                    'tags' => $product['tags'] ?? [],
+                    'product_type' => $product['product_type'] ?? null,
+                    'vendor' => $product['vendor'] ?? null,
+                    'variants' => $variants,
+                    'options' => $options,
                 ],
             ];
         } catch (\Illuminate\Http\Client\ConnectionException $e) {
@@ -181,6 +351,152 @@ class ProductScraperService
                 'success' => false,
                 'data' => null,
                 'platform' => 'shopify',
+                'error' => 'An error occurred while fetching product data',
+            ];
+        }
+    }
+
+    /**
+     * Scrape product data from Schema.org JSON-LD structured data.
+     * This works for WooCommerce, Magento, and many other platforms that embed
+     * Schema.org Product data in their HTML for SEO purposes.
+     *
+     * @param string $url
+     * @return array{success: bool, data: array|null, platform: string|null, error: string|null}
+     */
+    protected function scrapeSchemaOrg(string $url): array
+    {
+        try {
+            // Fetch HTML page with 5-second timeout
+            $response = Http::timeout(5)
+                ->withHeaders([
+                    'User-Agent' => 'Mozilla/5.0 (compatible; TIMS/1.0)',
+                ])
+                ->get($url);
+
+            if (!$response->successful()) {
+                Log::warning('Schema.org scrape failed', [
+                    'url' => $url,
+                    'status' => $response->status(),
+                ]);
+
+                return [
+                    'success' => false,
+                    'data' => null,
+                    'platform' => 'schema.org',
+                    'error' => 'Failed to fetch product data from vendor website',
+                ];
+            }
+
+            $html = $response->body();
+
+            // Extract all <script type="application/ld+json"> tags
+            $pattern = '/<script[^>]*type=["\']application\/ld\+json["\'][^>]*>(.*?)<\/script>/is';
+            if (!preg_match_all($pattern, $html, $matches)) {
+                return [
+                    'success' => false,
+                    'data' => null,
+                    'platform' => 'schema.org',
+                    'error' => 'Could not find Schema.org structured data in page',
+                ];
+            }
+
+            // Find the Product schema
+            $productData = null;
+            foreach ($matches[1] as $jsonLd) {
+                $data = json_decode(trim($jsonLd), true);
+                if (!$data) {
+                    continue;
+                }
+
+                // Handle both single objects and arrays of objects
+                $items = isset($data['@graph']) ? $data['@graph'] : [$data];
+
+                foreach ($items as $item) {
+                    if (isset($item['@type']) && $item['@type'] === 'Product') {
+                        $productData = $item;
+                        break 2;
+                    }
+                }
+            }
+
+            if (!$productData) {
+                return [
+                    'success' => false,
+                    'data' => null,
+                    'platform' => 'schema.org',
+                    'error' => 'Could not find Product schema in structured data',
+                ];
+            }
+
+            // Extract product information from Schema.org format
+            $name = $productData['name'] ?? null;
+            $sku = $productData['sku'] ?? null;
+            $description = $productData['description'] ?? null;
+
+            // Extract price from offers
+            $price = null;
+            if (isset($productData['offers'])) {
+                $offers = $productData['offers'];
+
+                // Handle single offer object
+                if (isset($offers['@type']) && $offers['@type'] === 'Offer') {
+                    $price = isset($offers['price']) ? (float) $offers['price'] : null;
+                }
+                // Handle array of offers
+                elseif (is_array($offers) && isset($offers[0]['price'])) {
+                    $price = (float) $offers[0]['price'];
+                }
+            }
+
+            // Validate required fields
+            if (!$name || !$sku) {
+                return [
+                    'success' => false,
+                    'data' => null,
+                    'platform' => 'schema.org',
+                    'error' => 'Missing required product information (name or SKU)',
+                ];
+            }
+
+            return [
+                'success' => true,
+                'platform' => 'schema.org',
+                'error' => null,
+                'data' => [
+                    'name' => $name,
+                    'price' => $price,
+                    'description' => $description,
+                    'sku' => $sku,
+                    'tags' => [], // Schema.org doesn't typically include tags
+                    'product_type' => null,
+                    'vendor' => null,
+                    'variants' => [],
+                    'options' => [],
+                ],
+            ];
+        } catch (\Illuminate\Http\Client\ConnectionException $e) {
+            Log::warning('Schema.org scrape timeout', [
+                'url' => $url,
+                'error' => $e->getMessage(),
+            ]);
+
+            return [
+                'success' => false,
+                'data' => null,
+                'platform' => 'schema.org',
+                'error' => 'Request timed out. Please try again.',
+            ];
+        } catch (\Exception $e) {
+            Log::error('Schema.org scrape error', [
+                'url' => $url,
+                'error' => $e->getMessage(),
+            ]);
+
+            return [
+                'success' => false,
+                'data' => null,
+                'platform' => 'schema.org',
                 'error' => 'An error occurred while fetching product data',
             ];
         }

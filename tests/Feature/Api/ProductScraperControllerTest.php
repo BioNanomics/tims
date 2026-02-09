@@ -285,9 +285,27 @@ class ProductScraperControllerTest extends TestCase
                 'product' => [
                     'title' => 'Complete Product',
                     'variants' => [
-                        ['price' => '99.99']
+                        [
+                            'title' => 'Default',
+                            'price' => '99.99',
+                            'sku' => 'COMPLETE-001',
+                            'weight' => 2.5,
+                            'weight_unit' => 'lb',
+                            'option1' => 'Default',
+                            'option2' => null,
+                            'option3' => null,
+                        ]
                     ],
                     'body_html' => '<p>Full description</p>',
+                    'tags' => ['electronics', 'featured'],
+                    'product_type' => 'Gadgets',
+                    'vendor' => 'Test Vendor',
+                    'options' => [
+                        [
+                            'name' => 'Title',
+                            'values' => ['Default'],
+                        ],
+                    ],
                 ]
             ], 200),
         ]);
@@ -312,9 +330,62 @@ class ProductScraperControllerTest extends TestCase
                 'name',
                 'price',
                 'description',
+                'sku',
+                'tags',
+                'product_type',
+                'vendor',
+                'variants' => [
+                    '*' => [
+                        'title',
+                        'price',
+                        'sku',
+                        'weight',
+                        'weight_unit',
+                        'option1',
+                        'option2',
+                        'option3',
+                    ],
+                ],
+                'options' => [
+                    '*' => [
+                        'name',
+                        'values',
+                    ],
+                ],
             ],
             'platform',
             'error',
         ]);
+
+        // Verify the actual values
+        $response->assertJson([
+            'success' => true,
+            'data' => [
+                'name' => 'Complete Product',
+                'price' => 99.99,
+                'sku' => 'COMPLETE-001',
+                'tags' => ['electronics', 'featured'],
+                'product_type' => 'Gadgets',
+                'vendor' => 'Test Vendor',
+            ],
+            'platform' => 'shopify',
+        ]);
+
+        // Verify variants array
+        $data = $response->json('data');
+        $this->assertIsArray($data['variants']);
+        $this->assertCount(1, $data['variants']);
+        $this->assertEquals('Default', $data['variants'][0]['title']);
+        $this->assertEquals(99.99, $data['variants'][0]['price']);
+        $this->assertEquals('COMPLETE-001', $data['variants'][0]['sku']);
+        $this->assertEquals(2.5, $data['variants'][0]['weight']);
+        $this->assertEquals('lb', $data['variants'][0]['weight_unit']);
+
+        // Verify options array
+        $this->assertIsArray($data['options']);
+        $this->assertCount(1, $data['options']);
+        $this->assertEquals('Title', $data['options'][0]['name']);
+        $this->assertIsArray($data['options'][0]['values']);
+        $this->assertContains('Default', $data['options'][0]['values']);
     }
 }
