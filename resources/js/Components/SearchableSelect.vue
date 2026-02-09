@@ -76,8 +76,8 @@ const filteredOptions = computed(() => {
             ...(option.vendor_item_numbers || [])
         ];
 
-        // Use fuzzy matching - all words must match at least one field
-        return fuzzyMatchAny(searchableTexts, searchWords);
+        // Use fuzzy matching with space-insensitive support - all words must match at least one field
+        return fuzzyMatchAny(searchableTexts, searchWords, searchQuery.value);
     });
 });
 

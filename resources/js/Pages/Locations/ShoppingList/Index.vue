@@ -11,6 +11,7 @@ import InputLabel from '@/Components/InputLabel.vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputError from '@/Components/InputError.vue';
 import VendorSelectWithCreate from '@/Components/VendorSelectWithCreate.vue';
+import BomImportModal from '@/Components/BomImportModal.vue';
 
 interface Location {
     id: number;
@@ -50,6 +51,7 @@ const props = defineProps<{
 }>();
 
 const showAddModal = ref(false);
+const showBomImportModal = ref(false);
 const selectedItems = ref<number[]>([]);
 
 // Filter and sort state
@@ -336,9 +338,15 @@ const createOrderFromSelected = () => {
                         <!-- Actions -->
                         <!-- Desktop Actions (horizontal layout) -->
                         <div class="hidden md:flex mb-6 justify-between items-center">
-                            <PrimaryButton @click="openAddModal" class="min-h-[44px]">
-                                Add Item
-                            </PrimaryButton>
+                            <div class="flex gap-3">
+                                <PrimaryButton @click="openAddModal" class="min-h-[44px]">
+                                    Add Item
+                                </PrimaryButton>
+
+                                <SecondaryButton @click="showBomImportModal = true" class="min-h-[44px]">
+                                    Import BOM
+                                </SecondaryButton>
+                            </div>
 
                             <PrimaryButton
                                 @click="createOrderFromSelected"
@@ -355,6 +363,10 @@ const createOrderFromSelected = () => {
                             <PrimaryButton @click="openAddModal" class="w-full justify-center min-h-[44px]">
                                 Add Item
                             </PrimaryButton>
+
+                            <SecondaryButton @click="showBomImportModal = true" class="w-full justify-center min-h-[44px]">
+                                Import BOM
+                            </SecondaryButton>
 
                             <PrimaryButton
                                 @click="createOrderFromSelected"
@@ -800,6 +812,13 @@ const createOrderFromSelected = () => {
                 </form>
             </div>
         </Modal>
+
+        <!-- BOM Import Modal -->
+        <BomImportModal
+            :show="showBomImportModal"
+            :location-id="location.id"
+            @close="showBomImportModal = false"
+        />
     </AuthenticatedLayout>
 </template>
 

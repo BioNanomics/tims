@@ -5,11 +5,14 @@ namespace App\Http\Controllers;
 use App\Models\Item;
 use App\Models\Location;
 use App\Models\ShoppingListItem;
+use App\Services\BomImportService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
+use League\Csv\Reader;
 
 class ShoppingListController extends Controller
 {
@@ -236,6 +239,48 @@ class ShoppingListController extends Controller
         return redirect()
             ->back()
             ->with('success', 'Item added to shopping list.');
+    }
+
+    /**
+     * Import BOM from CSV file.
+     */
+    public function importBom(Request $request, Location $location): JsonResponse
+    {
+        Gate::authorize('manageShoppingList', $location);
+
+        $request->validate([
+            'file' => 'required|file|mimes:csv,txt|max:2048',
+            'items' => 'required|array',
+            'items.*.item_id' => 'nullable|exists:items,id',
+            'items.*.item_name' => 'required|string|max:255',
+            'items.*.quantity' => 'required|integer|min:1',
+            'items.*.vendor_id' => 'nullable|exists:vendors,id',
+            'items.*.product_url' => 'nullable|url|max:500',
+            'items.*.bom_sku' => 'nullable|string|max:255',
+            'items.*.bom_description' => 'nullable|string',
+            'items.*.notes' => 'nullable|string',
+        ]);
+
+        try {
+            $service = app(BomImportService::class);
+            $result = $service->bulkImport(
+                $request->input('items'),
+                $location->id,
+                auth()->id()
+            );
+
+            return response()->json([
+                'success' => true,
+                'message' => "Successfully imported {$result['count']} items to shopping list.",
+                'count' => $result['count'],
+                'session_id' => $result['session_id'],
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Error importing items: ' . $e->getMessage(),
+            ], 500);
+        }
     }
 }
 

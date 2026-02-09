@@ -7,6 +7,7 @@ use App\Models\Location;
 use App\Models\StorageLocation;
 use App\Models\TrustRelationship;
 use App\Services\FilterMetadataService;
+use App\Services\SearchSynonymService;
 use App\Support\FractionParser;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -51,22 +52,52 @@ class TrustedInventoryController extends Controller
         if ($request->filled('search')) {
             $search = $request->input('search');
 
-            // Split search query into words for fuzzy matching
-            $searchWords = $this->normalizeAndSplitSearchQuery($search);
+            // Split search query into words and expand synonyms
+            $searchWords = SearchSynonymService::normalizeAndExpandQuery($search);
 
-            if (!empty($searchWords)) {
-                $query->where(function ($q) use ($searchWords) {
-                    // For each word, it must appear in at least one of the searchable fields
-                    // Note: We use LOWER() for case-insensitive matching across all databases
-                    foreach ($searchWords as $word) {
-                        $q->where(function ($subQ) use ($word) {
-                            $subQ->whereRaw('LOWER(name) LIKE ?', ["%{$word}%"])
-                                 ->orWhereRaw('LOWER(sku) LIKE ?', ["%{$word}%"])
-                                 ->orWhereRaw('LOWER(notes) LIKE ?', ["%{$word}%"])
-                                 ->orWhereHas('vendors', function ($vq) use ($word) {
-                                     $vq->whereRaw('LOWER(item_vendor.item_number) LIKE ?', ["%{$word}%"])
-                                        ->orWhereRaw('LOWER(item_vendor.vendor_sku) LIKE ?', ["%{$word}%"]);
-                                 });
+            // Get space-removed version for space-insensitive matching
+            $spaceRemovedQuery = SearchSynonymService::getSpaceRemovedQuery($search);
+
+            if (!empty($searchWords) || !empty($spaceRemovedQuery)) {
+                $query->where(function ($q) use ($searchWords, $spaceRemovedQuery) {
+                    // Word-by-word matching with synonym expansion (existing behavior)
+                    if (!empty($searchWords)) {
+                        $q->where(function ($wordQ) use ($searchWords) {
+                            // For each word (or synonym group), it must appear in at least one of the searchable fields
+                            // Note: We use LOWER() for case-insensitive matching across all databases
+                            foreach ($searchWords as $wordOrSynonyms) {
+                                $wordQ->where(function ($subQ) use ($wordOrSynonyms) {
+                                    // Handle both single words and synonym arrays
+                                    $words = is_array($wordOrSynonyms) ? $wordOrSynonyms : [$wordOrSynonyms];
+
+                                    // At least one synonym must match (OR logic within synonym group)
+                                    foreach ($words as $word) {
+                                        $subQ->orWhere(function ($innerQ) use ($word) {
+                                            $innerQ->whereRaw('LOWER(name) LIKE ?', ["%{$word}%"])
+                                                 ->orWhereRaw('LOWER(sku) LIKE ?', ["%{$word}%"])
+                                                 ->orWhereRaw('LOWER(notes) LIKE ?', ["%{$word}%"])
+                                                 ->orWhereHas('vendors', function ($vq) use ($word) {
+                                                     $vq->whereRaw('LOWER(item_vendor.item_number) LIKE ?', ["%{$word}%"])
+                                                        ->orWhereRaw('LOWER(item_vendor.vendor_sku) LIKE ?', ["%{$word}%"]);
+                                                 });
+                                        });
+                                    }
+                                });
+                            }
+                        });
+                    }
+
+                    // Space-insensitive matching (new behavior)
+                    // Matches queries like "48in" with database values like "48 inch pipe"
+                    if (!empty($spaceRemovedQuery)) {
+                        $q->orWhere(function ($spaceQ) use ($spaceRemovedQuery) {
+                            $nameExpr = SearchSynonymService::getSpaceRemovedFieldExpression('name');
+                            $skuExpr = SearchSynonymService::getSpaceRemovedFieldExpression('sku');
+                            $notesExpr = SearchSynonymService::getSpaceRemovedFieldExpression('notes');
+
+                            $spaceQ->whereRaw("{$nameExpr} LIKE ?", ["%{$spaceRemovedQuery}%"])
+                                   ->orWhereRaw("{$skuExpr} LIKE ?", ["%{$spaceRemovedQuery}%"])
+                                   ->orWhereRaw("{$notesExpr} LIKE ?", ["%{$spaceRemovedQuery}%"]);
                         });
                     }
                 });
@@ -468,44 +499,4 @@ class TrustedInventoryController extends Controller
 
         return $result;
     }
-
-    /**
-     * Normalize and split a search query into individual words for fuzzy matching.
-     * This handles special characters like quotes, degree symbols, apostrophes, etc.
-     *
-     * @param string $query
-     * @return array
-     */
-    private function normalizeAndSplitSearchQuery(string $query): array
-    {
-        // Convert to lowercase for case-insensitive matching
-        $normalized = mb_strtolower($query);
-
-        // Replace special characters with spaces
-        // This includes quotes (both regular and smart), degree symbols, apostrophes, etc.
-        $normalized = str_replace(['"', '"', '"', "'", "'", "'", '`', '°'], ' ', $normalized);
-
-        // Remove non-alphanumeric characters except spaces and hyphens
-        $normalized = preg_replace('/[^\w\s-]/u', ' ', $normalized);
-
-        // Trim whitespace
-        $normalized = trim($normalized);
-
-        // Split on whitespace and filter out empty strings and very short words (except numbers)
-        $words = preg_split('/\s+/', $normalized);
-        $words = array_filter($words, function ($word) {
-            if (empty($word)) {
-                return false;
-            }
-            // Keep numbers even if single character (e.g., "1")
-            if (preg_match('/^\d+$/', $word)) {
-                return true;
-            }
-            // Filter out single-character non-numeric words
-            return mb_strlen($word) > 1;
-        });
-
-        return array_values($words);
-    }
 }
-

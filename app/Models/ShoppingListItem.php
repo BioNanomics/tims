@@ -20,6 +20,9 @@ class ShoppingListItem extends Model
         'needed_by',
         'vendor_id',
         'added_by',
+        'import_session_id',
+        'bom_sku',
+        'bom_description',
     ];
 
     protected $casts = [

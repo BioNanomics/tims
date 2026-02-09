@@ -19,8 +19,7 @@ describe('cartUtils', () => {
     const storageKey = 'trusted_inventory_cart_1_100';
 
     beforeEach(() => {
-        // Clear localStorage before each test
-        localStorage.clear();
+        // localStorage is automatically cleared by vitest.setup.ts
         vi.clearAllMocks();
     });
 
