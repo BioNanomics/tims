@@ -33,6 +33,21 @@ class FilterMetadataService
         // Clone the query to avoid modifying the original
         $query = clone $filteredQuery;
 
+        // DEBUG: Check all items in location vs filtered items
+        $allItemsInLocation = $location->items()->get();
+        $allLengthValues = [];
+        foreach ($allItemsInLocation as $item) {
+            $values = $item->custom_field_values ?? [];
+            if (isset($values['Length']) && $values['Length'] !== '' && $values['Length'] !== null) {
+                $allLengthValues[$values['Length']] = true;
+            }
+        }
+        \Log::info('FilterMetadataService - ALL items in location', [
+            'total_items_in_location' => $allItemsInLocation->count(),
+            'all_length_values' => array_keys($allLengthValues),
+            'all_length_count' => count($allLengthValues),
+        ]);
+
         // Get all items that match current filters (without pagination)
         // We need to load relationships to compute available filter options
         $filteredItems = $query->with(['categories', 'vendors', 'storageLocations'])->get();
