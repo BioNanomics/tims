@@ -33,32 +33,6 @@ class FilterMetadataService
         // Clone the query to avoid modifying the original
         $query = clone $filteredQuery;
 
-        // DEBUG: Check all items in location vs filtered items
-        $allItemsInLocation = $location->items()->get();
-        $allLengthValues = [];
-        $lengthValuesByCategory = [];
-        foreach ($allItemsInLocation as $item) {
-            $values = $item->custom_field_values ?? [];
-            if (isset($values['Length']) && $values['Length'] !== '' && $values['Length'] !== null) {
-                $lengthValue = $values['Length'];
-                $allLengthValues[$lengthValue] = true;
-
-                // Track which categories have which values
-                $categoryNames = $item->categories->pluck('name')->toArray();
-                $categoryKey = empty($categoryNames) ? 'NO_CATEGORY' : implode(', ', $categoryNames);
-                if (!isset($lengthValuesByCategory[$categoryKey])) {
-                    $lengthValuesByCategory[$categoryKey] = [];
-                }
-                $lengthValuesByCategory[$categoryKey][$lengthValue] = true;
-            }
-        }
-        \Log::info('FilterMetadataService - ALL items in location', [
-            'total_items_in_location' => $allItemsInLocation->count(),
-            'all_length_values' => array_keys($allLengthValues),
-            'all_length_count' => count($allLengthValues),
-            'length_values_by_category' => array_map(fn($vals) => array_keys($vals), $lengthValuesByCategory),
-        ]);
-
         // Get all items that match current filters (without pagination)
         // We need to load relationships to compute available filter options
         $filteredItems = $query->with(['categories', 'vendors', 'storageLocations'])->get();
@@ -229,15 +203,6 @@ class FilterMetadataService
                             $uniqueValues[$value] = true;
                         }
                     }
-                }
-
-                // DEBUG: Log what we collected
-                if ($fieldName === 'Length') {
-                    \Log::info('FilterMetadataService - Length field debug', [
-                        'total_items_checked' => $filteredItems->count(),
-                        'unique_values_found' => array_keys($uniqueValues),
-                        'unique_count' => count($uniqueValues),
-                    ]);
                 }
 
                 if (!empty($uniqueValues)) {
