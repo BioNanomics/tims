@@ -17,6 +17,7 @@ interface Checkout {
     quantity: number;
     checked_out_at: string;
     expected_return_at: string | null;
+    notes: string | null;
     user: { id: number; name: string };
     borrowing_location: { id: number; name: string } | null;
     transfer_item_id: number | null;
@@ -847,6 +848,7 @@ function getQuantityChangeClass(change: number | null): string {
                                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Quantity</th>
                                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Checked Out</th>
                                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Expected Return</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Notes</th>
                                         <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
                                     </tr>
                                 </thead>
@@ -860,6 +862,10 @@ function getQuantityChangeClass(change: number | null): string {
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ formatDate(checkout.checked_out_at) }}</td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                                             {{ checkout.expected_return_at ? formatDate(checkout.expected_return_at) : '—' }}
+                                        </td>
+                                        <td class="px-6 py-4 text-sm text-gray-500">
+                                            <span v-if="checkout.notes" class="block max-w-xs truncate" :title="checkout.notes">{{ checkout.notes }}</span>
+                                            <span v-else class="text-gray-400">—</span>
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                                             <DangerButton
@@ -908,6 +914,10 @@ function getQuantityChangeClass(change: number | null): string {
                                         <p class="font-medium text-gray-900">
                                             {{ checkout.expected_return_at ? formatDate(checkout.expected_return_at) : '—' }}
                                         </p>
+                                    </div>
+                                    <div v-if="checkout.notes" class="col-span-2">
+                                        <span class="text-gray-500 text-xs">Notes</span>
+                                        <p class="font-medium text-gray-900">{{ checkout.notes }}</p>
                                     </div>
                                 </div>
 
