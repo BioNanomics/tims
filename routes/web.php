@@ -38,6 +38,34 @@ use Inertia\Inertia;
 // Include migration check route (temporary for development)
 require __DIR__.'/check-migrations.php';
 
+// DEBUG: Temporary route to check Length field values
+Route::get('/debug-length-values', function () {
+    $items = \App\Models\Item::whereNotNull('custom_field_values')
+        ->get()
+        ->filter(function($item) {
+            return isset($item->custom_field_values['Length']);
+        });
+
+    $results = [];
+    foreach ($items as $item) {
+        $lengthValue = $item->custom_field_values['Length'];
+        $results[] = [
+            'id' => $item->id,
+            'name' => $item->name,
+            'location_id' => $item->location_id,
+            'length_value' => $lengthValue,
+            'length_type' => gettype($lengthValue),
+            'categories' => $item->categories->pluck('name')->toArray(),
+        ];
+    }
+
+    return response()->json([
+        'total_items_with_length' => count($results),
+        'unique_values' => array_values(array_unique(array_column($results, 'length_value'))),
+        'sample_items' => array_slice($results, 0, 20),
+    ]);
+})->middleware('auth');
+
 Route::get('/', function () {
     return Inertia::render('Welcome', [
         'canLogin' => Route::has('login'),
