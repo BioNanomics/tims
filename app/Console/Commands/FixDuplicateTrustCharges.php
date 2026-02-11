@@ -16,9 +16,8 @@ class FixDuplicateTrustCharges extends Command
      *
      * @var string
      */
-    protected $signature = 'transfers:fix-duplicate-charges 
-                            {--dry-run : Preview changes without applying them}
-                            {--verbose : Show detailed output}';
+    protected $signature = 'transfers:fix-duplicate-charges
+                            {--dry-run : Preview changes without applying them}';
 
     /**
      * The console command description.
@@ -33,7 +32,6 @@ class FixDuplicateTrustCharges extends Command
     public function handle()
     {
         $isDryRun = $this->option('dry-run');
-        $isVerbose = $this->option('verbose');
 
         $this->info('=== Fix Duplicate Trust Charges ===');
         $this->info('Mode: ' . ($isDryRun ? 'DRY RUN (no changes will be made)' : 'LIVE (changes will be applied)'));
@@ -87,10 +85,8 @@ class FixDuplicateTrustCharges extends Command
             $firstTransaction = $transactions->first();
             $duplicateTransactions = $transactions->slice(1);
 
-            if ($isVerbose) {
-                $this->line("  Transfer's trust_relationship_transaction_id: " . ($transfer->trust_relationship_transaction_id ?? 'NULL'));
-                $this->line("  Will update to: {$firstTransaction->id}");
-            }
+            $this->line("  Transfer's trust_relationship_transaction_id: " . ($transfer->trust_relationship_transaction_id ?? 'NULL'));
+            $this->line("  Will update to: {$firstTransaction->id}");
 
             if (!$isDryRun) {
                 DB::beginTransaction();
