@@ -145,11 +145,34 @@ class FixMissingTrustCharges extends Command
             if (!$isDryRun) {
                 DB::beginTransaction();
                 try {
+                    // Get the user who approved the transfer
+                    // Try sender_approved_by_user_id first, then approved_by_user_id, then requested_by_user_id
+                    $userId = $transfer->sender_approved_by_user_id
+                        ?? $transfer->approved_by_user_id
+                        ?? $transfer->requested_by_user_id;
+
+                    if (!$userId) {
+                        $this->error("  ✗ No user found for this transfer - skipping");
+                        $totalSkipped++;
+                        DB::rollBack();
+                        $this->newLine();
+                        continue;
+                    }
+
+                    $user = \App\Models\User::find($userId);
+                    if (!$user) {
+                        $this->error("  ✗ User #{$userId} not found - skipping");
+                        $totalSkipped++;
+                        DB::rollBack();
+                        $this->newLine();
+                        continue;
+                    }
+
                     // Apply the charge using TransferService
                     $transferService = new TransferService();
                     $success = $transferService->applyTrustCharge(
                         $transfer,
-                        $transfer->senderApprovedByUser ?? $transfer->approvedByUser,
+                        $user,
                         $effectiveChargeAmount
                     );
 
