@@ -39,12 +39,23 @@ class FixMissingTrustCharges extends Command
         $this->info('Mode: ' . ($isDryRun ? 'DRY RUN (no changes will be made)' : 'LIVE (changes will be applied)'));
         $this->newLine();
 
+        // Debug: Check total approved transfers
+        $totalApproved = Transfer::where('status', 'approved')->count();
+        $totalApprovedTrusted = Transfer::where('status', 'approved')
+            ->where('is_trusted_transfer', true)
+            ->count();
+        $this->line("Debug: Total approved transfers: {$totalApproved}");
+        $this->line("Debug: Total approved trusted transfers: {$totalApprovedTrusted}");
+
         // Find approved transfers that should have charges but don't
         $transfersWithMissingCharges = Transfer::where('status', 'approved')
             ->where('is_trusted_transfer', true)
             ->whereNull('trust_relationship_transaction_id')
             ->with(['sourceLocation', 'destinationLocation', 'transferItems.sourceItem'])
             ->get();
+
+        $this->line("Debug: Approved trusted transfers without charges: {$transfersWithMissingCharges->count()}");
+        $this->newLine();
 
         if ($transfersWithMissingCharges->isEmpty()) {
             $this->info('✓ No approved transfers with missing charges found.');

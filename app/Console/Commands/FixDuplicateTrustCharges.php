@@ -37,6 +37,12 @@ class FixDuplicateTrustCharges extends Command
         $this->info('Mode: ' . ($isDryRun ? 'DRY RUN (no changes will be made)' : 'LIVE (changes will be applied)'));
         $this->newLine();
 
+        // Debug: Check total transactions
+        $totalTransactions = DB::table('trust_relationship_transactions')
+            ->whereNotNull('transfer_id')
+            ->count();
+        $this->line("Debug: Total transactions with transfer_id: {$totalTransactions}");
+
         // Find transfers with multiple transactions
         $transfersWithDuplicates = DB::table('trust_relationship_transactions')
             ->select('transfer_id', DB::raw('COUNT(*) as transaction_count'))
@@ -44,6 +50,9 @@ class FixDuplicateTrustCharges extends Command
             ->groupBy('transfer_id')
             ->having('transaction_count', '>', 1)
             ->get();
+
+        $this->line("Debug: Transfers with duplicates found: {$transfersWithDuplicates->count()}");
+        $this->newLine();
 
         if ($transfersWithDuplicates->isEmpty()) {
             $this->info('✓ No transfers with duplicate charges found.');
