@@ -42,6 +42,12 @@ class FixCancelledTransferInventory extends Command
 
         $mode = $isDryRun ? 'DRY RUN' : 'LIVE';
         $this->info("=== Fix Cancelled Transfer Inventory ({$mode}) ===");
+
+        if ($isDryRun) {
+            $this->warn('DRY RUN MODE');
+            $this->info('No changes will be made');
+        }
+
         $this->newLine();
 
         // Verify user exists
@@ -53,7 +59,7 @@ class FixCancelledTransferInventory extends Command
 
         // Step 1: Find cancelled transfers with potential issues
         $this->info("Step 1: Finding cancelled transfers from the last {$days} days...");
-        
+
         $query = Transfer::where('status', 'cancelled')
             ->where('updated_at', '>=', now()->subDays($days))
             ->with(['transferItems.sourceItem', 'sourceLocation', 'destinationLocation']);
@@ -139,7 +145,6 @@ class FixCancelledTransferInventory extends Command
         $this->newLine();
 
         if ($isDryRun) {
-            $this->warn('DRY RUN MODE - No changes will be made');
             $this->info('To apply these changes, run without --dry-run flag');
             return 0;
         }
