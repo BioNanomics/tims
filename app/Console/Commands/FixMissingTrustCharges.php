@@ -32,9 +32,15 @@ class FixMissingTrustCharges extends Command
      */
     public function handle()
     {
+        // Force output buffering off to ensure immediate output
+        if (ob_get_level()) {
+            ob_end_flush();
+        }
+
         $isDryRun = $this->option('dry-run');
         $autoAlways = $this->option('auto-always');
 
+        $this->line('Starting command execution...');
         $this->info('=== Fix Missing Trust Charges ===');
         $this->info('Mode: ' . ($isDryRun ? 'DRY RUN (no changes will be made)' : 'LIVE (changes will be applied)'));
         $this->newLine();

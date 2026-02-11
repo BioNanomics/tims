@@ -31,8 +31,14 @@ class FixDuplicateTrustCharges extends Command
      */
     public function handle()
     {
+        // Force output buffering off to ensure immediate output
+        if (ob_get_level()) {
+            ob_end_flush();
+        }
+
         $isDryRun = $this->option('dry-run');
 
+        $this->line('Starting command execution...');
         $this->info('=== Fix Duplicate Trust Charges ===');
         $this->info('Mode: ' . ($isDryRun ? 'DRY RUN (no changes will be made)' : 'LIVE (changes will be applied)'));
         $this->newLine();
