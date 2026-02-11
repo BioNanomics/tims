@@ -221,6 +221,10 @@ class FilterMetadataService
                     $values = $item->custom_field_values ?? [];
                     if (isset($values[$fieldName])) {
                         $value = $values[$fieldName];
+                        // Convert numeric values to strings for consistent handling
+                        if (is_numeric($value)) {
+                            $value = (string) $value;
+                        }
                         if ($value !== '' && $value !== null) {
                             $uniqueValues[$value] = true;
                         }
