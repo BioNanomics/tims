@@ -41,11 +41,6 @@ class GlobalVendorRejectedNotification extends Notification implements ShouldQue
             $channels[] = 'mail';
         }
 
-        // Default to database if no preferences set
-        if (empty($channels)) {
-            $channels[] = 'database';
-        }
-
         return $channels;
     }
 
