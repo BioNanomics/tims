@@ -201,6 +201,15 @@ class FilterMetadataService
                     }
                 }
 
+                // DEBUG: Log what we collected
+                if ($fieldName === 'Length') {
+                    \Log::info('FilterMetadataService - Length field debug', [
+                        'total_items_checked' => $filteredItems->count(),
+                        'unique_values_found' => array_keys($uniqueValues),
+                        'unique_count' => count($uniqueValues),
+                    ]);
+                }
+
                 if (!empty($uniqueValues)) {
                     $availableOptions[$fieldName] = array_keys($uniqueValues);
                     // Sort numerically

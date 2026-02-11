@@ -725,6 +725,8 @@ class ItemController extends Controller
 
                     // Group by decimal value, keeping track of all string representations
                     $valueGroups = [];
+                    $unparseable = []; // Track values that can't be parsed
+
                     foreach ($filteredValues as $storedValue) {
                         $decimal = FractionParser::parse($storedValue);
                         if ($decimal !== null) {
@@ -738,6 +740,11 @@ class ItemController extends Controller
                             // Track unique string representations
                             if (!in_array($storedValue, $valueGroups[$key]['representations'])) {
                                 $valueGroups[$key]['representations'][] = $storedValue;
+                            }
+                        } else {
+                            // Include unparseable values as-is so they appear in filter options
+                            if (!in_array($storedValue, $unparseable)) {
+                                $unparseable[] = $storedValue;
                             }
                         }
                     }
@@ -756,6 +763,15 @@ class ItemController extends Controller
                             'representations' => $group['representations'],
                         ];
                     }, $valueGroups);
+
+                    // Add unparseable values at the end (they'll appear after sorted numeric values)
+                    foreach ($unparseable as $value) {
+                        $uniqueValues[] = [
+                            'decimal' => null,
+                            'display' => $value,
+                            'representations' => [$value],
+                        ];
+                    }
 
                     // Only provide unique values if there are few distinct values
                     if (count($uniqueValues) > 0 && count($uniqueValues) <= self::MAX_UNIQUE_VALUES_FOR_FILTER_LIST) {

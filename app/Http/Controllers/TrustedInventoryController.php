@@ -341,6 +341,8 @@ class TrustedInventoryController extends Controller
                     $filteredValues = $filteredMetadata['customFieldOptions'][$fieldName];
 
                     $valueGroups = [];
+                    $unparseable = []; // Track values that can't be parsed
+
                     foreach ($filteredValues as $storedValue) {
                         $decimal = FractionParser::parse($storedValue);
                         if ($decimal !== null) {
@@ -354,6 +356,11 @@ class TrustedInventoryController extends Controller
                             if (!in_array($storedValue, $valueGroups[$key]['representations'])) {
                                 $valueGroups[$key]['representations'][] = $storedValue;
                             }
+                        } else {
+                            // Include unparseable values as-is so they appear in filter options
+                            if (!in_array($storedValue, $unparseable)) {
+                                $unparseable[] = $storedValue;
+                            }
                         }
                     }
 
@@ -366,6 +373,15 @@ class TrustedInventoryController extends Controller
                             'representations' => $group['representations'],
                         ];
                     }, $valueGroups);
+
+                    // Add unparseable values at the end (they'll appear after sorted numeric values)
+                    foreach ($unparseable as $value) {
+                        $uniqueValues[] = [
+                            'decimal' => null,
+                            'display' => $value,
+                            'representations' => [$value],
+                        ];
+                    }
 
                     if (count($uniqueValues) > 0 && count($uniqueValues) <= $maxUniqueValuesForList) {
                         $field['unique_values'] = array_values($uniqueValues);
