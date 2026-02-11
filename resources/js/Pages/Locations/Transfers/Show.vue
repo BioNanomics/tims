@@ -453,8 +453,10 @@ const showReceiptConfigInApproval = ref<boolean>(false);
 
 // Charge preference modal for sender approval
 const showChargeModal = ref(false);
+const isConfirmingPrice = ref(false); // Track if we're confirming price (vs simple approval)
 const senderApprovalForm = useForm({
     charge_applied: false,
+    confirm_calculated_price: false,
 });
 
 // Price confirmation form for sender
@@ -515,12 +517,22 @@ const rejectTransferAndPriceOverride = () => {
 
 // Submit price confirmation (sender confirms calculated price)
 const confirmPrice = () => {
-    useForm({
-        confirm_calculated_price: true,
-        charge_applied: props.senderChargeSetting === 'always',
-    }).post(route('locations.transfers.sender-approve', [props.location.id, props.transfer.id]), {
-        preserveScroll: true,
-    });
+    // Check if we need to prompt for charge preference
+    if (props.senderChargeSetting === 'ask') {
+        // Set flag to indicate we're confirming price (not just approving)
+        isConfirmingPrice.value = true;
+        senderApprovalForm.confirm_calculated_price = true;
+        // Show modal to ask about charging
+        showChargeModal.value = true;
+    } else {
+        // For 'always' or 'never', proceed with approval
+        useForm({
+            confirm_calculated_price: true,
+            charge_applied: props.senderChargeSetting === 'always',
+        }).post(route('locations.transfers.sender-approve', [props.location.id, props.transfer.id]), {
+            preserveScroll: true,
+        });
+    }
 };
 
 // Submit price override (sender proposes different price)
@@ -557,7 +569,12 @@ const approve = () => {
 
 const senderApprove = () => {
     // Check if we need to prompt for charge preference
+    // This applies to BOTH sender-initiated and receiver-initiated transfers
+    // when the sender's charge_setting is 'ask'
     if (props.transfer.is_trusted_transfer && props.senderChargeSetting === 'ask') {
+        // Reset flags for simple approval (not price confirmation)
+        isConfirmingPrice.value = false;
+        senderApprovalForm.confirm_calculated_price = false;
         // Show modal to ask about charging
         showChargeModal.value = true;
     } else {
@@ -2425,6 +2442,7 @@ const getStatusColor = (status: string) => {
         </div>
 
         <!-- Charge Preference Modal for Sender Approval -->
+        <!-- Shows for both sender-initiated and receiver-initiated transfers when charge_setting is 'ask' -->
         <Modal :show="showChargeModal" @close="showChargeModal = false" max-width="md">
             <div class="p-6">
                 <h2 class="text-lg font-medium text-gray-900 mb-4">
@@ -2432,7 +2450,9 @@ const getStatusColor = (status: string) => {
                 </h2>
                 <p class="text-sm text-gray-600 mb-6">
                     Would you like to charge <strong>{{ props.otherLocationName }}</strong> for this transfer?
-                    This will add the transfer value ({{ formatCurrency(props.transferValue) }}) to your trust relationship balance.
+                    <span v-if="props.transferValue > 0">
+                        This will add the transfer value ({{ formatCurrency(props.transferValue) }}) to your trust relationship balance.
+                    </span>
                 </p>
                 <div class="flex flex-col sm:flex-row justify-end gap-3">
                     <SecondaryButton @click="handleChargeChoice(false)" class="min-h-[44px] justify-center">

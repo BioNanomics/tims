@@ -7,7 +7,9 @@ use App\Models\ItemHistory;
 use App\Models\Location;
 use App\Models\Transfer;
 use App\Models\TransferItem;
+use App\Models\User;
 use App\Notifications\TransferRequestNotification;
+use App\Services\TransferService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -935,20 +937,25 @@ class TransferController extends Controller
                     ];
                 }
 
-                // Prepare pricing data for sender-initiated transfers with pricing enabled
+                // Prepare pricing data for trusted transfers with pricing enabled
+                // Calculate charge amount for BOTH sender-initiated and receiver-initiated transfers
+                // This ensures getEffectiveChargeAmount() returns the correct value
                 $pricingConfig = [];
+
+                // Calculate total from items (only permanent transfers, loans are excluded)
+                $calculatedAmount = isset($validated['calculated_charge_amount'])
+                    ? (float) $validated['calculated_charge_amount']
+                    : collect($validatedItems)
+                        ->filter(fn ($item) => ($item['transfer_type'] ?? 'permanent') === 'permanent')
+                        ->sum(function ($item) {
+                            return ($item['item']->price ?? 0) * $item['quantity'];
+                        });
+
+                // Always set calculated_charge_amount for both sender and receiver-initiated transfers
+                $pricingConfig['calculated_charge_amount'] = $calculatedAmount;
+
+                // Price override is ONLY allowed for sender-initiated transfers
                 if ($initiatorIsSender && ($validated['charge_applied'] ?? false)) {
-                    // Calculate total from items (only permanent transfers, loans are excluded)
-                    $calculatedAmount = isset($validated['calculated_charge_amount'])
-                        ? (float) $validated['calculated_charge_amount']
-                        : collect($validatedItems)
-                            ->filter(fn ($item) => ($item['transfer_type'] ?? 'permanent') === 'permanent')
-                            ->sum(function ($item) {
-                                return ($item['item']->price ?? 0) * $item['quantity'];
-                            });
-
-                    $pricingConfig['calculated_charge_amount'] = $calculatedAmount;
-
                     // Check if sender provided an override price
                     if (isset($validated['override_charge_amount']) && $validated['override_charge_amount'] !== null) {
                         $overrideAmount = (float) $validated['override_charge_amount'];
@@ -1049,12 +1056,17 @@ class TransferController extends Controller
                     );
                 }
 
-                // If transfer is auto-approved AND receipt is pre-configured, complete it immediately
-                if (!$requireApproval && $transfer->hasReceiptConfiguration()) {
+                // If transfer is auto-approved, apply trust charge immediately
+                if (!$requireApproval) {
                     $transfer->refresh();
-                    $this->autoCompleteWithConfiguration($transfer, $request->user());
-                    $transfer->refresh();
-                    $successMessage = 'Transfer created and completed successfully!';
+                    $this->applyTrustChargeOnApproval($transfer, $request->user());
+
+                    // If receipt is pre-configured, complete it immediately
+                    if ($transfer->hasReceiptConfiguration()) {
+                        $this->autoCompleteWithConfiguration($transfer, $request->user());
+                        $transfer->refresh();
+                        $successMessage = 'Transfer created and completed successfully!';
+                    }
                 }
 
                 $itemCount = count($validatedItems);
@@ -1634,6 +1646,12 @@ class TransferController extends Controller
                 ]);
             }
 
+            // Refresh to get updated status
+            $transfer->refresh();
+
+            // Apply trust charge now that transfer is approved
+            $this->applyTrustChargeOnApproval($transfer, $request->user());
+
             // Log history
             $sourceItem = $transfer->transferItems->first()->sourceItem;
             ItemHistory::log(
@@ -1851,66 +1869,69 @@ class TransferController extends Controller
         ]);
 
         // Handle trust relationship balance and charging
-        // Use the confirmed/overridden charge_amount if set, otherwise fall back to calculated value
-        $effectiveChargeAmount = $transfer->charge_amount ?? $transfer->getEffectiveChargeAmount();
+        // Skip if charge has already been applied (e.g., at approval time)
+        if (!$transfer->trust_relationship_transaction_id) {
+            // Use the confirmed/overridden charge_amount if set, otherwise fall back to calculated value
+            $effectiveChargeAmount = $transfer->charge_amount ?? $transfer->getEffectiveChargeAmount();
 
-        if ($effectiveChargeAmount > 0 || $totalTransferValue > 0) {
-            $trustRelationship = \App\Models\TrustRelationship::where(function ($query) use ($transfer) {
-                $query->where('requester_location_id', $transfer->source_location_id)
-                    ->where('requested_location_id', $transfer->destination_location_id);
-            })
-                ->orWhere(function ($query) use ($transfer) {
-                    $query->where('requester_location_id', $transfer->destination_location_id)
-                        ->where('requested_location_id', $transfer->source_location_id);
+            if ($effectiveChargeAmount > 0 || $totalTransferValue > 0) {
+                $trustRelationship = \App\Models\TrustRelationship::where(function ($query) use ($transfer) {
+                    $query->where('requester_location_id', $transfer->source_location_id)
+                        ->where('requested_location_id', $transfer->destination_location_id);
                 })
-                ->where('status', 'approved')
-                ->whereNull('revoked_at')
-                ->first();
+                    ->orWhere(function ($query) use ($transfer) {
+                        $query->where('requester_location_id', $transfer->destination_location_id)
+                            ->where('requested_location_id', $transfer->source_location_id);
+                    })
+                    ->where('status', 'approved')
+                    ->whereNull('revoked_at')
+                    ->first();
 
-            if ($trustRelationship) {
-                // Check charge setting for the sender (source location)
-                $chargeSetting = $trustRelationship->getChargeSettingForSender($transfer->source_location_id);
+                if ($trustRelationship) {
+                    // Check charge setting for the sender (source location)
+                    $chargeSetting = $trustRelationship->getChargeSettingForSender($transfer->source_location_id);
 
-                // Determine if we should apply charge
-                $shouldCharge = false;
-                if ($chargeSetting === 'always') {
-                    $shouldCharge = true;
-                } elseif ($chargeSetting === 'ask') {
-                    // Check if charge_applied was set during transfer creation
-                    $shouldCharge = $transfer->charge_applied ?? false;
-                }
-                // If 'never', shouldCharge remains false
+                    // Determine if we should apply charge
+                    $shouldCharge = false;
+                    if ($chargeSetting === 'always') {
+                        $shouldCharge = true;
+                    } elseif ($chargeSetting === 'ask') {
+                        // Check if charge_applied was set during transfer creation
+                        $shouldCharge = $transfer->charge_applied ?? false;
+                    }
+                    // If 'never', shouldCharge remains false
 
-                // Use the effective charge amount (overridden or calculated from pricing workflow)
-                // Only fall back to item-calculated totalTransferValue if no pricing workflow was used
-                $chargeAmount = $effectiveChargeAmount > 0 ? $effectiveChargeAmount : $totalTransferValue;
+                    // Use the effective charge amount (overridden or calculated from pricing workflow)
+                    // Only fall back to item-calculated totalTransferValue if no pricing workflow was used
+                    $chargeAmount = $effectiveChargeAmount > 0 ? $effectiveChargeAmount : $totalTransferValue;
 
-                if ($shouldCharge && $chargeAmount > 0) {
-                    $itemText = $itemsProcessed > 1 ? "{$itemsProcessed} items" : "1 item";
+                    if ($shouldCharge && $chargeAmount > 0) {
+                        $itemText = $itemsProcessed > 1 ? "{$itemsProcessed} items" : "1 item";
 
-                    try {
-                        // Source location credits the relationship (destination owes them)
-                        $transaction = $trustRelationship->credit(
-                            $chargeAmount,
-                            $user,
-                            $transfer->sourceLocation,
-                            "Transfer #{$transfer->id}: {$itemText} to {$destinationLocation->name}",
-                            $transfer
-                        );
+                        try {
+                            // Source location credits the relationship (destination owes them)
+                            $transaction = $trustRelationship->credit(
+                                $chargeAmount,
+                                $user,
+                                $transfer->sourceLocation,
+                                "Transfer #{$transfer->id}: {$itemText} to {$destinationLocation->name}",
+                                $transfer
+                            );
 
-                        // Link the transfer to the transaction
-                        // Only update charge_amount if not already set by pricing workflow
-                        $updateData = [
-                            'trust_relationship_transaction_id' => $transaction->id,
-                            'charge_applied' => true,
-                        ];
-                        if (!$transfer->charge_amount) {
-                            $updateData['charge_amount'] = $chargeAmount;
+                            // Link the transfer to the transaction
+                            // Only update charge_amount if not already set by pricing workflow
+                            $updateData = [
+                                'trust_relationship_transaction_id' => $transaction->id,
+                                'charge_applied' => true,
+                            ];
+                            if (!$transfer->charge_amount) {
+                                $updateData['charge_amount'] = $chargeAmount;
+                            }
+                            $transfer->update($updateData);
+                        } catch (\Exception $e) {
+                            // Log error but don't fail the transfer
+                            \Log::error("Failed to apply trust charge for transfer #{$transfer->id}: " . $e->getMessage());
                         }
-                        $transfer->update($updateData);
-                    } catch (\Exception $e) {
-                        // Log error but don't fail the transfer
-                        \Log::error("Failed to apply trust charge for transfer #{$transfer->id}: " . $e->getMessage());
                     }
                 }
             }
@@ -2072,6 +2093,13 @@ class TransferController extends Controller
                 $transfer->update(['status' => 'approved']);
                 $transfer->refresh();
 
+                // Apply trust charge now that transfer is approved
+                $this->applyTrustChargeOnApproval($transfer, $request->user());
+
+                // IMPORTANT: Refresh transfer to ensure trust_relationship_transaction_id is loaded
+                // This prevents double-charging in autoCompleteWithConfiguration
+                $transfer->refresh();
+
                 // Send approval notification to source location managers
                 // Only send when both parties have approved (transfer is fully approved)
                 $this->sendTransferApprovedNotification($transfer);
@@ -2198,6 +2226,9 @@ class TransferController extends Controller
                 // Both trusted and ad-hoc transfers move to "approved" status
                 $transfer->update(['status' => 'approved']);
                 $transfer->refresh();
+
+                // Apply trust charge now that transfer is approved
+                $this->applyTrustChargeOnApproval($transfer, $request->user());
 
                 // Send approval notification to source location managers
                 // Only send when both parties have approved (transfer is fully approved)
@@ -2328,6 +2359,9 @@ class TransferController extends Controller
                 // Move to "approved" status
                 $transfer->update(['status' => 'approved']);
                 $transfer->refresh();
+
+                // Apply trust charge now that transfer is approved
+                $this->applyTrustChargeOnApproval($transfer, $request->user());
 
                 // Send approval notification to source location managers
                 $this->sendTransferApprovedNotification($transfer);
@@ -2792,6 +2826,13 @@ class TransferController extends Controller
                         ]);
                     }
 
+                    // Refresh to get updated status
+                    $transfer->refresh();
+
+                    // Note: Trust charge is NOT applied here because it should have already been
+                    // applied in the approval method (senderApprove/receiverApprove) when the
+                    // final approval was given. Receipt configuration is a separate action.
+
                     DB::commit();
 
                     // Proceed to complete the transfer immediately
@@ -3007,24 +3048,26 @@ class TransferController extends Controller
             ]);
 
             // Handle balance updates for total transfer value
-            // Use the confirmed/overridden charge_amount if set, otherwise fall back to calculated value
-            $effectiveChargeAmount = $transfer->charge_amount ?? $transfer->getEffectiveChargeAmount();
+            // Skip if charge was already applied at approval time
+            if (!$transfer->trust_relationship_transaction_id) {
+                // Use the confirmed/overridden charge_amount if set, otherwise fall back to calculated value
+                $effectiveChargeAmount = $transfer->charge_amount ?? $transfer->getEffectiveChargeAmount();
 
-            if ($effectiveChargeAmount > 0 || $totalTransferValue > 0) {
-                // Update trust relationship balance
-                $trustRelationship = \App\Models\TrustRelationship::where(function ($query) use ($transfer) {
-                    $query->where('requester_location_id', $transfer->source_location_id)
-                        ->where('requested_location_id', $transfer->destination_location_id);
-                })
-                    ->orWhere(function ($query) use ($transfer) {
-                        $query->where('requester_location_id', $transfer->destination_location_id)
-                            ->where('requested_location_id', $transfer->source_location_id);
+                if ($effectiveChargeAmount > 0 || $totalTransferValue > 0) {
+                    // Update trust relationship balance
+                    $trustRelationship = \App\Models\TrustRelationship::where(function ($query) use ($transfer) {
+                        $query->where('requester_location_id', $transfer->source_location_id)
+                            ->where('requested_location_id', $transfer->destination_location_id);
                     })
-                    ->where('status', 'approved')
-                    ->whereNull('revoked_at')
-                    ->first();
+                        ->orWhere(function ($query) use ($transfer) {
+                            $query->where('requester_location_id', $transfer->destination_location_id)
+                                ->where('requested_location_id', $transfer->source_location_id);
+                        })
+                        ->where('status', 'approved')
+                        ->whereNull('revoked_at')
+                        ->first();
 
-                if ($trustRelationship) {
+                    if ($trustRelationship) {
                     // Check charge setting for the sender (source location)
                     $chargeSetting = $trustRelationship->getChargeSettingForSender($transfer->source_location_id);
 
@@ -3070,6 +3113,7 @@ class TransferController extends Controller
                             \Log::error("Failed to apply trust charge for transfer #{$transfer->id}: " . $e->getMessage());
                         }
                     }
+                }
                 }
             }
 
@@ -3686,6 +3730,9 @@ class TransferController extends Controller
 
                 $transfer->refresh();
 
+                // Note: Join token transfers are exclusively for ad-hoc (non-trusted) transfers,
+                // so no trust charge is applied here. Trust charges only apply to trusted transfers.
+
                 // Send approval notification to source location managers
                 // Only send when both parties have approved (transfer is fully approved)
                 $this->sendTransferApprovedNotification($transfer);
@@ -3855,5 +3902,38 @@ class TransferController extends Controller
                 ]);
             }
         }
+    }
+
+    /**
+     * Apply trust charge when a transfer is approved (both parties have approved).
+     * This updates the trust balance immediately upon approval, before completion.
+     *
+     * @param Transfer $transfer The transfer that was just approved
+     * @param User $user The user who performed the approval action
+     * @return void
+     */
+    protected function applyTrustChargeOnApproval(Transfer $transfer, User $user): void
+    {
+        // Only apply charge if transfer is approved
+        if ($transfer->status !== 'approved') {
+            return;
+        }
+
+        // Skip if charge has already been applied
+        if ($transfer->trust_relationship_transaction_id) {
+            return;
+        }
+
+        // Get the effective charge amount
+        $effectiveChargeAmount = $transfer->getEffectiveChargeAmount();
+
+        // Skip if no charge amount
+        if ($effectiveChargeAmount <= 0) {
+            return;
+        }
+
+        // Use TransferService to apply the charge
+        $transferService = new TransferService();
+        $transferService->applyTrustCharge($transfer, $user, $effectiveChargeAmount);
     }
 }

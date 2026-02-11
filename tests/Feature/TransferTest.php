@@ -4868,4 +4868,462 @@ class TransferTest extends TestCase
 
         $response->assertSessionHasErrors('cart_items.0.quantity');
     }
+
+    // =====================================================
+    // Trust Charge on Approval Tests
+    // =====================================================
+
+    public function test_trust_charge_applied_when_transfer_approved_sender_first(): void
+    {
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Sender', 'require_transfer_approval' => true]);
+        $locationB = Location::factory()->create(['name' => 'Receiver', 'require_transfer_approval' => true]);
+        $locationA->addUser($userA, 'admin');
+        $locationB->addUser($userB, 'admin');
+
+        // Create trust relationship with charge_setting = 'always'
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $locationA->id,
+            'requested_location_id' => $locationB->id,
+            'status' => 'approved',
+            'requested_at' => now(),
+            'responded_at' => now(),
+            'balance' => 0.00,
+            'charge_setting' => 'always',
+        ]);
+
+        $item = $locationA->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'price' => 50.00,
+            'consumable' => false,
+        ]);
+
+        // Create transfer with charge
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'pending',
+            'quantity_requested' => 2,
+            'requested_by_user_id' => $userA->id,
+            'is_trusted_transfer' => true,
+            'charge_applied' => true,
+            'calculated_charge_amount' => 100.00,
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 2,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Sender approves first
+        $this->actingAs($userA)->post(route('locations.transfers.sender-approve', [$locationA, $transfer]));
+
+        $transfer->refresh();
+        $this->assertEquals('pending', $transfer->status);
+        $this->assertNull($transfer->trust_relationship_transaction_id); // Not charged yet
+
+        // Receiver approves - this should trigger charge
+        $this->actingAs($userB)->post(route('locations.transfers.receiver-approve', [$locationB, $transfer]));
+
+        $transfer->refresh();
+        $this->assertEquals('approved', $transfer->status);
+        $this->assertNotNull($transfer->trust_relationship_transaction_id); // Charge applied!
+
+        // Verify trust balance was updated
+        $trustRelationship->refresh();
+        $this->assertEquals(100.00, $trustRelationship->balance);
+
+        // Verify transaction was created
+        $this->assertDatabaseHas('trust_relationship_transactions', [
+            'trust_relationship_id' => $trustRelationship->id,
+            'transfer_id' => $transfer->id,
+            'amount' => 100.00,
+            'type' => 'transfer_charge',
+        ]);
+    }
+
+    public function test_trust_charge_applied_when_transfer_approved_receiver_first(): void
+    {
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Sender', 'require_transfer_approval' => true]);
+        $locationB = Location::factory()->create(['name' => 'Receiver', 'require_transfer_approval' => true]);
+        $locationA->addUser($userA, 'admin');
+        $locationB->addUser($userB, 'admin');
+
+        // Create trust relationship with charge_setting = 'always'
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $locationA->id,
+            'requested_location_id' => $locationB->id,
+            'status' => 'approved',
+            'requested_at' => now(),
+            'responded_at' => now(),
+            'balance' => 0.00,
+            'charge_setting' => 'always',
+        ]);
+
+        $item = $locationA->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'price' => 50.00,
+            'consumable' => false,
+        ]);
+
+        // Receiver initiates transfer
+        $this->actingAs($userB)->post(route('locations.transfers.store', $locationB), [
+            'direction' => 'incoming',
+            'other_location_id' => $locationA->id,
+            'items' => [
+                ['item_id' => $item->id, 'quantity' => 2, 'transfer_type' => 'permanent'],
+            ],
+            'charge_applied' => true,
+            'calculated_charge_amount' => 100.00,
+            'price_confirmed' => true,
+        ]);
+
+        $transfer = Transfer::latest()->first();
+        $this->assertEquals('pending', $transfer->status);
+        $this->assertNotNull($transfer->receiver_approved_at); // Receiver auto-approved
+        $this->assertNull($transfer->trust_relationship_transaction_id); // Not charged yet
+
+        // Sender approves - this should trigger charge
+        $this->actingAs($userA)->post(route('locations.transfers.sender-approve', [$locationA, $transfer]));
+
+        $transfer->refresh();
+        $this->assertEquals('approved', $transfer->status);
+        $this->assertNotNull($transfer->trust_relationship_transaction_id); // Charge applied!
+
+        // Verify trust balance was updated
+        $trustRelationship->refresh();
+        $this->assertEquals(100.00, $trustRelationship->balance);
+    }
+
+    public function test_trust_charge_applied_on_auto_approved_transfer(): void
+    {
+        $userA = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Sender', 'require_transfer_approval' => false]);
+        $locationB = Location::factory()->create(['name' => 'Receiver', 'require_transfer_approval' => false]);
+        $locationA->addUser($userA, 'admin');
+
+        // Create trust relationship with charge_setting = 'always'
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $locationA->id,
+            'requested_location_id' => $locationB->id,
+            'status' => 'approved',
+            'requested_at' => now(),
+            'responded_at' => now(),
+            'balance' => 0.00,
+            'charge_setting' => 'always',
+        ]);
+
+        $item = $locationA->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'price' => 50.00,
+            'consumable' => false,
+        ]);
+
+        // Create auto-approved transfer
+        $this->actingAs($userA)->post(route('locations.transfers.store', $locationA), [
+            'direction' => 'outgoing',
+            'other_location_id' => $locationB->id,
+            'items' => [
+                ['item_id' => $item->id, 'quantity' => 2, 'transfer_type' => 'permanent'],
+            ],
+            'charge_applied' => true,
+            'calculated_charge_amount' => 100.00,
+            'price_confirmed' => true,
+        ]);
+
+        $transfer = Transfer::latest()->first();
+        $this->assertEquals('approved', $transfer->status);
+        $this->assertNotNull($transfer->trust_relationship_transaction_id); // Charge applied immediately!
+
+        // Verify trust balance was updated
+        $trustRelationship->refresh();
+        $this->assertEquals(100.00, $trustRelationship->balance);
+    }
+
+    public function test_trust_charge_applied_on_price_override_approval(): void
+    {
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Sender', 'require_transfer_approval' => true]);
+        $locationB = Location::factory()->create(['name' => 'Receiver', 'require_transfer_approval' => true]);
+        $locationA->addUser($userA, 'admin');
+        $locationB->addUser($userB, 'admin');
+
+        // Create trust relationship with charge_setting = 'always'
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $locationA->id,
+            'requested_location_id' => $locationB->id,
+            'status' => 'approved',
+            'requested_at' => now(),
+            'responded_at' => now(),
+            'balance' => 0.00,
+            'charge_setting' => 'always',
+        ]);
+
+        $item = $locationA->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'price' => 50.00,
+            'consumable' => false,
+        ]);
+
+        // Create transfer with price override
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'pending',
+            'quantity_requested' => 2,
+            'requested_by_user_id' => $userA->id,
+            'is_trusted_transfer' => true,
+            'charge_applied' => true,
+            'calculated_charge_amount' => 100.00,
+            'override_charge_amount' => 150.00,
+            'price_overridden' => true,
+            'price_overridden_by_user_id' => $userA->id,
+            'awaiting_price_override_approval' => true,
+            'sender_approved_at' => now(),
+            'sender_approved_by_user_id' => $userA->id,
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 2,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Receiver approves price override - this should trigger charge with override amount
+        $this->actingAs($userB)->post(route('locations.transfers.approve-price-override', [$locationB, $transfer]));
+
+        $transfer->refresh();
+        $this->assertEquals('approved', $transfer->status);
+        $this->assertNotNull($transfer->trust_relationship_transaction_id); // Charge applied!
+
+        // Verify trust balance was updated with OVERRIDE amount
+        $trustRelationship->refresh();
+        $this->assertEquals(150.00, $trustRelationship->balance);
+
+        // Verify transaction used override amount
+        $this->assertDatabaseHas('trust_relationship_transactions', [
+            'trust_relationship_id' => $trustRelationship->id,
+            'transfer_id' => $transfer->id,
+            'amount' => 150.00,
+            'type' => 'transfer_charge',
+        ]);
+    }
+
+
+
+    public function test_no_duplicate_trust_charge_on_completion(): void
+    {
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Sender', 'require_transfer_approval' => true]);
+        $locationB = Location::factory()->create(['name' => 'Receiver', 'require_transfer_approval' => true]);
+        $locationA->addUser($userA, 'admin');
+        $locationB->addUser($userB, 'admin');
+
+        // Create trust relationship with charge_setting = 'always'
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $locationA->id,
+            'requested_location_id' => $locationB->id,
+            'status' => 'approved',
+            'requested_at' => now(),
+            'responded_at' => now(),
+            'balance' => 0.00,
+            'charge_setting' => 'always',
+        ]);
+
+        $item = $locationA->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'price' => 50.00,
+            'consumable' => false,
+        ]);
+
+        // Create and approve transfer
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'pending',
+            'quantity_requested' => 2,
+            'quantity_approved' => 2,
+            'requested_by_user_id' => $userA->id,
+            'is_trusted_transfer' => true,
+            'charge_applied' => true,
+            'calculated_charge_amount' => 100.00,
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 2,
+            'quantity_approved' => 2,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Approve transfer (both parties)
+        $this->actingAs($userA)->post(route('locations.transfers.sender-approve', [$locationA, $transfer]));
+        $this->actingAs($userB)->post(route('locations.transfers.receiver-approve', [$locationB, $transfer]));
+
+        $transfer->refresh();
+        $this->assertEquals('approved', $transfer->status);
+        $this->assertNotNull($transfer->trust_relationship_transaction_id);
+
+        // Balance should be 100 after approval
+        $trustRelationship->refresh();
+        $this->assertEquals(100.00, $trustRelationship->balance);
+
+        $transactionId = $transfer->trust_relationship_transaction_id;
+
+        // Complete the transfer
+        $this->actingAs($userB)->post(route('locations.transfers.complete', [$locationB, $transfer]), [
+            'create_new_item' => true,
+        ]);
+
+        $transfer->refresh();
+        $this->assertEquals('completed', $transfer->status);
+
+        // Balance should STILL be 100 (no duplicate charge)
+        $trustRelationship->refresh();
+        $this->assertEquals(100.00, $trustRelationship->balance);
+
+        // Transaction ID should be unchanged
+        $this->assertEquals($transactionId, $transfer->trust_relationship_transaction_id);
+
+        // Should only be ONE transaction for this transfer
+        $transactionCount = \App\Models\TrustRelationshipTransaction::where('transfer_id', $transfer->id)->count();
+        $this->assertEquals(1, $transactionCount);
+    }
+
+    public function test_trust_charge_respects_charge_setting_never(): void
+    {
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Sender', 'require_transfer_approval' => true]);
+        $locationB = Location::factory()->create(['name' => 'Receiver', 'require_transfer_approval' => true]);
+        $locationA->addUser($userA, 'admin');
+        $locationB->addUser($userB, 'admin');
+
+        // Create trust relationship with charge_setting = 'never'
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $locationA->id,
+            'requested_location_id' => $locationB->id,
+            'status' => 'approved',
+            'requested_at' => now(),
+            'responded_at' => now(),
+            'balance' => 0.00,
+            'charge_setting' => 'never',
+        ]);
+
+        $item = $locationA->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'price' => 50.00,
+            'consumable' => false,
+        ]);
+
+        // Create transfer
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'pending',
+            'quantity_requested' => 2,
+            'requested_by_user_id' => $userA->id,
+            'is_trusted_transfer' => true,
+            'charge_applied' => false, // No charge
+            'calculated_charge_amount' => 100.00,
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 2,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Approve transfer
+        $this->actingAs($userA)->post(route('locations.transfers.sender-approve', [$locationA, $transfer]));
+        $this->actingAs($userB)->post(route('locations.transfers.receiver-approve', [$locationB, $transfer]));
+
+        $transfer->refresh();
+        $this->assertEquals('approved', $transfer->status);
+        $this->assertNull($transfer->trust_relationship_transaction_id); // NO charge applied!
+
+        // Balance should still be 0
+        $trustRelationship->refresh();
+        $this->assertEquals(0.00, $trustRelationship->balance);
+    }
+
+    public function test_trust_charge_applied_for_receiver_initiated_transfer(): void
+    {
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Sender', 'require_transfer_approval' => true]);
+        $locationB = Location::factory()->create(['name' => 'Receiver', 'require_transfer_approval' => true]);
+        $locationA->addUser($userA, 'admin');
+        $locationB->addUser($userB, 'admin');
+
+        // Create trust relationship with charge_setting = 'ask'
+        // This matches the real-world scenario where sender must confirm the charge
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $locationA->id,
+            'requested_location_id' => $locationB->id,
+            'status' => 'approved',
+            'requested_at' => now(),
+            'responded_at' => now(),
+            'balance' => 0.00,
+            'charge_setting' => 'ask',
+        ]);
+
+        $item = $locationA->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'price' => 50.00,
+            'consumable' => false,
+        ]);
+
+        // Create RECEIVER-INITIATED transfer (receiver requests items from sender)
+        // Receiver auto-approves when creating the request
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'pending',
+            'quantity_requested' => 2,
+            'requested_by_user_id' => $userB->id, // Receiver initiated!
+            'is_trusted_transfer' => true,
+            'charge_applied' => false, // Not set yet - sender will decide
+            'calculated_charge_amount' => 100.00, // Should be set for receiver-initiated too
+            'receiver_approved_at' => now(), // Receiver auto-approves
+            'receiver_approved_by_user_id' => $userB->id,
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 2,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Sender approves with charge_applied=true (simulating the charge confirmation dialog)
+        $this->actingAs($userA)->post(route('locations.transfers.sender-approve', [$locationA, $transfer]), [
+            'charge_applied' => true,
+        ]);
+
+        $transfer->refresh();
+        $this->assertEquals('approved', $transfer->status);
+        $this->assertNotNull($transfer->trust_relationship_transaction_id); // Charge applied!
+
+        // Verify trust balance was updated
+        $trustRelationship->refresh();
+        $this->assertEquals(100.00, $trustRelationship->balance);
+    }
 }
