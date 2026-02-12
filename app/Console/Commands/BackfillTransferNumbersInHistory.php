@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\ItemHistory;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class BackfillTransferNumbersInHistory extends Command
 {
@@ -27,14 +28,25 @@ class BackfillTransferNumbersInHistory extends Command
      */
     public function handle()
     {
-        $isDryRun = $this->option('dry-run');
-        
-        if ($isDryRun) {
-            $this->info('🔍 DRY RUN MODE - No changes will be made');
-            $this->newLine();
+        // Force output buffering off to ensure immediate output
+        if (ob_get_level()) {
+            ob_end_flush();
         }
 
-        $this->info('Starting backfill of transfer numbers in ItemHistory notes...');
+        $isDryRun = $this->option('dry-run');
+
+        $this->line('Starting command execution...');
+        $this->info('=== Backfill Transfer Numbers in History ===');
+        $this->info('Mode: ' . ($isDryRun ? 'DRY RUN (no changes will be made)' : 'LIVE (changes will be applied)'));
+        $this->newLine();
+
+        // Debug: Check total ItemHistory records with transfer metadata
+        $totalWithTransfers = ItemHistory::whereNotNull('metadata->transfer_id')->count();
+        $totalAlreadyBackfilled = ItemHistory::whereNotNull('metadata->transfer_id')
+            ->where('notes', 'like', '%(Transfer #%')
+            ->count();
+        $this->line("Debug: Total ItemHistory records with transfer_id: {$totalWithTransfers}");
+        $this->line("Debug: Already have transfer number in notes: {$totalAlreadyBackfilled}");
         $this->newLine();
 
         // Transfer-related event types
@@ -58,7 +70,7 @@ class BackfillTransferNumbersInHistory extends Command
         $totalSkipped = 0;
 
         foreach ($transferEventTypes as $eventType) {
-            $this->info("Processing event type: {$eventType}");
+            $this->warn("Event type: {$eventType}");
 
             // Find records that:
             // 1. Have this event type
@@ -72,7 +84,7 @@ class BackfillTransferNumbersInHistory extends Command
                 });
 
             $count = $query->count();
-            
+
             if ($count === 0) {
                 $this->line("  ✓ No records to update");
                 continue;
@@ -82,42 +94,64 @@ class BackfillTransferNumbersInHistory extends Command
 
             if (!$isDryRun) {
                 // Process in chunks for better performance
-                $query->chunkById(100, function ($records) use (&$totalUpdated) {
+                $updated = 0;
+                $query->chunkById(100, function ($records) use (&$updated) {
                     foreach ($records as $record) {
                         $transferId = $record->metadata['transfer_id'] ?? null;
-                        
+
                         if ($transferId) {
-                            $currentNotes = $record->notes ?? '';
-                            $newNotes = trim($currentNotes) . " (Transfer #{$transferId})";
-                            
-                            $record->update(['notes' => trim($newNotes)]);
-                            $totalUpdated++;
+                            try {
+                                $currentNotes = $record->notes ?? '';
+                                $newNotes = trim($currentNotes) . " (Transfer #{$transferId})";
+
+                                $record->update(['notes' => trim($newNotes)]);
+                                $updated++;
+
+                                // Log every 50 updates
+                                if ($updated % 50 === 0) {
+                                    Log::info("Backfilled transfer numbers: {$updated} records updated");
+                                }
+                            } catch (\Exception $e) {
+                                Log::error("Failed to backfill transfer number for ItemHistory #{$record->id}", [
+                                    'item_history_id' => $record->id,
+                                    'transfer_id' => $transferId,
+                                    'error' => $e->getMessage(),
+                                ]);
+                            }
                         }
                     }
                 });
-                
-                $this->line("  ✓ Updated {$count} records");
+
+                $totalUpdated += $updated;
+                $this->info("  ✓ Updated {$updated} records");
             } else {
                 $totalSkipped += $count;
-                $this->line("  ⊘ Would update {$count} records (dry run)");
+                $this->line("  [DRY RUN] Would update {$count} records");
             }
         }
 
+        // Summary
         $this->newLine();
-        $this->info('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-        $this->info('Summary:');
-        
+        $this->info('=== Summary ===');
+        $this->info("Event types processed: " . count($transferEventTypes));
+
         if ($isDryRun) {
-            $this->info("  Total records that would be updated: {$totalSkipped}");
+            $this->info("Records that would be updated: {$totalSkipped}");
             $this->newLine();
-            $this->comment('Run without --dry-run to apply changes');
+            $this->warn('This was a DRY RUN - no changes were made.');
+            $this->info('Run without --dry-run to apply the fixes.');
         } else {
-            $this->info("  Total records updated: {$totalUpdated}");
+            $this->info("Records updated: {$totalUpdated}");
             $this->newLine();
-            $this->comment('✓ Backfill complete!');
+            $this->info('✓ Backfill complete!');
+
+            // Log completion
+            Log::info("Backfill transfer numbers completed", [
+                'total_updated' => $totalUpdated,
+            ]);
         }
 
-        return Command::SUCCESS;
+        return 0;
     }
 }
 
