@@ -35,7 +35,7 @@ class TrustedInventoryController extends Controller
             'activeCheckouts.user',
             'outgoingTransferItems' => function ($query) {
                 $query->whereHas('transfer', function ($q) {
-                    $q->whereIn('status', ['pending', 'approved']);
+                    $q->where('status', 'pending');
                 })
                 ->where(function ($q) {
                     $q->where('transfer_type', 'permanent')

@@ -89,7 +89,7 @@ class ItemAvailableQuantityTest extends TestCase
         $locationA = Location::factory()->create();
         $locationB = Location::factory()->create();
         $user = User::factory()->create();
-        
+
         $item = $locationA->items()->create([
             'name' => 'Test Item',
             'quantity_on_hand' => 100,
@@ -115,9 +115,15 @@ class ItemAvailableQuantityTest extends TestCase
             'transfer_type' => 'permanent',
         ]);
 
+        // Simulate what happens in reality: when transfer is approved, inventory is reduced
+        $item->adjustQuantity(-25, 'Approved transfer');
+
+        // Approved transfers are NOT counted in pending_transfer_quantity because
+        // inventory is already reduced at approval time via adjustInventoryOnApproval()
+        // Available = 75 (quantity_on_hand after reduction) - 0 (checkouts) - 0 (pending transfers) = 75
         $this->assertEquals(75, $item->fresh()->available_quantity);
         $this->assertEquals(0, $item->fresh()->checked_out_quantity);
-        $this->assertEquals(25, $item->fresh()->pending_transfer_quantity);
+        $this->assertEquals(0, $item->fresh()->pending_transfer_quantity);
     }
 
     public function test_available_quantity_with_checkouts_and_pending_transfers(): void
@@ -398,15 +404,16 @@ class ItemAvailableQuantityTest extends TestCase
             'quantity_on_hand' => 100,
         ]);
 
-        // Create transfer where approved quantity differs from requested
+        // Create PENDING transfer where approved quantity differs from requested
+        // (This tests that when a transfer has quantity_approved set but is still pending,
+        // we use the approved quantity, not the requested quantity)
         $transfer = Transfer::create([
             'source_location_id' => $locationA->id,
             'destination_location_id' => $locationB->id,
-            'status' => 'approved',
+            'status' => 'pending', // Changed to pending to test the approved quantity logic
             'quantity_requested' => 30,
             'quantity_approved' => 25, // Approved less than requested
             'requested_by_user_id' => $user->id,
-            'approved_by_user_id' => $user->id,
             'is_trusted_transfer' => true,
         ]);
 
@@ -419,6 +426,7 @@ class ItemAvailableQuantityTest extends TestCase
         ]);
 
         // Should use approved quantity (25), not requested (30)
+        // Since transfer is pending, it should count in pending_transfer_quantity
         $this->assertEquals(75, $item->fresh()->available_quantity);
         $this->assertEquals(25, $item->fresh()->pending_transfer_quantity);
     }

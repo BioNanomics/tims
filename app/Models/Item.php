@@ -340,7 +340,7 @@ class Item extends Model
     {
         return TransferItem::where('source_item_id', $this->id)
             ->whereHas('transfer', function ($query) use ($excludeTransferId) {
-                $query->whereIn('status', ['pending', 'approved'])
+                $query->where('status', 'pending')
                       ->where('id', '!=', $excludeTransferId);
             })
             ->where(function ($query) {
@@ -362,9 +362,12 @@ class Item extends Model
     /**
      * Get the quantity committed to pending outgoing transfers.
      *
-     * Counts items in transfers with status 'pending' or 'approved' where this item's
-     * location is the source location. Only counts permanent transfers and loans that
-     * haven't been returned yet.
+     * Counts items in transfers with status 'pending' where this item's location is the source.
+     * Only counts permanent transfers and loans that haven't been returned yet.
+     *
+     * Note: Approved transfers are NOT counted because inventory is already reduced at approval time
+     * via adjustInventoryOnApproval(). Counting approved transfers would result in double-counting
+     * since quantity_on_hand is already reduced when the transfer is approved.
      *
      * This prevents inventory overbooking when multiple transfers are created simultaneously.
      */
@@ -374,9 +377,9 @@ class Item extends Model
         if ($this->relationLoaded('outgoingTransferItems')) {
             return $this->outgoingTransferItems
                 ->filter(function ($transferItem) {
-                    // Only count if transfer is pending or approved (not completed/cancelled/rejected)
+                    // Only count if transfer is pending (not approved/completed/cancelled/rejected)
                     $transfer = $transferItem->transfer;
-                    if (!$transfer || !in_array($transfer->status, ['pending', 'approved'])) {
+                    if (!$transfer || $transfer->status !== 'pending') {
                         return false;
                     }
 
@@ -396,7 +399,7 @@ class Item extends Model
         // Otherwise, query the database
         return TransferItem::where('source_item_id', $this->id)
             ->whereHas('transfer', function ($query) {
-                $query->whereIn('status', ['pending', 'approved']);
+                $query->where('status', 'pending');
             })
             ->where(function ($query) {
                 // Include permanent transfers
