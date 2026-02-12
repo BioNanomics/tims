@@ -2051,7 +2051,7 @@ class TransferController extends Controller
                         'transfer_price_overridden',
                         $request->user(),
                         null,
-                        "Transfer price overridden from \${$calculatedPrice} to \${$overridePrice}",
+                        "Transfer price overridden from \${$calculatedPrice} to \${$overridePrice} (Transfer #{$transfer->id})",
                         [
                             'transfer_id' => $transfer->id,
                             'calculated_price' => $calculatedPrice,
@@ -2071,7 +2071,7 @@ class TransferController extends Controller
                         'transfer_price_confirmed',
                         $request->user(),
                         null,
-                        "Transfer price confirmed at \${$calculatedPrice}",
+                        "Transfer price confirmed at \${$calculatedPrice} (Transfer #{$transfer->id})",
                         [
                             'transfer_id' => $transfer->id,
                             'confirmed_price' => $calculatedPrice,
@@ -2346,7 +2346,7 @@ class TransferController extends Controller
                     'transfer_price_override_approved',
                     $request->user(),
                     null,
-                    "Receiver approved price override of \${$transfer->override_charge_amount}",
+                    "Receiver approved price override of \${$transfer->override_charge_amount} (Transfer #{$transfer->id})",
                     [
                         'transfer_id' => $transfer->id,
                         'calculated_price' => $transfer->calculated_charge_amount,
@@ -2451,7 +2451,7 @@ class TransferController extends Controller
                     'transfer_price_override_rejected',
                     $request->user(),
                     null,
-                    "Receiver rejected price override of \${$transfer->override_charge_amount}. Transfer cancelled.",
+                    "Receiver rejected price override of \${$transfer->override_charge_amount}. Transfer cancelled. (Transfer #{$transfer->id})",
                     [
                         'transfer_id' => $transfer->id,
                         'calculated_price' => $transfer->calculated_charge_amount,
