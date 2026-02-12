@@ -76,58 +76,73 @@ class BackfillTransferNumbersInHistory extends Command
             // 1. Have this event type
             // 2. Have a transfer_id in metadata
             // 3. Don't already have "(Transfer #" in notes
-            $query = ItemHistory::where('event_type', $eventType)
+            $records = ItemHistory::where('event_type', $eventType)
                 ->whereNotNull('metadata->transfer_id')
                 ->where(function ($q) {
                     $q->whereNull('notes')
                       ->orWhere('notes', 'not like', '%(Transfer #%');
-                });
+                })
+                ->get();
 
-            $count = $query->count();
-
-            if ($count === 0) {
+            if ($records->isEmpty()) {
                 $this->line("  ✓ No records to update");
                 continue;
             }
 
-            $this->line("  Found {$count} records to update");
+            $this->line("  Found {$records->count()} records to update");
+
+            $updated = 0;
+            foreach ($records as $record) {
+                $transferId = $record->metadata['transfer_id'] ?? null;
+
+                if (!$transferId) {
+                    $this->line("  → Skipping record #{$record->id} (no transfer_id in metadata)");
+                    $totalSkipped++;
+                    continue;
+                }
+
+                if (!$isDryRun) {
+                    DB::beginTransaction();
+                    try {
+                        $currentNotes = $record->notes ?? '';
+                        $newNotes = trim($currentNotes) . " (Transfer #{$transferId})";
+
+                        $record->update(['notes' => trim($newNotes)]);
+                        $updated++;
+
+                        // Log every 50 updates
+                        if ($updated % 50 === 0) {
+                            $this->line("  → Updated {$updated} records so far...");
+                            Log::info("Backfilled transfer numbers: {$updated} records updated");
+                        }
+
+                        DB::commit();
+                    } catch (\Exception $e) {
+                        DB::rollBack();
+                        $this->error("  ✗ Error updating record #{$record->id}: " . $e->getMessage());
+                        Log::error("Failed to backfill transfer number for ItemHistory #{$record->id}", [
+                            'item_history_id' => $record->id,
+                            'transfer_id' => $transferId,
+                            'error' => $e->getMessage(),
+                            'trace' => $e->getTraceAsString(),
+                        ]);
+                        $totalSkipped++;
+                    }
+                } else {
+                    // Dry run
+                    $updated++;
+                }
+            }
 
             if (!$isDryRun) {
-                // Process in chunks for better performance
-                $updated = 0;
-                $query->chunkById(100, function ($records) use (&$updated) {
-                    foreach ($records as $record) {
-                        $transferId = $record->metadata['transfer_id'] ?? null;
-
-                        if ($transferId) {
-                            try {
-                                $currentNotes = $record->notes ?? '';
-                                $newNotes = trim($currentNotes) . " (Transfer #{$transferId})";
-
-                                $record->update(['notes' => trim($newNotes)]);
-                                $updated++;
-
-                                // Log every 50 updates
-                                if ($updated % 50 === 0) {
-                                    Log::info("Backfilled transfer numbers: {$updated} records updated");
-                                }
-                            } catch (\Exception $e) {
-                                Log::error("Failed to backfill transfer number for ItemHistory #{$record->id}", [
-                                    'item_history_id' => $record->id,
-                                    'transfer_id' => $transferId,
-                                    'error' => $e->getMessage(),
-                                ]);
-                            }
-                        }
-                    }
-                });
-
                 $totalUpdated += $updated;
                 $this->info("  ✓ Updated {$updated} records");
             } else {
-                $totalSkipped += $count;
-                $this->line("  [DRY RUN] Would update {$count} records");
+                $totalSkipped += $updated;
+                $this->line("  [DRY RUN] Would update {$updated} records");
             }
+
+            $this->newLine();
         }
 
         // Summary
