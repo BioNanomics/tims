@@ -43,11 +43,6 @@ class LocationMemberInvitationNotification extends Notification
             $channels[] = 'mail';
         }
 
-        // Always include email for invitations if no preferences set
-        if (empty($channels)) {
-            $channels[] = 'mail';
-        }
-
         return $channels;
     }
 

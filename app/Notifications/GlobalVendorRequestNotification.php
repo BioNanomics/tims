@@ -41,11 +41,6 @@ class GlobalVendorRequestNotification extends Notification implements ShouldQueu
             $channels[] = 'mail';
         }
 
-        // Default to database if no preferences set
-        if (empty($channels)) {
-            $channels[] = 'database';
-        }
-
         return $channels;
     }
 
