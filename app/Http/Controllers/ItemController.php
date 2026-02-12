@@ -1297,6 +1297,15 @@ class ItemController extends Controller
                 ->with('user:id,name')
                 ->latest('created_at')
                 ->paginate(20);
+
+            // Add transfer information to history entries that have transfer_id in metadata
+            $history->getCollection()->transform(function ($entry) {
+                if (isset($entry->metadata['transfer_id'])) {
+                    $entry->source_type = 'transfer';
+                    $entry->transfer = ['id' => $entry->metadata['transfer_id']];
+                }
+                return $entry;
+            });
         }
 
         // Add authorization info for each active checkout

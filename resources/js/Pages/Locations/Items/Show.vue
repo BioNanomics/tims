@@ -91,6 +91,8 @@ interface HistoryEntry {
     metadata: Record<string, any> | null;
     created_at: string;
     user: { id: number; name: string } | null;
+    source_type?: string;
+    transfer?: { id: number } | null;
 }
 
 interface PaginatedHistory {
@@ -442,6 +444,31 @@ function formatQuantityChange(change: number | null): string {
 function getQuantityChangeClass(change: number | null): string {
     if (change === null || change === 0) return 'text-gray-500';
     return change > 0 ? 'text-green-600' : 'text-red-600';
+}
+
+// Check if a history row is clickable (transfer-related)
+function isRowClickable(entry: HistoryEntry): boolean {
+    return entry.source_type === 'transfer' && !!entry.transfer?.id;
+}
+
+// Get navigation URL for clickable rows
+function getRowNavigationUrl(entry: HistoryEntry): string | null {
+    if (!isRowClickable(entry)) return null;
+    return route('locations.transfers.show', [props.location.id, entry.transfer!.id]);
+}
+
+// Handle row click navigation
+function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
+    // Prevent navigation if clicking on a link or button
+    const target = event.target as HTMLElement;
+    if (target.tagName === 'A' || target.tagName === 'BUTTON' || target.closest('a, button')) {
+        return;
+    }
+
+    const url = getRowNavigationUrl(entry);
+    if (url) {
+        router.visit(url);
+    }
 }
 </script>
 
@@ -960,7 +987,14 @@ function getQuantityChangeClass(change: number | null): string {
                                         </tr>
                                     </thead>
                                     <tbody class="bg-white divide-y divide-gray-200">
-                                        <tr v-for="entry in history.data" :key="entry.id">
+                                        <tr
+                                            v-for="entry in history.data"
+                                            :key="entry.id"
+                                            :class="[
+                                                isRowClickable(entry) ? 'cursor-pointer hover:bg-gray-50' : ''
+                                            ]"
+                                            @click="handleRowClick(entry, $event)"
+                                        >
                                             <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                                                 {{ formatDate(entry.created_at) }}
                                             </td>
@@ -991,7 +1025,11 @@ function getQuantityChangeClass(change: number | null): string {
                                 <div
                                     v-for="entry in history.data"
                                     :key="entry.id"
-                                    class="bg-white border border-gray-200 rounded-lg p-4"
+                                    :class="[
+                                        'bg-white border border-gray-200 rounded-lg p-4',
+                                        isRowClickable(entry) ? 'cursor-pointer hover:bg-gray-50' : ''
+                                    ]"
+                                    @click="handleRowClick(entry, $event)"
                                 >
                                     <!-- Date and Event Type -->
                                     <div class="flex items-start justify-between mb-3">
