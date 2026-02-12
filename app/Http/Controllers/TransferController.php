@@ -813,7 +813,7 @@ class TransferController extends Controller
                             'transfer_requested',
                             $request->user(),
                             null,
-                            "Ad-hoc transfer initiated",
+                            "Ad-hoc transfer initiated (Transfer #{$transfer->id})",
                             ['transfer_id' => $transfer->id]
                         );
                     }
@@ -1050,16 +1050,17 @@ class TransferController extends Controller
                         $request->user(),
                         null,
                         $requireApproval
-                            ? "Trusted transfer created, awaiting approval from " . ($initiatorIsSender ? $destinationLocation->name : $sourceLocation->name)
-                            : "Trusted transfer auto-approved to {$destinationLocation->name}",
+                            ? "Trusted transfer created, awaiting approval from " . ($initiatorIsSender ? $destinationLocation->name : $sourceLocation->name) . " (Transfer #{$transfer->id})"
+                            : "Trusted transfer auto-approved to {$destinationLocation->name} (Transfer #{$transfer->id})",
                         ['transfer_id' => $transfer->id]
                     );
                 }
 
-                // If transfer is auto-approved, apply trust charge immediately
+                // If transfer is auto-approved, apply trust charge and adjust inventory immediately
                 if (!$requireApproval) {
                     $transfer->refresh();
                     $this->applyTrustChargeOnApproval($transfer, $request->user());
+                    $this->adjustInventoryOnApproval($transfer, $request->user());
 
                     // If receipt is pre-configured, complete it immediately
                     if ($transfer->hasReceiptConfiguration()) {
@@ -1659,7 +1660,7 @@ class TransferController extends Controller
                 'transfer_approved',
                 $request->user(),
                 null,
-                "Transfer approved by {$location->name}",
+                "Transfer approved by {$location->name} (Transfer #{$transfer->id})",
                 ['transfer_id' => $transfer->id, 'quantity_approved' => $validated['quantity_approved']]
             );
 
@@ -1708,15 +1709,21 @@ class TransferController extends Controller
             $quantityApproved = $transferItem->quantity_approved ?? $transferItem->quantity;
             $isLoan = $transferItem->isLoan();
 
-            // For permanent transfers, reduce quantity from source item.
+            // For permanent transfers, quantity was already reduced from source item at approval stage
+            // (when transfer went through normal approval workflow).
+            // However, if transfer was created directly as approved (e.g., in tests), the approval
+            // timestamps won't be set, so we need to adjust inventory here as a fallback.
             // For loans, we do NOT reduce quantity_on_hand - the item stays at source
             // but will be tracked as "checked out" via ItemCheckout.
-            if (!$isLoan) {
-                $sourceItem->adjustQuantity(-$quantityApproved, 'Transferred to ' . $destinationLocation->name);
+            $needsInventoryAdjustment = !$isLoan &&
+                (!$transfer->sender_approved_at && !$transfer->receiver_approved_at);
 
-                // Check if source item is now low on stock and send notifications
+            if ($needsInventoryAdjustment) {
+                $sourceItem->adjustQuantity(-$quantityApproved, 'Transferred to ' . $destinationLocation->name);
                 $sourceItem->checkAndNotifyLowStock();
-            } else {
+            }
+
+            if ($isLoan) {
                 // For loans, create checkout at SOURCE to track items loaned to destination
                 $sourceCheckout = $sourceItem->checkouts()->create([
                     'user_id' => $request->user()->id,
@@ -1787,7 +1794,7 @@ class TransferController extends Controller
                     'created',
                     $user,
                     $quantityApproved,
-                    "Created from transfer from {$transfer->sourceLocation->name}",
+                    "Created from transfer from {$transfer->sourceLocation->name} (Transfer #{$transfer->id})",
                     ['transfer_id' => $transfer->id, 'source_item_id' => $sourceItem->id]
                 );
             } elseif ($mergeWithItemId) {
@@ -1816,7 +1823,7 @@ class TransferController extends Controller
                     'quantity_adjusted',
                     $user,
                     $quantityApproved,
-                    "Merged from transfer from {$transfer->sourceLocation->name}",
+                    "Merged from transfer from {$transfer->sourceLocation->name} (Transfer #{$transfer->id})",
                     ['transfer_id' => $transfer->id, 'source_item_id' => $sourceItem->id]
                 );
             }
@@ -1847,11 +1854,14 @@ class TransferController extends Controller
             }
 
             // Log history for source item
+            // Only log quantity change if inventory was actually adjusted at completion
+            // (i.e., if it wasn't already adjusted at approval stage)
+            $quantityChange = $needsInventoryAdjustment ? -$quantityApproved : 0;
             ItemHistory::log(
                 $sourceItem,
                 'transferred',
                 $user,
-                -$quantityApproved,
+                $quantityChange,
                 "Transferred to {$destinationLocation->name} (Transfer #{$transfer->id})",
                 ['transfer_id' => $transfer->id]
             );
@@ -2096,6 +2106,9 @@ class TransferController extends Controller
                 // Apply trust charge now that transfer is approved
                 $this->applyTrustChargeOnApproval($transfer, $request->user());
 
+                // Adjust inventory now that transfer is approved (for permanent transfers)
+                $this->adjustInventoryOnApproval($transfer, $request->user());
+
                 // IMPORTANT: Refresh transfer to ensure trust_relationship_transaction_id is loaded
                 // This prevents double-charging in autoCompleteWithConfiguration
                 $transfer->refresh();
@@ -2124,7 +2137,7 @@ class TransferController extends Controller
                 'transfer_sender_approved',
                 $request->user(),
                 null,
-                "Sender approved transfer from {$location->name}",
+                "Sender approved transfer from {$location->name} (Transfer #{$transfer->id})",
                 ['transfer_id' => $transfer->id]
             );
 
@@ -2230,6 +2243,9 @@ class TransferController extends Controller
                 // Apply trust charge now that transfer is approved
                 $this->applyTrustChargeOnApproval($transfer, $request->user());
 
+                // Adjust inventory now that transfer is approved (for permanent transfers)
+                $this->adjustInventoryOnApproval($transfer, $request->user());
+
                 // Send approval notification to source location managers
                 // Only send when both parties have approved (transfer is fully approved)
                 $this->sendTransferApprovedNotification($transfer);
@@ -2256,7 +2272,7 @@ class TransferController extends Controller
                         'transfer_receiver_approved',
                         $request->user(),
                         null,
-                        "Receiver approved transfer at {$location->name}",
+                        "Receiver approved transfer at {$location->name} (Transfer #{$transfer->id})",
                         ['transfer_id' => $transfer->id, 'transfer_item_id' => $transferItem->id]
                     );
                 }
@@ -2362,6 +2378,9 @@ class TransferController extends Controller
 
                 // Apply trust charge now that transfer is approved
                 $this->applyTrustChargeOnApproval($transfer, $request->user());
+
+                // Adjust inventory now that transfer is approved (for permanent transfers)
+                $this->adjustInventoryOnApproval($transfer, $request->user());
 
                 // Send approval notification to source location managers
                 $this->sendTransferApprovedNotification($transfer);
@@ -2490,7 +2509,7 @@ class TransferController extends Controller
                 'transfer_rejected',
                 $request->user(),
                 null,
-                "Transfer rejected by {$location->name}",
+                "Transfer rejected by {$location->name} (Transfer #{$transfer->id})",
                 ['transfer_id' => $transfer->id]
             );
 
@@ -2550,7 +2569,7 @@ class TransferController extends Controller
                     'transfer_cancelled',
                     $request->user(),
                     null,
-                    "Transfer cancelled by {$location->name}",
+                    "Transfer cancelled by {$location->name} (Transfer #{$transfer->id})",
                     ['transfer_id' => $transfer->id]
                 );
             }
@@ -2890,13 +2909,17 @@ class TransferController extends Controller
                 $quantityApproved = $transferItem->quantity_approved ?? $transferItem->quantity;
                 $isLoan = $transferItem->isLoan();
 
-                // For permanent transfers, reduce quantity from source item.
+                // For permanent transfers, quantity was already reduced from source item at approval stage
+                // (when transfer went through normal approval workflow).
+                // However, if transfer was created directly as approved (e.g., in tests), the approval
+                // timestamps won't be set, so we need to adjust inventory here as a fallback.
                 // For loans, we do NOT reduce quantity_on_hand - the item stays at source
-                // but will be tracked as "checked out" via ItemCheckout.
-                if (!$isLoan) {
-                    $sourceItem->adjustQuantity(-$quantityApproved, 'Transferred to ' . $destinationLocation->name);
+                // but will be tracked as "checked out" via ItemCheckout (created below if needed).
+                $needsInventoryAdjustment = !$isLoan &&
+                    (!$transfer->sender_approved_at && !$transfer->receiver_approved_at);
 
-                    // Check if source item is now low on stock and send notifications
+                if ($needsInventoryAdjustment) {
+                    $sourceItem->adjustQuantity(-$quantityApproved, 'Transferred to ' . $destinationLocation->name);
                     $sourceItem->checkAndNotifyLowStock();
                 }
 
@@ -2942,7 +2965,7 @@ class TransferController extends Controller
                         'created',
                         $request->user(),
                         $quantityApproved,
-                        "Created from transfer from {$transfer->sourceLocation->name}",
+                        "Created from transfer from {$transfer->sourceLocation->name} (Transfer #{$transfer->id})",
                         ['transfer_id' => $transfer->id, 'source_item_id' => $sourceItem->id]
                     );
                 } elseif ($mergeWithItemId) {
@@ -2971,7 +2994,7 @@ class TransferController extends Controller
                         'merged',
                         $request->user(),
                         $quantityApproved,
-                        "Merged from transfer from {$transfer->sourceLocation->name}",
+                        "Merged from transfer from {$transfer->sourceLocation->name} (Transfer #{$transfer->id})",
                         ['transfer_id' => $transfer->id, 'source_item_id' => $sourceItem->id]
                     );
                 }
@@ -3026,11 +3049,14 @@ class TransferController extends Controller
                 }
 
                 // Log history for source item
+                // Only log quantity change if inventory was actually adjusted at completion
+                // (i.e., if it wasn't already adjusted at approval stage)
+                $quantityChange = $needsInventoryAdjustment ? -$quantityApproved : 0;
                 ItemHistory::log(
                     $sourceItem,
                     'transferred',
                     $request->user(),
-                    -$quantityApproved,
+                    $quantityChange,
                     "Transferred to {$destinationLocation->name} (Transfer #{$transfer->id})",
                     ['transfer_id' => $transfer->id]
                 );
@@ -3621,7 +3647,7 @@ class TransferController extends Controller
                         'transfer_joined',
                         $request->user(),
                         null,
-                        "{$location->name} joined as sender via pairing code",
+                        "{$location->name} joined as sender via pairing code (Transfer #{$transfer->id})",
                         ['transfer_id' => $transfer->id]
                     );
                 }
@@ -3665,7 +3691,7 @@ class TransferController extends Controller
                         'transfer_joined',
                         $request->user(),
                         null,
-                        "{$location->name} joined as receiver via pairing code",
+                        "{$location->name} joined as receiver via pairing code (Transfer #{$transfer->id})",
                         ['transfer_id' => $transfer->id]
                     );
                 }
@@ -3732,6 +3758,9 @@ class TransferController extends Controller
 
                 // Note: Join token transfers are exclusively for ad-hoc (non-trusted) transfers,
                 // so no trust charge is applied here. Trust charges only apply to trusted transfers.
+
+                // Adjust inventory now that transfer is approved (for permanent transfers)
+                $this->adjustInventoryOnApproval($transfer, $request->user());
 
                 // Send approval notification to source location managers
                 // Only send when both parties have approved (transfer is fully approved)
@@ -3935,5 +3964,73 @@ class TransferController extends Controller
         // Use TransferService to apply the charge
         $transferService = new TransferService();
         $transferService->applyTrustCharge($transfer, $user, $effectiveChargeAmount);
+    }
+
+    /**
+     * Adjust inventory quantities when transfer is approved.
+     * This is called when both parties have approved the transfer.
+     * For permanent transfers, the sender's quantity_on_hand is reduced immediately.
+     * For loans, inventory is NOT adjusted (tracked via checkouts instead).
+     *
+     * @param Transfer $transfer The transfer that was just approved
+     * @param User $user The user who performed the approval action
+     * @return void
+     */
+    protected function adjustInventoryOnApproval(Transfer $transfer, User $user): void
+    {
+        // Only adjust inventory if transfer is approved
+        if ($transfer->status !== 'approved') {
+            return;
+        }
+
+        // Guard: Check if inventory has already been adjusted for this transfer
+        // by looking for existing 'quantity_adjusted' history entries for this transfer
+        $firstTransferItem = $transfer->transferItems->first();
+        if ($firstTransferItem && $firstTransferItem->sourceItem) {
+            $existingAdjustment = ItemHistory::where('item_id', $firstTransferItem->sourceItem->id)
+                ->where('event_type', 'quantity_adjusted')
+                ->whereJsonContains('metadata->transfer_id', $transfer->id)
+                ->exists();
+
+            if ($existingAdjustment) {
+                \Log::info('Inventory already adjusted for transfer, skipping', [
+                    'transfer_id' => $transfer->id,
+                    'source_item_id' => $firstTransferItem->sourceItem->id,
+                ]);
+                return;
+            }
+        }
+
+        // Process each transfer item
+        foreach ($transfer->transferItems as $transferItem) {
+            $sourceItem = $transferItem->sourceItem;
+            if (!$sourceItem) {
+                continue;
+            }
+
+            $quantityApproved = $transferItem->quantity_approved ?? $transferItem->quantity;
+            $isLoan = $transferItem->isLoan();
+
+            // For permanent transfers, reduce quantity from source item immediately upon approval.
+            // This ensures the sender's inventory accurately reflects available items.
+            // For loans, we do NOT reduce quantity_on_hand - the item stays at source
+            // but will be tracked as "checked out" via ItemCheckout when completed.
+            if (!$isLoan) {
+                $sourceItem->adjustQuantity(-$quantityApproved, 'Approved transfer to ' . $transfer->destinationLocation->name);
+
+                // Check if source item is now low on stock and send notifications
+                $sourceItem->checkAndNotifyLowStock();
+
+                // Log history for the inventory adjustment
+                ItemHistory::log(
+                    $sourceItem,
+                    'quantity_adjusted',
+                    $user,
+                    -$quantityApproved,
+                    "Inventory reduced upon transfer approval to {$transfer->destinationLocation->name} (Transfer #{$transfer->id})",
+                    ['transfer_id' => $transfer->id, 'transfer_item_id' => $transferItem->id]
+                );
+            }
+        }
     }
 }

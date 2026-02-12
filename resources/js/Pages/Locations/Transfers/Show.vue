@@ -581,7 +581,12 @@ const senderApprove = () => {
         // For 'always' or 'never', proceed with approval
         if (confirm('Approve this transfer as the sender?')) {
             const chargeApplied = props.senderChargeSetting === 'always';
-            useForm({ charge_applied: chargeApplied }).post(route('locations.transfers.sender-approve', [props.location.id, props.transfer.id]));
+            useForm({ charge_applied: chargeApplied }).post(route('locations.transfers.sender-approve', [props.location.id, props.transfer.id]), {
+                preserveScroll: true,
+                onError: (errors) => {
+                    console.error('Sender approval failed:', errors);
+                }
+            });
         }
     }
 };
@@ -599,7 +604,12 @@ const receiverApprove = () => {
     } else {
         // For trusted transfers, just approve without receipt config
         if (confirm('Approve this transfer as the receiver?')) {
-            useForm({}).post(route('locations.transfers.receiver-approve', [props.location.id, props.transfer.id]));
+            useForm({}).post(route('locations.transfers.receiver-approve', [props.location.id, props.transfer.id]), {
+                preserveScroll: true,
+                onError: (errors) => {
+                    console.error('Receiver approval failed:', errors);
+                }
+            });
         }
     }
 };
@@ -630,13 +640,23 @@ const handleReceiverApprovalOptionChange = (option: string) => {
 
 const reject = () => {
     if (confirm('Are you sure you want to reject this transfer?')) {
-        useForm({}).post(route('locations.transfers.reject', [props.location.id, props.transfer.id]));
+        useForm({}).post(route('locations.transfers.reject', [props.location.id, props.transfer.id]), {
+            preserveScroll: true,
+            onError: (errors) => {
+                console.error('Transfer rejection failed:', errors);
+            }
+        });
     }
 };
 
 const cancel = () => {
     if (confirm('Are you sure you want to cancel this transfer?')) {
-        useForm({}).post(route('locations.transfers.cancel', [props.location.id, props.transfer.id]));
+        useForm({}).post(route('locations.transfers.cancel', [props.location.id, props.transfer.id]), {
+            preserveScroll: true,
+            onError: (errors) => {
+                console.error('Transfer cancellation failed:', errors);
+            }
+        });
     }
 };
 
@@ -710,7 +730,12 @@ const complete = () => {
 
 const returnLoan = () => {
     if (confirm('Mark this loan as returned?')) {
-        useForm({}).post(route('locations.transfers.return', [props.location.id, props.transfer.id]));
+        useForm({}).post(route('locations.transfers.return', [props.location.id, props.transfer.id]), {
+            preserveScroll: true,
+            onError: (errors) => {
+                console.error('Loan return failed:', errors);
+            }
+        });
     }
 };
 
