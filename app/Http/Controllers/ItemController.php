@@ -495,6 +495,16 @@ class ItemController extends Controller
         if ($request->filled('custom_fields')) {
             $customFieldFilters = $request->input('custom_fields');
 
+            // Decode JSON string if necessary (when coming from URL query params)
+            if (is_string($customFieldFilters)) {
+                $customFieldFilters = json_decode($customFieldFilters, true);
+            }
+
+            // Ensure we have a valid array
+            if (!is_array($customFieldFilters)) {
+                $customFieldFilters = [];
+            }
+
             // Build a map of field types from categories
             $fieldTypes = [];
             foreach ($categories as $category) {
@@ -977,6 +987,16 @@ class ItemController extends Controller
         // Apply custom field filters
         if ($request->filled('custom_fields')) {
             $customFieldFilters = $request->input('custom_fields');
+
+            // Decode JSON string if necessary (when coming from URL query params)
+            if (is_string($customFieldFilters)) {
+                $customFieldFilters = json_decode($customFieldFilters, true);
+            }
+
+            // Ensure we have a valid array
+            if (!is_array($customFieldFilters)) {
+                $customFieldFilters = [];
+            }
 
             foreach ($customFieldFilters as $fieldName => $filter) {
                 // Get field definition to determine type
