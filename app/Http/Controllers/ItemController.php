@@ -977,11 +977,8 @@ class ItemController extends Controller
         // Apply custom field filters
         if ($request->filled('custom_fields')) {
             $customFieldFilters = $request->input('custom_fields');
-            foreach ($customFieldFilters as $fieldName => $value) {
-                if ($value === null || $value === '') {
-                    continue;
-                }
 
+            foreach ($customFieldFilters as $fieldName => $filter) {
                 // Get field definition to determine type
                 $fieldDef = null;
                 $categories = Category::where('location_id', $location->id)
@@ -1004,38 +1001,153 @@ class ItemController extends Controller
 
                 $fieldType = $fieldDef['type'] ?? 'text';
 
-                // Apply filter based on field type
-                if ($fieldType === 'boolean') {
-                    $boolValue = filter_var($value, FILTER_VALIDATE_BOOLEAN);
-                    $matchingIds = $location->items()
-                        ->whereNotNull('custom_field_values')
-                        ->get()
-                        ->filter(function ($item) use ($fieldName, $boolValue) {
-                            $storedValue = $item->custom_field_values[$fieldName] ?? null;
-                            if ($storedValue === null) {
-                                return false;
-                            }
-                            return (bool) $storedValue === $boolValue;
-                        })
-                        ->pluck('id')
-                        ->all();
-                    $query->whereIn('id', $matchingIds ?: [0]);
-                } else {
-                    // Text search (partial match) - filter in PHP for database compatibility
-                    $matchingIds = $location->items()
-                        ->whereNotNull('custom_field_values')
-                        ->get()
-                        ->filter(function ($item) use ($fieldName, $value) {
-                            $storedValue = $item->custom_field_values[$fieldName] ?? null;
-                            if ($storedValue === null) {
-                                return false;
-                            }
-                            // Case-insensitive partial match
-                            return stripos((string) $storedValue, $value) !== false;
-                        })
-                        ->pluck('id')
-                        ->all();
-                    $query->whereIn('id', $matchingIds ?: [0]);
+                if (is_array($filter)) {
+                    // Range filter (for numbers/dates)
+                    $hasMin = isset($filter['min']) && $filter['min'] !== '' && $filter['min'] !== null;
+                    $hasMax = isset($filter['max']) && $filter['max'] !== '' && $filter['max'] !== null;
+
+                    if ($hasMin || $hasMax) {
+                        if ($fieldType === 'number') {
+                            // Parse min/max as fractions/decimals
+                            $minValue = $hasMin ? FractionParser::parse($filter['min']) : null;
+                            $maxValue = $hasMax ? FractionParser::parse($filter['max']) : null;
+
+                            // Filter in PHP for database compatibility and fraction parsing
+                            $matchingIds = $location->items()
+                                ->whereNotNull('custom_field_values')
+                                ->get()
+                                ->filter(function ($item) use ($fieldName, $minValue, $maxValue) {
+                                    $storedValue = $item->custom_field_values[$fieldName] ?? null;
+                                    $numericValue = FractionParser::parse($storedValue);
+                                    if ($numericValue === null) {
+                                        return false;
+                                    }
+                                    if ($minValue !== null && $numericValue < $minValue) {
+                                        return false;
+                                    }
+                                    if ($maxValue !== null && $numericValue > $maxValue) {
+                                        return false;
+                                    }
+                                    return true;
+                                })
+                                ->pluck('id')
+                                ->all();
+
+                            $query->whereIn('id', $matchingIds ?: [0]); // [0] ensures empty result if no matches
+                        } else {
+                            // For date/other fields, filter in PHP for database compatibility
+                            $minFilter = $hasMin ? $filter['min'] : null;
+                            $maxFilter = $hasMax ? $filter['max'] : null;
+                            $matchingIds = $location->items()
+                                ->whereNotNull('custom_field_values')
+                                ->get()
+                                ->filter(function ($item) use ($fieldName, $minFilter, $maxFilter) {
+                                    $storedValue = $item->custom_field_values[$fieldName] ?? null;
+                                    if ($storedValue === null) {
+                                        return false;
+                                    }
+                                    if ($minFilter !== null && $storedValue < $minFilter) {
+                                        return false;
+                                    }
+                                    if ($maxFilter !== null && $storedValue > $maxFilter) {
+                                        return false;
+                                    }
+                                    return true;
+                                })
+                                ->pluck('id')
+                                ->all();
+                            $query->whereIn('id', $matchingIds ?: [0]);
+                        }
+                    }
+
+                    // Multi-select: check if any of the selected values match
+                    if (isset($filter['values']) && is_array($filter['values']) && !empty($filter['values'])) {
+                        if ($fieldType === 'number') {
+                            // For number fields, match by parsed decimal value - filter in PHP for database compatibility
+                            $targetDecimals = array_map(fn($v) => FractionParser::parse($v), $filter['values']);
+                            $targetDecimals = array_filter($targetDecimals, fn($v) => $v !== null);
+
+                            $matchingIds = $location->items()
+                                ->whereNotNull('custom_field_values')
+                                ->get()
+                                ->filter(function ($item) use ($fieldName, $targetDecimals) {
+                                    $storedValue = $item->custom_field_values[$fieldName] ?? null;
+                                    $numericValue = FractionParser::parse($storedValue);
+                                    if ($numericValue === null) {
+                                        return false;
+                                    }
+                                    // Check if this value matches any of the target decimals (with small epsilon for float comparison)
+                                    foreach ($targetDecimals as $target) {
+                                        if (abs($numericValue - $target) < 0.0001) {
+                                            return true;
+                                        }
+                                    }
+                                    return false;
+                                })
+                                ->pluck('id')
+                                ->all();
+
+                            $query->whereIn('id', $matchingIds ?: [0]);
+                        } else {
+                            // For non-number fields, use exact string match - filter in PHP for database compatibility
+                            $filterValues = $filter['values'];
+                            $matchingIds = $location->items()
+                                ->whereNotNull('custom_field_values')
+                                ->get()
+                                ->filter(function ($item) use ($fieldName, $filterValues) {
+                                    $storedValue = $item->custom_field_values[$fieldName] ?? null;
+                                    if ($storedValue === null) {
+                                        return false;
+                                    }
+                                    // Check if storedValue is an array (multiselect) or single value
+                                    if (is_array($storedValue)) {
+                                        // Check if any of the filter values exist in the stored array
+                                        return count(array_intersect($filterValues, $storedValue)) > 0;
+                                    } else {
+                                        // Check if stored value matches any filter value
+                                        return in_array($storedValue, $filterValues, true);
+                                    }
+                                })
+                                ->pluck('id')
+                                ->all();
+                            $query->whereIn('id', $matchingIds ?: [0]);
+                        }
+                    }
+                } elseif ($filter !== '' && $filter !== null) {
+                    // Boolean filter
+                    if ($filter === 'true' || $filter === 'false' || is_bool($filter)) {
+                        $boolValue = $filter === 'true' || $filter === true;
+                        // Filter in PHP for database compatibility
+                        $matchingIds = $location->items()
+                            ->whereNotNull('custom_field_values')
+                            ->get()
+                            ->filter(function ($item) use ($fieldName, $boolValue) {
+                                $storedValue = $item->custom_field_values[$fieldName] ?? null;
+                                if ($storedValue === null) {
+                                    return false;
+                                }
+                                return (bool) $storedValue === $boolValue;
+                            })
+                            ->pluck('id')
+                            ->all();
+                        $query->whereIn('id', $matchingIds ?: [0]);
+                    } else {
+                        // Text search (partial match) - filter in PHP for database compatibility
+                        $matchingIds = $location->items()
+                            ->whereNotNull('custom_field_values')
+                            ->get()
+                            ->filter(function ($item) use ($fieldName, $filter) {
+                                $storedValue = $item->custom_field_values[$fieldName] ?? null;
+                                if ($storedValue === null) {
+                                    return false;
+                                }
+                                // Case-insensitive partial match
+                                return stripos((string) $storedValue, $filter) !== false;
+                            })
+                            ->pluck('id')
+                            ->all();
+                        $query->whereIn('id', $matchingIds ?: [0]);
+                    }
                 }
             }
         }
