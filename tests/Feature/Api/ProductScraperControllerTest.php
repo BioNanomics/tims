@@ -286,6 +286,7 @@ class ProductScraperControllerTest extends TestCase
                     'title' => 'Complete Product',
                     'variants' => [
                         [
+                            'id' => 123456,
                             'title' => 'Default',
                             'price' => '99.99',
                             'sku' => 'COMPLETE-001',
@@ -336,6 +337,7 @@ class ProductScraperControllerTest extends TestCase
                 'vendor',
                 'variants' => [
                     '*' => [
+                        'id',
                         'title',
                         'price',
                         'sku',
@@ -375,6 +377,7 @@ class ProductScraperControllerTest extends TestCase
         $data = $response->json('data');
         $this->assertIsArray($data['variants']);
         $this->assertCount(1, $data['variants']);
+        $this->assertEquals(123456, $data['variants'][0]['id']);
         $this->assertEquals('Default', $data['variants'][0]['title']);
         $this->assertEquals(99.99, $data['variants'][0]['price']);
         $this->assertEquals('COMPLETE-001', $data['variants'][0]['sku']);

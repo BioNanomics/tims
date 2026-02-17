@@ -244,6 +244,16 @@ class ProductScraperService
     protected function scrapeShopify(string $url): array
     {
         try {
+            // Extract variant ID from URL query parameter before removing it
+            $variantId = null;
+            $parsedUrl = parse_url($url);
+            if (isset($parsedUrl['query'])) {
+                parse_str($parsedUrl['query'], $queryParams);
+                if (isset($queryParams['variant'])) {
+                    $variantId = (int) $queryParams['variant'];
+                }
+            }
+
             // Remove query parameters and append .json
             $jsonUrl = preg_replace('/\?.*$/', '', $url) . '.json';
 
@@ -286,6 +296,7 @@ class ProductScraperService
             if (isset($product['variants']) && is_array($product['variants'])) {
                 foreach ($product['variants'] as $variant) {
                     $variants[] = [
+                        'id' => $variant['id'] ?? null,
                         'title' => $variant['title'] ?? null,
                         'price' => isset($variant['price']) ? (float) $variant['price'] : null,
                         'sku' => $variant['sku'] ?? null,
@@ -309,24 +320,44 @@ class ProductScraperService
                 }
             }
 
+            // Determine which variant to use for default price and SKU
+            $defaultVariant = null;
+            $selectedVariantTitle = null;
+            if ($variantId && isset($product['variants']) && is_array($product['variants'])) {
+                // Find the variant matching the URL parameter
+                foreach ($product['variants'] as $variant) {
+                    if (isset($variant['id']) && (int) $variant['id'] === $variantId) {
+                        $defaultVariant = $variant;
+                        $selectedVariantTitle = $variant['title'] ?? null;
+                        break;
+                    }
+                }
+            }
+
+            // Fall back to first variant if no match or no variant parameter
+            if (!$defaultVariant && isset($product['variants'][0])) {
+                $defaultVariant = $product['variants'][0];
+            }
+
             return [
                 'success' => true,
                 'platform' => 'shopify',
                 'error' => null,
                 'data' => [
                     'name' => $product['title'] ?? null,
-                    'price' => isset($product['variants'][0]['price'])
-                        ? (float) $product['variants'][0]['price']
+                    'price' => isset($defaultVariant['price'])
+                        ? (float) $defaultVariant['price']
                         : null,
                     'description' => isset($product['body_html'])
                         ? strip_tags($product['body_html'])
                         : null,
-                    'sku' => $product['variants'][0]['sku'] ?? null,
+                    'sku' => $defaultVariant['sku'] ?? null,
                     'tags' => $product['tags'] ?? [],
                     'product_type' => $product['product_type'] ?? null,
                     'vendor' => $product['vendor'] ?? null,
                     'variants' => $variants,
                     'options' => $options,
+                    'selected_variant_title' => $selectedVariantTitle,
                 ],
             ];
         } catch (\Illuminate\Http\Client\ConnectionException $e) {

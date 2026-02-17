@@ -9,6 +9,7 @@ import { ref } from 'vue';
 import axios from 'axios';
 
 export interface ProductVariant {
+    id: number | null;
     title: string | null;
     price: number | null;
     sku: string | null;
@@ -34,6 +35,7 @@ export interface ProductData {
     vendor?: string | null;
     variants?: ProductVariant[];
     options?: ProductOption[];
+    selected_variant_title?: string | null;
 }
 
 export interface ScraperResult {

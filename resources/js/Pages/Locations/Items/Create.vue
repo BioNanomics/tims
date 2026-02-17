@@ -357,8 +357,13 @@ const handleProductLinkPaste = async (event: ClipboardEvent, index: number) => {
         lastScrapedData.value = productData.data;
 
         // Auto-populate item name (only if empty)
+        // If a specific variant is selected, append variant title to product name
         if (productData.data.name && !form.name) {
-            form.name = productData.data.name;
+            if (productData.data.selected_variant_title) {
+                form.name = `${productData.data.name} (${productData.data.selected_variant_title})`;
+            } else {
+                form.name = productData.data.name;
+            }
         }
 
         // Auto-populate price (only if empty)

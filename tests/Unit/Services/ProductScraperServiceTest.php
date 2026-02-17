@@ -50,6 +50,9 @@ class ProductScraperServiceTest extends TestCase
         $this->assertStringContainsString('Test description', $result['data']['description']);
         $this->assertEquals('shopify', $result['platform']);
         $this->assertNull($result['error']);
+
+        // Should NOT include selected_variant_title when no variant parameter in URL
+        $this->assertNull($result['data']['selected_variant_title']);
     }
 
     public function test_vendor_whitelist_validation_passes_with_matching_vendor(): void
@@ -378,6 +381,7 @@ class ProductScraperServiceTest extends TestCase
                     'title' => 'Test Product',
                     'variants' => [
                         [
+                            'id' => 11111,
                             'title' => 'Small / Red',
                             'price' => '19.99',
                             'sku' => 'TEST-SM-RED',
@@ -388,6 +392,7 @@ class ProductScraperServiceTest extends TestCase
                             'option3' => null,
                         ],
                         [
+                            'id' => 22222,
                             'title' => 'Large / Blue',
                             'price' => '29.99',
                             'sku' => 'TEST-LG-BLUE',
@@ -418,6 +423,7 @@ class ProductScraperServiceTest extends TestCase
         $this->assertCount(2, $result['data']['variants']);
 
         // Check first variant
+        $this->assertEquals(11111, $result['data']['variants'][0]['id']);
         $this->assertEquals('Small / Red', $result['data']['variants'][0]['title']);
         $this->assertEquals(19.99, $result['data']['variants'][0]['price']);
         $this->assertEquals('TEST-SM-RED', $result['data']['variants'][0]['sku']);
@@ -428,6 +434,7 @@ class ProductScraperServiceTest extends TestCase
         $this->assertNull($result['data']['variants'][0]['option3']);
 
         // Check second variant
+        $this->assertEquals(22222, $result['data']['variants'][1]['id']);
         $this->assertEquals('Large / Blue', $result['data']['variants'][1]['title']);
         $this->assertEquals(29.99, $result['data']['variants'][1]['price']);
         $this->assertEquals('TEST-LG-BLUE', $result['data']['variants'][1]['sku']);
@@ -489,6 +496,99 @@ class ProductScraperServiceTest extends TestCase
         $this->assertContains('Red', $result['data']['options'][1]['values']);
         $this->assertContains('Blue', $result['data']['options'][1]['values']);
         $this->assertContains('Green', $result['data']['options'][1]['values']);
+    }
+
+    public function test_uses_variant_from_url_parameter(): void
+    {
+        Http::fake([
+            'https://example.myshopify.com/products/test.json' => Http::response([
+                'product' => [
+                    'title' => 'Test Product',
+                    'variants' => [
+                        [
+                            'id' => 12345,
+                            'title' => 'Small',
+                            'price' => '19.99',
+                            'sku' => 'TEST-SM',
+                        ],
+                        [
+                            'id' => 67890,
+                            'title' => 'Large',
+                            'price' => '29.99',
+                            'sku' => 'TEST-LG',
+                        ],
+                    ],
+                    'body_html' => '<p>Description</p>',
+                ]
+            ], 200),
+        ]);
+
+        $vendor = Vendor::factory()->create([
+            'website' => 'https://example.myshopify.com',
+        ]);
+
+        // Test with variant parameter pointing to the second variant
+        $result = $this->service->scrapeProduct(
+            'https://example.myshopify.com/products/test?variant=67890',
+            [$vendor]
+        );
+
+        $this->assertTrue($result['success']);
+        // Should use the Large variant (second one) as default
+        $this->assertEquals(29.99, $result['data']['price']);
+        $this->assertEquals('TEST-LG', $result['data']['sku']);
+
+        // Should include the selected variant title for frontend use
+        $this->assertEquals('Large', $result['data']['selected_variant_title']);
+
+        // Variants array should still contain all variants with IDs
+        $this->assertCount(2, $result['data']['variants']);
+        $this->assertEquals(12345, $result['data']['variants'][0]['id']);
+        $this->assertEquals(67890, $result['data']['variants'][1]['id']);
+    }
+
+    public function test_falls_back_to_first_variant_when_url_variant_not_found(): void
+    {
+        Http::fake([
+            'https://example.myshopify.com/products/test.json' => Http::response([
+                'product' => [
+                    'title' => 'Test Product',
+                    'variants' => [
+                        [
+                            'id' => 12345,
+                            'title' => 'Small',
+                            'price' => '19.99',
+                            'sku' => 'TEST-SM',
+                        ],
+                        [
+                            'id' => 67890,
+                            'title' => 'Large',
+                            'price' => '29.99',
+                            'sku' => 'TEST-LG',
+                        ],
+                    ],
+                    'body_html' => '<p>Description</p>',
+                ]
+            ], 200),
+        ]);
+
+        $vendor = Vendor::factory()->create([
+            'website' => 'https://example.myshopify.com',
+        ]);
+
+        // Test with non-existent variant ID
+        $result = $this->service->scrapeProduct(
+            'https://example.myshopify.com/products/test?variant=99999',
+            [$vendor]
+        );
+
+        $this->assertTrue($result['success']);
+        // Should fall back to first variant
+        $this->assertEquals(19.99, $result['data']['price']);
+        $this->assertEquals('TEST-SM', $result['data']['sku']);
+
+        // Should NOT include selected_variant_title when falling back
+        $this->assertNull($result['data']['selected_variant_title']);
     }
 
     public function test_handles_missing_optional_fields_gracefully(): void
