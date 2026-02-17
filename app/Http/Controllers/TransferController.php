@@ -1756,7 +1756,7 @@ class TransferController extends Controller
                     'sku' => $newItemSku ?? $sourceItem->sku,
                     'price' => $newItemPrice ?? $sourceItem->price,
                     'quantity_on_hand' => $quantityApproved,
-                    'restock_threshold' => $sourceItem->restock_threshold,
+                    'restock_threshold' => null, // Location-specific - destination should set their own threshold
                     'consumable' => $sourceItem->consumable,
                     'notes' => $newItemNotes ?? $sourceItem->notes,
                     'storage_location' => $sourceItem->storage_location,
@@ -2933,7 +2933,7 @@ class TransferController extends Controller
                         'sku' => $newItemSku ?? $sourceItem->sku,
                         'price' => $newItemPrice ?? $sourceItem->price,
                         'quantity_on_hand' => $quantityApproved,
-                        'restock_threshold' => $sourceItem->restock_threshold,
+                        'restock_threshold' => null, // Location-specific - destination should set their own threshold
                         'consumable' => $sourceItem->consumable,
                         'notes' => $newItemNotes ?? $sourceItem->notes,
                         'storage_location' => $sourceItem->storage_location,
