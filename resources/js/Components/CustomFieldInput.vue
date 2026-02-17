@@ -135,7 +135,7 @@ const toggleMultiSelectOption = (option: string) => {
             <Checkbox
                 :id="fieldId"
                 :checked="modelValue === true"
-                @update:checked="updateValue($event)"
+                @update:checked="updateValue($event ?? false)"
             />
             <span class="ml-2 text-sm text-gray-600">Yes</span>
         </div>

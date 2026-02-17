@@ -389,6 +389,15 @@ const handleProductLinkPaste = async (event: ClipboardEvent, index: number) => {
     }
 };
 
+// Watch for custom field changes and initialize boolean fields to false
+watch(mergedCustomFields, (fields) => {
+    fields.forEach(field => {
+        if (field.type === 'boolean' && form.custom_field_values[field.name] === undefined) {
+            form.custom_field_values[field.name] = false;
+        }
+    });
+}, { immediate: true, deep: true });
+
 // Watch for category changes to auto-populate custom fields if we have scraped data
 watch(() => form.category_ids, () => {
     if (lastScrapedData.value && mergedCustomFields.value.length > 0) {
