@@ -443,7 +443,7 @@ class ItemController extends Controller
                     FROM transfer_items
                     INNER JOIN transfers ON transfer_items.transfer_id = transfers.id
                     WHERE transfer_items.source_item_id = items.id
-                    AND transfers.status IN (?, ?)
+                    AND transfers.status = ?
                     AND (
                         transfer_items.transfer_type = ?
                         OR (
@@ -451,7 +451,7 @@ class ItemController extends Controller
                             AND transfer_items.actual_return_at IS NULL
                         )
                     )
-                ) <= restock_threshold', ['pending', 'approved', 'permanent', 'loan']);
+                ) <= restock_threshold', ['pending', 'permanent', 'loan']);
         }
 
         // Filter to hide items with no available quantity
@@ -973,7 +973,7 @@ class ItemController extends Controller
                     FROM transfer_items
                     INNER JOIN transfers ON transfer_items.transfer_id = transfers.id
                     WHERE transfer_items.source_item_id = items.id
-                    AND transfers.status IN (?, ?)
+                    AND transfers.status = ?
                     AND (
                         transfer_items.transfer_type = ?
                         OR (
@@ -981,7 +981,7 @@ class ItemController extends Controller
                             AND transfer_items.actual_return_at IS NULL
                         )
                     )
-                ) <= restock_threshold', ['pending', 'approved', 'permanent', 'loan']);
+                ) <= restock_threshold', ['pending', 'permanent', 'loan']);
         }
 
         // Apply custom field filters

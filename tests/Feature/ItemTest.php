@@ -919,6 +919,177 @@ class ItemTest extends TestCase
         );
     }
 
+    public function test_low_available_stock_filter_excludes_approved_transfers(): void
+    {
+        $user = User::factory()->create();
+        $sourceLocation = Location::factory()->create();
+        $destLocation = Location::factory()->create();
+        $sourceLocation->addUser($user, 'admin');
+        $destLocation->addUser($user, 'admin');
+
+        // Item with approved transfer - should NOT reduce available quantity
+        // This is the bug scenario: 14 available, threshold 10
+        $item = $sourceLocation->items()->create([
+            'name' => 'Item with Approved Transfer',
+            'quantity_on_hand' => 14,
+            'restock_threshold' => 10,
+            'consumable' => false,
+        ]);
+
+        // Create an approved transfer
+        // When a transfer is approved, inventory is immediately adjusted
+        // So approved transfers should NOT be counted in pending_transfer_quantity
+        $transfer = Transfer::create([
+            'source_location_id' => $sourceLocation->id,
+            'destination_location_id' => $destLocation->id,
+            'requested_by_user_id' => $user->id,
+            'quantity_requested' => 5,
+            'status' => 'approved',
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 5,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Available quantity should be 14 (approved transfers don't reduce it)
+        // Since 14 > 10, this item should NOT appear in low_available_stock filter
+        $response = $this->actingAs($user)->get(route('locations.items.index', [
+            'location' => $sourceLocation->id,
+            'low_available_stock' => true,
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->has('items.data', 0) // Should NOT appear - this was the bug!
+            ->where('filteredCount', 0)
+        );
+    }
+
+    public function test_low_available_stock_filter_pending_vs_approved_transfers(): void
+    {
+        $user = User::factory()->create();
+        $sourceLocation = Location::factory()->create();
+        $destLocation = Location::factory()->create();
+        $sourceLocation->addUser($user, 'admin');
+        $destLocation->addUser($user, 'admin');
+
+        // Item 1: Has PENDING transfer - should reduce available quantity
+        $itemWithPending = $sourceLocation->items()->create([
+            'name' => 'Item with Pending Transfer',
+            'quantity_on_hand' => 14,
+            'restock_threshold' => 10,
+            'consumable' => false,
+        ]);
+
+        $pendingTransfer = Transfer::create([
+            'source_location_id' => $sourceLocation->id,
+            'destination_location_id' => $destLocation->id,
+            'requested_by_user_id' => $user->id,
+            'quantity_requested' => 5,
+            'status' => 'pending',
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $pendingTransfer->id,
+            'source_item_id' => $itemWithPending->id,
+            'quantity' => 5,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Item 2: Has APPROVED transfer - should NOT reduce available quantity
+        $itemWithApproved = $sourceLocation->items()->create([
+            'name' => 'Item with Approved Transfer',
+            'quantity_on_hand' => 14,
+            'restock_threshold' => 10,
+            'consumable' => false,
+        ]);
+
+        $approvedTransfer = Transfer::create([
+            'source_location_id' => $sourceLocation->id,
+            'destination_location_id' => $destLocation->id,
+            'requested_by_user_id' => $user->id,
+            'quantity_requested' => 5,
+            'status' => 'approved',
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $approvedTransfer->id,
+            'source_item_id' => $itemWithApproved->id,
+            'quantity' => 5,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Item 3: No transfers, available = 14 (above threshold)
+        $normalItem = $sourceLocation->items()->create([
+            'name' => 'Normal Item',
+            'quantity_on_hand' => 14,
+            'restock_threshold' => 10,
+            'consumable' => false,
+        ]);
+
+        // Only the item with PENDING transfer should appear
+        // Available: 14 - 5 (pending) = 9, which is <= 10
+        $response = $this->actingAs($user)->get(route('locations.items.index', [
+            'location' => $sourceLocation->id,
+            'low_available_stock' => true,
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->has('items.data', 1)
+            ->where('items.data.0.name', 'Item with Pending Transfer')
+            ->where('filteredCount', 1)
+        );
+    }
+
+    public function test_low_available_stock_filter_with_completed_transfer(): void
+    {
+        $user = User::factory()->create();
+        $sourceLocation = Location::factory()->create();
+        $destLocation = Location::factory()->create();
+        $sourceLocation->addUser($user, 'admin');
+        $destLocation->addUser($user, 'admin');
+
+        // Item with completed transfer - should NOT reduce available quantity
+        $item = $sourceLocation->items()->create([
+            'name' => 'Item with Completed Transfer',
+            'quantity_on_hand' => 14,
+            'restock_threshold' => 10,
+            'consumable' => false,
+        ]);
+
+        $transfer = Transfer::create([
+            'source_location_id' => $sourceLocation->id,
+            'destination_location_id' => $destLocation->id,
+            'requested_by_user_id' => $user->id,
+            'quantity_requested' => 5,
+            'status' => 'completed',
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 5,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Available quantity should be 14 (completed transfers don't reduce it)
+        // Since 14 > 10, should NOT appear in filter
+        $response = $this->actingAs($user)->get(route('locations.items.index', [
+            'location' => $sourceLocation->id,
+            'low_available_stock' => true,
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->has('items.data', 0)
+            ->where('filteredCount', 0)
+        );
+    }
+
     public function test_member_cannot_create_item(): void
     {
         $user = User::factory()->create();
