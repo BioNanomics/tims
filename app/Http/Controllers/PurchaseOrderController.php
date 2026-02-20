@@ -10,6 +10,7 @@ use App\Models\ShoppingListItem;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Notifications\PurchaseOrderItemsReceivedNotification;
+use App\Notifications\PurchaseOrderItemsUnreceivedNotification;
 use App\Notifications\ShoppingListItemOrderedNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -626,6 +627,158 @@ class PurchaseOrderController extends Controller
         return redirect()
             ->route('locations.purchase-orders.show', [$location, $purchaseOrder])
             ->with('success', 'Items received successfully.');
+    }
+
+    /**
+     * Show the form for un-receiving a purchase order.
+     */
+    public function unreceive(Location $location, PurchaseOrder $purchaseOrder): Response
+    {
+        Gate::authorize('managePurchaseOrders', $location);
+
+        abort_if($purchaseOrder->location_id !== $location->id, 404);
+        abort_if($purchaseOrder->status === PurchaseOrder::STATUS_CANCELLED, 403, 'Cannot un-receive cancelled order.');
+        abort_if($purchaseOrder->status === PurchaseOrder::STATUS_DRAFT, 403, 'Cannot un-receive draft order.');
+        abort_if($purchaseOrder->status === PurchaseOrder::STATUS_ORDERED, 403, 'No items have been received yet.');
+
+        $purchaseOrder->load(['vendor', 'items.item']);
+
+        // Filter to only show items that have been received
+        $receivedItems = $purchaseOrder->items->filter(fn($item) => $item->quantity_received > 0);
+
+        abort_if($receivedItems->isEmpty(), 403, 'No items have been received yet.');
+
+        return Inertia::render('Locations/PurchaseOrders/Unreceive', [
+            'location' => $location,
+            'order' => [
+                'id' => $purchaseOrder->id,
+                'order_number' => $purchaseOrder->order_number,
+                'vendor' => [
+                    'id' => $purchaseOrder->vendor->id,
+                    'name' => $purchaseOrder->vendor->name,
+                ],
+                'order_date' => $purchaseOrder->order_date->format('Y-m-d'),
+                'tracking_number' => $purchaseOrder->tracking_number,
+                'status' => $purchaseOrder->status,
+                'items' => $receivedItems->map(fn($item) => [
+                    'id' => $item->id,
+                    'item_id' => $item->item_id,
+                    'item_name' => $item->item_name,
+                    'quantity_ordered' => $item->quantity_ordered,
+                    'quantity_received' => $item->quantity_received,
+                    'unit_cost' => $item->unit_cost,
+                    'quantity_to_unreceive' => 0, // Default to 0
+                ])->values(),
+            ],
+        ]);
+    }
+
+    /**
+     * Process un-receiving items for a purchase order.
+     */
+    public function processUnreceive(Request $request, Location $location, PurchaseOrder $purchaseOrder): RedirectResponse
+    {
+        Gate::authorize('managePurchaseOrders', $location);
+
+        abort_if($purchaseOrder->location_id !== $location->id, 404);
+        abort_if($purchaseOrder->status === PurchaseOrder::STATUS_CANCELLED, 403, 'Cannot un-receive cancelled order.');
+
+        $validated = $request->validate([
+            'items' => 'required|array',
+            'items.*.id' => 'required|exists:purchase_order_items,id',
+            'items.*.quantity_to_unreceive' => 'required|integer|min:0',
+        ]);
+
+        DB::transaction(function () use ($validated, $purchaseOrder, $location) {
+            $unreceivedSummary = [];
+            $unreceivedItems = [];
+
+            foreach ($validated['items'] as $itemData) {
+                $orderItem = $purchaseOrder->items()->findOrFail($itemData['id']);
+                $quantityToUnreceive = $itemData['quantity_to_unreceive'];
+
+                if ($quantityToUnreceive <= 0) {
+                    continue;
+                }
+
+                // Validate we're not un-receiving more than received
+                if ($quantityToUnreceive > $orderItem->quantity_received) {
+                    throw new \Exception("Cannot un-receive more than received for {$orderItem->item_name}");
+                }
+
+                // Update order item received quantity
+                $orderItem->quantity_received -= $quantityToUnreceive;
+                $orderItem->save();
+
+                // Track unreceived items for notifications
+                $unreceivedItems[] = [
+                    'name' => $orderItem->item_name,
+                    'quantity_unreceived' => $quantityToUnreceive,
+                ];
+
+                // If linked to an inventory item, update quantity on hand
+                if ($orderItem->item_id) {
+                    $item = Item::find($orderItem->item_id);
+                    if ($item && $item->location_id === $location->id) {
+                        // Validate we have enough quantity to un-receive
+                        if ($item->quantity_on_hand < $quantityToUnreceive) {
+                            throw new \Exception("Cannot un-receive {$quantityToUnreceive} units of {$item->name}. Only {$item->quantity_on_hand} units available in inventory.");
+                        }
+
+                        $item->quantity_on_hand -= $quantityToUnreceive;
+                        $item->save();
+
+                        // Create item history entry
+                        // Build notes with vendor order number if available
+                        $historyNotes = null;
+                        if ($purchaseOrder->vendor && $purchaseOrder->vendor_order_number) {
+                            $historyNotes = "{$purchaseOrder->vendor->name} Order: {$purchaseOrder->vendor_order_number}";
+                        }
+
+                        ItemHistory::create([
+                            'item_id' => $item->id,
+                            'location_id' => $location->id,
+                            'event_type' => 'purchase_order_unreceived',
+                            'user_id' => auth()->id(),
+                            'quantity_change' => -$quantityToUnreceive, // Negative for un-receive
+                            'notes' => $historyNotes,
+                            'metadata' => [
+                                'purchase_order_id' => $purchaseOrder->id,
+                                'purchase_order_number' => $purchaseOrder->order_number,
+                                'quantity_after' => $item->quantity_on_hand,
+                                'vendor_name' => $purchaseOrder->vendor->name,
+                            ],
+                        ]);
+
+                        $unreceivedSummary[] = "{$item->name}: {$quantityToUnreceive} units";
+                    }
+                } else {
+                    $unreceivedSummary[] = "{$orderItem->item_name}: {$quantityToUnreceive} units";
+                }
+            }
+
+            // Update order status
+            $purchaseOrder->updateStatus();
+
+            // Send notifications to subscribed users if items were unreceived
+            if (!empty($unreceivedItems)) {
+                // Refresh the purchase order to get updated status
+                $purchaseOrder->refresh();
+
+                // Get all subscribers and send notifications
+                $subscribers = $purchaseOrder->subscribers;
+                foreach ($subscribers as $subscriber) {
+                    $subscriber->notify(new PurchaseOrderItemsUnreceivedNotification(
+                        $purchaseOrder,
+                        $unreceivedItems
+                    ));
+                }
+            }
+        });
+
+        return redirect()
+            ->route('locations.purchase-orders.show', [$location, $purchaseOrder])
+            ->with('success', 'Items un-received successfully.');
     }
 
     /**

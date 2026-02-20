@@ -52,6 +52,20 @@ const form = useForm({
 const submit = () => {
     form.post(route('locations.purchase-orders.process-receive', [props.location.id, props.order.id]));
 };
+
+// Quick action: Set all to max remaining
+const receiveAllRemaining = () => {
+    props.order.items.forEach((item, index) => {
+        form.items[index].quantity_to_receive = item.remaining_quantity;
+    });
+};
+
+// Quick action: Clear all
+const clearAll = () => {
+    props.order.items.forEach((item, index) => {
+        form.items[index].quantity_to_receive = 0;
+    });
+};
 </script>
 
 <template>
@@ -86,6 +100,24 @@ const submit = () => {
 
                         <!-- Receive Form -->
                         <form @submit.prevent="submit">
+                            <!-- Quick Action Buttons -->
+                            <div class="mb-4 flex flex-col sm:flex-row justify-end gap-2">
+                                <SecondaryButton
+                                    type="button"
+                                    @click="receiveAllRemaining"
+                                    class="w-full sm:w-auto justify-center min-h-[44px]"
+                                >
+                                    Receive All Remaining
+                                </SecondaryButton>
+                                <SecondaryButton
+                                    type="button"
+                                    @click="clearAll"
+                                    class="w-full sm:w-auto justify-center min-h-[44px]"
+                                >
+                                    Clear All
+                                </SecondaryButton>
+                            </div>
+
                             <!-- Desktop Table View (hidden on mobile) -->
                             <div class="hidden md:block overflow-x-auto">
                                 <table class="min-w-full divide-y divide-gray-200">

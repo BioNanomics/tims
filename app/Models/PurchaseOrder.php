@@ -149,7 +149,15 @@ class PurchaseOrder extends Model
             return; // Don't update cancelled orders
         }
 
-        if ($this->isFullyReceived()) {
+        // Check if all items have been un-received (quantity_received = 0 for all items)
+        $allUnreceived = $this->items()
+            ->where('quantity_received', '>', 0)
+            ->doesntExist();
+
+        if ($allUnreceived) {
+            // All items have been un-received, revert to ordered status
+            $this->status = self::STATUS_ORDERED;
+        } elseif ($this->isFullyReceived()) {
             $this->status = self::STATUS_RECEIVED;
         } elseif ($this->isPartiallyReceived()) {
             $this->status = self::STATUS_PARTIALLY_RECEIVED;

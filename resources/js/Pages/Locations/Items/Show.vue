@@ -381,6 +381,8 @@ function formatEventType(eventType: string): string {
         'transfer_cancelled': 'Transfer Cancelled',
         'transfer_receiver_approved': 'Transfer Approved',
         'transfer_price_override_rejected': 'Price Override Rejected',
+        'purchase_order_received': 'Purchase Order Received',
+        'purchase_order_unreceived': 'Purchase Order Un-received',
         // Legacy event types (for backwards compatibility)
         'transfer_out': 'Transferred Out',
         'transfer_in': 'Transferred In',

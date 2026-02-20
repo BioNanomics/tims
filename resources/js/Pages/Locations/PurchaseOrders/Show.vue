@@ -155,6 +155,14 @@ const toggleSubscription = () => {
                                 Receive Items
                             </PrimaryButton>
                         </Link>
+                        <Link
+                            v-if="(order.status === 'partially_received' || order.status === 'received')"
+                            :href="route('locations.purchase-orders.unreceive', [location.id, order.id])"
+                        >
+                            <SecondaryButton class="min-h-[44px]">
+                                Un-receive Items
+                            </SecondaryButton>
+                        </Link>
                         <DangerButton
                             v-if="order.status !== 'received' && order.status !== 'cancelled'"
                             @click="cancelOrder"
@@ -205,6 +213,14 @@ const toggleSubscription = () => {
                             <PrimaryButton class="w-full min-h-[44px]">
                                 Receive Items
                             </PrimaryButton>
+                        </Link>
+                        <Link
+                            v-if="(order.status === 'partially_received' || order.status === 'received')"
+                            :href="route('locations.purchase-orders.unreceive', [location.id, order.id])"
+                        >
+                            <SecondaryButton class="w-full min-h-[44px]">
+                                Un-receive Items
+                            </SecondaryButton>
                         </Link>
                         <DangerButton
                             v-if="order.status !== 'received' && order.status !== 'cancelled'"

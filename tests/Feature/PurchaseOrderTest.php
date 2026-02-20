@@ -10,8 +10,10 @@ use App\Models\PurchaseOrderItem;
 use App\Models\ShoppingListItem;
 use App\Models\User;
 use App\Models\Vendor;
+use App\Notifications\PurchaseOrderItemsUnreceivedNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -1374,6 +1376,418 @@ class PurchaseOrderTest extends TestCase
         $response->assertRedirect();
         $order->refresh();
         $this->assertEquals(PurchaseOrder::STATUS_CANCELLED, $order->status);
+    }
+
+    // ========== Un-receive Tests ==========
+
+    public function test_inventory_manager_can_unreceive_purchase_order_items(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'inventory_manager');
+
+        $item = $location->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 20,
+        ]);
+
+        $order = PurchaseOrder::factory()->create([
+            'location_id' => $location->id,
+            'status' => PurchaseOrder::STATUS_PARTIALLY_RECEIVED,
+        ]);
+
+        $orderItem = PurchaseOrderItem::factory()->create([
+            'purchase_order_id' => $order->id,
+            'item_id' => $item->id,
+            'item_name' => $item->name,
+            'quantity_ordered' => 20,
+            'quantity_received' => 10,
+        ]);
+
+        $response = $this->actingAs($user)
+            ->post(route('locations.purchase-orders.process-unreceive', [$location, $order]), [
+                'items' => [
+                    [
+                        'id' => $orderItem->id,
+                        'quantity_to_unreceive' => 5,
+                    ],
+                ],
+            ]);
+
+        $response->assertRedirect(route('locations.purchase-orders.show', [$location, $order]));
+
+        // Check order item was updated
+        $this->assertDatabaseHas('purchase_order_items', [
+            'id' => $orderItem->id,
+            'quantity_received' => 5,
+        ]);
+
+        // Check inventory was updated
+        $this->assertDatabaseHas('items', [
+            'id' => $item->id,
+            'quantity_on_hand' => 15,
+        ]);
+    }
+
+    public function test_unreceive_creates_item_history(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'inventory_manager');
+
+        $item = $location->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 20,
+        ]);
+
+        $order = PurchaseOrder::factory()->create([
+            'location_id' => $location->id,
+            'status' => PurchaseOrder::STATUS_RECEIVED,
+        ]);
+
+        $orderItem = PurchaseOrderItem::factory()->create([
+            'purchase_order_id' => $order->id,
+            'item_id' => $item->id,
+            'item_name' => $item->name,
+            'quantity_ordered' => 20,
+            'quantity_received' => 20,
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('locations.purchase-orders.process-unreceive', [$location, $order]), [
+                'items' => [
+                    [
+                        'id' => $orderItem->id,
+                        'quantity_to_unreceive' => 10,
+                    ],
+                ],
+            ]);
+
+        // Check item history was created
+        $this->assertDatabaseHas('item_history', [
+            'item_id' => $item->id,
+            'event_type' => 'purchase_order_unreceived',
+            'quantity_change' => -10,
+            'user_id' => $user->id,
+        ]);
+    }
+
+    public function test_unreceive_updates_purchase_order_status(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'inventory_manager');
+
+        $item = $location->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 20,
+        ]);
+
+        $order = PurchaseOrder::factory()->create([
+            'location_id' => $location->id,
+            'status' => PurchaseOrder::STATUS_RECEIVED,
+        ]);
+
+        $orderItem = PurchaseOrderItem::factory()->create([
+            'purchase_order_id' => $order->id,
+            'item_id' => $item->id,
+            'item_name' => $item->name,
+            'quantity_ordered' => 20,
+            'quantity_received' => 20,
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('locations.purchase-orders.process-unreceive', [$location, $order]), [
+                'items' => [
+                    [
+                        'id' => $orderItem->id,
+                        'quantity_to_unreceive' => 10,
+                    ],
+                ],
+            ]);
+
+        // Status should change from received to partially_received
+        $this->assertDatabaseHas('purchase_orders', [
+            'id' => $order->id,
+            'status' => PurchaseOrder::STATUS_PARTIALLY_RECEIVED,
+        ]);
+    }
+
+    public function test_cannot_unreceive_more_than_received(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'inventory_manager');
+
+        $item = $location->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 20,
+        ]);
+
+        $order = PurchaseOrder::factory()->create([
+            'location_id' => $location->id,
+            'status' => PurchaseOrder::STATUS_PARTIALLY_RECEIVED,
+        ]);
+
+        $orderItem = PurchaseOrderItem::factory()->create([
+            'purchase_order_id' => $order->id,
+            'item_id' => $item->id,
+            'item_name' => $item->name,
+            'quantity_ordered' => 20,
+            'quantity_received' => 10,
+        ]);
+
+        // Disable exception handling so the exception bubbles up to the test
+        $this->withoutExceptionHandling();
+        $this->expectException(\Exception::class);
+        $this->expectExceptionMessage('Cannot un-receive more than received');
+
+        $this->actingAs($user)
+            ->post(route('locations.purchase-orders.process-unreceive', [$location, $order]), [
+                'items' => [
+                    [
+                        'id' => $orderItem->id,
+                        'quantity_to_unreceive' => 15, // More than received
+                    ],
+                ],
+            ]);
+    }
+
+    public function test_cannot_unreceive_if_insufficient_inventory(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'inventory_manager');
+
+        $item = $location->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 5, // Only 5 in stock
+        ]);
+
+        $order = PurchaseOrder::factory()->create([
+            'location_id' => $location->id,
+            'status' => PurchaseOrder::STATUS_RECEIVED,
+        ]);
+
+        $orderItem = PurchaseOrderItem::factory()->create([
+            'purchase_order_id' => $order->id,
+            'item_id' => $item->id,
+            'item_name' => $item->name,
+            'quantity_ordered' => 20,
+            'quantity_received' => 20,
+        ]);
+
+        // Disable exception handling so the exception bubbles up to the test
+        $this->withoutExceptionHandling();
+        $this->expectException(\Exception::class);
+        $this->expectExceptionMessage('Only 5 units available in inventory');
+
+        $this->actingAs($user)
+            ->post(route('locations.purchase-orders.process-unreceive', [$location, $order]), [
+                'items' => [
+                    [
+                        'id' => $orderItem->id,
+                        'quantity_to_unreceive' => 10, // More than available
+                    ],
+                ],
+            ]);
+    }
+
+    public function test_member_cannot_unreceive_items(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $order = PurchaseOrder::factory()->create([
+            'location_id' => $location->id,
+            'status' => PurchaseOrder::STATUS_RECEIVED,
+        ]);
+
+        $response = $this->actingAs($user)
+            ->get(route('locations.purchase-orders.unreceive', [$location, $order]));
+
+        $response->assertForbidden();
+    }
+
+    public function test_cannot_unreceive_cancelled_order(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'inventory_manager');
+
+        $order = PurchaseOrder::factory()->create([
+            'location_id' => $location->id,
+            'status' => PurchaseOrder::STATUS_CANCELLED,
+        ]);
+
+        $response = $this->actingAs($user)
+            ->get(route('locations.purchase-orders.unreceive', [$location, $order]));
+
+        $response->assertForbidden();
+    }
+
+    public function test_unreceive_sends_notifications_to_subscribers(): void
+    {
+        Notification::fake();
+
+        $user = User::factory()->create();
+        $subscriber = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'inventory_manager');
+        $location->addUser($subscriber, 'member');
+
+        $item = $location->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 20,
+        ]);
+
+        $order = PurchaseOrder::factory()->create([
+            'location_id' => $location->id,
+            'status' => PurchaseOrder::STATUS_RECEIVED,
+        ]);
+
+        $orderItem = PurchaseOrderItem::factory()->create([
+            'purchase_order_id' => $order->id,
+            'item_id' => $item->id,
+            'item_name' => $item->name,
+            'quantity_ordered' => 20,
+            'quantity_received' => 20,
+        ]);
+
+        // Subscribe user
+        $order->subscribers()->attach($subscriber->id);
+
+        $this->actingAs($user)
+            ->post(route('locations.purchase-orders.process-unreceive', [$location, $order]), [
+                'items' => [
+                    [
+                        'id' => $orderItem->id,
+                        'quantity_to_unreceive' => 10,
+                    ],
+                ],
+            ]);
+
+        // Verify notification was sent
+        Notification::assertSentTo($subscriber, PurchaseOrderItemsUnreceivedNotification::class);
+    }
+
+    public function test_unreceiving_all_items_reverts_status_to_ordered_from_received(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'inventory_manager');
+
+        $item = $location->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 20,
+        ]);
+
+        $order = PurchaseOrder::factory()->create([
+            'location_id' => $location->id,
+            'status' => PurchaseOrder::STATUS_RECEIVED,
+        ]);
+
+        $orderItem = PurchaseOrderItem::factory()->create([
+            'purchase_order_id' => $order->id,
+            'item_id' => $item->id,
+            'item_name' => $item->name,
+            'quantity_ordered' => 20,
+            'quantity_received' => 20,
+        ]);
+
+        // Un-receive all items
+        $this->actingAs($user)
+            ->post(route('locations.purchase-orders.process-unreceive', [$location, $order]), [
+                'items' => [
+                    [
+                        'id' => $orderItem->id,
+                        'quantity_to_unreceive' => 20,
+                    ],
+                ],
+            ]);
+
+        // Status should revert to ordered when all items are un-received
+        $this->assertDatabaseHas('purchase_orders', [
+            'id' => $order->id,
+            'status' => PurchaseOrder::STATUS_ORDERED,
+        ]);
+
+        // Verify quantity_received is 0
+        $this->assertDatabaseHas('purchase_order_items', [
+            'id' => $orderItem->id,
+            'quantity_received' => 0,
+        ]);
+    }
+
+    public function test_unreceiving_all_items_reverts_status_to_ordered_from_partially_received(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'inventory_manager');
+
+        $item1 = $location->items()->create([
+            'name' => 'Test Item 1',
+            'quantity_on_hand' => 10,
+        ]);
+
+        $item2 = $location->items()->create([
+            'name' => 'Test Item 2',
+            'quantity_on_hand' => 5,
+        ]);
+
+        $order = PurchaseOrder::factory()->create([
+            'location_id' => $location->id,
+            'status' => PurchaseOrder::STATUS_PARTIALLY_RECEIVED,
+        ]);
+
+        $orderItem1 = PurchaseOrderItem::factory()->create([
+            'purchase_order_id' => $order->id,
+            'item_id' => $item1->id,
+            'item_name' => $item1->name,
+            'quantity_ordered' => 20,
+            'quantity_received' => 10,
+        ]);
+
+        $orderItem2 = PurchaseOrderItem::factory()->create([
+            'purchase_order_id' => $order->id,
+            'item_id' => $item2->id,
+            'item_name' => $item2->name,
+            'quantity_ordered' => 10,
+            'quantity_received' => 5,
+        ]);
+
+        // Un-receive all items from both order items
+        $this->actingAs($user)
+            ->post(route('locations.purchase-orders.process-unreceive', [$location, $order]), [
+                'items' => [
+                    [
+                        'id' => $orderItem1->id,
+                        'quantity_to_unreceive' => 10,
+                    ],
+                    [
+                        'id' => $orderItem2->id,
+                        'quantity_to_unreceive' => 5,
+                    ],
+                ],
+            ]);
+
+        // Status should revert to ordered when all items are un-received
+        $this->assertDatabaseHas('purchase_orders', [
+            'id' => $order->id,
+            'status' => PurchaseOrder::STATUS_ORDERED,
+        ]);
+
+        // Verify both items have quantity_received = 0
+        $this->assertDatabaseHas('purchase_order_items', [
+            'id' => $orderItem1->id,
+            'quantity_received' => 0,
+        ]);
+
+        $this->assertDatabaseHas('purchase_order_items', [
+            'id' => $orderItem2->id,
+            'quantity_received' => 0,
+        ]);
     }
 }
 

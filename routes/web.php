@@ -371,6 +371,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/locations/{location}/purchase-orders/{purchaseOrder}/receive', [PurchaseOrderController::class, 'processReceive'])
         ->middleware(['throttle:30,1'])
         ->name('locations.purchase-orders.process-receive');
+    Route::get('/locations/{location}/purchase-orders/{purchaseOrder}/unreceive', [PurchaseOrderController::class, 'unreceive'])
+        ->name('locations.purchase-orders.unreceive');
+    Route::post('/locations/{location}/purchase-orders/{purchaseOrder}/unreceive', [PurchaseOrderController::class, 'processUnreceive'])
+        ->middleware(['throttle:30,1'])
+        ->name('locations.purchase-orders.process-unreceive');
     Route::post('/locations/{location}/purchase-orders/{purchaseOrder}/subscribe', [PurchaseOrderController::class, 'subscribe'])
         ->middleware(['throttle:30,1'])
         ->name('locations.purchase-orders.subscribe');
