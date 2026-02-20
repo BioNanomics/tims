@@ -1093,8 +1093,7 @@ class PurchaseOrderTest extends TestCase
 
         // Disable exception handling so the exception bubbles up to the test
         $this->withoutExceptionHandling();
-        $this->expectException(\Exception::class);
-        $this->expectExceptionMessage('Cannot receive more than ordered');
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
 
         $this->actingAs($user)
             ->post(route('locations.purchase-orders.process-receive', [$location, $order]), [
@@ -1539,8 +1538,7 @@ class PurchaseOrderTest extends TestCase
 
         // Disable exception handling so the exception bubbles up to the test
         $this->withoutExceptionHandling();
-        $this->expectException(\Exception::class);
-        $this->expectExceptionMessage('Cannot un-receive more than received');
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
 
         $this->actingAs($user)
             ->post(route('locations.purchase-orders.process-unreceive', [$location, $order]), [

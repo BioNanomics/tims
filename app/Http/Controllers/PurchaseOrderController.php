@@ -16,6 +16,8 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -538,6 +540,34 @@ class PurchaseOrderController extends Controller
             'items.*.quantity_to_receive' => 'required|integer|min:0',
         ]);
 
+        // Validate all items before starting the transaction
+        $validationErrors = [];
+        foreach ($validated['items'] as $index => $itemData) {
+            $orderItem = $purchaseOrder->items()->find($itemData['id']);
+            if (!$orderItem) {
+                continue;
+            }
+
+            $quantityToReceive = $itemData['quantity_to_receive'];
+
+            if ($quantityToReceive <= 0) {
+                continue;
+            }
+
+            // Validate we're not receiving more than ordered
+            $maxReceivable = $orderItem->quantity_ordered - $orderItem->quantity_received;
+            if ($quantityToReceive > $maxReceivable) {
+                $validationErrors["items.{$index}.quantity_to_receive"] = [
+                    "Cannot receive {$quantityToReceive} units of {$orderItem->item_name}. Only {$maxReceivable} units remaining to receive."
+                ];
+            }
+        }
+
+        // If there are validation errors, throw ValidationException
+        if (!empty($validationErrors)) {
+            throw ValidationException::withMessages($validationErrors);
+        }
+
         DB::transaction(function () use ($validated, $purchaseOrder, $location) {
             $receivedSummary = [];
             $receivedItems = [];
@@ -548,12 +578,6 @@ class PurchaseOrderController extends Controller
 
                 if ($quantityToReceive <= 0) {
                     continue;
-                }
-
-                // Validate we're not receiving more than ordered
-                $maxReceivable = $orderItem->quantity_ordered - $orderItem->quantity_received;
-                if ($quantityToReceive > $maxReceivable) {
-                    throw new \Exception("Cannot receive more than ordered for {$orderItem->item_name}");
                 }
 
                 // Update order item received quantity
@@ -689,6 +713,46 @@ class PurchaseOrderController extends Controller
             'items.*.quantity_to_unreceive' => 'required|integer|min:0',
         ]);
 
+        // Validate all items before starting the transaction
+        $validationErrors = [];
+        foreach ($validated['items'] as $index => $itemData) {
+            $orderItem = $purchaseOrder->items()->find($itemData['id']);
+            if (!$orderItem) {
+                continue;
+            }
+
+            $quantityToUnreceive = $itemData['quantity_to_unreceive'];
+
+            if ($quantityToUnreceive <= 0) {
+                continue;
+            }
+
+            // Validate we're not un-receiving more than received
+            if ($quantityToUnreceive > $orderItem->quantity_received) {
+                $validationErrors["items.{$index}.quantity_to_unreceive"] = [
+                    "Cannot un-receive {$quantityToUnreceive} units of {$orderItem->item_name}. Only {$orderItem->quantity_received} units have been received."
+                ];
+                continue;
+            }
+
+            // If linked to an inventory item, validate we have enough quantity
+            if ($orderItem->item_id) {
+                $item = Item::find($orderItem->item_id);
+                if ($item && $item->location_id === $location->id) {
+                    if ($item->quantity_on_hand < $quantityToUnreceive) {
+                        $validationErrors["items.{$index}.quantity_to_unreceive"] = [
+                            "Cannot un-receive {$quantityToUnreceive} units of {$item->name}. Only {$item->quantity_on_hand} units available in inventory."
+                        ];
+                    }
+                }
+            }
+        }
+
+        // If there are validation errors, throw ValidationException
+        if (!empty($validationErrors)) {
+            throw ValidationException::withMessages($validationErrors);
+        }
+
         DB::transaction(function () use ($validated, $purchaseOrder, $location) {
             $unreceivedSummary = [];
             $unreceivedItems = [];
@@ -699,11 +763,6 @@ class PurchaseOrderController extends Controller
 
                 if ($quantityToUnreceive <= 0) {
                     continue;
-                }
-
-                // Validate we're not un-receiving more than received
-                if ($quantityToUnreceive > $orderItem->quantity_received) {
-                    throw new \Exception("Cannot un-receive more than received for {$orderItem->item_name}");
                 }
 
                 // Update order item received quantity
@@ -720,11 +779,6 @@ class PurchaseOrderController extends Controller
                 if ($orderItem->item_id) {
                     $item = Item::find($orderItem->item_id);
                     if ($item && $item->location_id === $location->id) {
-                        // Validate we have enough quantity to un-receive
-                        if ($item->quantity_on_hand < $quantityToUnreceive) {
-                            throw new \Exception("Cannot un-receive {$quantityToUnreceive} units of {$item->name}. Only {$item->quantity_on_hand} units available in inventory.");
-                        }
-
                         $item->quantity_on_hand -= $quantityToUnreceive;
                         $item->save();
 
