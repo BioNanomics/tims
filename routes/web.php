@@ -21,6 +21,9 @@ use App\Http\Controllers\PurchaseOrderController;
 use App\Http\Controllers\ShoppingListController;
 use App\Http\Controllers\StorageLocationController;
 use App\Http\Controllers\TransferController;
+use App\Http\Controllers\TransferApprovalController;
+use App\Http\Controllers\TransferCompletionController;
+use App\Http\Controllers\TransferJoinController;
 use App\Http\Controllers\TrustAccountController;
 use App\Http\Controllers\TrustBalanceAdjustmentRequestController;
 use App\Http\Controllers\TrustInvitationController;
@@ -44,7 +47,7 @@ Route::get('/', function () {
 });
 
 // Public transfer join route (no auth required to view the join page)
-Route::get('/transfers/join/{token}', [TransferController::class, 'showJoinByToken'])
+Route::get('/transfers/join/{token}', [TransferJoinController::class, 'showJoinByToken'])
     ->name('transfers.join-by-token');
 
 Route::get('/dashboard', [DashboardController::class, 'index'])
@@ -390,13 +393,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('locations.transfers.create');
     Route::get('/locations/{location}/transfers/location-data', [TransferController::class, 'getLocationData'])
         ->name('locations.transfers.location-data');
-    Route::get('/locations/{location}/transfers/join', [TransferController::class, 'showJoinForm'])
+    Route::get('/locations/{location}/transfers/join', [TransferJoinController::class, 'showJoinForm'])
         ->name('locations.transfers.join');
     Route::get('/locations/{location}/transfers/items-from/{sourceLocation}', [TransferController::class, 'getItemsFromLocation'])
         ->name('locations.transfers.items-from');
     Route::get('/locations/{location}/transfers/{transfer}', [TransferController::class, 'show'])
         ->name('locations.transfers.show');
-    Route::get('/locations/{location}/transfers/{transfer}/configure-receipt', [TransferController::class, 'configureReceipt'])
+    Route::get('/locations/{location}/transfers/{transfer}/configure-receipt', [TransferCompletionController::class, 'configureReceipt'])
         ->name('locations.transfers.configure-receipt');
     Route::get('/locations/{location}/transfers/{transfer}/export-pdf', [TransferController::class, 'exportPdf'])
         ->name('locations.transfers.export-pdf');
@@ -406,31 +409,31 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::middleware(['throttle:60,1'])->group(function () {
         Route::post('/locations/{location}/transfers/prepare-cart', [TransferController::class, 'prepareCartTransfer'])
             ->name('locations.transfers.prepare-cart');
-        Route::post('/locations/{location}/transfers/join', [TransferController::class, 'joinWithPairingCode'])
+        Route::post('/locations/{location}/transfers/join', [TransferJoinController::class, 'joinWithPairingCode'])
             ->name('locations.transfers.join.submit');
-        Route::post('/locations/{location}/transfers/lookup-code', [TransferController::class, 'lookupPairingCode'])
+        Route::post('/locations/{location}/transfers/lookup-code', [TransferJoinController::class, 'lookupPairingCode'])
             ->name('locations.transfers.lookup-code');
-        Route::post('/locations/{location}/transfers/suggested-matches', [TransferController::class, 'getSuggestedMatches'])
+        Route::post('/locations/{location}/transfers/suggested-matches', [TransferCompletionController::class, 'getSuggestedMatches'])
             ->name('locations.transfers.suggested-matches');
         Route::post('/locations/{location}/transfers', [TransferController::class, 'store'])
             ->name('locations.transfers.store');
-        Route::post('/locations/{location}/transfers/{transfer}/approve', [TransferController::class, 'approve'])
+        Route::post('/locations/{location}/transfers/{transfer}/approve', [TransferApprovalController::class, 'approve'])
             ->name('locations.transfers.approve');
-        Route::post('/locations/{location}/transfers/{transfer}/sender-approve', [TransferController::class, 'senderApprove'])
+        Route::post('/locations/{location}/transfers/{transfer}/sender-approve', [TransferApprovalController::class, 'senderApprove'])
             ->name('locations.transfers.sender-approve');
-        Route::post('/locations/{location}/transfers/{transfer}/receiver-approve', [TransferController::class, 'receiverApprove'])
+        Route::post('/locations/{location}/transfers/{transfer}/receiver-approve', [TransferApprovalController::class, 'receiverApprove'])
             ->name('locations.transfers.receiver-approve');
-        Route::post('/locations/{location}/transfers/{transfer}/reject', [TransferController::class, 'reject'])
+        Route::post('/locations/{location}/transfers/{transfer}/reject', [TransferApprovalController::class, 'reject'])
             ->name('locations.transfers.reject');
-        Route::post('/locations/{location}/transfers/{transfer}/cancel', [TransferController::class, 'cancel'])
+        Route::post('/locations/{location}/transfers/{transfer}/cancel', [TransferApprovalController::class, 'cancel'])
             ->name('locations.transfers.cancel');
-        Route::post('/locations/{location}/transfers/{transfer}/complete', [TransferController::class, 'complete'])
+        Route::post('/locations/{location}/transfers/{transfer}/complete', [TransferCompletionController::class, 'complete'])
             ->name('locations.transfers.complete');
-        Route::post('/locations/{location}/transfers/{transfer}/return', [TransferController::class, 'returnLoan'])
+        Route::post('/locations/{location}/transfers/{transfer}/return', [TransferCompletionController::class, 'returnLoan'])
             ->name('locations.transfers.return');
-        Route::post('/locations/{location}/transfers/{transfer}/approve-price-override', [TransferController::class, 'approvePriceOverride'])
+        Route::post('/locations/{location}/transfers/{transfer}/approve-price-override', [TransferApprovalController::class, 'approvePriceOverride'])
             ->name('locations.transfers.approve-price-override');
-        Route::post('/locations/{location}/transfers/{transfer}/reject-price-override', [TransferController::class, 'rejectPriceOverride'])
+        Route::post('/locations/{location}/transfers/{transfer}/reject-price-override', [TransferApprovalController::class, 'rejectPriceOverride'])
             ->name('locations.transfers.reject-price-override');
     });
 
