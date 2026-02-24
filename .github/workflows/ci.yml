@@ -57,23 +57,31 @@ jobs:
       - name: Run PHP tests
         run: php artisan test --coverage-clover=coverage.xml
 
-      - name: Generate coverage badge
+      - name: Extract coverage percentage
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-        uses: timkrase/phpunit-coverage-badge@v1.2.1
-        with:
-          coverage_badge_path: output/coverage.svg
-          push_badge: false
-          report: coverage.xml
+        id: coverage
+        run: |
+          COVERAGE=$(php -r '
+            $xml = simplexml_load_file("coverage.xml");
+            $metrics = $xml->project->metrics;
+            $total = (int)$metrics["elements"];
+            $covered = (int)$metrics["coveredelements"];
+            echo $total > 0 ? round(($covered / $total) * 100, 1) : 0;
+          ')
+          echo "percentage=$COVERAGE" >> $GITHUB_OUTPUT
 
-      - name: Push coverage badge
+      - name: Update coverage badge Gist
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-        uses: peaceiris/actions-gh-pages@v4
+        uses: schneegans/dynamic-badges-action@v1.7.0
         with:
-          publish_dir: ./output
-          publish_branch: coverage-badge
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          user_name: 'github-actions[bot]'
-          user_email: 'github-actions[bot]@users.noreply.github.com'
+          auth: ${{ secrets.GIST_TOKEN }}
+          gistID: ${{ vars.COVERAGE_GIST_ID }}
+          filename: coverage.json
+          label: coverage
+          message: ${{ steps.coverage.outputs.percentage }}%
+          valColorRange: ${{ steps.coverage.outputs.percentage }}
+          minColorRange: 0
+          maxColorRange: 100
 
   js-tests:
     name: JS Tests
