@@ -273,7 +273,7 @@ class TrustNotificationsTest extends TestCase
         $notification = new TrustBalanceAdjustmentApprovedNotification($request);
         $data = $notification->toArray($user);
 
-        $this->assertEquals('Debit', $data['adjustment_type'] === 'debit' ? 'Debit' : 'Credit');
+        $this->assertEquals('debit', $data['adjustment_type']);
         $this->assertStringContainsString('Debit', $data['message']);
     }
 
