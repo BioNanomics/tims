@@ -332,7 +332,7 @@ class DashboardTest extends TestCase
         );
     }
 
-    public function test_admin_does_not_see_other_locations_items_when_not_global_admin(): void
+    public function test_location_admin_does_not_see_other_locations_items(): void
     {
         $user = User::factory()->create(['is_admin' => false]);
         $otherUser = User::factory()->create();
