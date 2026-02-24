@@ -1811,6 +1811,7 @@ class PurchaseOrderTest extends TestCase
 
         $response->assertOk();
         $response->assertHeader('Content-Disposition', 'inline; filename="confirmation.pdf"');
+        $this->assertEquals('fake-pdf-content', $response->getContent());
     }
 
     public function test_download_confirmation_requires_authorization(): void
