@@ -428,6 +428,7 @@ class LocationTest extends TestCase
 
         $suspendedUsers = $location->suspendedUsers()->get();
         $this->assertFalse($suspendedUsers->contains($activeUser));
+        $this->assertFalse($suspendedUsers->contains($admin));
         $this->assertTrue($suspendedUsers->contains($suspendedUser));
     }
 
