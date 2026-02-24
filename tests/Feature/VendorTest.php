@@ -785,4 +785,107 @@ class VendorTest extends TestCase
 
         $response->assertForbidden();
     }
+
+    public function test_index_redirects_to_dashboard(): void
+    {
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->get(route('vendors.index'));
+
+        $response->assertRedirect(route('dashboard'));
+        $response->assertSessionHas('info');
+    }
+
+    public function test_for_location_lists_vendors_scoped_to_location(): void
+    {
+        $this->withoutVite();
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        // Create a global vendor
+        $globalVendor = Vendor::create([
+            'name' => 'Global Vendor',
+            'is_global' => true,
+            'created_by_user_id' => $user->id,
+        ]);
+
+        // Create a local vendor for this location
+        $localVendor = Vendor::create([
+            'name' => 'Local Vendor',
+            'is_global' => false,
+            'location_id' => $location->id,
+            'created_by_user_id' => $user->id,
+        ]);
+
+        // Create a local vendor for a different location (should NOT appear)
+        $otherLocation = Location::factory()->create();
+        Vendor::create([
+            'name' => 'Other Location Vendor',
+            'is_global' => false,
+            'location_id' => $otherLocation->id,
+            'created_by_user_id' => $user->id,
+        ]);
+
+        $response = $this->actingAs($user)->get(route('locations.vendors.index', $location));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Vendors/Index')
+            ->has('vendors', 2)
+            ->where('location.id', $location->id)
+        );
+    }
+
+    public function test_for_location_requires_location_membership(): void
+    {
+        $user = User::factory()->create(['is_admin' => false]);
+        $location = Location::factory()->create();
+        // User is NOT a member of the location
+
+        $response = $this->actingAs($user)->get(route('locations.vendors.index', $location));
+
+        $response->assertForbidden();
+    }
+
+    public function test_create_renders_vendor_creation_form(): void
+    {
+        $this->withoutVite();
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->get(route('vendors.create'));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Vendors/Create')
+            ->where('location', null)
+        );
+    }
+
+    public function test_create_with_location_context(): void
+    {
+        $this->withoutVite();
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'inventory_manager');
+
+        $response = $this->actingAs($user)->get(route('vendors.create', ['location_id' => $location->id]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Vendors/Create')
+            ->where('location.id', $location->id)
+        );
+    }
+
+    public function test_create_with_location_context_requires_authorization(): void
+    {
+        $user = User::factory()->create(['is_admin' => false]);
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $response = $this->actingAs($user)->get(route('vendors.create', ['location_id' => $location->id]));
+
+        $response->assertForbidden();
+    }
 }
