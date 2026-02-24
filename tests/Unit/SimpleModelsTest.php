@@ -30,13 +30,8 @@ class SimpleModelsTest extends TestCase
 
     public function test_location_vendor_note_location_relationship(): void
     {
-        $user = User::factory()->create();
         $location = Location::factory()->create();
-        $vendor = Vendor::create([
-            'name' => 'Test Vendor',
-            'is_global' => false,
-            'created_by_user_id' => $user->id,
-        ]);
+        $vendor = Vendor::factory()->create();
 
         $note = LocationVendorNote::create([
             'location_id' => $location->id,
@@ -50,13 +45,8 @@ class SimpleModelsTest extends TestCase
 
     public function test_location_vendor_note_vendor_relationship(): void
     {
-        $user = User::factory()->create();
         $location = Location::factory()->create();
-        $vendor = Vendor::create([
-            'name' => 'Test Vendor',
-            'is_global' => false,
-            'created_by_user_id' => $user->id,
-        ]);
+        $vendor = Vendor::factory()->create();
 
         $note = LocationVendorNote::create([
             'location_id' => $location->id,
