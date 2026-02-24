@@ -14,6 +14,8 @@ use App\Models\TransferItem;
 use App\Models\User;
 use App\Models\Vendor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class ItemTest extends TestCase
@@ -3257,5 +3259,166 @@ class ItemTest extends TestCase
             ->component('Locations/Items/Show')
             ->where('onOrderQuantity', 23) // 15 from PO + 8 from transfer
         );
+    }
+
+    // ──────────────────────────────────────────────────
+    // Export CSV
+    // ──────────────────────────────────────────────────
+
+    public function test_export_returns_csv_with_correct_headers(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        Item::factory()->create(['location_id' => $location->id, 'name' => 'Test Item']);
+
+        $response = $this->actingAs($user)
+            ->get(route('locations.items.export', $location));
+
+        $response->assertOk();
+        $response->assertHeader('Content-Type', 'text/csv; charset=UTF-8');
+        $response->assertDownload();
+
+        $csv = $response->streamedContent();
+        $lines = array_filter(explode("\n", trim($csv)));
+        $headers = str_getcsv($lines[0]);
+
+        $this->assertContains('name', $headers);
+        $this->assertContains('sku', $headers);
+        $this->assertContains('price', $headers);
+        $this->assertContains('cost', $headers);
+        $this->assertContains('quantity_on_hand', $headers);
+        $this->assertContains('restock_threshold', $headers);
+        $this->assertContains('consumable', $headers);
+        $this->assertContains('notes', $headers);
+    }
+
+    public function test_export_includes_all_location_items(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $item1 = Item::factory()->create(['location_id' => $location->id, 'name' => 'Alpha Item']);
+        $item2 = Item::factory()->create(['location_id' => $location->id, 'name' => 'Beta Item']);
+        $item3 = Item::factory()->create(['location_id' => $location->id, 'name' => 'Gamma Item']);
+
+        // Item at another location should NOT appear
+        $otherLocation = Location::factory()->create();
+        Item::factory()->create(['location_id' => $otherLocation->id, 'name' => 'Other Item']);
+
+        $response = $this->actingAs($user)
+            ->get(route('locations.items.export', $location));
+
+        $response->assertOk();
+
+        $csv = $response->streamedContent();
+        $this->assertStringContainsString('Alpha Item', $csv);
+        $this->assertStringContainsString('Beta Item', $csv);
+        $this->assertStringContainsString('Gamma Item', $csv);
+        $this->assertStringNotContainsString('Other Item', $csv);
+
+        // Verify row count: header + 3 data rows
+        $lines = array_filter(explode("\n", trim($csv)));
+        $this->assertCount(4, $lines);
+    }
+
+    public function test_export_requires_location_membership(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        // User is NOT added to the location
+
+        $response = $this->actingAs($user)
+            ->get(route('locations.items.export', $location));
+
+        $response->assertForbidden();
+    }
+
+    // ──────────────────────────────────────────────────
+    // Upload Photo
+    // ──────────────────────────────────────────────────
+
+    public function test_upload_photo_stores_file_and_associates_with_item(): void
+    {
+        Storage::fake('public');
+
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+        $item = Item::factory()->create(['location_id' => $location->id]);
+
+        $photo = UploadedFile::fake()->image('photo.jpg', 200, 200);
+
+        $response = $this->actingAs($user)
+            ->post(route('locations.items.upload-photo', [$location, $item]), [
+                'photo' => $photo,
+            ]);
+
+        $response->assertRedirect(route('locations.items.show', [$location, $item]));
+        $response->assertSessionHas('success', 'Photo uploaded successfully.');
+
+        $item->refresh();
+        $this->assertNotNull($item->photo_path);
+        Storage::disk('public')->assertExists($item->photo_path);
+    }
+
+    public function test_upload_photo_validates_file_type(): void
+    {
+        Storage::fake('public');
+
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+        $item = Item::factory()->create(['location_id' => $location->id]);
+
+        $file = UploadedFile::fake()->create('document.pdf', 100, 'application/pdf');
+
+        $response = $this->actingAs($user)
+            ->post(route('locations.items.upload-photo', [$location, $item]), [
+                'photo' => $file,
+            ]);
+
+        $response->assertSessionHasErrors('photo');
+    }
+
+    public function test_upload_photo_validates_file_size(): void
+    {
+        Storage::fake('public');
+
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+        $item = Item::factory()->create(['location_id' => $location->id]);
+
+        // Create a file larger than 5MB (5120 KB)
+        $file = UploadedFile::fake()->image('large-photo.jpg')->size(6000);
+
+        $response = $this->actingAs($user)
+            ->post(route('locations.items.upload-photo', [$location, $item]), [
+                'photo' => $file,
+            ]);
+
+        $response->assertSessionHasErrors('photo');
+    }
+
+    public function test_upload_photo_requires_authorization(): void
+    {
+        Storage::fake('public');
+
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        // User is NOT added to the location
+        $item = Item::factory()->create(['location_id' => $location->id]);
+
+        $photo = UploadedFile::fake()->image('photo.jpg', 200, 200);
+
+        $response = $this->actingAs($user)
+            ->post(route('locations.items.upload-photo', [$location, $item]), [
+                'photo' => $photo,
+            ]);
+
+        $response->assertForbidden();
     }
 }
