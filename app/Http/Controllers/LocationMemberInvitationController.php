@@ -56,7 +56,7 @@ class LocationMemberInvitationController extends Controller
             'invited_by_user_id' => $request->user()->id,
             'user_id' => $existingUser?->id,
             'role' => $validated['role'],
-            'custom_message' => $validated['custom_message'],
+            'custom_message' => $validated['custom_message'] ?? null,
             'expires_at' => now()->addDays(7),
         ]);
 
