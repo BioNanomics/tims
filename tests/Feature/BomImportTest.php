@@ -449,4 +449,98 @@ class BomImportTest extends TestCase
 
         $response->assertSessionHasErrors('items.0.vendor_id');
     }
+
+    // ========== File Format & Edge Case Tests ==========
+
+    public function test_import_bom_validates_file_format(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $pdf = UploadedFile::fake()->create('test.pdf', 100, 'application/pdf');
+
+        $response = $this->actingAs($user)
+            ->post(route('locations.shopping-list.import-bom', $location), [
+                'file' => $pdf,
+                'items' => [
+                    [
+                        'item_name' => 'Test Widget',
+                        'quantity' => 5,
+                        'bom_sku' => 'SKU-001',
+                    ],
+                ],
+            ]);
+
+        $response->assertSessionHasErrors('file');
+    }
+
+    public function test_import_bom_handles_empty_items(): void
+    {
+        Storage::fake('local');
+
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $csv = UploadedFile::fake()->createWithContent('test.csv',
+            "Part Number,Quantity,Description\nSKU-001,5,Test Widget"
+        );
+
+        $response = $this->actingAs($user)
+            ->post(route('locations.shopping-list.import-bom', $location), [
+                'file' => $csv,
+                'items' => [],
+            ]);
+
+        $response->assertSessionHasErrors('items');
+    }
+
+    public function test_import_bom_rejects_items_missing_required_fields(): void
+    {
+        Storage::fake('local');
+
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $csv = UploadedFile::fake()->createWithContent('test.csv',
+            "Part Number,Quantity,Description\nSKU-001,5,Test Widget"
+        );
+
+        $response = $this->actingAs($user)
+            ->post(route('locations.shopping-list.import-bom', $location), [
+                'file' => $csv,
+                'items' => [
+                    [
+                        'quantity' => 5,
+                        'bom_sku' => 'SKU-001',
+                    ],
+                ],
+            ]);
+
+        $response->assertSessionHasErrors('items.0.item_name');
+    }
+
+    public function test_guest_cannot_import_bom(): void
+    {
+        $location = Location::factory()->create();
+
+        $csv = UploadedFile::fake()->createWithContent('test.csv',
+            "Part Number,Quantity,Description\nSKU-001,5,Test Widget"
+        );
+
+        $response = $this->post(route('locations.shopping-list.import-bom', $location), [
+            'file' => $csv,
+            'items' => [
+                [
+                    'item_name' => 'Test Widget',
+                    'quantity' => 5,
+                    'bom_sku' => 'SKU-001',
+                ],
+            ],
+        ]);
+
+        $response->assertRedirect(route('login'));
+    }
 }
