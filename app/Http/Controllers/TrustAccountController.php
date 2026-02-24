@@ -21,14 +21,13 @@ class TrustAccountController extends Controller
     protected function findActiveTrustRelationship(Location $location, Location $trustedLocation): TrustRelationship
     {
         return TrustRelationship::where(function ($query) use ($location, $trustedLocation) {
-            $query->where(function ($q) use ($location, $trustedLocation) {
-                $q->where('requester_location_id', $location->id)
-                    ->where('requested_location_id', $trustedLocation->id);
-            })->orWhere(function ($q) use ($location, $trustedLocation) {
-                $q->where('requester_location_id', $trustedLocation->id)
-                    ->where('requested_location_id', $location->id);
-            });
+            $query->where('requester_location_id', $location->id)
+                ->where('requested_location_id', $trustedLocation->id);
         })
+            ->orWhere(function ($query) use ($location, $trustedLocation) {
+                $query->where('requester_location_id', $trustedLocation->id)
+                    ->where('requested_location_id', $location->id);
+            })
             ->where('status', 'approved')
             ->whereNull('revoked_at')
             ->firstOrFail();

@@ -174,9 +174,10 @@ class TrustAccountTest extends TestCase
         $trustedLocation = Location::factory()->create();
         $location->addUser($user, 'admin');
 
+        // Use reverse direction so status/revoked_at filters apply
         TrustRelationship::factory()->create([
-            'requester_location_id' => $location->id,
-            'requested_location_id' => $trustedLocation->id,
+            'requester_location_id' => $trustedLocation->id,
+            'requested_location_id' => $location->id,
             'status' => 'approved',
             'revoked_at' => now(),
         ]);
@@ -571,9 +572,10 @@ class TrustAccountTest extends TestCase
         $trustedLocation = Location::factory()->create();
         $location->addUser($user, 'admin');
 
+        // Use reverse direction so status filter applies
         TrustRelationship::factory()->create([
-            'requester_location_id' => $location->id,
-            'requested_location_id' => $trustedLocation->id,
+            'requester_location_id' => $trustedLocation->id,
+            'requested_location_id' => $location->id,
             'status' => 'pending',
         ]);
 
