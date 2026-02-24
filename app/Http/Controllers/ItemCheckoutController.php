@@ -32,83 +32,12 @@ class ItemCheckoutController extends Controller
 
         // Search across item fields, borrower name, location name, and notes
         if ($request->filled('search')) {
-            $search = $request->input('search');
-
-            // Split search query into words and expand synonyms
-            $searchWords = SearchSynonymService::normalizeAndExpandQuery($search);
-
-            // Get space-removed version for space-insensitive matching
-            $spaceRemovedQuery = SearchSynonymService::getSpaceRemovedQuery($search);
-
-            if (!empty($searchWords) || !empty($spaceRemovedQuery)) {
-                $query->where(function ($q) use ($searchWords, $spaceRemovedQuery) {
-                    // Word-by-word matching with synonym expansion (existing behavior)
-                    if (!empty($searchWords)) {
-                        $q->where(function ($wordQ) use ($searchWords) {
-                            // For each word (or synonym group), it must appear in at least one of the searchable fields
-                            // Note: We use LOWER() for case-insensitive matching across all databases
-                            foreach ($searchWords as $wordOrSynonyms) {
-                                $wordQ->where(function ($subQ) use ($wordOrSynonyms) {
-                                    // Handle both single words and synonym arrays
-                                    $words = is_array($wordOrSynonyms) ? $wordOrSynonyms : [$wordOrSynonyms];
-
-                                    // At least one synonym must match (OR logic within synonym group)
-                                    foreach ($words as $word) {
-                                        $subQ->orWhere(function ($innerQ) use ($word) {
-                                            // Search in item fields
-                                            $innerQ->whereHas('item', function ($itemQuery) use ($word) {
-                                                $itemQuery->whereRaw('LOWER(name) LIKE ?', ["%{$word}%"])
-                                                    ->orWhereRaw('LOWER(sku) LIKE ?', ["%{$word}%"])
-                                                    ->orWhereHas('vendors', function ($vq) use ($word) {
-                                                        $vq->whereRaw('LOWER(item_vendor.vendor_sku) LIKE ?', ["%{$word}%"])
-                                                           ->orWhereRaw('LOWER(item_vendor.item_number) LIKE ?', ["%{$word}%"]);
-                                                    });
-                                            })
-                                            // Search in borrower name
-                                            ->orWhereHas('user', function ($userQuery) use ($word) {
-                                                $userQuery->whereRaw('LOWER(name) LIKE ?', ["%{$word}%"]);
-                                            })
-                                            // Search in borrowing location name
-                                            ->orWhereHas('borrowingLocation', function ($locQuery) use ($word) {
-                                                $locQuery->whereRaw('LOWER(name) LIKE ?', ["%{$word}%"]);
-                                            })
-                                            // Search in checkout notes
-                                            ->orWhereRaw('LOWER(notes) LIKE ?', ["%{$word}%"]);
-                                        });
-                                    }
-                                });
-                            }
-                        });
-                    }
-
-                    // Space-insensitive matching (new behavior)
-                    // Matches queries like "48in" with database values like "48 inch pipe"
-                    if (!empty($spaceRemovedQuery)) {
-                        $q->orWhere(function ($spaceQ) use ($spaceRemovedQuery) {
-                            // Search in item fields
-                            $spaceQ->whereHas('item', function ($itemQuery) use ($spaceRemovedQuery) {
-                                $itemNameExpr = SearchSynonymService::getSpaceRemovedFieldExpression('name');
-                                $itemSkuExpr = SearchSynonymService::getSpaceRemovedFieldExpression('sku');
-
-                                $itemQuery->whereRaw("{$itemNameExpr} LIKE ?", ["%{$spaceRemovedQuery}%"])
-                                    ->orWhereRaw("{$itemSkuExpr} LIKE ?", ["%{$spaceRemovedQuery}%"]);
-                            })
-                            // Search in borrower name
-                            ->orWhereHas('user', function ($userQuery) use ($spaceRemovedQuery) {
-                                $userNameExpr = SearchSynonymService::getSpaceRemovedFieldExpression('name');
-                                $userQuery->whereRaw("{$userNameExpr} LIKE ?", ["%{$spaceRemovedQuery}%"]);
-                            })
-                            // Search in borrowing location name
-                            ->orWhereHas('borrowingLocation', function ($locQuery) use ($spaceRemovedQuery) {
-                                $locNameExpr = SearchSynonymService::getSpaceRemovedFieldExpression('name');
-                                $locQuery->whereRaw("{$locNameExpr} LIKE ?", ["%{$spaceRemovedQuery}%"]);
-                            })
-                            // Search in checkout notes
-                            ->orWhereRaw(SearchSynonymService::getSpaceRemovedFieldExpression('notes') . " LIKE ?", ["%{$spaceRemovedQuery}%"]);
-                        });
-                    }
-                });
-            }
+            SearchSynonymService::applySearch($query, $request->input('search'), ['notes'], [
+                'item' => ['name', 'sku'],
+                'item.vendors' => ['item_vendor.vendor_sku', 'item_vendor.item_number'],
+                'user' => ['name'],
+                'borrowingLocation' => ['name'],
+            ]);
         }
 
         if ($overdueOnly) {
