@@ -63,7 +63,7 @@ class TrustInvitationTest extends TestCase
         $memberLocation = Location::factory()->create(['name' => 'Member Location']);
         $memberLocation->addUser($user, 'member');
 
-        $inventoryManagerLocation = Location::factory()->create(['name' => 'IM Location']);
+        $inventoryManagerLocation = Location::factory()->create(['name' => 'Inventory Manager Location']);
         $inventoryManagerLocation->addUser($user, 'inventory_manager');
 
         $token = TrustRelationshipInvitationToken::factory()->create([
@@ -371,7 +371,7 @@ class TrustInvitationTest extends TestCase
         ]);
     }
 
-    public function test_request_blocked_for_self_trust(): void
+    public function test_request_blocked_with_self_trust_attempt(): void
     {
         Notification::fake();
 
