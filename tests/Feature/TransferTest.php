@@ -5408,7 +5408,7 @@ class TransferTest extends TestCase
         $response->assertSessionHasErrors(['error' => 'Transfer must be completed before return.']);
     }
 
-    public function test_return_loan_prevents_double_return(): void
+    public function test_return_loan_reduces_destination_quantity_on_return(): void
     {
         $user = User::factory()->create();
         $locationA = Location::factory()->create();
@@ -5429,7 +5429,7 @@ class TransferTest extends TestCase
             'consumable' => false,
         ]);
 
-        // Create a completed loan transfer with actual_return_at on the transfer_item
+        // Create a completed loan transfer
         $transfer = Transfer::create([
             'source_location_id' => $locationA->id,
             'destination_location_id' => $locationB->id,
@@ -5446,13 +5446,13 @@ class TransferTest extends TestCase
             'quantity' => 3,
             'transfer_type' => 'loan',
             'expected_return_at' => now()->addDays(7),
-            'actual_return_at' => now(), // Already returned at item level
         ]);
 
-        // First return succeeds
         $response = $this->actingAs($user)->post(route('locations.transfers.return', [$locationA, $transfer]));
 
-        // Verify checkout returns were processed and destination quantity reduced
+        $response->assertRedirect(route('locations.transfers.show', [$locationA, $transfer]));
+
+        // Destination quantity should be reduced by loan quantity
         $this->assertEquals(2, $destinationItem->fresh()->quantity_on_hand);
     }
 
