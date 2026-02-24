@@ -12,6 +12,23 @@ class LocationJoinTokenTest extends TestCase
 {
     use RefreshDatabase;
 
+    private function createToken(array $overrides = []): LocationJoinToken
+    {
+        $location = Location::factory()->create();
+        $user = User::factory()->create();
+
+        return LocationJoinToken::create(array_merge([
+            'location_id' => $location->id,
+            'token' => LocationJoinToken::generateToken(),
+            'created_by_user_id' => $user->id,
+            'expires_at' => now()->addDays(7),
+            'max_uses' => 10,
+            'uses_count' => 0,
+            'default_role' => 'member',
+            'is_active' => true,
+        ], $overrides));
+    }
+
     // ========== generateToken ==========
 
     public function test_generate_token_creates_64_char_hex_string(): void
@@ -35,37 +52,35 @@ class LocationJoinTokenTest extends TestCase
 
     public function test_is_valid_returns_true_for_active_non_expired_within_limit(): void
     {
-        $token = LocationJoinToken::factory()->create();
+        $token = $this->createToken();
 
         $this->assertTrue($token->isValid());
     }
 
     public function test_is_valid_returns_false_when_inactive(): void
     {
-        $token = LocationJoinToken::factory()->inactive()->create();
+        $token = $this->createToken(['is_active' => false]);
 
         $this->assertFalse($token->isValid());
     }
 
     public function test_is_valid_returns_false_when_expired(): void
     {
-        $token = LocationJoinToken::factory()->expired()->create();
+        $token = $this->createToken(['expires_at' => now()->subDay()]);
 
         $this->assertFalse($token->isValid());
     }
 
     public function test_is_valid_returns_false_when_max_uses_reached(): void
     {
-        $token = LocationJoinToken::factory()->fullyUsed()->create();
+        $token = $this->createToken(['max_uses' => 10, 'uses_count' => 10]);
 
         $this->assertFalse($token->isValid());
     }
 
     public function test_is_valid_returns_true_when_max_uses_is_null(): void
     {
-        $token = LocationJoinToken::factory()->unlimited()->create([
-            'uses_count' => 100,
-        ]);
+        $token = $this->createToken(['max_uses' => null, 'uses_count' => 100]);
 
         $this->assertTrue($token->isValid());
     }
@@ -74,7 +89,7 @@ class LocationJoinTokenTest extends TestCase
 
     public function test_increment_uses_increments_uses_count(): void
     {
-        $token = LocationJoinToken::factory()->create(['uses_count' => 0]);
+        $token = $this->createToken(['uses_count' => 0]);
 
         $token->incrementUses();
 
@@ -83,7 +98,7 @@ class LocationJoinTokenTest extends TestCase
 
     public function test_increment_uses_increments_from_existing_count(): void
     {
-        $token = LocationJoinToken::factory()->create(['uses_count' => 5]);
+        $token = $this->createToken(['uses_count' => 5]);
 
         $token->incrementUses();
 
@@ -94,7 +109,7 @@ class LocationJoinTokenTest extends TestCase
 
     public function test_deactivate_sets_is_active_to_false(): void
     {
-        $token = LocationJoinToken::factory()->create(['is_active' => true]);
+        $token = $this->createToken(['is_active' => true]);
 
         $token->deactivate();
 
@@ -105,10 +120,10 @@ class LocationJoinTokenTest extends TestCase
 
     public function test_scope_valid_returns_only_valid_tokens(): void
     {
-        $valid = LocationJoinToken::factory()->create();
-        $expired = LocationJoinToken::factory()->expired()->create();
-        $inactive = LocationJoinToken::factory()->inactive()->create();
-        $fullyUsed = LocationJoinToken::factory()->fullyUsed()->create();
+        $valid = $this->createToken();
+        $expired = $this->createToken(['expires_at' => now()->subDay()]);
+        $inactive = $this->createToken(['is_active' => false]);
+        $fullyUsed = $this->createToken(['max_uses' => 10, 'uses_count' => 10]);
 
         $validTokens = LocationJoinToken::valid()->get();
 
@@ -120,9 +135,7 @@ class LocationJoinTokenTest extends TestCase
 
     public function test_scope_valid_includes_unlimited_use_tokens(): void
     {
-        $unlimited = LocationJoinToken::factory()->unlimited()->create([
-            'uses_count' => 50,
-        ]);
+        $unlimited = $this->createToken(['max_uses' => null, 'uses_count' => 50]);
 
         $validTokens = LocationJoinToken::valid()->get();
 
@@ -131,7 +144,7 @@ class LocationJoinTokenTest extends TestCase
 
     public function test_scope_by_token_finds_by_token_string(): void
     {
-        $token = LocationJoinToken::factory()->create();
+        $token = $this->createToken();
 
         $found = LocationJoinToken::byToken($token->token)->first();
 
@@ -150,7 +163,7 @@ class LocationJoinTokenTest extends TestCase
 
     public function test_get_join_url_returns_full_url_with_token(): void
     {
-        $token = LocationJoinToken::factory()->create();
+        $token = $this->createToken();
 
         $url = $token->getJoinUrl();
 
@@ -162,7 +175,7 @@ class LocationJoinTokenTest extends TestCase
     public function test_location_relationship(): void
     {
         $location = Location::factory()->create();
-        $token = LocationJoinToken::factory()->create(['location_id' => $location->id]);
+        $token = $this->createToken(['location_id' => $location->id]);
 
         $this->assertEquals($location->id, $token->location->id);
     }
@@ -170,7 +183,7 @@ class LocationJoinTokenTest extends TestCase
     public function test_created_by_relationship(): void
     {
         $user = User::factory()->create();
-        $token = LocationJoinToken::factory()->create(['created_by_user_id' => $user->id]);
+        $token = $this->createToken(['created_by_user_id' => $user->id]);
 
         $this->assertEquals($user->id, $token->createdBy->id);
     }
