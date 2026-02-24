@@ -137,7 +137,7 @@ class VendorContactCrudTest extends TestCase
             'contact_email' => 'loc1@vendor.com',
         ]);
 
-        // Try to update via location2 — should be blocked (404)
+        // Try to update via location2 -- should be blocked (404)
         $response = $this->actingAs($user)->put(
             route('locations.vendors.contacts.update', [$location2, $vendor, $contact]),
             [
@@ -178,7 +178,7 @@ class VendorContactCrudTest extends TestCase
             'contact_email' => 'loc1@vendor.com',
         ]);
 
-        // Try to delete via location2 — should be blocked (404)
+        // Try to delete via location2 -- should be blocked (404)
         $response = $this->actingAs($user)->delete(
             route('locations.vendors.contacts.destroy', [$location2, $vendor, $contact])
         );
