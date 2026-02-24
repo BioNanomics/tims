@@ -26,6 +26,96 @@ class NotificationTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+    }
+
+    public function test_index_renders_notification_page_with_notifications()
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $item = Item::factory()->create(['location_id' => $location->id]);
+
+        // Create notifications
+        $user->notify(new LowStockNotification($item));
+        $user->notify(new LowStockNotification($item));
+
+        $response = $this->actingAs($user)->get('/notifications');
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Notifications/Index')
+            ->has('notifications.data', 2)
+        );
+    }
+
+    public function test_index_paginates_notifications()
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $item = Item::factory()->create(['location_id' => $location->id]);
+
+        // Create more than 20 notifications to trigger pagination
+        for ($i = 0; $i < 25; $i++) {
+            $user->notify(new LowStockNotification($item));
+        }
+
+        $response = $this->actingAs($user)->get('/notifications');
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Notifications/Index')
+            ->has('notifications.data', 20)
+            ->where('notifications.total', 25)
+        );
+    }
+
+    public function test_index_requires_authentication()
+    {
+        $response = $this->get('/notifications');
+
+        $response->assertRedirect('/login');
+    }
+
+    public function test_destroy_deletes_notification()
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $item = Item::factory()->create(['location_id' => $location->id]);
+
+        $user->notify(new LowStockNotification($item));
+
+        $notification = $user->notifications()->first();
+        $this->assertNotNull($notification);
+
+        $response = $this->actingAs($user)->delete("/notifications/{$notification->id}");
+
+        $response->assertRedirect();
+        $this->assertDatabaseMissing('notifications', ['id' => $notification->id]);
+    }
+
+    public function test_destroy_requires_notification_ownership()
+    {
+        $user = User::factory()->create();
+        $otherUser = User::factory()->create();
+        $location = Location::factory()->create();
+        $item = Item::factory()->create(['location_id' => $location->id]);
+
+        // Create notification for the other user
+        $otherUser->notify(new LowStockNotification($item));
+
+        $notification = $otherUser->notifications()->first();
+        $this->assertNotNull($notification);
+
+        // Try to delete another user's notification
+        $response = $this->actingAs($user)->delete("/notifications/{$notification->id}");
+
+        $response->assertNotFound();
+        $this->assertDatabaseHas('notifications', ['id' => $notification->id]);
+    }
+
     public function test_low_stock_notification_sent()
     {
         Notification::fake();
