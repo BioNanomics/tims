@@ -1787,6 +1787,70 @@ class PurchaseOrderTest extends TestCase
             'quantity_received' => 0,
         ]);
     }
+
+    // ========== Download Confirmation Tests ==========
+
+    public function test_download_confirmation_returns_pdf(): void
+    {
+        Storage::fake('local');
+
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'inventory_manager');
+
+        $filePath = 'purchase-orders/confirmation.pdf';
+        Storage::put($filePath, 'fake-pdf-content');
+
+        $purchaseOrder = PurchaseOrder::factory()->create([
+            'location_id' => $location->id,
+            'confirmation_file_path' => $filePath,
+        ]);
+
+        $response = $this->actingAs($user)
+            ->get(route('locations.purchase-orders.download-confirmation', [$location, $purchaseOrder]));
+
+        $response->assertOk();
+        $response->assertHeader('Content-Disposition', 'inline; filename="confirmation.pdf"');
+    }
+
+    public function test_download_confirmation_requires_authorization(): void
+    {
+        Storage::fake('local');
+
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        // User is NOT added to location
+
+        $filePath = 'purchase-orders/confirmation.pdf';
+        Storage::put($filePath, 'fake-pdf-content');
+
+        $purchaseOrder = PurchaseOrder::factory()->create([
+            'location_id' => $location->id,
+            'confirmation_file_path' => $filePath,
+        ]);
+
+        $response = $this->actingAs($user)
+            ->get(route('locations.purchase-orders.download-confirmation', [$location, $purchaseOrder]));
+
+        $response->assertForbidden();
+    }
+
+    public function test_download_confirmation_returns_404_when_no_file(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $purchaseOrder = PurchaseOrder::factory()->create([
+            'location_id' => $location->id,
+            'confirmation_file_path' => null,
+        ]);
+
+        $response = $this->actingAs($user)
+            ->get(route('locations.purchase-orders.download-confirmation', [$location, $purchaseOrder]));
+
+        $response->assertNotFound();
+    }
 }
 
 
