@@ -61,6 +61,7 @@ jobs:
         with:
           coverage_badge_path: output/coverage.svg
           push_badge: false
+          report: coverage.xml
 
       - name: Push coverage badge
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
