@@ -1483,4 +1483,159 @@ class TrustRelationshipTest extends TestCase
             ->where('pendingRequests.0.requester_location_id', $location3->id)
         );
     }
+
+    public function test_update_charge_setting_as_requested_side(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location2->addUser($user, 'admin');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+            'requester_charge_setting' => 'ask',
+            'requested_charge_setting' => 'ask',
+        ]);
+
+        $response = $this->actingAs($user)->patch(
+            route('locations.trust-accounts.update', [
+                'location' => $location2,
+                'trustedLocation' => $location1,
+            ]),
+            [
+                'charge_setting' => 'never',
+            ]
+        );
+
+        $response->assertRedirect();
+        $trustRelationship->refresh();
+        $this->assertEquals('never', $trustRelationship->requested_charge_setting);
+        // Requester side should remain unchanged
+        $this->assertEquals('ask', $trustRelationship->requester_charge_setting);
+    }
+
+    public function test_update_allow_inventory_browsing_as_requested_side(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location2->addUser($user, 'admin');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+            'requester_allow_inventory_browsing' => false,
+            'requested_allow_inventory_browsing' => false,
+        ]);
+
+        $response = $this->actingAs($user)->patch(
+            route('locations.trust-accounts.update', [
+                'location' => $location2,
+                'trustedLocation' => $location1,
+            ]),
+            [
+                'allow_inventory_browsing' => true,
+            ]
+        );
+
+        $response->assertRedirect();
+        $trustRelationship->refresh();
+        $this->assertTrue($trustRelationship->requested_allow_inventory_browsing);
+        // Requester side should remain unchanged
+        $this->assertFalse($trustRelationship->requester_allow_inventory_browsing);
+    }
+
+    public function test_toggle_emergency_override_off(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location1->addUser($user, 'admin');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+            'emergency_override' => true,
+        ]);
+
+        $response = $this->actingAs($user)->patch(
+            route('locations.trust-accounts.update', [
+                'location' => $location1,
+                'trustedLocation' => $location2,
+            ]),
+            [
+                'emergency_override' => false,
+            ]
+        );
+
+        $response->assertRedirect();
+        $trustRelationship->refresh();
+        $this->assertFalse($trustRelationship->emergency_override);
+    }
+
+    public function test_member_cannot_update_trust_relationship_settings(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location1->addUser($user, 'member');
+
+        TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        $response = $this->actingAs($user)->patch(
+            route('locations.trust-accounts.update', [
+                'location' => $location1,
+                'trustedLocation' => $location2,
+            ]),
+            [
+                'charge_setting' => 'always',
+            ]
+        );
+
+        $response->assertForbidden();
+    }
+
+    public function test_inventory_manager_cannot_update_trust_relationship_settings(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location1->addUser($user, 'inventory_manager');
+
+        TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        $response = $this->actingAs($user)->patch(
+            route('locations.trust-accounts.update', [
+                'location' => $location1,
+                'trustedLocation' => $location2,
+            ]),
+            [
+                'charge_setting' => 'always',
+            ]
+        );
+
+        $response->assertForbidden();
+    }
 }
