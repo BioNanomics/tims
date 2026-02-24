@@ -27,16 +27,8 @@ class TrustBalanceAdjustmentRequestController extends Controller
         ]);
 
         // Find the trust relationship
-        $trustRelationship = TrustRelationship::where(function ($query) use ($location, $trustedLocation) {
-            $query->where('requester_location_id', $location->id)
-                ->where('requested_location_id', $trustedLocation->id);
-        })
-            ->orWhere(function ($query) use ($location, $trustedLocation) {
-                $query->where('requester_location_id', $trustedLocation->id)
-                    ->where('requested_location_id', $location->id);
-            })
-            ->where('status', 'approved')
-            ->whereNull('revoked_at')
+        $trustRelationship = TrustRelationship::betweenLocations($location, $trustedLocation)
+            ->active()
             ->firstOrFail();
 
         // Create the adjustment request
@@ -90,16 +82,8 @@ class TrustBalanceAdjustmentRequestController extends Controller
         ]);
 
         // Find the trust relationship
-        $trustRelationship = TrustRelationship::where(function ($query) use ($location, $trustedLocation) {
-            $query->where('requester_location_id', $location->id)
-                ->where('requested_location_id', $trustedLocation->id);
-        })
-            ->orWhere(function ($query) use ($location, $trustedLocation) {
-                $query->where('requester_location_id', $trustedLocation->id)
-                    ->where('requested_location_id', $location->id);
-            })
-            ->where('status', 'approved')
-            ->whereNull('revoked_at')
+        $trustRelationship = TrustRelationship::betweenLocations($location, $trustedLocation)
+            ->active()
             ->firstOrFail();
 
         // Create the adjustment request

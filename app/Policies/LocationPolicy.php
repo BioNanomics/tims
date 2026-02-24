@@ -329,27 +329,8 @@ class LocationPolicy
         }
 
         // Find trusted locations that have granted inventory browsing
-        // Case 1: User's location is the requester, partner granted browsing
-        $fromRequester = TrustRelationship::where('status', 'approved')
-            ->whereNull('revoked_at')
-            ->whereIn('requester_location_id', $userLocationIds)
-            ->where('requested_location_id', $targetLocation->id)
-            ->where('requested_allow_inventory_browsing', true)
-            ->exists();
-
-        if ($fromRequester) {
-            return true;
-        }
-
-        // Case 2: User's location is the requested, partner granted browsing
-        $fromRequested = TrustRelationship::where('status', 'approved')
-            ->whereNull('revoked_at')
-            ->whereIn('requested_location_id', $userLocationIds)
-            ->where('requester_location_id', $targetLocation->id)
-            ->where('requester_allow_inventory_browsing', true)
-            ->exists();
-
-        return $fromRequested;
+        return TrustRelationship::locationIdsBrowsableBy($userLocationIds)
+            ->contains($targetLocation->id);
     }
 
     /**

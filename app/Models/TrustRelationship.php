@@ -101,6 +101,40 @@ class TrustRelationship extends Model
         return $query->where('status', 'approved')->whereNull('revoked_at');
     }
 
+    public function scopeBetweenLocations(Builder $query, $locationA, $locationB): Builder
+    {
+        $locationAId = $locationA instanceof Location ? $locationA->id : $locationA;
+        $locationBId = $locationB instanceof Location ? $locationB->id : $locationB;
+
+        return $query->where(function ($q) use ($locationAId, $locationBId) {
+            $q->where(function ($inner) use ($locationAId, $locationBId) {
+                $inner->where('requester_location_id', $locationAId)
+                      ->where('requested_location_id', $locationBId);
+            })->orWhere(function ($inner) use ($locationAId, $locationBId) {
+                $inner->where('requester_location_id', $locationBId)
+                      ->where('requested_location_id', $locationAId);
+            });
+        });
+    }
+
+    /**
+     * Get location IDs whose inventory can be browsed by the given user location IDs.
+     */
+    public static function locationIdsBrowsableBy($userLocationIds): \Illuminate\Support\Collection
+    {
+        $fromRequester = static::active()
+            ->whereIn('requester_location_id', $userLocationIds)
+            ->where('requested_allow_inventory_browsing', true)
+            ->pluck('requested_location_id');
+
+        $fromRequested = static::active()
+            ->whereIn('requested_location_id', $userLocationIds)
+            ->where('requester_allow_inventory_browsing', true)
+            ->pluck('requester_location_id');
+
+        return $fromRequester->merge($fromRequested)->unique();
+    }
+
     // Methods
     /**
      * Approve the trust relationship with optional settings from the approver.

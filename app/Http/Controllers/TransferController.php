@@ -530,13 +530,8 @@ class TransferController extends Controller
         Gate::authorize('manageInventory', $location);
 
         // Verify trust relationship exists between these locations
-        $hasTrust = \App\Models\TrustRelationship::where(function ($q) use ($location, $sourceLocation) {
-            $q->where('requester_location_id', $location->id)
-              ->where('requested_location_id', $sourceLocation->id);
-        })->orWhere(function ($q) use ($location, $sourceLocation) {
-            $q->where('requester_location_id', $sourceLocation->id)
-              ->where('requested_location_id', $location->id);
-        })->where('status', 'approved')->whereNull('revoked_at')->exists();
+        $hasTrust = \App\Models\TrustRelationship::betweenLocations($location, $sourceLocation)
+            ->active()->exists();
 
         if (!$hasTrust) {
             return response()->json(['error' => 'No trust relationship with this location.'], 403);
@@ -904,13 +899,8 @@ class TransferController extends Controller
                 }
 
                 // Verify trust relationship exists
-                $hasTrust = \App\Models\TrustRelationship::where(function ($q) use ($sourceLocationId, $destinationLocationId) {
-                    $q->where('requester_location_id', $sourceLocationId)
-                      ->where('requested_location_id', $destinationLocationId);
-                })->orWhere(function ($q) use ($sourceLocationId, $destinationLocationId) {
-                    $q->where('requester_location_id', $destinationLocationId)
-                      ->where('requested_location_id', $sourceLocationId);
-                })->where('status', 'approved')->whereNull('revoked_at')->exists();
+                $hasTrust = \App\Models\TrustRelationship::betweenLocations($sourceLocationId, $destinationLocationId)
+                    ->active()->exists();
 
                 if (!$hasTrust) {
                     DB::rollBack();
@@ -1374,13 +1364,8 @@ class TransferController extends Controller
 
         $trustAccountBalance = null;
         if ($otherLocationId) {
-            $trustRelationship = \App\Models\TrustRelationship::where(function ($q) use ($location, $otherLocationId) {
-                $q->where('requester_location_id', $location->id)
-                  ->where('requested_location_id', $otherLocationId);
-            })->orWhere(function ($q) use ($location, $otherLocationId) {
-                $q->where('requester_location_id', $otherLocationId)
-                  ->where('requested_location_id', $location->id);
-            })->where('status', 'approved')->whereNull('revoked_at')->first();
+            $trustRelationship = \App\Models\TrustRelationship::betweenLocations($location->id, $otherLocationId)
+                ->active()->first();
 
             if ($trustRelationship) {
                 $trustAccountBalance = $trustRelationship->getBalanceForLocation($location->id);
@@ -1481,13 +1466,8 @@ class TransferController extends Controller
         // Get sender's charge setting for trusted transfers
         $senderChargeSetting = null;
         if ($transfer->is_trusted_transfer && $transfer->source_location_id && $transfer->destination_location_id) {
-            $trustRelationship = \App\Models\TrustRelationship::where(function ($q) use ($transfer) {
-                $q->where('requester_location_id', $transfer->source_location_id)
-                  ->where('requested_location_id', $transfer->destination_location_id);
-            })->orWhere(function ($q) use ($transfer) {
-                $q->where('requester_location_id', $transfer->destination_location_id)
-                  ->where('requested_location_id', $transfer->source_location_id);
-            })->where('status', 'approved')->whereNull('revoked_at')->first();
+            $trustRelationship = \App\Models\TrustRelationship::betweenLocations($transfer->source_location_id, $transfer->destination_location_id)
+                ->active()->first();
 
             if ($trustRelationship) {
                 $senderChargeSetting = $trustRelationship->getChargeSettingForSender($transfer->source_location_id);
@@ -1885,16 +1865,8 @@ class TransferController extends Controller
             $effectiveChargeAmount = $transfer->charge_amount ?? $transfer->getEffectiveChargeAmount();
 
             if ($effectiveChargeAmount > 0 || $totalTransferValue > 0) {
-                $trustRelationship = \App\Models\TrustRelationship::where(function ($query) use ($transfer) {
-                    $query->where('requester_location_id', $transfer->source_location_id)
-                        ->where('requested_location_id', $transfer->destination_location_id);
-                })
-                    ->orWhere(function ($query) use ($transfer) {
-                        $query->where('requester_location_id', $transfer->destination_location_id)
-                            ->where('requested_location_id', $transfer->source_location_id);
-                    })
-                    ->where('status', 'approved')
-                    ->whereNull('revoked_at')
+                $trustRelationship = \App\Models\TrustRelationship::betweenLocations($transfer->source_location_id, $transfer->destination_location_id)
+                    ->active()
                     ->first();
 
                 if ($trustRelationship) {
@@ -3081,16 +3053,8 @@ class TransferController extends Controller
 
                 if ($effectiveChargeAmount > 0 || $totalTransferValue > 0) {
                     // Update trust relationship balance
-                    $trustRelationship = \App\Models\TrustRelationship::where(function ($query) use ($transfer) {
-                        $query->where('requester_location_id', $transfer->source_location_id)
-                            ->where('requested_location_id', $transfer->destination_location_id);
-                    })
-                        ->orWhere(function ($query) use ($transfer) {
-                            $query->where('requester_location_id', $transfer->destination_location_id)
-                                ->where('requested_location_id', $transfer->source_location_id);
-                        })
-                        ->where('status', 'approved')
-                        ->whereNull('revoked_at')
+                    $trustRelationship = \App\Models\TrustRelationship::betweenLocations($transfer->source_location_id, $transfer->destination_location_id)
+                        ->active()
                         ->first();
 
                     if ($trustRelationship) {
