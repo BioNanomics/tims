@@ -119,6 +119,8 @@ class TrustRelationship extends Model
 
     /**
      * Get location IDs whose inventory can be browsed by the given user location IDs.
+     *
+     * @param \Illuminate\Support\Collection|array $userLocationIds
      */
     public static function locationIdsBrowsableBy($userLocationIds): \Illuminate\Support\Collection
     {
