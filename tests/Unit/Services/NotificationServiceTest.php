@@ -114,7 +114,6 @@ class NotificationServiceTest extends TestCase
                     && isset($context['error']);
             });
 
-        $callCount = 0;
         $failingNotification = new class extends Notification
         {
             public static int $callCount = 0;
