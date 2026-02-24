@@ -110,7 +110,7 @@ class NotificationErrorMonitor
             'recent_failures' => $recentFailures,
             'pending_jobs' => $pendingJobs,
             'oldest_pending_job_age' => $oldestPendingJob 
-                ? now()->diffInMinutes($oldestPendingJob->created_at) 
+                ? now()->diffInMinutes(\Carbon\Carbon::createFromTimestamp($oldestPendingJob->created_at), absolute: true) 
                 : 0,
             'checked_at' => now()->toIso8601String(),
         ];
