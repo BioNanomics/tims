@@ -819,5 +819,26 @@ class PurchaseOrderSubscriptionTest extends TestCase
             ->where('order.is_subscribed', false)
         );
     }
+
+    public function test_unsubscribe_nonexistent_subscription_handled_gracefully(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $purchaseOrder = PurchaseOrder::factory()->create([
+            'location_id' => $location->id,
+        ]);
+
+        // User is NOT subscribed, but tries to unsubscribe
+        $response = $this->actingAs($user)
+            ->delete(route('locations.purchase-orders.unsubscribe', [$location, $purchaseOrder]));
+
+        $response->assertRedirect(route('locations.purchase-orders.show', [$location, $purchaseOrder]));
+        $response->assertSessionHas('success', 'You have been unsubscribed from this purchase order.');
+
+        // Verify no subscriptions exist
+        $this->assertCount(0, $purchaseOrder->fresh()->subscribers);
+    }
 }
 
