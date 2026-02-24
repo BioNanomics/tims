@@ -1,0 +1,982 @@
+<?php
+
+namespace Tests\Unit\Services;
+
+use App\Models\Item;
+use App\Models\ItemHistory;
+use App\Models\Location;
+use App\Models\Transfer;
+use App\Models\TransferItem;
+use App\Models\TrustRelationship;
+use App\Models\User;
+use App\Services\TransferService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class TransferServiceTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected TransferService $service;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->service = new TransferService();
+    }
+
+    // ---------------------------------------------------------------
+    // findActiveTrustRelationship
+    // ---------------------------------------------------------------
+
+    public function test_find_active_trust_relationship_returns_approved_relationship(): void
+    {
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+
+        $trust = TrustRelationship::factory()->approved()->create([
+            'requester_location_id' => $locationA->id,
+            'requested_location_id' => $locationB->id,
+        ]);
+
+        $result = $this->service->findActiveTrustRelationship($locationA, $locationB);
+
+        $this->assertNotNull($result);
+        $this->assertEquals($trust->id, $result->id);
+    }
+
+    public function test_find_active_trust_relationship_returns_relationship_regardless_of_order(): void
+    {
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+
+        $trust = TrustRelationship::factory()->approved()->create([
+            'requester_location_id' => $locationA->id,
+            'requested_location_id' => $locationB->id,
+        ]);
+
+        // Pass locations in reverse order
+        $result = $this->service->findActiveTrustRelationship($locationB, $locationA);
+
+        $this->assertNotNull($result);
+        $this->assertEquals($trust->id, $result->id);
+    }
+
+    public function test_find_active_trust_relationship_returns_null_when_pending(): void
+    {
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+
+        TrustRelationship::factory()->create([
+            'requester_location_id' => $locationA->id,
+            'requested_location_id' => $locationB->id,
+            'status' => 'pending',
+        ]);
+
+        $result = $this->service->findActiveTrustRelationship($locationA, $locationB);
+
+        $this->assertNull($result);
+    }
+
+    public function test_find_active_trust_relationship_returns_null_when_revoked(): void
+    {
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+
+        TrustRelationship::factory()->revoked()->create([
+            'requester_location_id' => $locationA->id,
+            'requested_location_id' => $locationB->id,
+        ]);
+
+        $result = $this->service->findActiveTrustRelationship($locationA, $locationB);
+
+        $this->assertNull($result);
+    }
+
+    public function test_find_active_trust_relationship_returns_null_when_none_exists(): void
+    {
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+
+        $result = $this->service->findActiveTrustRelationship($locationA, $locationB);
+
+        $this->assertNull($result);
+    }
+
+    // ---------------------------------------------------------------
+    // canTransferTo
+    // ---------------------------------------------------------------
+
+    public function test_can_transfer_to_blocks_self_transfer(): void
+    {
+        $location = Location::factory()->create();
+
+        $result = $this->service->canTransferTo($location, $location, 'ad_hoc');
+
+        $this->assertFalse($result['allowed']);
+        $this->assertEquals('Cannot transfer items to the same location.', $result['reason']);
+    }
+
+    public function test_can_transfer_to_allows_ad_hoc_without_trust_relationship(): void
+    {
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+
+        $result = $this->service->canTransferTo($locationA, $locationB, 'ad_hoc');
+
+        $this->assertTrue($result['allowed']);
+        $this->assertNull($result['reason']);
+    }
+
+    public function test_can_transfer_to_requires_trust_relationship_for_trusted_type(): void
+    {
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+
+        $result = $this->service->canTransferTo($locationA, $locationB, 'trusted');
+
+        $this->assertFalse($result['allowed']);
+        $this->assertEquals('No active trust relationship exists with the destination location.', $result['reason']);
+    }
+
+    public function test_can_transfer_to_allows_trusted_with_active_relationship(): void
+    {
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+
+        TrustRelationship::factory()->approved()->create([
+            'requester_location_id' => $locationA->id,
+            'requested_location_id' => $locationB->id,
+        ]);
+
+        $result = $this->service->canTransferTo($locationA, $locationB, 'trusted');
+
+        $this->assertTrue($result['allowed']);
+        $this->assertNull($result['reason']);
+    }
+
+    public function test_can_transfer_to_blocks_trusted_with_revoked_relationship(): void
+    {
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+
+        TrustRelationship::factory()->revoked()->create([
+            'requester_location_id' => $locationA->id,
+            'requested_location_id' => $locationB->id,
+        ]);
+
+        $result = $this->service->canTransferTo($locationA, $locationB, 'trusted');
+
+        $this->assertFalse($result['allowed']);
+        $this->assertEquals('No active trust relationship exists with the destination location.', $result['reason']);
+    }
+
+    public function test_can_transfer_to_allows_loan_without_trust_relationship(): void
+    {
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+
+        $result = $this->service->canTransferTo($locationA, $locationB, 'loan');
+
+        $this->assertTrue($result['allowed']);
+        $this->assertNull($result['reason']);
+    }
+
+    // ---------------------------------------------------------------
+    // calculateTransferValue
+    // ---------------------------------------------------------------
+
+    public function test_calculate_transfer_value_with_single_item(): void
+    {
+        $location = Location::factory()->create();
+
+        $sourceItem = Item::factory()->create([
+            'location_id' => $location->id,
+            'price' => 25.50,
+            'quantity_on_hand' => 100,
+        ]);
+
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $location->id,
+        ]);
+
+        TransferItem::factory()->create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem->id,
+            'quantity' => 4,
+            'quantity_approved' => null,
+        ]);
+
+        $transfer->load('transferItems.sourceItem');
+
+        $result = $this->service->calculateTransferValue($transfer);
+
+        $this->assertEquals(102.00, $result); // 4 * 25.50
+    }
+
+    public function test_calculate_transfer_value_with_multiple_items(): void
+    {
+        $location = Location::factory()->create();
+
+        $itemA = Item::factory()->create([
+            'location_id' => $location->id,
+            'price' => 10.00,
+            'quantity_on_hand' => 100,
+        ]);
+
+        $itemB = Item::factory()->create([
+            'location_id' => $location->id,
+            'price' => 5.50,
+            'quantity_on_hand' => 100,
+        ]);
+
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $location->id,
+        ]);
+
+        TransferItem::factory()->create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $itemA->id,
+            'quantity' => 3,
+            'quantity_approved' => null,
+        ]);
+
+        TransferItem::factory()->create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $itemB->id,
+            'quantity' => 2,
+            'quantity_approved' => null,
+        ]);
+
+        $transfer->load('transferItems.sourceItem');
+
+        $result = $this->service->calculateTransferValue($transfer);
+
+        $this->assertEquals(41.00, $result); // (3 * 10.00) + (2 * 5.50)
+    }
+
+    public function test_calculate_transfer_value_prefers_approved_quantity(): void
+    {
+        $location = Location::factory()->create();
+
+        $sourceItem = Item::factory()->create([
+            'location_id' => $location->id,
+            'price' => 20.00,
+            'quantity_on_hand' => 100,
+        ]);
+
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $location->id,
+        ]);
+
+        TransferItem::factory()->create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem->id,
+            'quantity' => 10,
+            'quantity_approved' => 5,
+        ]);
+
+        $transfer->load('transferItems.sourceItem');
+
+        $result = $this->service->calculateTransferValue($transfer);
+
+        $this->assertEquals(100.00, $result); // 5 * 20.00 (approved qty used)
+    }
+
+    public function test_calculate_transfer_value_handles_null_price(): void
+    {
+        $location = Location::factory()->create();
+
+        $sourceItem = Item::factory()->create([
+            'location_id' => $location->id,
+            'price' => null,
+            'quantity_on_hand' => 100,
+        ]);
+
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $location->id,
+        ]);
+
+        TransferItem::factory()->create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem->id,
+            'quantity' => 5,
+            'quantity_approved' => null,
+        ]);
+
+        $transfer->load('transferItems.sourceItem');
+
+        $result = $this->service->calculateTransferValue($transfer);
+
+        $this->assertEquals(0.0, $result);
+    }
+
+    public function test_calculate_transfer_value_handles_no_items(): void
+    {
+        $transfer = Transfer::factory()->create();
+        $transfer->load('transferItems.sourceItem');
+
+        $result = $this->service->calculateTransferValue($transfer);
+
+        $this->assertEquals(0.0, $result);
+    }
+
+    // ---------------------------------------------------------------
+    // validateTransferCompletion
+    // ---------------------------------------------------------------
+
+    public function test_validate_transfer_completion_passes_with_sufficient_inventory(): void
+    {
+        $location = Location::factory()->create();
+
+        $sourceItem = Item::factory()->create([
+            'location_id' => $location->id,
+            'quantity_on_hand' => 50,
+        ]);
+
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $location->id,
+        ]);
+
+        TransferItem::factory()->create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem->id,
+            'quantity' => 10,
+            'quantity_approved' => null,
+        ]);
+
+        $transfer->load('transferItems');
+
+        $result = $this->service->validateTransferCompletion($transfer);
+
+        $this->assertTrue($result['valid']);
+        $this->assertEmpty($result['errors']);
+    }
+
+    public function test_validate_transfer_completion_fails_with_insufficient_inventory(): void
+    {
+        $location = Location::factory()->create();
+
+        $sourceItem = Item::factory()->create([
+            'location_id' => $location->id,
+            'quantity_on_hand' => 3,
+        ]);
+
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $location->id,
+        ]);
+
+        TransferItem::factory()->create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem->id,
+            'quantity' => 10,
+            'quantity_approved' => null,
+        ]);
+
+        $transfer->load('transferItems');
+
+        $result = $this->service->validateTransferCompletion($transfer);
+
+        $this->assertFalse($result['valid']);
+        $this->assertNotEmpty($result['errors']);
+        $this->assertStringContainsString('Insufficient quantity', $result['errors'][0]);
+    }
+
+    public function test_validate_transfer_completion_uses_approved_quantity(): void
+    {
+        $location = Location::factory()->create();
+
+        $sourceItem = Item::factory()->create([
+            'location_id' => $location->id,
+            'quantity_on_hand' => 8,
+        ]);
+
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $location->id,
+        ]);
+
+        TransferItem::factory()->create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem->id,
+            'quantity' => 20,
+            'quantity_approved' => 5,
+        ]);
+
+        $transfer->load('transferItems');
+
+        $result = $this->service->validateTransferCompletion($transfer);
+
+        $this->assertTrue($result['valid']);
+        $this->assertEmpty($result['errors']);
+    }
+
+    public function test_validate_transfer_completion_handles_deleted_source_item(): void
+    {
+        $location = Location::factory()->create();
+
+        $sourceItem = Item::factory()->create([
+            'location_id' => $location->id,
+            'quantity_on_hand' => 50,
+        ]);
+
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $location->id,
+        ]);
+
+        TransferItem::factory()->create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem->id,
+            'quantity' => 5,
+        ]);
+
+        // Delete the source item to simulate it no longer existing
+        $sourceItemId = $sourceItem->id;
+        $sourceItem->delete();
+
+        $transfer->load('transferItems');
+
+        $result = $this->service->validateTransferCompletion($transfer);
+
+        $this->assertFalse($result['valid']);
+        $this->assertNotEmpty($result['errors']);
+        $this->assertStringContainsString("Source item #{$sourceItemId} no longer exists", $result['errors'][0]);
+    }
+
+    public function test_validate_transfer_completion_reports_multiple_errors(): void
+    {
+        $location = Location::factory()->create();
+
+        $itemA = Item::factory()->create([
+            'location_id' => $location->id,
+            'quantity_on_hand' => 1,
+        ]);
+
+        $itemB = Item::factory()->create([
+            'location_id' => $location->id,
+            'quantity_on_hand' => 2,
+        ]);
+
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $location->id,
+        ]);
+
+        TransferItem::factory()->create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $itemA->id,
+            'quantity' => 100,
+        ]);
+
+        TransferItem::factory()->create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $itemB->id,
+            'quantity' => 100,
+        ]);
+
+        $transfer->load('transferItems');
+
+        $result = $this->service->validateTransferCompletion($transfer);
+
+        $this->assertFalse($result['valid']);
+        $this->assertCount(2, $result['errors']);
+    }
+
+    // ---------------------------------------------------------------
+    // applyTrustCharge
+    // ---------------------------------------------------------------
+
+    public function test_apply_trust_charge_with_always_setting(): void
+    {
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $user = User::factory()->create();
+
+        $trust = TrustRelationship::factory()->approved()->create([
+            'requester_location_id' => $locationA->id,
+            'requested_location_id' => $locationB->id,
+            'requester_charge_setting' => 'always',
+            'balance' => 0,
+        ]);
+
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'charge_applied' => false,
+            'charge_amount' => null,
+        ]);
+
+        TransferItem::factory()->create([
+            'transfer_id' => $transfer->id,
+        ]);
+
+        $transfer->load(['sourceLocation', 'destinationLocation', 'transferItems']);
+
+        $result = $this->service->applyTrustCharge($transfer, $user, 50.00);
+
+        $this->assertTrue($result);
+
+        $transfer->refresh();
+        $this->assertTrue($transfer->charge_applied);
+        $this->assertEquals(50.00, $transfer->charge_amount);
+        $this->assertNotNull($transfer->trust_relationship_transaction_id);
+    }
+
+    public function test_apply_trust_charge_with_ask_setting_when_charge_applied_is_true(): void
+    {
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $user = User::factory()->create();
+
+        TrustRelationship::factory()->approved()->create([
+            'requester_location_id' => $locationA->id,
+            'requested_location_id' => $locationB->id,
+            'requester_charge_setting' => 'ask',
+            'balance' => 0,
+        ]);
+
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'charge_applied' => true,
+            'charge_amount' => null,
+        ]);
+
+        TransferItem::factory()->create([
+            'transfer_id' => $transfer->id,
+        ]);
+
+        $transfer->load(['sourceLocation', 'destinationLocation', 'transferItems']);
+
+        $result = $this->service->applyTrustCharge($transfer, $user, 30.00);
+
+        $this->assertTrue($result);
+
+        $transfer->refresh();
+        $this->assertTrue($transfer->charge_applied);
+    }
+
+    public function test_apply_trust_charge_with_ask_setting_when_charge_applied_is_false(): void
+    {
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $user = User::factory()->create();
+
+        TrustRelationship::factory()->approved()->create([
+            'requester_location_id' => $locationA->id,
+            'requested_location_id' => $locationB->id,
+            'requester_charge_setting' => 'ask',
+            'balance' => 0,
+        ]);
+
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'charge_applied' => false,
+            'charge_amount' => null,
+        ]);
+
+        $transfer->load(['sourceLocation', 'destinationLocation', 'transferItems']);
+
+        $result = $this->service->applyTrustCharge($transfer, $user, 30.00);
+
+        $this->assertFalse($result);
+
+        $transfer->refresh();
+        $this->assertNull($transfer->trust_relationship_transaction_id);
+    }
+
+    public function test_apply_trust_charge_with_never_setting(): void
+    {
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $user = User::factory()->create();
+
+        TrustRelationship::factory()->approved()->create([
+            'requester_location_id' => $locationA->id,
+            'requested_location_id' => $locationB->id,
+            'requester_charge_setting' => 'never',
+            'balance' => 0,
+        ]);
+
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'charge_applied' => true,
+            'charge_amount' => null,
+        ]);
+
+        $transfer->load(['sourceLocation', 'destinationLocation', 'transferItems']);
+
+        $result = $this->service->applyTrustCharge($transfer, $user, 50.00);
+
+        $this->assertFalse($result);
+    }
+
+    public function test_apply_trust_charge_returns_false_when_no_trust_relationship(): void
+    {
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $user = User::factory()->create();
+
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+        ]);
+
+        $transfer->load(['sourceLocation', 'destinationLocation', 'transferItems']);
+
+        $result = $this->service->applyTrustCharge($transfer, $user, 50.00);
+
+        $this->assertFalse($result);
+    }
+
+    public function test_apply_trust_charge_returns_false_for_zero_amount(): void
+    {
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $user = User::factory()->create();
+
+        TrustRelationship::factory()->approved()->create([
+            'requester_location_id' => $locationA->id,
+            'requested_location_id' => $locationB->id,
+            'requester_charge_setting' => 'always',
+        ]);
+
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+        ]);
+
+        $transfer->load(['sourceLocation', 'destinationLocation', 'transferItems']);
+
+        $result = $this->service->applyTrustCharge($transfer, $user, 0.00);
+
+        $this->assertFalse($result);
+    }
+
+    public function test_apply_trust_charge_returns_false_for_negative_amount(): void
+    {
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $user = User::factory()->create();
+
+        TrustRelationship::factory()->approved()->create([
+            'requester_location_id' => $locationA->id,
+            'requested_location_id' => $locationB->id,
+            'requester_charge_setting' => 'always',
+        ]);
+
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+        ]);
+
+        $transfer->load(['sourceLocation', 'destinationLocation', 'transferItems']);
+
+        $result = $this->service->applyTrustCharge($transfer, $user, -10.00);
+
+        $this->assertFalse($result);
+    }
+
+    public function test_apply_trust_charge_does_not_overwrite_existing_charge_amount(): void
+    {
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $user = User::factory()->create();
+
+        TrustRelationship::factory()->approved()->create([
+            'requester_location_id' => $locationA->id,
+            'requested_location_id' => $locationB->id,
+            'requester_charge_setting' => 'always',
+            'balance' => 0,
+        ]);
+
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'charge_applied' => false,
+            'charge_amount' => 75.00,
+        ]);
+
+        TransferItem::factory()->create([
+            'transfer_id' => $transfer->id,
+        ]);
+
+        $transfer->load(['sourceLocation', 'destinationLocation', 'transferItems']);
+
+        $result = $this->service->applyTrustCharge($transfer, $user, 50.00);
+
+        $this->assertTrue($result);
+
+        $transfer->refresh();
+        // charge_amount should remain 75.00 since it was already set
+        $this->assertEquals(75.00, $transfer->charge_amount);
+    }
+
+    // ---------------------------------------------------------------
+    // processInventoryAdjustment
+    // ---------------------------------------------------------------
+
+    public function test_process_inventory_adjustment_decrements_source_and_increments_destination(): void
+    {
+        $sourceLocation = Location::factory()->create();
+        $destinationLocation = Location::factory()->create();
+        $user = User::factory()->create();
+
+        $sourceItem = Item::factory()->create([
+            'location_id' => $sourceLocation->id,
+            'quantity_on_hand' => 100,
+        ]);
+
+        $destinationItem = Item::factory()->create([
+            'location_id' => $destinationLocation->id,
+            'quantity_on_hand' => 20,
+        ]);
+
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $sourceLocation->id,
+            'destination_location_id' => $destinationLocation->id,
+        ]);
+
+        TransferItem::factory()->create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem->id,
+            'destination_item_id' => $destinationItem->id,
+            'quantity' => 15,
+            'quantity_approved' => null,
+        ]);
+
+        $transfer->load('transferItems.sourceItem', 'transferItems.destinationItem');
+
+        $result = $this->service->processInventoryAdjustment($transfer, $user);
+
+        $this->assertEquals(1, $result['source_adjusted']);
+        $this->assertEquals(1, $result['destination_adjusted']);
+
+        $sourceItem->refresh();
+        $destinationItem->refresh();
+
+        $this->assertEquals(85, $sourceItem->quantity_on_hand);
+        $this->assertEquals(35, $destinationItem->quantity_on_hand);
+    }
+
+    public function test_process_inventory_adjustment_uses_approved_quantity(): void
+    {
+        $sourceLocation = Location::factory()->create();
+        $destinationLocation = Location::factory()->create();
+        $user = User::factory()->create();
+
+        $sourceItem = Item::factory()->create([
+            'location_id' => $sourceLocation->id,
+            'quantity_on_hand' => 100,
+        ]);
+
+        $destinationItem = Item::factory()->create([
+            'location_id' => $destinationLocation->id,
+            'quantity_on_hand' => 20,
+        ]);
+
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $sourceLocation->id,
+            'destination_location_id' => $destinationLocation->id,
+        ]);
+
+        TransferItem::factory()->create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem->id,
+            'destination_item_id' => $destinationItem->id,
+            'quantity' => 50,
+            'quantity_approved' => 10,
+        ]);
+
+        $transfer->load('transferItems.sourceItem', 'transferItems.destinationItem');
+
+        $result = $this->service->processInventoryAdjustment($transfer, $user);
+
+        $sourceItem->refresh();
+        $destinationItem->refresh();
+
+        // Should use approved quantity (10), not requested (50)
+        $this->assertEquals(90, $sourceItem->quantity_on_hand);
+        $this->assertEquals(30, $destinationItem->quantity_on_hand);
+    }
+
+    public function test_process_inventory_adjustment_handles_no_destination_item(): void
+    {
+        $sourceLocation = Location::factory()->create();
+        $user = User::factory()->create();
+
+        $sourceItem = Item::factory()->create([
+            'location_id' => $sourceLocation->id,
+            'quantity_on_hand' => 50,
+        ]);
+
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $sourceLocation->id,
+        ]);
+
+        TransferItem::factory()->create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem->id,
+            'destination_item_id' => null,
+            'quantity' => 5,
+        ]);
+
+        $transfer->load('transferItems.sourceItem', 'transferItems.destinationItem');
+
+        $result = $this->service->processInventoryAdjustment($transfer, $user);
+
+        $this->assertEquals(1, $result['source_adjusted']);
+        $this->assertEquals(0, $result['destination_adjusted']);
+
+        $sourceItem->refresh();
+        $this->assertEquals(45, $sourceItem->quantity_on_hand);
+    }
+
+    public function test_process_inventory_adjustment_handles_multiple_items(): void
+    {
+        $sourceLocation = Location::factory()->create();
+        $destinationLocation = Location::factory()->create();
+        $user = User::factory()->create();
+
+        $sourceItemA = Item::factory()->create([
+            'location_id' => $sourceLocation->id,
+            'quantity_on_hand' => 100,
+        ]);
+
+        $sourceItemB = Item::factory()->create([
+            'location_id' => $sourceLocation->id,
+            'quantity_on_hand' => 200,
+        ]);
+
+        $destItemA = Item::factory()->create([
+            'location_id' => $destinationLocation->id,
+            'quantity_on_hand' => 10,
+        ]);
+
+        $destItemB = Item::factory()->create([
+            'location_id' => $destinationLocation->id,
+            'quantity_on_hand' => 20,
+        ]);
+
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $sourceLocation->id,
+            'destination_location_id' => $destinationLocation->id,
+        ]);
+
+        TransferItem::factory()->create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItemA->id,
+            'destination_item_id' => $destItemA->id,
+            'quantity' => 25,
+        ]);
+
+        TransferItem::factory()->create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItemB->id,
+            'destination_item_id' => $destItemB->id,
+            'quantity' => 30,
+        ]);
+
+        $transfer->load('transferItems.sourceItem', 'transferItems.destinationItem');
+
+        $result = $this->service->processInventoryAdjustment($transfer, $user);
+
+        $this->assertEquals(2, $result['source_adjusted']);
+        $this->assertEquals(2, $result['destination_adjusted']);
+
+        $sourceItemA->refresh();
+        $sourceItemB->refresh();
+        $destItemA->refresh();
+        $destItemB->refresh();
+
+        $this->assertEquals(75, $sourceItemA->quantity_on_hand);
+        $this->assertEquals(170, $sourceItemB->quantity_on_hand);
+        $this->assertEquals(35, $destItemA->quantity_on_hand);
+        $this->assertEquals(50, $destItemB->quantity_on_hand);
+    }
+
+    // ---------------------------------------------------------------
+    // logTransferHistory
+    // ---------------------------------------------------------------
+
+    public function test_log_transfer_history_creates_history_entry(): void
+    {
+        $location = Location::factory()->create();
+        $user = User::factory()->create();
+
+        $sourceItem = Item::factory()->create([
+            'location_id' => $location->id,
+        ]);
+
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $location->id,
+        ]);
+
+        $transferItem = TransferItem::factory()->create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem->id,
+        ]);
+
+        $transferItem->load('sourceItem');
+
+        $this->service->logTransferHistory(
+            $transferItem,
+            'transfer_out',
+            $user,
+            'Transfer completed',
+            ['custom_key' => 'custom_value']
+        );
+
+        $this->assertDatabaseHas('item_history', [
+            'item_id' => $sourceItem->id,
+            'location_id' => $location->id,
+            'event_type' => 'transfer_out',
+            'user_id' => $user->id,
+            'notes' => 'Transfer completed',
+        ]);
+
+        $history = ItemHistory::where('item_id', $sourceItem->id)->first();
+        $metadata = $history->metadata;
+
+        $this->assertEquals($transfer->id, $metadata['transfer_id']);
+        $this->assertEquals($transferItem->id, $metadata['transfer_item_id']);
+        $this->assertEquals('custom_value', $metadata['custom_key']);
+    }
+
+    public function test_log_transfer_history_handles_missing_source_item(): void
+    {
+        $location = Location::factory()->create();
+        $user = User::factory()->create();
+
+        $sourceItem = Item::factory()->create([
+            'location_id' => $location->id,
+        ]);
+
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $location->id,
+        ]);
+
+        $transferItem = TransferItem::factory()->create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem->id,
+        ]);
+
+        // Delete the source item
+        $sourceItem->delete();
+
+        // Reload without the source item
+        $transferItem->load('sourceItem');
+
+        // Should not throw, just log a warning
+        $this->service->logTransferHistory(
+            $transferItem,
+            'transfer_out',
+            $user,
+            'Transfer completed'
+        );
+
+        $this->assertDatabaseMissing('item_history', [
+            'item_id' => $sourceItem->id,
+        ]);
+    }
+}
