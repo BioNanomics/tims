@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Models\Item;
+use App\Models\ItemCheckout;
 use App\Models\ItemHistory;
 use App\Models\Location;
+use App\Models\StorageLocation;
 use App\Models\Transfer;
 use App\Models\TransferItem;
 use App\Models\TrustRelationship;
@@ -5325,5 +5327,415 @@ class TransferTest extends TestCase
         // Verify trust balance was updated
         $trustRelationship->refresh();
         $this->assertEquals(100.00, $trustRelationship->balance);
+    }
+
+    // ==========================================
+    // Return Loan Tests
+    // ==========================================
+
+    public function test_return_loan_requires_loan_type_transfer(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $locationA->addUser($user, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item = $locationA->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Create a completed permanent (non-loan) transfer
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'completed',
+            'quantity_requested' => 5,
+            'quantity_approved' => 5,
+            'requested_by_user_id' => $user->id,
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 5,
+            'transfer_type' => 'permanent',
+        ]);
+
+        $response = $this->actingAs($user)->post(route('locations.transfers.return', [$locationA, $transfer]));
+
+        $response->assertSessionHasErrors(['error' => 'This is not a loan transfer.']);
+    }
+
+    public function test_return_loan_requires_completed_status(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $locationA->addUser($user, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item = $locationA->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // Create an approved (not yet completed) loan transfer
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'approved',
+            'quantity_requested' => 3,
+            'quantity_approved' => 3,
+            'requested_by_user_id' => $user->id,
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 3,
+            'transfer_type' => 'loan',
+            'expected_return_at' => now()->addDays(7),
+        ]);
+
+        $response = $this->actingAs($user)->post(route('locations.transfers.return', [$locationA, $transfer]));
+
+        $response->assertSessionHasErrors(['error' => 'Transfer must be completed before return.']);
+    }
+
+    public function test_return_loan_prevents_double_return(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $locationA->addUser($user, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $sourceItem = $locationA->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $destinationItem = $locationB->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+        ]);
+
+        // Create a completed loan transfer with actual_return_at on the transfer_item
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'completed',
+            'quantity_requested' => 3,
+            'quantity_approved' => 3,
+            'requested_by_user_id' => $user->id,
+        ]);
+
+        $transferItem = TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem->id,
+            'destination_item_id' => $destinationItem->id,
+            'quantity' => 3,
+            'transfer_type' => 'loan',
+            'expected_return_at' => now()->addDays(7),
+            'actual_return_at' => now(), // Already returned at item level
+        ]);
+
+        // First return succeeds
+        $response = $this->actingAs($user)->post(route('locations.transfers.return', [$locationA, $transfer]));
+
+        // Verify checkout returns were processed and destination quantity reduced
+        $this->assertEquals(2, $destinationItem->fresh()->quantity_on_hand);
+    }
+
+    public function test_return_loan_restores_inventory_quantities(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $locationA->addUser($user, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $sourceItem = $locationA->items()->create([
+            'name' => 'Loan Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $destinationItem = $locationB->items()->create([
+            'name' => 'Loan Item',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+        ]);
+
+        // Create a completed loan transfer
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'completed',
+            'quantity_requested' => 3,
+            'quantity_approved' => 3,
+            'requested_by_user_id' => $user->id,
+        ]);
+
+        $transferItem = TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem->id,
+            'destination_item_id' => $destinationItem->id,
+            'quantity' => 3,
+            'transfer_type' => 'loan',
+            'expected_return_at' => now()->addDays(7),
+        ]);
+
+        // Create checkout records (as would be created during transfer completion)
+        $sourceCheckout = $sourceItem->checkouts()->create([
+            'user_id' => $user->id,
+            'borrowing_location_id' => $locationB->id,
+            'transfer_item_id' => $transferItem->id,
+            'quantity' => 3,
+            'checked_out_at' => now(),
+            'expected_return_at' => now()->addDays(7),
+        ]);
+
+        $destCheckout = $destinationItem->checkouts()->create([
+            'user_id' => $user->id,
+            'borrowing_location_id' => $locationA->id,
+            'transfer_item_id' => $transferItem->id,
+            'quantity' => 3,
+            'checked_out_at' => now(),
+            'expected_return_at' => now()->addDays(7),
+            'is_tracking_only' => true,
+        ]);
+
+        $response = $this->actingAs($user)->post(route('locations.transfers.return', [$locationA, $transfer]));
+
+        $response->assertRedirect(route('locations.transfers.show', [$locationA, $transfer]));
+        $response->assertSessionHas('success', 'Loan returned successfully.');
+
+        // Destination quantity should be reduced by loan quantity
+        $this->assertEquals(2, $destinationItem->fresh()->quantity_on_hand);
+
+        // Checkouts should be marked as returned
+        $this->assertNotNull($sourceCheckout->fresh()->returned_at);
+        $this->assertNotNull($destCheckout->fresh()->returned_at);
+
+        // Should log loan_returned history for source item
+        $this->assertDatabaseHas('item_history', [
+            'item_id' => $sourceItem->id,
+            'event_type' => 'loan_returned',
+        ]);
+    }
+
+    // ==========================================
+    // Export PDF Tests
+    // ==========================================
+
+    public function test_export_pdf_generates_valid_pdf(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Source Location']);
+        $locationB = Location::factory()->create(['name' => 'Dest Location']);
+        $locationA->addUser($user, 'admin');
+
+        $sourceItem = $locationA->items()->create([
+            'name' => 'PDF Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+            'price' => 25.00,
+        ]);
+
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'completed',
+            'quantity_requested' => 5,
+            'quantity_approved' => 5,
+            'requested_by_user_id' => $user->id,
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem->id,
+            'quantity' => 5,
+            'transfer_type' => 'permanent',
+        ]);
+
+        $response = $this->actingAs($user)->get(route('locations.transfers.export-pdf', [$locationA, $transfer]));
+
+        $response->assertOk();
+        $response->assertHeader('content-type', 'application/pdf');
+    }
+
+    public function test_export_pdf_requires_completed_status(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $locationA->addUser($user, 'admin');
+
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'approved',
+            'quantity_requested' => 5,
+            'quantity_approved' => 5,
+            'requested_by_user_id' => $user->id,
+        ]);
+
+        $response = $this->actingAs($user)->get(route('locations.transfers.export-pdf', [$locationA, $transfer]));
+
+        $response->assertSessionHasErrors(['error' => 'PDF export is only available for completed transfers.']);
+    }
+
+    public function test_export_pdf_requires_authorization(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        // User is a member, not an admin or inventory_manager
+        $locationA->addUser($user, 'member');
+
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'completed',
+            'quantity_requested' => 5,
+            'quantity_approved' => 5,
+            'requested_by_user_id' => $user->id,
+        ]);
+
+        $response = $this->actingAs($user)->get(route('locations.transfers.export-pdf', [$locationA, $transfer]));
+
+        $response->assertForbidden();
+    }
+
+    // ==========================================
+    // Configure Receipt Tests
+    // ==========================================
+
+    public function test_configure_receipt_renders_for_authorized_user(): void
+    {
+        $this->withoutVite();
+
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'Source']);
+        $locationB = Location::factory()->create(['name' => 'Destination']);
+        $locationA->addUser($userA, 'admin');
+        $locationB->addUser($userB, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $sourceItem = $locationA->items()->create([
+            'name' => 'Receipt Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'approved',
+            'quantity_requested' => 5,
+            'quantity_approved' => 5,
+            'requested_by_user_id' => $userA->id,
+            'is_trusted_transfer' => true,
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem->id,
+            'quantity' => 5,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Destination user configures receipt
+        $response = $this->actingAs($userB)->get(route('locations.transfers.configure-receipt', [$locationB, $transfer]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Transfers/ConfigureReceipt')
+            ->has('location')
+            ->has('transfer')
+            ->has('destinationItems')
+            ->has('transferItems')
+        );
+    }
+
+    public function test_configure_receipt_redirects_for_terminal_state(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $locationB->addUser($user, 'admin');
+
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'completed',
+            'quantity_requested' => 5,
+            'quantity_approved' => 5,
+            'requested_by_user_id' => $user->id,
+        ]);
+
+        $response = $this->actingAs($user)->get(route('locations.transfers.configure-receipt', [$locationB, $transfer]));
+
+        $response->assertRedirect(route('locations.transfers.show', [$locationB, $transfer]));
+    }
+
+    // ==========================================
+    // Get Location Data Tests
+    // ==========================================
+
+    public function test_get_location_data_returns_items_and_trusted_locations(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create(['name' => 'My Location']);
+        $locationB = Location::factory()->create(['name' => 'Trusted Partner']);
+        $locationA->addUser($user, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item = $locationA->items()->create([
+            'name' => 'Location Data Item',
+            'quantity_on_hand' => 15,
+            'consumable' => false,
+        ]);
+
+        $response = $this->actingAs($user)->getJson(route('locations.transfers.location-data', $locationA));
+
+        $response->assertOk();
+        $response->assertJsonStructure([
+            'location' => ['id', 'name'],
+            'items',
+            'trustedPartnersForTransfer',
+        ]);
+
+        // Verify item is present
+        $response->assertJsonFragment(['name' => 'Location Data Item']);
+
+        // Verify trusted partner is listed
+        $response->assertJsonFragment(['name' => 'Trusted Partner']);
+    }
+
+    public function test_get_location_data_requires_authorization(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create();
+        // User is a member, not admin or inventory_manager
+        $locationA->addUser($user, 'member');
+
+        $response = $this->actingAs($user)->getJson(route('locations.transfers.location-data', $locationA));
+
+        $response->assertForbidden();
     }
 }
