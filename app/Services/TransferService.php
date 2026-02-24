@@ -28,14 +28,13 @@ class TransferService
     public function findActiveTrustRelationship(Location $location1, Location $location2): ?TrustRelationship
     {
         return TrustRelationship::where(function ($query) use ($location1, $location2) {
-            $query->where(function ($q) use ($location1, $location2) {
-                $q->where('requester_location_id', $location1->id)
-                    ->where('requested_location_id', $location2->id);
-            })->orWhere(function ($q) use ($location1, $location2) {
-                $q->where('requester_location_id', $location2->id)
-                    ->where('requested_location_id', $location1->id);
-            });
+            $query->where('requester_location_id', $location1->id)
+                ->where('requested_location_id', $location2->id);
         })
+            ->orWhere(function ($query) use ($location1, $location2) {
+                $query->where('requester_location_id', $location2->id)
+                    ->where('requested_location_id', $location1->id);
+            })
             ->where('status', 'approved')
             ->whereNull('revoked_at')
             ->first();
