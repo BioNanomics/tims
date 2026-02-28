@@ -30,7 +30,6 @@ use App\Http\Controllers\TrustedInventoryController;
 use App\Http\Controllers\VendorContactController;
 use App\Http\Controllers\VendorController;
 use App\Http\Controllers\Admin\GlobalVendorApprovalController;
-use App\Http\Controllers\Api\ProductScraperController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -63,10 +62,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // Global item search
     Route::get('/search/items', [GlobalItemSearchController::class, 'search'])->name('search.items');
-
-    // Product scraper endpoint with rate limiting (10 requests per minute)
-    Route::post('/api/scrape-product', [ProductScraperController::class, 'scrape'])
-        ->middleware('throttle:10,1');
 
     // Location routes
     Route::resource('locations', LocationController::class);
