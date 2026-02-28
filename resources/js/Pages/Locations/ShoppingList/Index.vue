@@ -12,6 +12,7 @@ import TextInput from '@/Components/TextInput.vue';
 import InputError from '@/Components/InputError.vue';
 import VendorSelectWithCreate from '@/Components/VendorSelectWithCreate.vue';
 import BomImportModal from '@/Components/BomImportModal.vue';
+import { formatDate } from '@/Utils/dateUtils';
 
 interface Location {
     id: number;
@@ -145,16 +146,8 @@ const selectAll = computed({
     }
 });
 
-// Format date to human-readable format
-const formatDate = (dateString: string | null): string => {
-    if (!dateString) return '-';
-    const date = new Date(dateString);
-    return date.toLocaleDateString('en-US', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric'
-    });
-};
+// Format date: use shared util with fallback for null
+const formatDateDisplay = (dateString: string | null) => formatDate(dateString, 'short', '-');
 
 // Check if date has passed
 const isOverdue = (dateString: string | null): boolean => {
@@ -585,7 +578,7 @@ const createOrderFromSelected = () => {
                                         </td>
                                         <td class="px-4 py-4 whitespace-nowrap text-sm">
                                             <span :class="{ 'text-red-600 font-semibold': isOverdue(item.needed_by) }">
-                                                {{ formatDate(item.needed_by) }}
+                                                {{ formatDateDisplay(item.needed_by) }}
                                             </span>
                                         </td>
                                         <td class="px-4 py-4 break-words text-sm">
@@ -681,7 +674,7 @@ const createOrderFromSelected = () => {
                                     <div>
                                         <span class="text-gray-500 text-xs">Needed By</span>
                                         <p :class="['font-medium', isOverdue(item.needed_by) ? 'text-red-600' : 'text-gray-900']">
-                                            {{ formatDate(item.needed_by) }}
+                                            {{ formatDateDisplay(item.needed_by) }}
                                         </p>
                                     </div>
                                     <div v-if="item.vendor || item.product_url">

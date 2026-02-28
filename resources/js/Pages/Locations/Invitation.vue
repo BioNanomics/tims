@@ -3,6 +3,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, router } from '@inertiajs/vue3';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
+import { formatDate } from '@/Utils/dateUtils';
 
 interface Invitation {
     id: number;
@@ -40,13 +41,7 @@ const decline = () => {
     router.visit(route('dashboard'));
 };
 
-const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('en-US', {
-        month: 'long',
-        day: 'numeric',
-        year: 'numeric',
-    });
-};
+const formatDateDisplay = (dateString: string) => formatDate(dateString, 'long');
 </script>
 
 <template>
@@ -92,7 +87,7 @@ const formatDate = (dateString: string) => {
                                 <span class="font-medium text-indigo-600">{{ roleLabels[invitation.role] }}</span>
                             </p>
                             <p class="mt-1 text-xs text-gray-400">
-                                This invitation expires on {{ formatDate(invitation.expires_at) }}
+                                This invitation expires on {{ formatDateDisplay(invitation.expires_at) }}
                             </p>
                         </div>
 

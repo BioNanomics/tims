@@ -9,6 +9,7 @@ import TextInput from '@/Components/TextInput.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import { ref, computed } from 'vue';
 import { formatPhoneForDisplay, formatPhoneForTel } from '@/Utils/phoneUtils';
+import { formatCurrency } from '@/Utils/currencyUtils';
 
 interface Location {
     id: number;
@@ -508,7 +509,7 @@ const hasVendorInformation = computed(() => {
                                                 {{ item.location.name }}
                                             </Link>
                                         </td>
-                                        <td class="hidden md:table-cell px-6 py-4 whitespace-nowrap text-sm text-gray-500">${{ Number(item.price).toFixed(2) }}</td>
+                                        <td class="hidden md:table-cell px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ formatCurrency(item.price) }}</td>
                                         <td class="hidden md:table-cell px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ item.quantity_on_hand }}</td>
                                     </tr>
                                 </tbody>

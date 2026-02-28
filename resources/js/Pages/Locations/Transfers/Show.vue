@@ -12,6 +12,9 @@ import InputError from '@/Components/InputError.vue';
 import Modal from '@/Components/Modal.vue';
 import SearchableSelect from '@/Components/SearchableSelect.vue';
 import QrcodeVue from 'qrcode.vue';
+import { formatDate, formatDateTime } from '@/Utils/dateUtils';
+import { formatCurrency } from '@/Utils/currencyUtils';
+import { getTransferStatusBadgeClass } from '@/Utils/statusColors';
 
 interface Location {
     id: number;
@@ -156,11 +159,6 @@ const props = defineProps<{
     pricingEnabled: boolean;
 }>();
 
-const formatCurrency = (amount: number | null) => {
-    if (amount === null) return 'N/A';
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
-};
-
 const capitalizeTransferType = (type: string) => {
     return type.charAt(0).toUpperCase() + type.slice(1);
 };
@@ -233,28 +231,8 @@ const transferImpactMessage = computed(() => {
     }
 });
 
-const formatDate = (dateString: string | null) => {
-    if (!dateString) return 'Not specified';
-    const date = new Date(dateString);
-    return new Intl.DateTimeFormat('en-US', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric'
-    }).format(date);
-};
-
-const formatDateTime = (dateString: string | null) => {
-    if (!dateString) return 'Not specified';
-    const date = new Date(dateString);
-    return new Intl.DateTimeFormat('en-US', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-        hour12: true
-    }).format(date);
-};
+const formatDateDisplay = (dateString: string | null) => formatDate(dateString, 'short', 'Not specified');
+const formatDateTimeDisplay = (dateString: string | null) => formatDateTime(dateString, 'Not specified');
 
 // needsReceiptConfig determines if the "Action Required: Configure Receipt Settings" section should be shown
 // This should only be true when:
@@ -751,17 +729,7 @@ const isJoinTokenExpired = () => {
     return new Date(props.transfer.join_token_expires_at) < new Date();
 };
 
-const getStatusColor = (status: string) => {
-    const colors: Record<string, string> = {
-        pending: 'bg-yellow-100 text-yellow-800',
-        approved: 'bg-blue-100 text-blue-800',
-        completed: 'bg-green-100 text-green-800',
-        rejected: 'bg-red-100 text-red-800',
-        cancelled: 'bg-gray-100 text-gray-800',
-        returned: 'bg-purple-100 text-purple-800',
-    };
-    return colors[status] || 'bg-gray-100 text-gray-800';
-};
+const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
 </script>
 
 <template>
@@ -872,7 +840,7 @@ const getStatusColor = (status: string) => {
                                                     <template v-if="transfer.sender_approved_at">
                                                         Approved{{ transfer.sender_approved_by ? ` by ${transfer.sender_approved_by.name}` : '' }}
                                                         <br>
-                                                        <span class="text-violet-300">{{ formatDateTime(transfer.sender_approved_at) }}</span>
+                                                        <span class="text-violet-300">{{ formatDateTimeDisplay(transfer.sender_approved_at) }}</span>
                                                     </template>
                                                     <template v-else>Awaiting approval</template>
                                                 </p>
@@ -894,7 +862,7 @@ const getStatusColor = (status: string) => {
                                     <!-- Initiated By -->
                                     <div class="mt-3 pt-3 border-t border-white/20">
                                         <p class="text-violet-200 text-xs">
-                                            Initiated by {{ transfer.requested_by?.name || 'Unknown' }} on {{ formatDateTime(transfer.created_at) }}
+                                            Initiated by {{ transfer.requested_by?.name || 'Unknown' }} on {{ formatDateTimeDisplay(transfer.created_at) }}
                                         </p>
                                     </div>
                                 </div>
@@ -1662,7 +1630,7 @@ const getStatusColor = (status: string) => {
                                         by {{ transfer.requested_by.name }}
                                     </div>
                                     <div class="text-gray-500 text-xs mt-0.5">
-                                        {{ formatDateTime(transfer.created_at) }}
+                                        {{ formatDateTimeDisplay(transfer.created_at) }}
                                     </div>
                                 </dd>
                             </div>
@@ -1705,7 +1673,7 @@ const getStatusColor = (status: string) => {
                                             {{ transfer.sender_approved_by ? `by ${transfer.sender_approved_by.name}` : 'Approved' }}
                                         </div>
                                         <div class="text-gray-500 text-xs mt-0.5">
-                                            {{ formatDateTime(transfer.sender_approved_at) }}
+                                            {{ formatDateTimeDisplay(transfer.sender_approved_at) }}
                                         </div>
                                     </template>
                                     <template v-else>
@@ -1734,7 +1702,7 @@ const getStatusColor = (status: string) => {
                                             {{ transfer.receiver_approved_by ? `by ${transfer.receiver_approved_by.name}` : 'Approved' }}
                                         </div>
                                         <div class="text-gray-500 text-xs mt-0.5">
-                                            {{ formatDateTime(transfer.receiver_approved_at) }}
+                                            {{ formatDateTimeDisplay(transfer.receiver_approved_at) }}
                                         </div>
                                     </template>
                                     <template v-else>
@@ -1760,7 +1728,7 @@ const getStatusColor = (status: string) => {
                                             <span class="font-medium">Completed</span>
                                         </div>
                                         <div class="text-gray-500 text-xs mt-0.5">
-                                            {{ formatDateTime(transfer.completed_at) }}
+                                            {{ formatDateTimeDisplay(transfer.completed_at) }}
                                         </div>
                                     </template>
                                     <template v-else>
@@ -1847,7 +1815,7 @@ const getStatusColor = (status: string) => {
                                                 {{ item.transfer_type === 'loan' ? 'Loan' : 'Permanent' }}
                                             </span>
                                             <div v-if="item.transfer_type === 'loan' && item.expected_return_at" class="text-xs text-gray-500 mt-1">
-                                                Return: {{ new Date(item.expected_return_at).toLocaleDateString() }}
+                                                Return: {{ formatDateDisplay(item.expected_return_at) }}
                                             </div>
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm" :class="willChargeBeApplied === false ? 'text-gray-400' : 'text-gray-900'">
@@ -1925,7 +1893,7 @@ const getStatusColor = (status: string) => {
                                                 {{ item.transfer_type === 'loan' ? 'Loan' : 'Permanent' }}
                                             </span>
                                             <p v-if="item.transfer_type === 'loan' && item.expected_return_at" class="text-xs text-gray-500 mt-1">
-                                                Return: {{ new Date(item.expected_return_at).toLocaleDateString() }}
+                                                Return: {{ formatDateDisplay(item.expected_return_at) }}
                                             </p>
                                         </div>
                                     </div>
@@ -2014,7 +1982,7 @@ const getStatusColor = (status: string) => {
                         <!-- Initiation Info -->
                         <div class="mb-4 pb-4 border-b border-gray-200">
                             <p class="text-sm text-gray-600">
-                                Initiated by <span class="font-medium text-gray-900">{{ transfer.requested_by.name }}</span> on {{ formatDateTime(transfer.created_at) }}
+                                Initiated by <span class="font-medium text-gray-900">{{ transfer.requested_by.name }}</span> on {{ formatDateTimeDisplay(transfer.created_at) }}
                             </p>
                         </div>
 
@@ -2036,7 +2004,7 @@ const getStatusColor = (status: string) => {
                                         Approved {{ transfer.sender_approved_by ? `by ${transfer.sender_approved_by.name}` : '' }}
                                     </p>
                                     <p class="text-xs text-gray-500 mt-0.5">
-                                        {{ formatDateTime(transfer.sender_approved_at) }}
+                                        {{ formatDateTimeDisplay(transfer.sender_approved_at) }}
                                     </p>
                                 </template>
                                 <p v-else class="text-sm text-gray-500 mt-1">Awaiting approval</p>
@@ -2058,7 +2026,7 @@ const getStatusColor = (status: string) => {
                                         Approved {{ transfer.receiver_approved_by ? `by ${transfer.receiver_approved_by.name}` : '' }}
                                     </p>
                                     <p class="text-xs text-gray-500 mt-0.5">
-                                        {{ formatDateTime(transfer.receiver_approved_at) }}
+                                        {{ formatDateTimeDisplay(transfer.receiver_approved_at) }}
                                     </p>
                                 </template>
                                 <p v-else class="text-sm text-gray-500 mt-1">Awaiting approval</p>
