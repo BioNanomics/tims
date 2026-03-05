@@ -119,6 +119,32 @@ class TrustBalanceAdjustmentRequestTest extends TestCase
         $this->assertEquals('approved', $request->fresh()->status);
     }
 
+    public function test_approve_debit_request_from_requested_location_decreases_balance(): void
+    {
+        $user = User::factory()->create();
+        $approver = User::factory()->create();
+        $relationship = TrustRelationship::factory()->create([
+            'status' => 'approved',
+            'balance' => 100.00,
+        ]);
+
+        $request = TrustBalanceAdjustmentRequest::create([
+            'trust_relationship_id' => $relationship->id,
+            'amount' => 50.00,
+            'type' => 'debit',
+            'description' => 'Test debit from requested location',
+            'requested_by_user_id' => $user->id,
+            'requested_by_location_id' => $relationship->requested_location_id,
+            'status' => 'pending',
+        ]);
+
+        $request->approve($approver);
+
+        $relationship->refresh();
+        $this->assertEquals(50.00, $relationship->balance);
+        $this->assertEquals('approved', $request->fresh()->status);
+    }
+
     public function test_reject_request_does_not_change_balance(): void
     {
         $user = User::factory()->create();

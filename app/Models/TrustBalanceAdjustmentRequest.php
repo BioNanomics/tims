@@ -100,10 +100,17 @@ class TrustBalanceAdjustmentRequest extends Model
                 $this->description . ' (Approved request #' . $this->id . ')'
             );
         } else {
+            // A debit adjustment always reduces the absolute balance (what the creditor is owed).
+            // The creditor is the requester when balance >= 0, or the requested when balance < 0.
+            // Passing the creditor location to debit() ensures the balance always moves toward zero.
+            $creditorLocation = $this->trustRelationship->balance >= 0
+                ? $this->trustRelationship->requesterLocation
+                : $this->trustRelationship->requestedLocation;
+
             $this->trustRelationship->debit(
                 $this->amount,
                 $approver,
-                $this->requestedByLocation,
+                $creditorLocation,
                 $this->description . ' (Approved request #' . $this->id . ')'
             );
         }
