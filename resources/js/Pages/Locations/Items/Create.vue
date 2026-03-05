@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, useForm } from '@inertiajs/vue3';
 import BackButton from '@/Components/BackButton.vue';
@@ -326,7 +326,13 @@ const handleVendorCreated = (vendor: Vendor) => {
  * Handle paste event on product link field to auto-populate vendor and item number
  */
 const handleProductLinkPaste = async (event: ClipboardEvent, index: number) => {
-    const pastedText = event.clipboardData?.getData('text')?.trim();
+    // Mobile browsers often don't populate clipboardData; fall back to reading
+    // the input's v-model value after the browser has inserted the pasted text.
+    let pastedText = event.clipboardData?.getData('text')?.trim();
+    if (!pastedText) {
+        await nextTick();
+        pastedText = form.vendors[index].product_link?.trim();
+    }
 
     if (!pastedText) return;
 
