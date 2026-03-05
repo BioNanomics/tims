@@ -6,6 +6,7 @@ use App\Models\Location;
 use App\Models\LocationContact;
 use App\Models\TrustRelationship;
 use App\Models\TrustRelationshipInvitationToken;
+use App\Models\TrustRelationshipTransaction;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -13,6 +14,12 @@ use Tests\TestCase;
 class TrustRelationshipTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+    }
 
     public function test_user_can_create_trust_request(): void
     {
@@ -1637,5 +1644,127 @@ class TrustRelationshipTest extends TestCase
         );
 
         $response->assertForbidden();
+    }
+
+    // ==========================================
+    // Transaction History Tests
+    // ==========================================
+
+    public function test_show_page_includes_transaction_history(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location1->addUser($user, 'admin');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        // Create some transactions via logAudit
+        $trustRelationship->logAudit($user, $location1, 'Trust relationship approved');
+        $trustRelationship->logAudit($user, $location1, 'Settings updated');
+
+        $response = $this->actingAs($user)->get(route('locations.trust-relationships.show', [
+            'location' => $location1,
+            'trustRelationship' => $trustRelationship,
+        ]));
+
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Trust/Show')
+            ->has('transactions')
+            ->has('transactions.data', 2)
+            ->where('transactions.total', 2)
+            ->where('transactions.current_page', 1)
+        );
+    }
+
+    public function test_show_page_transaction_history_persists_when_performed_by_user_is_force_deleted(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location1->addUser($user, 'admin');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        // Create a transaction performed by a separate user who will be force-deleted
+        $performingUser = User::factory()->create();
+        $trustRelationship->logAudit($performingUser, $location1, 'Initial audit entry');
+
+        // Force-delete the user who performed the transaction
+        $performingUser->forceDelete();
+
+        // The transaction row should still exist in the database
+        $this->assertDatabaseHas('trust_relationship_transactions', [
+            'trust_relationship_id' => $trustRelationship->id,
+            'type' => 'audit',
+            'description' => 'Initial audit entry',
+        ]);
+
+        // The show page should still return the transaction (with null performed_by)
+        $response = $this->actingAs($user)->get(route('locations.trust-relationships.show', [
+            'location' => $location1,
+            'trustRelationship' => $trustRelationship,
+        ]));
+
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Trust/Show')
+            ->has('transactions.data', 1)
+            ->where('transactions.total', 1)
+        );
+    }
+
+    public function test_show_page_transaction_history_persists_when_performed_by_location_is_force_deleted(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $location1->addUser($user, 'admin');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        // Create a transaction performed from a third location that will be force-deleted
+        $performingUser = User::factory()->create();
+        $performingLocation = Location::factory()->create();
+        $trustRelationship->logAudit($performingUser, $performingLocation, 'Audit from third location');
+
+        // Force-delete the location that performed the transaction
+        $performingLocation->forceDelete();
+
+        // The transaction row should still exist in the database
+        $this->assertDatabaseHas('trust_relationship_transactions', [
+            'trust_relationship_id' => $trustRelationship->id,
+            'type' => 'audit',
+            'description' => 'Audit from third location',
+        ]);
+
+        // The show page should still return the transaction (with null performed_by_location)
+        $response = $this->actingAs($user)->get(route('locations.trust-relationships.show', [
+            'location' => $location1,
+            'trustRelationship' => $trustRelationship,
+        ]));
+
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Trust/Show')
+            ->has('transactions.data', 1)
+            ->where('transactions.total', 1)
+        );
     }
 }
