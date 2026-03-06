@@ -1,5 +1,7 @@
 import { test as base, type Page } from '@playwright/test';
 
+export type { Page };
+
 /**
  * Credentials used by the global setup to seed a test user.
  * Keep in sync with e2e/global.setup.ts.
