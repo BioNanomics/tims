@@ -9,6 +9,7 @@ use App\Models\Transfer;
 use App\Models\TransferItem;
 use App\Models\User;
 use App\Notifications\TransferRequestNotification;
+use App\Services\NotificationService;
 use App\Services\TransferService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -3790,10 +3791,6 @@ class TransferController extends Controller
                 return;
             }
 
-            $managers = $location->users()
-                ->wherePivotIn('role', ['admin', 'inventory_manager'])
-                ->get();
-
         } else {
             // Notify destination location managers
             if (!$transfer->destination_location_id) {
@@ -3804,27 +3801,9 @@ class TransferController extends Controller
             if (!$location) {
                 return;
             }
-
-            $managers = $location->users()
-                ->wherePivotIn('role', ['admin', 'inventory_manager'])
-                ->get();
         }
 
-        // Send notification to each manager
-        foreach ($managers as $manager) {
-            try {
-                $manager->notify(new TransferRequestNotification($transfer, $approvalType));
-            } catch (\Throwable $e) {
-                // Log the error but continue sending to other managers
-                \Log::channel('notifications')->error('Failed to send transfer approval notification', [
-                    'transfer_id' => $transfer->id,
-                    'manager_id' => $manager->id,
-                    'approval_type' => $approvalType,
-                    'error' => $e->getMessage(),
-                    'trace' => $e->getTraceAsString(),
-                ]);
-            }
-        }
+        NotificationService::notifyLocationManagers($location, new TransferRequestNotification($transfer, $approvalType));
     }
 
     /**
@@ -3842,24 +3821,7 @@ class TransferController extends Controller
             return;
         }
 
-        $managers = $location->users()
-            ->wherePivotIn('role', ['admin', 'inventory_manager'])
-            ->get();
-
-        // Send notification to each manager
-        foreach ($managers as $manager) {
-            try {
-                $manager->notify(new \App\Notifications\TransferApprovedNotification($transfer));
-            } catch (\Throwable $e) {
-                // Log the error but continue sending to other managers
-                \Log::channel('notifications')->error('Failed to send transfer approved notification', [
-                    'transfer_id' => $transfer->id,
-                    'manager_id' => $manager->id,
-                    'error' => $e->getMessage(),
-                    'trace' => $e->getTraceAsString(),
-                ]);
-            }
-        }
+        NotificationService::notifyLocationManagers($location, new \App\Notifications\TransferApprovedNotification($transfer));
     }
 
     /**
@@ -3877,24 +3839,7 @@ class TransferController extends Controller
             return;
         }
 
-        $managers = $location->users()
-            ->wherePivotIn('role', ['admin', 'inventory_manager'])
-            ->get();
-
-        // Send notification to each manager
-        foreach ($managers as $manager) {
-            try {
-                $manager->notify(new \App\Notifications\TransferRejectedNotification($transfer));
-            } catch (\Throwable $e) {
-                // Log the error but continue sending to other managers
-                \Log::channel('notifications')->error('Failed to send transfer rejected notification', [
-                    'transfer_id' => $transfer->id,
-                    'manager_id' => $manager->id,
-                    'error' => $e->getMessage(),
-                    'trace' => $e->getTraceAsString(),
-                ]);
-            }
-        }
+        NotificationService::notifyLocationManagers($location, new \App\Notifications\TransferRejectedNotification($transfer));
     }
 
     /**

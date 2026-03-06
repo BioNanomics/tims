@@ -7,6 +7,7 @@ use App\Models\TrustAccount;
 use App\Models\TrustBalanceAdjustmentRequest;
 use App\Models\TrustRelationship;
 use App\Notifications\TrustBalanceAdjustmentRequestNotification;
+use App\Services\NotificationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -53,23 +54,7 @@ class TrustAccountController extends Controller
         // Notify counterparty location managers
         $counterpartyLocation = $adjustmentRequest->getCounterpartyLocation();
         if ($counterpartyLocation) {
-            $managers = $counterpartyLocation->users()
-                ->wherePivotIn('role', ['admin', 'inventory_manager'])
-                ->get();
-
-            foreach ($managers as $manager) {
-                try {
-                    $manager->notify(new TrustBalanceAdjustmentRequestNotification($adjustmentRequest));
-                } catch (\Throwable $e) {
-                    // Log the error but continue sending to other managers
-                    \Log::channel('notifications')->error('Failed to send trust balance adjustment request notification', [
-                        'adjustment_request_id' => $adjustmentRequest->id,
-                        'manager_id' => $manager->id,
-                        'error' => $e->getMessage(),
-                        'trace' => $e->getTraceAsString(),
-                    ]);
-                }
-            }
+            NotificationService::notifyLocationManagers($counterpartyLocation, new TrustBalanceAdjustmentRequestNotification($adjustmentRequest));
 
             return back()->with('success', 'Credit adjustment request sent. Waiting for approval from ' . $counterpartyLocation->name . '.');
         }
@@ -105,23 +90,7 @@ class TrustAccountController extends Controller
         // Notify counterparty location managers
         $counterpartyLocation = $adjustmentRequest->getCounterpartyLocation();
         if ($counterpartyLocation) {
-            $managers = $counterpartyLocation->users()
-                ->wherePivotIn('role', ['admin', 'inventory_manager'])
-                ->get();
-
-            foreach ($managers as $manager) {
-                try {
-                    $manager->notify(new TrustBalanceAdjustmentRequestNotification($adjustmentRequest));
-                } catch (\Throwable $e) {
-                    // Log the error but continue sending to other managers
-                    \Log::channel('notifications')->error('Failed to send trust balance adjustment request notification', [
-                        'adjustment_request_id' => $adjustmentRequest->id,
-                        'manager_id' => $manager->id,
-                        'error' => $e->getMessage(),
-                        'trace' => $e->getTraceAsString(),
-                    ]);
-                }
-            }
+            NotificationService::notifyLocationManagers($counterpartyLocation, new TrustBalanceAdjustmentRequestNotification($adjustmentRequest));
 
             return back()->with('success', 'Debit adjustment request sent. Waiting for approval from ' . $counterpartyLocation->name . '.');
         }
