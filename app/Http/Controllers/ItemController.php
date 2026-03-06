@@ -329,58 +329,9 @@ class ItemController extends Controller
 
         // Search across name, SKU, and description with fuzzy matching
         if ($request->filled('search')) {
-            $search = $request->input('search');
-
-            // Split search query into words and expand synonyms
-            $searchWords = SearchSynonymService::normalizeAndExpandQuery($search);
-
-            // Get space-removed version for space-insensitive matching
-            $spaceRemovedQuery = SearchSynonymService::getSpaceRemovedQuery($search);
-
-            if (!empty($searchWords) || !empty($spaceRemovedQuery)) {
-                $query->where(function ($q) use ($searchWords, $spaceRemovedQuery) {
-                    // Word-by-word matching with synonym expansion (existing behavior)
-                    if (!empty($searchWords)) {
-                        $q->where(function ($wordQ) use ($searchWords) {
-                            // For each word (or synonym group), it must appear in at least one of the searchable fields
-                            // Note: We use LOWER() for case-insensitive matching across all databases
-                            foreach ($searchWords as $wordOrSynonyms) {
-                                $wordQ->where(function ($subQ) use ($wordOrSynonyms) {
-                                    // Handle both single words and synonym arrays
-                                    $words = is_array($wordOrSynonyms) ? $wordOrSynonyms : [$wordOrSynonyms];
-
-                                    // At least one synonym must match (OR logic within synonym group)
-                                    foreach ($words as $word) {
-                                        $subQ->orWhere(function ($innerQ) use ($word) {
-                                            $innerQ->whereRaw('LOWER(name) LIKE ?', ["%{$word}%"])
-                                                 ->orWhereRaw('LOWER(sku) LIKE ?', ["%{$word}%"])
-                                                 ->orWhereRaw('LOWER(notes) LIKE ?', ["%{$word}%"])
-                                                 ->orWhereHas('vendors', function ($vq) use ($word) {
-                                                     $vq->whereRaw('LOWER(item_vendor.item_number) LIKE ?', ["%{$word}%"])
-                                                        ->orWhereRaw('LOWER(item_vendor.vendor_sku) LIKE ?', ["%{$word}%"]);
-                                                 });
-                                        });
-                                    }
-                                });
-                            }
-                        });
-                    }
-
-                    // Space-insensitive matching (new behavior)
-                    // Matches queries like "48in" with database values like "48 inch pipe"
-                    if (!empty($spaceRemovedQuery)) {
-                        $q->orWhere(function ($spaceQ) use ($spaceRemovedQuery) {
-                            $nameExpr = SearchSynonymService::getSpaceRemovedFieldExpression('name');
-                            $skuExpr = SearchSynonymService::getSpaceRemovedFieldExpression('sku');
-                            $notesExpr = SearchSynonymService::getSpaceRemovedFieldExpression('notes');
-
-                            $spaceQ->whereRaw("{$nameExpr} LIKE ?", ["%{$spaceRemovedQuery}%"])
-                                   ->orWhereRaw("{$skuExpr} LIKE ?", ["%{$spaceRemovedQuery}%"])
-                                   ->orWhereRaw("{$notesExpr} LIKE ?", ["%{$spaceRemovedQuery}%"]);
-                        });
-                    }
-                });
-            }
+            SearchSynonymService::applySearch($query, $request->input('search'), ['name', 'sku', 'notes'], [
+                'vendors' => ['item_vendor.item_number', 'item_vendor.vendor_sku'],
+            ]);
         }
 
         // Filter by multiple categories (OR logic) - includes items from descendant categories
@@ -553,36 +504,12 @@ class ItemController extends Controller
 
         $query = $request->input('query');
 
-        // Split search query into words and expand synonyms
-        $searchWords = SearchSynonymService::normalizeAndExpandQuery($query);
-
         // Search items in this location with fuzzy matching
         $items = $location->items();
 
-        if (!empty($searchWords)) {
-            $items->where(function ($q) use ($searchWords) {
-                // For each word (or synonym group), it must appear in at least one of the searchable fields
-                foreach ($searchWords as $wordOrSynonyms) {
-                    $q->where(function ($subQ) use ($wordOrSynonyms) {
-                        // Handle both single words and synonym arrays
-                        $words = is_array($wordOrSynonyms) ? $wordOrSynonyms : [$wordOrSynonyms];
-
-                        // At least one synonym must match (OR logic within synonym group)
-                        foreach ($words as $word) {
-                            $subQ->orWhere(function ($innerQ) use ($word) {
-                                $innerQ->whereRaw('LOWER(name) LIKE ?', ["%{$word}%"])
-                                     ->orWhereRaw('LOWER(sku) LIKE ?', ["%{$word}%"])
-                                     ->orWhereRaw('LOWER(notes) LIKE ?', ["%{$word}%"])
-                                     ->orWhereHas('vendors', function ($vq) use ($word) {
-                                         $vq->whereRaw('LOWER(item_vendor.item_number) LIKE ?', ["%{$word}%"])
-                                            ->orWhereRaw('LOWER(item_vendor.vendor_sku) LIKE ?', ["%{$word}%"]);
-                                     });
-                            });
-                        }
-                    });
-                }
-            });
-        }
+        SearchSynonymService::applySearch($items, $query, ['name', 'sku', 'notes'], [
+            'vendors' => ['item_vendor.item_number', 'item_vendor.vendor_sku'],
+        ]);
 
         $items = $items->orderBy('name')
             ->limit(15)
