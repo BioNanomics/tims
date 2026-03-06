@@ -128,23 +128,7 @@ class HandleInertiaRequests extends Middleware
         }
 
         // Find trusted locations that have granted inventory browsing
-        $trustedLocationIds = collect();
-
-        // Case 1: User's location is the requester, partner granted browsing
-        $fromRequester = TrustRelationship::where('status', 'approved')
-            ->whereNull('revoked_at')
-            ->whereIn('requester_location_id', $userLocationIds)
-            ->where('requested_allow_inventory_browsing', true)
-            ->pluck('requested_location_id');
-
-        // Case 2: User's location is the requested, partner granted browsing
-        $fromRequested = TrustRelationship::where('status', 'approved')
-            ->whereNull('revoked_at')
-            ->whereIn('requested_location_id', $userLocationIds)
-            ->where('requester_allow_inventory_browsing', true)
-            ->pluck('requester_location_id');
-
-        $trustedLocationIds = $fromRequester->merge($fromRequested)->unique();
+        $trustedLocationIds = TrustRelationship::locationIdsBrowsableBy($userLocationIds);
 
         if ($trustedLocationIds->isEmpty()) {
             return [];

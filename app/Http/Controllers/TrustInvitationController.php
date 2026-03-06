@@ -111,13 +111,7 @@ class TrustInvitationController extends Controller
         }
 
         // Check for existing trust relationship
-        $existing = TrustRelationship::where(function ($query) use ($requestingLocationId, $invitingLocationId) {
-            $query->where('requester_location_id', $requestingLocationId)
-                ->where('requested_location_id', $invitingLocationId);
-        })->orWhere(function ($query) use ($requestingLocationId, $invitingLocationId) {
-            $query->where('requester_location_id', $invitingLocationId)
-                ->where('requested_location_id', $requestingLocationId);
-        })->first();
+        $existing = TrustRelationship::betweenLocations($requestingLocationId, $invitingLocationId)->first();
 
         if ($existing) {
             $statusMessage = match ($existing->status) {

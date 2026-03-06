@@ -492,17 +492,8 @@ class TrustedInventoryController extends Controller
 
         foreach ($userLocations as $location) {
             // Check if there's an active trust relationship between this location and the trusted location
-            $hasTrust = TrustRelationship::where('status', 'approved')
-                ->whereNull('revoked_at')
-                ->where(function ($query) use ($location, $trustedLocation) {
-                    $query->where(function ($q) use ($location, $trustedLocation) {
-                        $q->where('requester_location_id', $location->id)
-                            ->where('requested_location_id', $trustedLocation->id);
-                    })->orWhere(function ($q) use ($location, $trustedLocation) {
-                        $q->where('requester_location_id', $trustedLocation->id)
-                            ->where('requested_location_id', $location->id);
-                    });
-                })
+            $hasTrust = TrustRelationship::betweenLocations($location, $trustedLocation)
+                ->active()
                 ->exists();
 
             if ($hasTrust) {
