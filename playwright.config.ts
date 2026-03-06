@@ -49,26 +49,21 @@ export default defineConfig({
 
     /*
      * In CI, start the servers automatically.
+     * Assets are pre-built (npm run build) so only the Laravel server is needed.
      * Locally, start them yourself:
      *   ./vendor/bin/sail up -d   (Laravel on :80)
      *   npm run dev               (Vite on :5174)
      */
     ...(isCI
         ? {
-              webServer: [
-                  {
-                      command: 'php artisan serve --port=8000',
-                      url: 'http://localhost:8000',
-                      reuseExistingServer: false,
-                      timeout: 60_000,
-                  },
-                  {
-                      command: 'npm run dev',
-                      url: 'http://localhost:5174',
-                      reuseExistingServer: false,
-                      timeout: 60_000,
-                  },
-              ],
+              webServer: {
+                  command: 'php artisan serve --port=8000',
+                  url: 'http://localhost:8000',
+                  reuseExistingServer: false,
+                  timeout: 120_000,
+                  stdout: 'pipe',
+                  stderr: 'pipe',
+              },
           }
         : {}),
 });
