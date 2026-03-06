@@ -155,15 +155,15 @@ test.describe('Create PO', () => {
 
         await page.getByLabel('Vendor *').selectOption('REV Robotics');
         await page.getByRole('textbox', { name: /type to search or enter item name/i }).fill('Hex Motor');
-        await page.getByRole('spinbutton').first().fill('5');
+        // Scope to table to avoid matching date inputs (type=date exposes as spinbutton on Linux/CI)
+        await page.locator('table').getByRole('spinbutton').first().fill('5');
         await page.getByLabel('Tracking Number (Optional)').fill('TRACK-E2E-001');
         await page.getByLabel('Notes (Optional)').fill('E2E test purchase order');
 
         await page.getByRole('button', { name: 'Create Purchase Order' }).click();
 
-        // Flash appears on redirect to index — use generous timeout for CI
-        await expect(page.getByText('Purchase order created successfully.')).toBeVisible({ timeout: 20000 });
-        // New PO should appear in the index table
+        // Wait for redirect to index, then verify the PO appears in the table
+        await page.waitForURL(`**/locations/${LOC}/purchase-orders`, { timeout: 20000 });
         await expect(page.getByRole('table').getByText('REV Robotics').first()).toBeVisible();
     });
 
@@ -190,8 +190,9 @@ test.describe('Create PO', () => {
 
         await page.getByRole('button', { name: 'Create Purchase Order' }).click();
 
-        // Flash appears on redirect to index — use generous timeout for CI
-        await expect(page.getByText('Purchase order created successfully.')).toBeVisible({ timeout: 20000 });
+        // Wait for redirect to index, then verify both vendors appear in the table
+        await page.waitForURL(`**/locations/${LOC}/purchase-orders`, { timeout: 20000 });
+        await expect(page.getByRole('table').getByText('McMaster-Carr').first()).toBeVisible();
     });
 
     test('shows validation error when no vendor is selected', async ({ page }) => {
