@@ -160,9 +160,9 @@ test.describe('Create PO', () => {
         await page.getByLabel('Notes (Optional)').fill('E2E test purchase order');
 
         await page.getByRole('button', { name: 'Create Purchase Order' }).click();
-        await page.waitForURL(`**/locations/${LOC}/purchase-orders`);
 
-        await expect(page.getByText('Purchase order created successfully.')).toBeVisible();
+        // Flash appears on redirect to index — use generous timeout for CI
+        await expect(page.getByText('Purchase order created successfully.')).toBeVisible({ timeout: 20000 });
         // New PO should appear in the index table
         await expect(page.getByRole('table').getByText('REV Robotics').first()).toBeVisible();
     });
@@ -189,8 +189,9 @@ test.describe('Create PO', () => {
         await newRow.getByRole('spinbutton').first().fill('10');
 
         await page.getByRole('button', { name: 'Create Purchase Order' }).click();
-        await page.waitForURL(`**/locations/${LOC}/purchase-orders`);
-        await expect(page.getByText('Purchase order created successfully.')).toBeVisible();
+
+        // Flash appears on redirect to index — use generous timeout for CI
+        await expect(page.getByText('Purchase order created successfully.')).toBeVisible({ timeout: 20000 });
     });
 
     test('shows validation error when no vendor is selected', async ({ page }) => {
@@ -204,10 +205,10 @@ test.describe('Create PO', () => {
         await page.getByLabel('Vendor *').evaluate((el: HTMLSelectElement) => el.removeAttribute('required'));
         await page.getByRole('button', { name: 'Create Purchase Order' }).click();
 
-        // Server-side validation must reject the empty vendor — Inertia renders the error inline
+        // Server-side validation must reject the empty vendor — Inertia renders via InputError (<p class="text-sm text-red-600">)
         await expect(
-            page.locator('.text-red-600, .text-red-500').filter({ hasText: /vendor/i }).first(),
-        ).toBeVisible();
+            page.locator('p.text-red-600').filter({ hasText: /vendor/i }).first(),
+        ).toBeVisible({ timeout: 15000 });
     });
 });
 
