@@ -6,6 +6,9 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
 import { formatPhoneForDisplay, formatPhoneForTel } from '@/Utils/phoneUtils';
+import { formatCurrency } from '@/Utils/currencyUtils';
+import { getTrustStatusBadgeClass } from '@/Utils/statusColors';
+import { formatDate } from '@/Utils/dateUtils';
 
 interface Location {
     id: number;
@@ -198,13 +201,13 @@ const revokeTrust = () => {
 const formatBalance = (balance: number) => {
     if (balance > 0) {
         return {
-            text: `They owe you $${balance.toFixed(2)}`,
+            text: `They owe you ${formatCurrency(balance)}`,
             color: 'text-green-600',
             icon: '↑'
         };
     } else if (balance < 0) {
         return {
-            text: `You owe them $${Math.abs(balance).toFixed(2)}`,
+            text: `You owe them ${formatCurrency(Math.abs(balance))}`,
             color: 'text-red-600',
             icon: '↓'
         };
@@ -234,15 +237,6 @@ const formatTransactionType = (type: string) => {
         audit: 'Audit Log',
     };
     return types[type as keyof typeof types] || type;
-};
-
-const getStatusBadgeClass = (status: string) => {
-    const classes = {
-        pending: 'bg-yellow-100 text-yellow-800',
-        approved: 'bg-green-100 text-green-800',
-        rejected: 'bg-red-100 text-red-800',
-    };
-    return classes[status as keyof typeof classes] || 'bg-gray-100 text-gray-800';
 };
 
 const balanceInfo = computed(() => formatBalance(props.balance));
@@ -618,11 +612,11 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                                     <span :class="['px-2 py-1 text-xs font-semibold rounded-full', request.type === 'credit' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800']">
                                                         {{ request.type.toUpperCase() }}
                                                     </span>
-                                                    <span class="text-lg font-semibold text-gray-900">${{ Number(request.amount).toFixed(2) }}</span>
+                                                    <span class="text-lg font-semibold text-gray-900">{{ formatCurrency(Number(request.amount)) }}</span>
                                                 </div>
                                                 <p class="mt-2 text-sm text-gray-600">{{ request.description }}</p>
                                                 <p class="mt-1 text-xs text-gray-500">
-                                                    Requested by {{ request.requested_by_user?.name }} on {{ new Date(request.created_at).toLocaleDateString() }}
+                                                    Requested by {{ request.requested_by_user?.name }} on {{ formatDate(request.created_at, 'short') }}
                                                 </p>
                                             </div>
                                             <!-- Desktop buttons -->
@@ -675,14 +669,14 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                                     <span :class="['px-2 py-1 text-xs font-semibold rounded-full', request.type === 'credit' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800']">
                                                         {{ request.type.toUpperCase() }}
                                                     </span>
-                                                    <span class="text-lg font-semibold text-gray-900">${{ Number(request.amount).toFixed(2) }}</span>
+                                                    <span class="text-lg font-semibold text-gray-900">{{ formatCurrency(Number(request.amount)) }}</span>
                                                     <span class="px-2 py-1 text-xs font-semibold rounded-full bg-yellow-100 text-yellow-800">
                                                         PENDING
                                                     </span>
                                                 </div>
                                                 <p class="mt-2 text-sm text-gray-600">{{ request.description }}</p>
                                                 <p class="mt-1 text-xs text-gray-500">
-                                                    Requested on {{ new Date(request.created_at).toLocaleDateString() }}
+                                                    Requested on {{ formatDate(request.created_at, 'short') }}
                                                 </p>
                                             </div>
                                         </div>
@@ -733,7 +727,7 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                         @click="transaction.type === 'transfer_charge' && transaction.transfer ? router.visit(route('locations.transfers.show', [location.id, transaction.transfer.id])) : null"
                                     >
                                         <td class="whitespace-nowrap px-6 py-4 text-sm text-gray-500">
-                                            {{ new Date(transaction.created_at).toLocaleDateString() }}
+                                            {{ formatDate(transaction.created_at, 'short') }}
                                         </td>
                                         <td class="whitespace-nowrap px-6 py-4 text-sm">
                                             <span :class="[
@@ -747,7 +741,7 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                             </span>
                                         </td>
                                         <td class="whitespace-nowrap px-6 py-4 text-sm font-medium text-gray-900">
-                                            <span v-if="transaction.type !== 'audit'">${{ Number(transaction.amount).toFixed(2) }}</span>
+                                            <span v-if="transaction.type !== 'audit'">{{ formatCurrency(Number(transaction.amount)) }}</span>
                                             <span v-else class="text-gray-400">—</span>
                                         </td>
                                         <td class="px-6 py-4 text-sm text-gray-500">
@@ -759,7 +753,7 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                             </div>
                                         </td>
                                         <td class="whitespace-nowrap px-6 py-4 text-sm text-gray-900">
-                                            <span v-if="transaction.type !== 'audit'">${{ Number(transaction.balance_after).toFixed(2) }}</span>
+                                            <span v-if="transaction.type !== 'audit'">{{ formatCurrency(Number(transaction.balance_after)) }}</span>
                                             <span v-else class="text-gray-400">—</span>
                                         </td>
                                         <td class="whitespace-nowrap px-6 py-4 text-sm text-gray-500">
@@ -794,7 +788,7 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                     <!-- Date and Type -->
                                     <div class="flex items-center justify-between mb-3">
                                         <span class="text-sm text-gray-500">
-                                            {{ new Date(transaction.created_at).toLocaleDateString() }}
+                                            {{ formatDate(transaction.created_at, 'short') }}
                                         </span>
                                         <span :class="[
                                             'px-2 py-1 text-xs font-semibold rounded-full',
@@ -811,7 +805,7 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                     <div class="mb-3">
                                         <span class="text-gray-500 text-xs">Amount</span>
                                         <p v-if="transaction.type !== 'audit'" class="text-lg font-semibold text-gray-900">
-                                            ${{ Number(transaction.amount).toFixed(2) }}
+                                            {{ formatCurrency(Number(transaction.amount)) }}
                                         </p>
                                         <p v-else class="text-lg font-semibold text-gray-400">—</p>
                                     </div>
@@ -831,7 +825,7 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                     <div class="mb-3">
                                         <span class="text-gray-500 text-xs">Balance After</span>
                                         <p v-if="transaction.type !== 'audit'" class="text-sm font-medium text-gray-900">
-                                            ${{ Number(transaction.balance_after).toFixed(2) }}
+                                            {{ formatCurrency(Number(transaction.balance_after)) }}
                                         </p>
                                         <p v-else class="text-sm font-medium text-gray-400">—</p>
                                     </div>

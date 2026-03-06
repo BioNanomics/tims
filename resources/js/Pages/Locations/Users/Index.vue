@@ -10,6 +10,7 @@ import InputError from '@/Components/InputError.vue';
 import PullToRefresh from '@/Components/PullToRefresh.vue';
 import { ref, computed } from 'vue';
 import QrcodeVue from 'qrcode.vue';
+import { formatDateTime } from '@/Utils/dateUtils';
 
 interface User {
     id: number;
@@ -251,17 +252,7 @@ const copyToClipboard = async (text: string, linkId: number) => {
     setTimeout(() => copiedLinkId.value = null, 2000);
 };
 
-const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    return new Intl.DateTimeFormat('en-US', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-        hour12: true
-    }).format(date);
-};
+const formatDate = (dateString: string) => formatDateTime(dateString);
 
 // Handle pull-to-refresh
 const handleRefresh = () => {

@@ -6,6 +6,7 @@ import DangerButton from '@/Components/DangerButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import UrlPatternBuilder from '@/Components/UrlPatternBuilder.vue';
 import { ref } from 'vue';
+import { formatDateTime } from '@/Utils/dateUtils';
 
 interface Location {
     id: number;
@@ -114,17 +115,7 @@ const submitEdit = () => {
     });
 };
 
-const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    return new Intl.DateTimeFormat('en-US', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-        hour12: true
-    }).format(date);
-};
+const formatDate = (dateString: string) => formatDateTime(dateString);
 </script>
 
 <template>

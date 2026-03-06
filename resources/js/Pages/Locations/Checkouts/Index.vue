@@ -3,6 +3,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import BackButton from '@/Components/BackButton.vue';
 import { ref, watch } from 'vue';
+import { formatDate } from '@/Utils/dateUtils';
 
 interface Item {
     id: number;
@@ -72,9 +73,7 @@ const checkin = (itemId: number, checkoutId: number) => {
     }
 };
 
-const formatDate = (date: string) => {
-    return new Date(date).toLocaleDateString();
-};
+const formatDateDisplay = (date: string | null) => formatDate(date, 'short');
 
 const toggleFilter = (overdueOnly: boolean) => {
     const params: Record<string, any> = {};
@@ -256,11 +255,11 @@ watch(searchQuery, () => {
                                                 {{ checkout.quantity }}
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                                                {{ formatDate(checkout.checked_out_at) }}
+                                                {{ formatDateDisplay(checkout.checked_out_at) }}
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-sm">
                                                 <span v-if="checkout.expected_return_at" :class="checkout.is_overdue ? 'text-red-600 font-medium' : 'text-gray-900'">
-                                                    {{ formatDate(checkout.expected_return_at) }}
+                                                    {{ formatDateDisplay(checkout.expected_return_at) }}
                                                     <span v-if="checkout.is_overdue" class="ml-2 inline-flex items-center rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800">
                                                         Overdue
                                                     </span>
@@ -345,12 +344,12 @@ watch(searchQuery, () => {
                                         </div>
                                         <div>
                                             <span class="text-gray-500 text-xs">Checked Out</span>
-                                            <p class="font-medium text-gray-900">{{ formatDate(checkout.checked_out_at) }}</p>
+                                            <p class="font-medium text-gray-900">{{ formatDateDisplay(checkout.checked_out_at) }}</p>
                                         </div>
                                         <div>
                                             <span class="text-gray-500 text-xs">Expected Return</span>
                                             <p v-if="checkout.expected_return_at" :class="['font-medium', checkout.is_overdue ? 'text-red-600' : 'text-gray-900']">
-                                                {{ formatDate(checkout.expected_return_at) }}
+                                                {{ formatDateDisplay(checkout.expected_return_at) }}
                                             </p>
                                             <p v-else class="text-gray-400">-</p>
                                         </div>

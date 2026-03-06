@@ -5,6 +5,9 @@ TIMS is a multi-tenant inventory management system designed for robotics teams a
 ## Latest Deployment:
 [![Laravel Forge Site Deployment Status](https://img.shields.io/endpoint?url=https%3A%2F%2Fforge.laravel.com%2Fsite-badges%2F5763fbdc-2f46-4839-84f7-32d9bf4c88a1&style=plastic)](https://forge.laravel.com/bionanomics/internaltools-1t3/2990895)
 
+## Test Coverage:
+![Test Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fgist.githubusercontent.com%2Fmartincarapia%2F26b498fb2fbeb6a700c1e11333ca1612%2Fraw%2Fcoverage.json&style=plastic)
+
 ## Tech Stack
 
 - **Backend**: Laravel 12 (PHP 8.2+)
@@ -297,14 +300,24 @@ After running `php artisan db:seed`, you'll have:
 
 ### Users
 
-| Email | Password | Role |
-|-------|----------|------|
-| `admin@tims.local` | `password` | Global Admin |
-| `team1-owner@tims.local` | `password` | Owner of Team Alpha |
-| `team1-admin@tims.local` | `password` | Admin of Team Alpha |
-| `team1-member@tims.local` | `password` | Member of Team Alpha |
-| `team2-owner@tims.local` | `password` | Owner of Team Beta |
-| `supplier-owner@tims.local` | `password` | Owner of Central Supply |
+All passwords are `password`. Emails match `database/seeders/UserSeeder.php`.
+
+| Email | Role |
+|-------|------|
+| `admin@tims.local` | Global Admin |
+| `multi-location@tims.local` | Inventory Manager at multiple locations |
+| **Central Supply** | |
+| `supply-admin@tims.local` | Admin |
+| `supply-invmgr@tims.local` | Inventory Manager |
+| `supply-member@tims.local` | Member |
+| **Team Alpha** | |
+| `alpha-admin@tims.local`, `alpha-admin2@tims.local` | Admin |
+| `alpha-invmgr@tims.local`, `alpha-invmgr2@tims.local` | Inventory Manager |
+| `alpha-member@tims.local`, `alpha-member2@tims.local` | Member |
+| **Team Beta** | |
+| `beta-admin@tims.local`, `beta-admin2@tims.local` | Admin |
+| `beta-invmgr@tims.local`, `beta-invmgr2@tims.local` | Inventory Manager |
+| `beta-member@tims.local`, `beta-member2@tims.local` | Member |
 
 ### Locations
 

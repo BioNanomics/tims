@@ -12,6 +12,7 @@ import type { SearchableOption } from '@/Components/SearchableSelect.vue';
 import Modal from '@/Components/Modal.vue';
 import { ref, watch, computed, onMounted, nextTick } from 'vue';
 import type { PageProps } from '@/types';
+import { formatCurrency } from '@/Utils/currencyUtils';
 
 interface Location {
     id: number;
@@ -391,12 +392,6 @@ const updateItemTransferType = (index: number, transferType: 'permanent' | 'loan
 const totalSelectedQuantity = computed(() =>
     selectedItems.value.reduce((sum, si) => sum + si.quantity, 0)
 );
-
-// Format currency
-const formatCurrency = (amount: number | null): string => {
-    if (amount === null) return 'N/A';
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
-};
 
 // Calculate running total value of selected items (only permanent transfers, loans are excluded from charges)
 const selectedItemsTotal = computed(() => {
