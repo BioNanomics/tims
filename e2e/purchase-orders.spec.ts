@@ -202,10 +202,13 @@ test.describe('Create PO', () => {
         // Fill item name but skip vendor selection
         await page.getByRole('textbox', { name: /type to search or enter item name/i }).fill('Orphan Part');
 
-        // Disable HTML5 validation at the form level so the browser lets Inertia POST.
-        // Using novalidate on <form> is stable — Vue never re-removes it (unlike
-        // removeAttribute('required') on individual inputs, which Vue can re-apply).
-        await page.locator('form').evaluate((el: HTMLFormElement) => el.setAttribute('novalidate', ''));
+        // The vendor <select> has a native `required` attribute.  Browser
+        // constraint-validation fires BEFORE the submit event, so Vue's
+        // @submit.prevent handler never runs and no server-side 422 is returned.
+        // Strip `required` from every form control so the POST actually fires.
+        await page.evaluate(() =>
+            document.querySelectorAll('[required]').forEach(el => el.removeAttribute('required')),
+        );
         await page.getByRole('button', { name: 'Create Purchase Order' }).click();
 
         // Server-side validation must reject the empty vendor — Inertia renders via InputError (<p class="text-sm text-red-600">)
