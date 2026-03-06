@@ -6,9 +6,9 @@ use App\Models\Category;
 use App\Models\Location;
 use App\Models\StorageLocation;
 use App\Models\TrustRelationship;
+use App\Services\CustomFieldFilterService;
 use App\Services\FilterMetadataService;
 use App\Services\SearchSynonymService;
-use App\Support\FractionParser;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -156,132 +156,8 @@ class TrustedInventoryController extends Controller
 
         // Filter by custom fields (AND logic - all conditions must match)
         if ($request->filled('custom_fields')) {
-            $customFieldFilters = $request->input('custom_fields');
-
-            // Build a map of field types from categories
-            $fieldTypes = [];
-            foreach ($categories as $category) {
-                if (!empty($category['custom_fields'])) {
-                    foreach ($category['custom_fields'] as $field) {
-                        $fieldTypes[$field['name']] = $field['type'];
-                    }
-                }
-            }
-
-            foreach ($customFieldFilters as $fieldName => $filter) {
-                $fieldType = $fieldTypes[$fieldName] ?? 'text';
-
-                if (is_array($filter)) {
-                    // Value list filter (for number fields with unique values or multiselect)
-                    if (isset($filter['values']) && is_array($filter['values']) && !empty($filter['values'])) {
-                        $filterValues = $filter['values'];
-                        if ($fieldType === 'number') {
-                            // For number fields, match against decimal values
-                            $query->where(function ($q) use ($fieldName, $filterValues, $trustedLocation) {
-                                $matchingIds = $trustedLocation->items()
-                                    ->whereNotNull('custom_field_values')
-                                    ->get()
-                                    ->filter(function ($item) use ($fieldName, $filterValues) {
-                                        $values = $item->custom_field_values ?? [];
-                                        if (!isset($values[$fieldName])) {
-                                            return false;
-                                        }
-                                        $itemDecimal = FractionParser::parse($values[$fieldName]);
-                                        if ($itemDecimal === null) {
-                                            return false;
-                                        }
-                                        foreach ($filterValues as $filterVal) {
-                                            $filterDecimal = floatval($filterVal);
-                                            if (abs($itemDecimal - $filterDecimal) < 0.0001) {
-                                                return true;
-                                            }
-                                        }
-                                        return false;
-                                    })
-                                    ->pluck('id')
-                                    ->all();
-                                $q->whereIn('id', $matchingIds ?: [0]);
-                            });
-                        } else {
-                            // For multiselect fields
-                            $query->where(function ($q) use ($fieldName, $filterValues) {
-                                foreach ($filterValues as $filterValue) {
-                                    $q->orWhereRaw(
-                                        "JSON_CONTAINS(JSON_EXTRACT(custom_field_values, ?), ?)",
-                                        ['$."' . $fieldName . '"', json_encode($filterValue)]
-                                    );
-                                }
-                            });
-                        }
-                    }
-
-                    // Range filter (for numbers/dates)
-                    $hasMin = isset($filter['min']) && $filter['min'] !== '' && $filter['min'] !== null;
-                    $hasMax = isset($filter['max']) && $filter['max'] !== '' && $filter['max'] !== null;
-
-                    if ($hasMin || $hasMax) {
-                        if ($fieldType === 'number') {
-                            $minValue = $hasMin ? FractionParser::parse($filter['min']) : null;
-                            $maxValue = $hasMax ? FractionParser::parse($filter['max']) : null;
-
-                            $matchingIds = $trustedLocation->items()
-                                ->whereNotNull('custom_field_values')
-                                ->get()
-                                ->filter(function ($item) use ($fieldName, $minValue, $maxValue) {
-                                    $values = $item->custom_field_values ?? [];
-                                    if (!isset($values[$fieldName])) {
-                                        return false;
-                                    }
-                                    $itemValue = FractionParser::parse($values[$fieldName]);
-                                    if ($itemValue === null) {
-                                        return false;
-                                    }
-                                    if ($minValue !== null && $itemValue < $minValue) {
-                                        return false;
-                                    }
-                                    if ($maxValue !== null && $itemValue > $maxValue) {
-                                        return false;
-                                    }
-                                    return true;
-                                })
-                                ->pluck('id')
-                                ->all();
-
-                            $query->whereIn('id', $matchingIds ?: [0]);
-                        } else {
-                            // Date range filter
-                            if ($hasMin) {
-                                $query->whereRaw(
-                                    "JSON_UNQUOTE(JSON_EXTRACT(custom_field_values, ?)) >= ?",
-                                    ['$."' . $fieldName . '"', $filter['min']]
-                                );
-                            }
-                            if ($hasMax) {
-                                $query->whereRaw(
-                                    "JSON_UNQUOTE(JSON_EXTRACT(custom_field_values, ?)) <= ?",
-                                    ['$."' . $fieldName . '"', $filter['max']]
-                                );
-                            }
-                        }
-                    }
-                } else {
-                    // Simple value filter (text, select, boolean)
-                    if ($filter !== '' && $filter !== null) {
-                        if ($fieldType === 'boolean') {
-                            $boolValue = ($filter === 'true' || $filter === true) ? 'true' : 'false';
-                            $query->whereRaw(
-                                "JSON_EXTRACT(custom_field_values, ?) = ?",
-                                ['$."' . $fieldName . '"', $boolValue]
-                            );
-                        } else {
-                            $query->whereRaw(
-                                "JSON_UNQUOTE(JSON_EXTRACT(custom_field_values, ?)) LIKE ?",
-                                ['$."' . $fieldName . '"', '%' . $filter . '%']
-                            );
-                        }
-                    }
-                }
-            }
+            $customFieldFilters = CustomFieldFilterService::parseFilters($request->input('custom_fields'));
+            (new CustomFieldFilterService())->apply($query, $customFieldFilters, $trustedLocation, $categories);
         }
 
         // Get total count before pagination for "X of Y items" display
@@ -299,108 +175,11 @@ class TrustedInventoryController extends Controller
         $storageLocations = $filteredMetadata['storageLocations'];
         $filteredCategories = $filteredMetadata['categories'];
 
-        // Build custom field definitions from FILTERED categories only (not all categories in location)
-        // This ensures custom fields only appear when they're relevant to the current filtered results
-        $allCustomFields = [];
-        foreach ($filteredCategories as $category) {
-            if (!empty($category['custom_fields'])) {
-                foreach ($category['custom_fields'] as $field) {
-                    $fieldName = $field['name'];
-                    if (!isset($allCustomFields[$fieldName])) {
-                        $allCustomFields[$fieldName] = $field;
-                    } else {
-                        // Merge options for select/multiselect fields
-                        if (isset($field['options']) && is_array($field['options'])) {
-                            $existingOptions = $allCustomFields[$fieldName]['options'] ?? [];
-                            $allCustomFields[$fieldName]['options'] = array_unique(
-                                array_merge($existingOptions, $field['options'])
-                            );
-                        }
-                    }
-                }
-            }
-        }
-
-        // Apply filtered custom field options from metadata service
-        $maxUniqueValuesForList = 15;
-        foreach ($allCustomFields as $fieldName => &$field) {
-            $fieldType = $field['type'] ?? 'text';
-
-            // For select/multiselect fields, use filtered options
-            if (in_array($fieldType, ['select', 'multiselect'])) {
-                if (isset($filteredMetadata['customFieldOptions'][$fieldName])) {
-                    $field['filtered_options'] = $filteredMetadata['customFieldOptions'][$fieldName];
-                } else {
-                    $field['filtered_options'] = [];
-                }
-            }
-
-            // For number fields, get unique values from filtered items if there are few distinct values
-            if ($fieldType === 'number') {
-                if (isset($filteredMetadata['customFieldOptions'][$fieldName])) {
-                    $filteredValues = $filteredMetadata['customFieldOptions'][$fieldName];
-
-                    $valueGroups = [];
-                    $unparseable = []; // Track values that can't be parsed
-
-                    foreach ($filteredValues as $storedValue) {
-                        $decimal = FractionParser::parse($storedValue);
-                        if ($decimal !== null) {
-                            $key = (string) round($decimal, 6);
-                            if (!isset($valueGroups[$key])) {
-                                $valueGroups[$key] = [
-                                    'decimal' => $decimal,
-                                    'representations' => [],
-                                ];
-                            }
-                            if (!in_array($storedValue, $valueGroups[$key]['representations'])) {
-                                $valueGroups[$key]['representations'][] = $storedValue;
-                            }
-                        } else {
-                            // Include unparseable values as-is so they appear in filter options
-                            if (!in_array($storedValue, $unparseable)) {
-                                $unparseable[] = $storedValue;
-                            }
-                        }
-                    }
-
-                    usort($valueGroups, fn($a, $b) => $a['decimal'] <=> $b['decimal']);
-
-                    $uniqueValues = array_map(function ($group) {
-                        return [
-                            'decimal' => $group['decimal'],
-                            'display' => $group['representations'][0],
-                            'representations' => $group['representations'],
-                        ];
-                    }, $valueGroups);
-
-                    // Add unparseable values at the end (they'll appear after sorted numeric values)
-                    foreach ($unparseable as $value) {
-                        $uniqueValues[] = [
-                            'decimal' => null,
-                            'display' => $value,
-                            'representations' => [$value],
-                        ];
-                    }
-
-                    if (count($uniqueValues) > 0 && count($uniqueValues) <= $maxUniqueValuesForList) {
-                        $field['unique_values'] = array_values($uniqueValues);
-                    }
-                } else {
-                    $field['unique_values'] = [];
-                }
-            }
-
-            // For text fields, provide filtered text values for autocomplete suggestions
-            if ($fieldType === 'text') {
-                if (isset($filteredMetadata['customFieldOptions'][$fieldName])) {
-                    $field['filtered_text_values'] = $filteredMetadata['customFieldOptions'][$fieldName];
-                } else {
-                    $field['filtered_text_values'] = [];
-                }
-            }
-        }
-        unset($field);
+        // Build custom field definitions from filtered categories with metadata
+        $customFieldDefinitions = $filterMetadataService->buildCustomFieldDefinitions(
+            $filteredCategories,
+            $filteredMetadata['customFieldOptions']
+        );
 
         // Build filters array with actual values used
         $filters = $request->only(['search', 'category_ids', 'vendor_ids', 'storage_location_ids', 'consumable', 'low_stock', 'custom_fields']);
@@ -417,7 +196,7 @@ class TrustedInventoryController extends Controller
             'vendors' => $vendors,
             'storageLocations' => $storageLocations,
             'storageLocationMode' => $trustedLocation->storage_location_mode,
-            'customFieldDefinitions' => array_values($allCustomFields),
+            'customFieldDefinitions' => $customFieldDefinitions,
             'totalCount' => $totalCount,
             'filteredCount' => $filteredCount,
             // For initiating transfers from trusted inventory
