@@ -9,6 +9,7 @@ use App\Models\Transfer;
 use App\Models\TransferItem;
 use App\Models\User;
 use App\Notifications\TransferRequestNotification;
+use App\Services\NotificationService;
 use App\Services\TransferService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -530,13 +531,8 @@ class TransferController extends Controller
         Gate::authorize('manageInventory', $location);
 
         // Verify trust relationship exists between these locations
-        $hasTrust = \App\Models\TrustRelationship::where(function ($q) use ($location, $sourceLocation) {
-            $q->where('requester_location_id', $location->id)
-              ->where('requested_location_id', $sourceLocation->id);
-        })->orWhere(function ($q) use ($location, $sourceLocation) {
-            $q->where('requester_location_id', $sourceLocation->id)
-              ->where('requested_location_id', $location->id);
-        })->where('status', 'approved')->whereNull('revoked_at')->exists();
+        $hasTrust = \App\Models\TrustRelationship::betweenLocations($location, $sourceLocation)
+            ->active()->exists();
 
         if (!$hasTrust) {
             return response()->json(['error' => 'No trust relationship with this location.'], 403);
@@ -904,13 +900,8 @@ class TransferController extends Controller
                 }
 
                 // Verify trust relationship exists
-                $hasTrust = \App\Models\TrustRelationship::where(function ($q) use ($sourceLocationId, $destinationLocationId) {
-                    $q->where('requester_location_id', $sourceLocationId)
-                      ->where('requested_location_id', $destinationLocationId);
-                })->orWhere(function ($q) use ($sourceLocationId, $destinationLocationId) {
-                    $q->where('requester_location_id', $destinationLocationId)
-                      ->where('requested_location_id', $sourceLocationId);
-                })->where('status', 'approved')->whereNull('revoked_at')->exists();
+                $hasTrust = \App\Models\TrustRelationship::betweenLocations($sourceLocationId, $destinationLocationId)
+                    ->active()->exists();
 
                 if (!$hasTrust) {
                     DB::rollBack();
@@ -1374,13 +1365,8 @@ class TransferController extends Controller
 
         $trustAccountBalance = null;
         if ($otherLocationId) {
-            $trustRelationship = \App\Models\TrustRelationship::where(function ($q) use ($location, $otherLocationId) {
-                $q->where('requester_location_id', $location->id)
-                  ->where('requested_location_id', $otherLocationId);
-            })->orWhere(function ($q) use ($location, $otherLocationId) {
-                $q->where('requester_location_id', $otherLocationId)
-                  ->where('requested_location_id', $location->id);
-            })->where('status', 'approved')->whereNull('revoked_at')->first();
+            $trustRelationship = \App\Models\TrustRelationship::betweenLocations($location->id, $otherLocationId)
+                ->active()->first();
 
             if ($trustRelationship) {
                 $trustAccountBalance = $trustRelationship->getBalanceForLocation($location->id);
@@ -1481,13 +1467,8 @@ class TransferController extends Controller
         // Get sender's charge setting for trusted transfers
         $senderChargeSetting = null;
         if ($transfer->is_trusted_transfer && $transfer->source_location_id && $transfer->destination_location_id) {
-            $trustRelationship = \App\Models\TrustRelationship::where(function ($q) use ($transfer) {
-                $q->where('requester_location_id', $transfer->source_location_id)
-                  ->where('requested_location_id', $transfer->destination_location_id);
-            })->orWhere(function ($q) use ($transfer) {
-                $q->where('requester_location_id', $transfer->destination_location_id)
-                  ->where('requested_location_id', $transfer->source_location_id);
-            })->where('status', 'approved')->whereNull('revoked_at')->first();
+            $trustRelationship = \App\Models\TrustRelationship::betweenLocations($transfer->source_location_id, $transfer->destination_location_id)
+                ->active()->first();
 
             if ($trustRelationship) {
                 $senderChargeSetting = $trustRelationship->getChargeSettingForSender($transfer->source_location_id);
@@ -1885,16 +1866,8 @@ class TransferController extends Controller
             $effectiveChargeAmount = $transfer->charge_amount ?? $transfer->getEffectiveChargeAmount();
 
             if ($effectiveChargeAmount > 0 || $totalTransferValue > 0) {
-                $trustRelationship = \App\Models\TrustRelationship::where(function ($query) use ($transfer) {
-                    $query->where('requester_location_id', $transfer->source_location_id)
-                        ->where('requested_location_id', $transfer->destination_location_id);
-                })
-                    ->orWhere(function ($query) use ($transfer) {
-                        $query->where('requester_location_id', $transfer->destination_location_id)
-                            ->where('requested_location_id', $transfer->source_location_id);
-                    })
-                    ->where('status', 'approved')
-                    ->whereNull('revoked_at')
+                $trustRelationship = \App\Models\TrustRelationship::betweenLocations($transfer->source_location_id, $transfer->destination_location_id)
+                    ->active()
                     ->first();
 
                 if ($trustRelationship) {
@@ -3081,16 +3054,8 @@ class TransferController extends Controller
 
                 if ($effectiveChargeAmount > 0 || $totalTransferValue > 0) {
                     // Update trust relationship balance
-                    $trustRelationship = \App\Models\TrustRelationship::where(function ($query) use ($transfer) {
-                        $query->where('requester_location_id', $transfer->source_location_id)
-                            ->where('requested_location_id', $transfer->destination_location_id);
-                    })
-                        ->orWhere(function ($query) use ($transfer) {
-                            $query->where('requester_location_id', $transfer->destination_location_id)
-                                ->where('requested_location_id', $transfer->source_location_id);
-                        })
-                        ->where('status', 'approved')
-                        ->whereNull('revoked_at')
+                    $trustRelationship = \App\Models\TrustRelationship::betweenLocations($transfer->source_location_id, $transfer->destination_location_id)
+                        ->active()
                         ->first();
 
                     if ($trustRelationship) {
@@ -3826,10 +3791,6 @@ class TransferController extends Controller
                 return;
             }
 
-            $managers = $location->users()
-                ->wherePivotIn('role', ['admin', 'inventory_manager'])
-                ->get();
-
         } else {
             // Notify destination location managers
             if (!$transfer->destination_location_id) {
@@ -3840,27 +3801,9 @@ class TransferController extends Controller
             if (!$location) {
                 return;
             }
-
-            $managers = $location->users()
-                ->wherePivotIn('role', ['admin', 'inventory_manager'])
-                ->get();
         }
 
-        // Send notification to each manager
-        foreach ($managers as $manager) {
-            try {
-                $manager->notify(new TransferRequestNotification($transfer, $approvalType));
-            } catch (\Throwable $e) {
-                // Log the error but continue sending to other managers
-                \Log::channel('notifications')->error('Failed to send transfer approval notification', [
-                    'transfer_id' => $transfer->id,
-                    'manager_id' => $manager->id,
-                    'approval_type' => $approvalType,
-                    'error' => $e->getMessage(),
-                    'trace' => $e->getTraceAsString(),
-                ]);
-            }
-        }
+        NotificationService::notifyLocationManagers($location, new TransferRequestNotification($transfer, $approvalType));
     }
 
     /**
@@ -3878,24 +3821,7 @@ class TransferController extends Controller
             return;
         }
 
-        $managers = $location->users()
-            ->wherePivotIn('role', ['admin', 'inventory_manager'])
-            ->get();
-
-        // Send notification to each manager
-        foreach ($managers as $manager) {
-            try {
-                $manager->notify(new \App\Notifications\TransferApprovedNotification($transfer));
-            } catch (\Throwable $e) {
-                // Log the error but continue sending to other managers
-                \Log::channel('notifications')->error('Failed to send transfer approved notification', [
-                    'transfer_id' => $transfer->id,
-                    'manager_id' => $manager->id,
-                    'error' => $e->getMessage(),
-                    'trace' => $e->getTraceAsString(),
-                ]);
-            }
-        }
+        NotificationService::notifyLocationManagers($location, new \App\Notifications\TransferApprovedNotification($transfer));
     }
 
     /**
@@ -3913,24 +3839,7 @@ class TransferController extends Controller
             return;
         }
 
-        $managers = $location->users()
-            ->wherePivotIn('role', ['admin', 'inventory_manager'])
-            ->get();
-
-        // Send notification to each manager
-        foreach ($managers as $manager) {
-            try {
-                $manager->notify(new \App\Notifications\TransferRejectedNotification($transfer));
-            } catch (\Throwable $e) {
-                // Log the error but continue sending to other managers
-                \Log::channel('notifications')->error('Failed to send transfer rejected notification', [
-                    'transfer_id' => $transfer->id,
-                    'manager_id' => $manager->id,
-                    'error' => $e->getMessage(),
-                    'trace' => $e->getTraceAsString(),
-                ]);
-            }
-        }
+        NotificationService::notifyLocationManagers($location, new \App\Notifications\TransferRejectedNotification($transfer));
     }
 
     /**

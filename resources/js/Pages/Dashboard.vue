@@ -2,6 +2,7 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { ref } from 'vue';
+import { formatDate } from '@/Utils/dateUtils';
 
 interface Location {
     id: number;
@@ -78,23 +79,8 @@ const props = defineProps<{
     locationOverdueCheckouts: OverdueCheckout[];
 }>();
 
-function formatDate(dateString: string): string {
-    const date = new Date(dateString);
-    return new Intl.DateTimeFormat('en-US', {
-        month: 'short',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-        hour12: true
-    }).format(date);
-}
-
-function formatShortDate(dateString: string): string {
-    return new Date(dateString).toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-    });
-}
+const formatDateWithTime = (dateString: string) => formatDate(dateString, 'withTime');
+const formatShortDate = (dateString: string) => formatDate(dateString, 'shortNoYear');
 
 /**
  * Determine which location ID to use for the transfer link.
@@ -389,7 +375,7 @@ function isFavorite(location: Location): boolean {
                                             {{ transfer.quantity }} units · {{ transfer.source_location }} → {{ transfer.destination_location }}
                                         </div>
                                         <div class="text-xs text-gray-400 mt-1">
-                                            Requested by {{ transfer.requested_by }} · {{ formatDate(transfer.created_at) }}
+                                            Requested by {{ transfer.requested_by }} · {{ formatDateWithTime(transfer.created_at) }}
                                         </div>
                                     </div>
                                     <span class="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800 capitalize">
@@ -456,7 +442,7 @@ function isFavorite(location: Location): boolean {
                                         <td class="whitespace-nowrap px-6 py-4 text-sm font-medium text-gray-900">{{ checkout.item_name }}</td>
                                         <td class="whitespace-nowrap px-6 py-4 text-sm text-gray-500">{{ checkout.user_name }}</td>
                                         <td class="whitespace-nowrap px-6 py-4 text-sm text-gray-500">{{ checkout.location_name }}</td>
-                                        <td class="whitespace-nowrap px-6 py-4 text-sm text-gray-500">{{ formatDate(checkout.checked_out_at) }}</td>
+                                        <td class="whitespace-nowrap px-6 py-4 text-sm text-gray-500">{{ formatDateWithTime(checkout.checked_out_at) }}</td>
                                         <td class="whitespace-nowrap px-6 py-4">
                                             <span v-if="checkout.checked_in_at" class="inline-flex items-center rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-800">
                                                 Returned
@@ -510,7 +496,7 @@ function isFavorite(location: Location): boolean {
                                     </div>
                                     <div class="text-right">
                                         <span class="text-gray-500 text-xs">Checked Out</span>
-                                        <p class="font-medium text-gray-900">{{ formatDate(checkout.checked_out_at) }}</p>
+                                        <p class="font-medium text-gray-900">{{ formatDateWithTime(checkout.checked_out_at) }}</p>
                                     </div>
                                 </div>
                             </Link>

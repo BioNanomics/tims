@@ -136,6 +136,123 @@ class FilterMetadataService
     }
 
     /**
+     * Build custom field definitions from filtered categories, enriched with
+     * filtered options, unique values, and text suggestions from metadata.
+     *
+     * This consolidates the metadata-building logic previously duplicated in
+     * ItemController::index() and TrustedInventoryController::index().
+     *
+     * @param array $filteredCategories Categories returned by computeFilteredMetadata
+     * @param array $customFieldOptions Custom field options from computeFilteredMetadata
+     * @param int $maxUniqueValues Maximum unique values to show in a filter dropdown
+     * @return array Custom field definitions enriched with filter metadata
+     */
+    public function buildCustomFieldDefinitions(array $filteredCategories, array $customFieldOptions, int $maxUniqueValues = 15): array
+    {
+        // Get custom field definitions from FILTERED categories only (not all categories in location)
+        // This ensures custom fields only appear when they're relevant to the current filtered results
+        $allCustomFields = [];
+        foreach ($filteredCategories as $category) {
+            $fields = is_array($category)
+                ? ($category['custom_fields'] ?? [])
+                : ($category->custom_fields ?? []);
+
+            if (!empty($fields)) {
+                foreach ($fields as $field) {
+                    $fieldName = $field['name'];
+                    if (!isset($allCustomFields[$fieldName])) {
+                        $allCustomFields[$fieldName] = $field;
+                    } else {
+                        // Merge options for select/multiselect fields
+                        if (isset($field['options']) && is_array($field['options'])) {
+                            $existingOptions = $allCustomFields[$fieldName]['options'] ?? [];
+                            $allCustomFields[$fieldName]['options'] = array_unique(
+                                array_merge($existingOptions, $field['options'])
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        // Apply filtered custom field options from metadata service
+        foreach ($allCustomFields as $fieldName => &$field) {
+            $fieldType = $field['type'] ?? 'text';
+
+            // For select/multiselect fields, use filtered options
+            if (in_array($fieldType, ['select', 'multiselect'])) {
+                $field['filtered_options'] = $customFieldOptions[$fieldName] ?? [];
+            }
+
+            // For number fields, get unique values from filtered items if there are few distinct values
+            if ($fieldType === 'number') {
+                if (isset($customFieldOptions[$fieldName])) {
+                    $filteredValues = $customFieldOptions[$fieldName];
+
+                    // Group by decimal value, keeping track of all string representations
+                    $valueGroups = [];
+                    $unparseable = [];
+
+                    foreach ($filteredValues as $storedValue) {
+                        $decimal = FractionParser::parse($storedValue);
+                        if ($decimal !== null) {
+                            $key = (string) round($decimal, 6);
+                            if (!isset($valueGroups[$key])) {
+                                $valueGroups[$key] = [
+                                    'decimal' => $decimal,
+                                    'representations' => [],
+                                ];
+                            }
+                            if (!in_array($storedValue, $valueGroups[$key]['representations'])) {
+                                $valueGroups[$key]['representations'][] = $storedValue;
+                            }
+                        } else {
+                            if (!in_array($storedValue, $unparseable)) {
+                                $unparseable[] = $storedValue;
+                            }
+                        }
+                    }
+
+                    // Sort by decimal value and build the unique values array
+                    usort($valueGroups, fn($a, $b) => $a['decimal'] <=> $b['decimal']);
+
+                    $uniqueValues = array_map(function ($group) {
+                        return [
+                            'decimal' => $group['decimal'],
+                            'display' => $group['representations'][0],
+                            'representations' => $group['representations'],
+                        ];
+                    }, $valueGroups);
+
+                    // Add unparseable values at the end
+                    foreach ($unparseable as $value) {
+                        $uniqueValues[] = [
+                            'decimal' => null,
+                            'display' => $value,
+                            'representations' => [$value],
+                        ];
+                    }
+
+                    // Only provide unique values if there are few distinct values
+                    if (count($uniqueValues) > 0 && count($uniqueValues) <= $maxUniqueValues) {
+                        $field['unique_values'] = array_values($uniqueValues);
+                    }
+                } else {
+                    $field['unique_values'] = [];
+                }
+            }
+
+            // For text fields, provide filtered text values for autocomplete suggestions
+            if ($fieldType === 'text') {
+                $field['filtered_text_values'] = $customFieldOptions[$fieldName] ?? [];
+            }
+        }
+        unset($field); // Break reference
+
+        return array_values($allCustomFields);
+    }
+
+    /**
      * Get available custom field options based on filtered items.
      *
      * @param Collection $filteredItems

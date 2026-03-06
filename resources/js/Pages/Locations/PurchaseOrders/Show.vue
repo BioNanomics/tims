@@ -6,6 +6,7 @@ import BackButton from '@/Components/BackButton.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import DangerButton from '@/Components/DangerButton.vue';
+import { getPurchaseOrderStatusBadgeClass, getPurchaseOrderStatusLabel } from '@/Utils/statusColors';
 
 interface Location {
     id: number;
@@ -55,28 +56,6 @@ const props = defineProps<{
     order: PurchaseOrder;
     can: Can;
 }>();
-
-const getStatusBadgeClass = (status: string) => {
-    const classes = {
-        'draft': 'bg-gray-100 text-gray-800',
-        'ordered': 'bg-blue-100 text-blue-800',
-        'partially_received': 'bg-yellow-100 text-yellow-800',
-        'received': 'bg-green-100 text-green-800',
-        'cancelled': 'bg-red-100 text-red-800',
-    };
-    return classes[status as keyof typeof classes] || 'bg-gray-100 text-gray-800';
-};
-
-const getStatusLabel = (status: string) => {
-    const labels = {
-        'draft': 'Draft',
-        'ordered': 'Ordered',
-        'partially_received': 'Partially Received',
-        'received': 'Received',
-        'cancelled': 'Cancelled',
-    };
-    return labels[status as keyof typeof labels] || status;
-};
 
 const markAsOrdered = () => {
     if (confirm('Mark this purchase order as ordered?')) {
@@ -248,10 +227,10 @@ const toggleSubscription = () => {
                                 <div>
                                     <h3 class="text-sm font-medium text-gray-500">Status</h3>
                                     <span
-                                        :class="getStatusBadgeClass(order.status)"
+                                        :class="getPurchaseOrderStatusBadgeClass(order.status)"
                                         class="mt-1 inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium"
                                     >
-                                        {{ getStatusLabel(order.status) }}
+                                        {{ getPurchaseOrderStatusLabel(order.status) }}
                                     </span>
                                 </div>
                                 <div v-if="order.vendor_order_number">

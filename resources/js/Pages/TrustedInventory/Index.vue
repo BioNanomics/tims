@@ -11,7 +11,7 @@ import Toast from '@/Components/Toast.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import { decimalToFraction } from '@/Utils/fractionUtils';
-
+import { formatCurrency } from '@/Utils/currencyUtils';
 interface CartItem {
     item_id: number;
     quantity: number;
@@ -1413,7 +1413,7 @@ const sortedVendors = computed(() => {
                                                 <span v-else class="text-sm text-gray-400">—</span>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">
-                                                <span v-if="item.price !== null">${{ Number(item.price).toFixed(2) }}</span>
+                                                <span v-if="item.price !== null">{{ formatCurrency(item.price) }}</span>
                                                 <span v-else class="text-gray-400">—</span>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-right">
@@ -1518,7 +1518,7 @@ const sortedVendors = computed(() => {
                                         <div>
                                             <span class="text-gray-500 text-xs">Price</span>
                                             <p class="font-medium text-gray-900">
-                                                <span v-if="item.price !== null">${{ Number(item.price).toFixed(2) }}</span>
+                                                <span v-if="item.price !== null">{{ formatCurrency(item.price) }}</span>
                                                 <span v-else class="text-gray-400">—</span>
                                             </p>
                                         </div>
@@ -1661,7 +1661,7 @@ const sortedVendors = computed(() => {
                             <div>
                                 <dt class="text-xs font-medium text-gray-500">Price</dt>
                                 <dd class="mt-1 text-sm text-gray-900">
-                                    <span v-if="selectedItem.price !== null">${{ Number(selectedItem.price).toFixed(2) }}</span>
+                                    <span v-if="selectedItem.price !== null">{{ formatCurrency(selectedItem.price) }}</span>
                                     <span v-else class="text-gray-400">—</span>
                                 </dd>
                             </div>
