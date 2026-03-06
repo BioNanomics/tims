@@ -58,6 +58,39 @@ test.describe('Profile Management', () => {
         await expect(profileSection.getByText(/saved/i)).toBeVisible({ timeout: 10_000 });
     });
 
+    test('shows validation error for empty name', async ({ authenticatedPage: page }) => {
+        await page.goto('/profile');
+
+        const nameInput = page.getByLabel('Name');
+        await nameInput.clear();
+
+        // Bypass browser HTML5 validation so the request reaches Laravel
+        await nameInput.evaluate((el) => el.removeAttribute('required'));
+
+        const profileSection = page.locator('section', { has: page.getByRole('heading', { name: 'Profile Information' }) });
+        await profileSection.getByRole('button', { name: /save/i }).click();
+
+        // Should show a server-side validation error
+        await expect(page.getByText('The name field is required.')).toBeVisible({ timeout: 10_000 });
+    });
+
+    test('shows validation error for invalid email', async ({ authenticatedPage: page }) => {
+        await page.goto('/profile');
+
+        const emailInput = page.getByLabel('Email');
+        await emailInput.clear();
+        await emailInput.fill('not-an-email');
+
+        // Bypass browser HTML5 type="email" validation
+        await emailInput.evaluate((el) => el.setAttribute('type', 'text'));
+
+        const profileSection = page.locator('section', { has: page.getByRole('heading', { name: 'Profile Information' }) });
+        await profileSection.getByRole('button', { name: /save/i }).click();
+
+        // Should show a server-side validation error
+        await expect(page.getByText('The email field must be a valid email address.')).toBeVisible({ timeout: 10_000 });
+    });
+
     test('rejects wrong current password when updating password', async ({ authenticatedPage: page }) => {
         await page.goto('/profile');
 
