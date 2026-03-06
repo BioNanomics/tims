@@ -305,7 +305,7 @@ All passwords are `password`. Emails match `database/seeders/UserSeeder.php`.
 | Email | Role |
 |-------|------|
 | `admin@tims.local` | Global Admin |
-| `multi-location@tims.local` | Inventory manager at multiple locations |
+| `multi-location@tims.local` | Inventory Manager at multiple locations |
 | **Central Supply** | |
 | `supply-admin@tims.local` | Admin |
 | `supply-invmgr@tims.local` | Inventory Manager |
