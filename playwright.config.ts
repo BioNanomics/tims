@@ -60,13 +60,13 @@ export default defineConfig({
                       command: 'php artisan serve --port=8000',
                       url: 'http://localhost:8000',
                       reuseExistingServer: false,
-                      timeout: 30_000,
+                      timeout: 60_000,
                   },
                   {
                       command: 'npm run dev',
                       url: 'http://localhost:5174',
                       reuseExistingServer: false,
-                      timeout: 30_000,
+                      timeout: 60_000,
                   },
               ],
           }

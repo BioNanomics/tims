@@ -148,12 +148,15 @@ jobs:
           cp .env.example .env
           php artisan key:generate
           touch database/database.sqlite
+          php artisan migrate --force
 
       - name: Run E2E tests
         run: npx playwright test
         env:
           APP_ENV: testing
           APP_URL: http://localhost:8000
+          DB_CONNECTION: sqlite
+          DB_DATABASE: ${{ github.workspace }}/database/database.sqlite
           CI: true
 
       - name: Upload Playwright report
