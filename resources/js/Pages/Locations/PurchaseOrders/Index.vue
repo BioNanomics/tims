@@ -6,6 +6,7 @@ import BackButton from '@/Components/BackButton.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputLabel from '@/Components/InputLabel.vue';
+import { getPurchaseOrderStatusBadgeClass, getPurchaseOrderStatusLabel } from '@/Utils/statusColors';
 
 interface Location {
     id: number;
@@ -61,28 +62,6 @@ const applyFilters = () => {
         preserveState: true,
         preserveScroll: true,
     });
-};
-
-const getStatusBadgeClass = (status: string) => {
-    const classes = {
-        'draft': 'bg-gray-100 text-gray-800',
-        'ordered': 'bg-blue-100 text-blue-800',
-        'partially_received': 'bg-yellow-100 text-yellow-800',
-        'received': 'bg-green-100 text-green-800',
-        'cancelled': 'bg-red-100 text-red-800',
-    };
-    return classes[status as keyof typeof classes] || 'bg-gray-100 text-gray-800';
-};
-
-const getStatusLabel = (status: string) => {
-    const labels = {
-        'draft': 'Draft',
-        'ordered': 'Ordered',
-        'partially_received': 'Partially Received',
-        'received': 'Received',
-        'cancelled': 'Cancelled',
-    };
-    return labels[status as keyof typeof labels] || status;
 };
 </script>
 
@@ -188,10 +167,10 @@ const getStatusLabel = (status: string) => {
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap">
                                             <span
-                                                :class="getStatusBadgeClass(order.status)"
+                                                :class="getPurchaseOrderStatusBadgeClass(order.status)"
                                                 class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium"
                                             >
-                                                {{ getStatusLabel(order.status) }}
+                                                {{ getPurchaseOrderStatusLabel(order.status) }}
                                             </span>
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap">
@@ -243,10 +222,10 @@ const getStatusLabel = (status: string) => {
                                 <!-- Status Badge -->
                                 <div class="mb-3">
                                     <span
-                                        :class="getStatusBadgeClass(order.status)"
+                                        :class="getPurchaseOrderStatusBadgeClass(order.status)"
                                         class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium"
                                     >
-                                        {{ getStatusLabel(order.status) }}
+                                        {{ getPurchaseOrderStatusLabel(order.status) }}
                                     </span>
                                 </div>
 

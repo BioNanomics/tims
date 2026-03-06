@@ -11,6 +11,8 @@ import InputError from '@/Components/InputError.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import Modal from '@/Components/Modal.vue';
 import { decimalToFraction } from '@/Utils/fractionUtils';
+import { formatDateTime } from '@/Utils/dateUtils';
+import { formatCurrency } from '@/Utils/currencyUtils';
 
 interface Checkout {
     id: number;
@@ -266,17 +268,7 @@ const returnCheckout = (checkoutId: number) => {
     router.post(route('locations.items.checkin', [props.location.id, props.item.id, checkoutId]) + `?returnUrl=${encodeURIComponent(props.returnUrl)}`);
 };
 
-function formatDate(dateString: string): string {
-    const date = new Date(dateString);
-    return new Intl.DateTimeFormat('en-US', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-        hour12: true
-    }).format(date);
-}
+const formatDate = (dateString: string) => formatDateTime(dateString);
 
 const hasCustomFields = props.item.custom_field_values && Object.keys(props.item.custom_field_values).length > 0;
 
@@ -547,7 +539,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                             <div>
                                 <dt class="text-sm font-medium text-gray-500">Price</dt>
                                 <dd class="mt-1 text-sm text-gray-900">
-                                    <template v-if="item.price !== null">${{ Number(item.price).toFixed(2) }}</template>
+                                    <template v-if="item.price !== null">{{ formatCurrency(item.price) }}</template>
                                     <span v-else class="text-gray-400">—</span>
                                 </dd>
                                 <p class="mt-0.5 text-xs text-gray-500">Transfer price to other locations</p>
@@ -555,7 +547,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                             <div>
                                 <dt class="text-sm font-medium text-gray-500">Cost</dt>
                                 <dd class="mt-1 text-sm text-gray-900">
-                                    <template v-if="item.cost !== null">${{ Number(item.cost).toFixed(2) }}</template>
+                                    <template v-if="item.cost !== null">{{ formatCurrency(item.cost) }}</template>
                                     <span v-else class="text-gray-400">—</span>
                                 </dd>
                                 <p class="mt-0.5 text-xs text-gray-500">Purchase cost from vendors</p>

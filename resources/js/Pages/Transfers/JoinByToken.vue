@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
 import GuestLayout from '@/Layouts/GuestLayout.vue';
+import { formatDateTime } from '@/Utils/dateUtils';
 
 interface Location {
     id: number;
@@ -37,9 +38,7 @@ const props = defineProps<{
     isAuthenticated: boolean;
 }>();
 
-const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleString();
-};
+const formatDate = (dateString: string) => formatDateTime(dateString);
 
 const getRoleLabel = (role: string | null | undefined): string => {
     switch (role) {
