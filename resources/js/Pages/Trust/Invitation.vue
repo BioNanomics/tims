@@ -6,6 +6,7 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
+import { formatDate as formatDateUtil } from '@/Utils/dateUtils';
 
 interface InvitingLocation {
     id: number;
@@ -54,17 +55,7 @@ const submitRequest = () => {
     });
 };
 
-const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    return new Intl.DateTimeFormat('en-US', {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-        hour12: true
-    }).format(date);
-};
+const formatDate = (dateString: string) => formatDateUtil(dateString, 'longWithTime');
 </script>
 
 <template>

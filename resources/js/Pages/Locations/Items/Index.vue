@@ -10,6 +10,7 @@ import BarcodeScanner from '@/Components/BarcodeScanner.vue';
 import AutocompleteInput from '@/Components/AutocompleteInput.vue';
 import { ref, watch, computed, onMounted, nextTick } from 'vue';
 import { decimalToFraction } from '@/Utils/fractionUtils';
+import { formatCurrency } from '@/Utils/currencyUtils';
 
 interface ItemCategory {
     id: number;
@@ -1210,7 +1211,7 @@ const navigateToCreate = (): void => {
                                                 {{ item.available_quantity }}
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                                                <template v-if="item.price !== null">${{ Number(item.price).toFixed(2) }}</template>
+                                                <template v-if="item.price !== null">{{ formatCurrency(item.price) }}</template>
                                                 <span v-else class="text-gray-400">—</span>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ item.consumable ? 'Consumable' : 'Durable' }}</td>
@@ -1276,7 +1277,7 @@ const navigateToCreate = (): void => {
                                         <div>
                                             <span class="text-gray-500 text-xs">Price</span>
                                             <p class="font-medium text-gray-900">
-                                                <template v-if="item.price !== null">${{ Number(item.price).toFixed(2) }}</template>
+                                                <template v-if="item.price !== null">{{ formatCurrency(item.price) }}</template>
                                                 <span v-else class="text-gray-400">—</span>
                                             </p>
                                         </div>

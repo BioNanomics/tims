@@ -9,6 +9,7 @@ import InputError from '@/Components/InputError.vue';
 import SearchableSelect from '@/Components/SearchableSelect.vue';
 import type { SearchableOption } from '@/Components/SearchableSelect.vue';
 import { ref, onMounted, computed } from 'vue';
+import { formatDate } from '@/Utils/dateUtils';
 
 interface Location {
     id: number;
@@ -363,7 +364,7 @@ onMounted(() => {
                                                     {{ selected.transfer_type === 'loan' ? 'Loan' : 'Permanent' }}
                                                 </span>
                                                 <span v-if="selected.transfer_type === 'loan' && selected.expected_return_at" class="text-gray-500 text-xs ml-1">
-                                                    (Return: {{ new Date(selected.expected_return_at).toLocaleDateString() }})
+                                                    (Return: {{ formatDate(selected.expected_return_at, 'short') }})
                                                 </span>
                                             </div>
                                             <div class="flex items-center gap-2">

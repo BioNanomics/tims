@@ -2,6 +2,7 @@
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import BarcodeScanner from '@/Components/BarcodeScanner.vue';
 import { normalizeAndSplitSearchQuery, fuzzyMatchAny } from '@/Utils/searchUtils';
+import { formatCurrency } from '@/Utils/currencyUtils';
 
 export interface SearchableOption {
     id: number | string;
@@ -49,11 +50,6 @@ const detectMobileDevice = () => {
         window.matchMedia('(pointer: coarse)').matches;
 };
 const isMobileDevice = ref(detectMobileDevice());
-
-// Format price as currency
-const formatPrice = (price: number): string => {
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(price);
-};
 
 // Filter options based on search query with fuzzy matching
 const filteredOptions = computed(() => {
@@ -300,7 +296,7 @@ watch(filteredOptions, () => {
                                         Vendor #: {{ option.vendor_item_numbers.join(', ') }}
                                     </span>
                                     <span v-if="option.price !== undefined && option.price !== null">
-                                        Price: {{ formatPrice(option.price) }}
+                                        Price: {{ formatCurrency(option.price) }}
                                     </span>
                                     <span v-else-if="option.price === null || option.price === undefined">
                                         Price: N/A
