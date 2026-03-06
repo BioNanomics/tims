@@ -202,12 +202,14 @@ test.describe('Create PO', () => {
         // Fill item name but skip vendor selection
         await page.getByRole('textbox', { name: /type to search or enter item name/i }).fill('Orphan Part');
 
-        // Bypass HTML5 constraint validation by adding formnovalidate to the
-        // submit button.  This is more reliable than form-level novalidate in CI
-        // where the form locator could match a different <form> element.
-        const submitBtn = page.getByRole('button', { name: 'Create Purchase Order' });
-        await submitBtn.evaluate((el: HTMLButtonElement) => el.setAttribute('formnovalidate', ''));
-        await submitBtn.click();
+        // The vendor <select> has a native `required` attribute.  Browser
+        // constraint-validation fires BEFORE the submit event, so Vue's
+        // @submit.prevent handler never runs and no server-side 422 is returned.
+        // Strip `required` from every form control so the POST actually fires.
+        await page.evaluate(() =>
+            document.querySelectorAll('[required]').forEach(el => el.removeAttribute('required')),
+        );
+        await page.getByRole('button', { name: 'Create Purchase Order' }).click();
 
         // Server-side validation must reject the empty vendor — Inertia renders via InputError (<p class="text-sm text-red-600">)
         await expect(
