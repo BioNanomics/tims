@@ -4,6 +4,9 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import { ref, computed, watch } from 'vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import PullToRefresh from '@/Components/PullToRefresh.vue';
+import { formatDate } from '@/Utils/dateUtils';
+import { formatCurrency } from '@/Utils/currencyUtils';
+import { getTransferStatusBadgeClass } from '@/Utils/statusColors';
 
 interface TransferItem {
     id: number;
@@ -93,10 +96,6 @@ function getTransferValue(transfer: Transfer): number {
     return total;
 }
 
-function formatCurrency(amount: number): string {
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
-}
-
 interface Location {
     id: number;
     name: string;
@@ -111,20 +110,8 @@ const props = defineProps<{
     availableDirections: string[];
 }>();
 
-const statusColors: Record<string, string> = {
-    pending: 'bg-amber-100 text-amber-800',
-    approved: 'bg-blue-100 text-blue-800',
-    completed: 'bg-green-100 text-green-800',
-    rejected: 'bg-red-100 text-red-800',
-    cancelled: 'bg-gray-100 text-gray-800',
-};
-
-function formatDate(dateString: string): string {
-    return new Date(dateString).toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-    });
+function formatDateDisplay(dateString: string): string {
+    return formatDate(dateString, 'short');
 }
 
 // Navigate to transfer details
@@ -373,7 +360,7 @@ const goToPage = (url: string | null) => {
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap">
                                             <div class="flex flex-col gap-1">
-                                                <span :class="['inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium capitalize', statusColors[transfer.status]]">
+                                                <span :class="['inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium capitalize', getTransferStatusBadgeClass(transfer.status)]">
                                                     {{ transfer.status }}
                                                 </span>
                                                 <span v-if="transfer.awaiting_price_override_approval" class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-amber-100 text-amber-800">
@@ -384,7 +371,7 @@ const goToPage = (url: string | null) => {
                                                 </span>
                                             </div>
                                         </td>
-                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ formatDate(transfer.created_at) }}</td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ formatDateDisplay(transfer.created_at) }}</td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -409,7 +396,7 @@ const goToPage = (url: string | null) => {
                                         </p>
                                     </div>
                                     <div class="flex flex-col items-end gap-1 ml-2 flex-shrink-0">
-                                        <span :class="['inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium capitalize', statusColors[transfer.status]]">
+                                        <span :class="['inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium capitalize', getTransferStatusBadgeClass(transfer.status)]">
                                             {{ transfer.status }}
                                         </span>
                                         <span v-if="transfer.awaiting_price_override_approval" class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-amber-100 text-amber-800">
@@ -437,7 +424,7 @@ const goToPage = (url: string | null) => {
                                     </div>
                                     <div class="text-right">
                                         <span class="text-gray-500 text-xs">Date</span>
-                                        <p class="font-medium text-gray-900">{{ formatDate(transfer.created_at) }}</p>
+                                        <p class="font-medium text-gray-900">{{ formatDateDisplay(transfer.created_at) }}</p>
                                     </div>
                                 </div>
 

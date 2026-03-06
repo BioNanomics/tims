@@ -9,6 +9,7 @@ import InputError from '@/Components/InputError.vue';
 import TextInput from '@/Components/TextInput.vue';
 import SearchableSelect from '@/Components/SearchableSelect.vue';
 import { computed, reactive } from 'vue';
+import { formatDate } from '@/Utils/dateUtils';
 
 interface Location { id: number; name: string }
 interface Item { id: number; name: string; sku: string | null; quantity_on_hand: number; price?: number | null; vendor_item_numbers?: string[] }
@@ -262,7 +263,7 @@ const allItemsConfigured = computed(() => {
                   </span>
                   <span v-if="transferItems?.[index]?.transfer_type === 'loan' && transferItems?.[index]?.expected_return_at"
                         class="text-xs text-gray-500">
-                    Return: {{ new Date(transferItems[index].expected_return_at!).toLocaleDateString() }}
+                    Return: {{ formatDate(transferItems[index].expected_return_at!, 'short') }}
                   </span>
                   <span v-if="transferItems?.[index]?.receipt_configured_at" class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
                     Configured

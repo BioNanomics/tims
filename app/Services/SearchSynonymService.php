@@ -2,6 +2,9 @@
 
 namespace App\Services;
 
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\Relation;
+
 /**
  * Service for handling search term synonyms and abbreviations.
  * 
@@ -203,6 +206,83 @@ class SearchSynonymService
         $expression = "REPLACE({$expression}, '_', '')";
 
         return $expression;
+    }
+
+    /**
+     * Apply search filtering to a query with word-by-word synonym matching
+     * and space-insensitive matching.
+     *
+     * @param Builder $query The query builder to apply search to
+     * @param string $search The raw search string
+     * @param array $searchableColumns Direct column names to search (e.g., ['name', 'sku', 'notes'])
+     * @param array $searchableRelations Relations to search, keyed by relation name with column arrays.
+     *                                    Supports dot notation for nested relations.
+     *                                    e.g., ['vendors' => ['item_vendor.item_number', 'item_vendor.vendor_sku']]
+     */
+    public static function applySearch(Builder|Relation $query, string $search, array $searchableColumns, array $searchableRelations = []): void
+    {
+        $searchWords = self::normalizeAndExpandQuery($search);
+        $spaceRemovedQuery = self::getSpaceRemovedQuery($search);
+
+        if (empty($searchWords) && empty($spaceRemovedQuery)) {
+            return;
+        }
+
+        $query->where(function ($q) use ($searchWords, $spaceRemovedQuery, $searchableColumns, $searchableRelations) {
+            // Word-by-word matching with synonym expansion
+            if (!empty($searchWords)) {
+                $q->where(function ($wordQ) use ($searchWords, $searchableColumns, $searchableRelations) {
+                    foreach ($searchWords as $wordOrSynonyms) {
+                        $wordQ->where(function ($subQ) use ($wordOrSynonyms, $searchableColumns, $searchableRelations) {
+                            $words = is_array($wordOrSynonyms) ? $wordOrSynonyms : [$wordOrSynonyms];
+
+                            foreach ($words as $word) {
+                                $subQ->orWhere(function ($innerQ) use ($word, $searchableColumns, $searchableRelations) {
+                                    foreach ($searchableColumns as $column) {
+                                        $innerQ->orWhereRaw("LOWER({$column}) LIKE ?", ["%{$word}%"]);
+                                    }
+
+                                    foreach ($searchableRelations as $relation => $columns) {
+                                        $innerQ->orWhereHas($relation, function ($relQ) use ($columns, $word) {
+                                            foreach ($columns as $i => $column) {
+                                                if ($i === 0) {
+                                                    $relQ->whereRaw("LOWER({$column}) LIKE ?", ["%{$word}%"]);
+                                                } else {
+                                                    $relQ->orWhereRaw("LOWER({$column}) LIKE ?", ["%{$word}%"]);
+                                                }
+                                            }
+                                        });
+                                    }
+                                });
+                            }
+                        });
+                    }
+                });
+            }
+
+            // Space-insensitive matching
+            if (!empty($spaceRemovedQuery)) {
+                $q->orWhere(function ($spaceQ) use ($spaceRemovedQuery, $searchableColumns, $searchableRelations) {
+                    foreach ($searchableColumns as $column) {
+                        $expr = self::getSpaceRemovedFieldExpression($column);
+                        $spaceQ->orWhereRaw("{$expr} LIKE ?", ["%{$spaceRemovedQuery}%"]);
+                    }
+
+                    foreach ($searchableRelations as $relation => $columns) {
+                        $spaceQ->orWhereHas($relation, function ($relQ) use ($columns, $spaceRemovedQuery) {
+                            foreach ($columns as $i => $column) {
+                                $expr = self::getSpaceRemovedFieldExpression($column);
+                                if ($i === 0) {
+                                    $relQ->whereRaw("{$expr} LIKE ?", ["%{$spaceRemovedQuery}%"]);
+                                } else {
+                                    $relQ->orWhereRaw("{$expr} LIKE ?", ["%{$spaceRemovedQuery}%"]);
+                                }
+                            }
+                        });
+                    }
+                });
+            }
+        });
     }
 }
 

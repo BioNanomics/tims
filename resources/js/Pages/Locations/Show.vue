@@ -5,6 +5,7 @@ import BackButton from '@/Components/BackButton.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import { formatPhoneForDisplay, formatPhoneForTel } from '@/Utils/phoneUtils';
+import { formatDateTime } from '@/Utils/dateUtils';
 import { ref, computed, watch } from 'vue';
 
 interface Location {
@@ -173,17 +174,7 @@ watch(itemSearch, () => {
 });
 
 // Format date for display in user's local timezone
-function formatDate(dateString: string): string {
-    const date = new Date(dateString);
-    return new Intl.DateTimeFormat('en-US', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-        hour12: true
-    }).format(date);
-}
+const formatDate = (dateString: string) => formatDateTime(dateString);
 
 // Format transaction type for display
 function formatTransactionType(type: string): string {
