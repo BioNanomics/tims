@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
+import { formatDate } from '@/Utils/dateUtils';
 
 interface Location {
     id: number;
@@ -75,7 +76,7 @@ const reject = (trustRelationshipId: number) => {
                                         {{ request.requester_location?.description }}
                                     </p>
                                     <p class="mt-1 text-xs text-gray-400">
-                                        Requested: {{ new Date(request.requested_at).toLocaleDateString() }}
+                                        Requested: {{ formatDate(request.requested_at, 'short') }}
                                     </p>
                                 </div>
 

@@ -8,6 +8,8 @@ import SecondaryButton from '@/Components/SecondaryButton.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
 import QrcodeVue from 'qrcode.vue';
+import { getTrustStatusBadgeClass } from '@/Utils/statusColors';
+import { formatDate } from '@/Utils/dateUtils';
 
 interface Location {
     id: number;
@@ -147,18 +149,6 @@ const formatBalance = (balance: number) => {
     }
 };
 
-
-
-const getStatusBadgeClass = (status: string) => {
-    const classes = {
-        pending: 'bg-yellow-100 text-yellow-800',
-        approved: 'bg-green-100 text-green-800',
-        rejected: 'bg-red-100 text-red-800',
-        revoked: 'bg-gray-100 text-gray-800',
-    };
-    return classes[status as keyof typeof classes] || 'bg-gray-100 text-gray-800';
-};
-
 // Approval modal state
 const showApprovalModal = ref(false);
 const approvalRelationshipId = ref<number | null>(null);
@@ -240,11 +230,11 @@ const rejectTrustRequest = (relationshipId: number) => {
                                     <tbody class="bg-white divide-y divide-gray-200">
                                         <tr v-for="token in invitationTokens" :key="token.id">
                                             <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-500">
-                                                {{ new Date(token.created_at).toLocaleDateString() }}
+                                                {{ formatDate(token.created_at, 'short') }}
                                                 <span v-if="token.created_by" class="text-gray-400">by {{ token.created_by }}</span>
                                             </td>
                                             <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-500">
-                                                {{ new Date(token.expires_at).toLocaleDateString() }}
+                                                {{ formatDate(token.expires_at, 'short') }}
                                             </td>
                                             <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-500">
                                                 {{ token.uses_count }} / {{ token.max_uses ?? '∞' }}
@@ -282,13 +272,13 @@ const rejectTrustRequest = (relationshipId: number) => {
                                         <div>
                                             <span class="text-gray-500 text-xs">Created</span>
                                             <p class="font-medium text-gray-900">
-                                                {{ new Date(token.created_at).toLocaleDateString() }}
+                                                {{ formatDate(token.created_at, 'short') }}
                                             </p>
                                             <p v-if="token.created_by" class="text-xs text-gray-500">by {{ token.created_by }}</p>
                                         </div>
                                         <div>
                                             <span class="text-gray-500 text-xs">Expires</span>
-                                            <p class="font-medium text-gray-900">{{ new Date(token.expires_at).toLocaleDateString() }}</p>
+                                            <p class="font-medium text-gray-900">{{ formatDate(token.expires_at, 'short') }}</p>
                                         </div>
                                         <div class="col-span-2">
                                             <span class="text-gray-500 text-xs">Uses</span>
@@ -362,7 +352,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap">
                                             <div class="text-sm text-gray-500">
-                                                {{ new Date(relationship.date).toLocaleDateString() }}
+                                                {{ formatDate(relationship.date, 'short') }}
                                             </div>
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap">
@@ -384,7 +374,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                                             <!-- Approved status -->
                                             <span
                                                 v-if="relationship.status === 'approved'"
-                                                :class="getStatusBadgeClass(relationship.status)"
+                                                :class="getTrustStatusBadgeClass(relationship.status)"
                                                 class="inline-flex rounded-full px-3 py-1 text-xs font-semibold"
                                             >
                                                 Approved
@@ -393,7 +383,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                                             <!-- Pending - awaiting other party -->
                                             <span
                                                 v-else-if="relationship.status === 'pending' && !relationship.awaiting_approval"
-                                                :class="getStatusBadgeClass(relationship.status)"
+                                                :class="getTrustStatusBadgeClass(relationship.status)"
                                                 class="inline-flex rounded-full px-3 py-1 text-xs font-semibold"
                                             >
                                                 Pending
@@ -417,7 +407,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                                                 </button>
                                                 <span
                                                     v-if="!can.manageTrustRelationshipLifecycle"
-                                                    :class="getStatusBadgeClass(relationship.status)"
+                                                    :class="getTrustStatusBadgeClass(relationship.status)"
                                                     class="inline-flex rounded-full px-3 py-1 text-xs font-semibold"
                                                 >
                                                     Pending Approval
@@ -427,7 +417,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                                             <!-- Other statuses -->
                                             <span
                                                 v-else
-                                                :class="getStatusBadgeClass(relationship.status)"
+                                                :class="getTrustStatusBadgeClass(relationship.status)"
                                                 class="inline-flex rounded-full px-3 py-1 text-xs font-semibold capitalize"
                                             >
                                                 {{ relationship.status }}
@@ -457,7 +447,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                                 <div class="grid grid-cols-2 gap-3 text-sm mb-3">
                                     <div>
                                         <span class="text-gray-500 text-xs">Date</span>
-                                        <p class="font-medium text-gray-900">{{ new Date(relationship.date).toLocaleDateString() }}</p>
+                                        <p class="font-medium text-gray-900">{{ formatDate(relationship.date, 'short') }}</p>
                                     </div>
                                     <div>
                                         <span class="text-gray-500 text-xs">Items Transferred</span>
@@ -483,7 +473,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                                         <!-- Approved status -->
                                         <span
                                             v-if="relationship.status === 'approved'"
-                                            :class="getStatusBadgeClass(relationship.status)"
+                                            :class="getTrustStatusBadgeClass(relationship.status)"
                                             class="inline-flex rounded-full px-3 py-1 text-xs font-semibold"
                                         >
                                             Approved
@@ -492,7 +482,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                                         <!-- Pending - awaiting other party -->
                                         <span
                                             v-else-if="relationship.status === 'pending' && !relationship.awaiting_approval"
-                                            :class="getStatusBadgeClass(relationship.status)"
+                                            :class="getTrustStatusBadgeClass(relationship.status)"
                                             class="inline-flex rounded-full px-3 py-1 text-xs font-semibold"
                                         >
                                             Pending
@@ -516,7 +506,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                                             </button>
                                             <span
                                                 v-if="!can.manageTrustRelationshipLifecycle"
-                                                :class="getStatusBadgeClass(relationship.status)"
+                                                :class="getTrustStatusBadgeClass(relationship.status)"
                                                 class="inline-flex rounded-full px-3 py-1 text-xs font-semibold"
                                             >
                                                 Pending Approval
@@ -526,7 +516,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                                         <!-- Other statuses -->
                                         <span
                                             v-else
-                                            :class="getStatusBadgeClass(relationship.status)"
+                                            :class="getTrustStatusBadgeClass(relationship.status)"
                                             class="inline-flex rounded-full px-3 py-1 text-xs font-semibold capitalize"
                                         >
                                             {{ relationship.status }}

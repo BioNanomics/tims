@@ -23,7 +23,8 @@ Homestead.json
 Homestead.yaml
 Thumbs.db
 
-# Playwright (removed from project)
+# Playwright
 /test-results/
 /playwright-report/
 /playwright/.cache/
+/blob-report/

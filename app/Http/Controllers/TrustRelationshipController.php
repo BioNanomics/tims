@@ -140,13 +140,7 @@ class TrustRelationshipController extends Controller
         ]);
 
         // Check if trust relationship already exists
-        $existing = TrustRelationship::where(function ($query) use ($location, $validated) {
-            $query->where('requester_location_id', $location->id)
-                ->where('requested_location_id', $validated['requested_location_id']);
-        })->orWhere(function ($query) use ($location, $validated) {
-            $query->where('requester_location_id', $validated['requested_location_id'])
-                ->where('requested_location_id', $location->id);
-        })->first();
+        $existing = TrustRelationship::betweenLocations($location->id, $validated['requested_location_id'])->first();
 
         if ($existing) {
             return back()->with('error', 'A trust relationship already exists with this location.');
