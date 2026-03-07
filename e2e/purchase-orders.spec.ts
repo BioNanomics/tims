@@ -205,14 +205,22 @@ test.describe('Create PO', () => {
         // Fill item name but skip vendor selection
         await page.getByRole('textbox', { name: /type to search or enter item name/i }).fill('Orphan Part');
 
-        // The vendor <select> has a native `required` attribute.  Browser
-        // constraint-validation fires BEFORE the submit event, so Vue's
-        // @submit.prevent handler never runs and no server-side 422 is returned.
-        // Strip `required` from every form control so the POST actually fires.
-        await page.evaluate(() =>
-            document.querySelectorAll('[required]').forEach(el => el.removeAttribute('required')),
-        );
-        await page.getByRole('button', { name: 'Create Purchase Order' }).click();
+        // Let the autocomplete debounce settle so Vue reactivity is idle
+        await page.waitForTimeout(500);
+
+        // The vendor <select> uses a reactive Vue `:required` binding.
+        // Removing the DOM attribute in one evaluate() and clicking the submit
+        // button in a separate step leaves an async gap where Vue's next-tick
+        // reconciliation can re-add `required`, causing native constraint
+        // validation to block the submit event.  Combine both operations in a
+        // single synchronous evaluate() so no rerender can intervene.
+        await page.evaluate(() => {
+            document.querySelectorAll('[required]').forEach(el => el.removeAttribute('required'));
+            const btn = [...document.querySelectorAll('button')].find(b =>
+                b.textContent?.trim().includes('Create Purchase Order'),
+            );
+            btn?.click();
+        });
 
         // Server-side validation must reject the empty vendor — Inertia renders via InputError (<p class="text-sm text-red-600">)
         await expect(
