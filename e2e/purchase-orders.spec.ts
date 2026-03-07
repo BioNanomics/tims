@@ -199,6 +199,9 @@ test.describe('Create PO', () => {
         await loginAs(page, SUPPLY_ADMIN);
         await page.goto(`/locations/${LOC}/purchase-orders/create`);
 
+        // Wait for the vendor select to be fully rendered before manipulating DOM
+        await expect(page.getByRole('combobox', { name: /vendor/i })).toBeVisible();
+
         // Fill item name but skip vendor selection
         await page.getByRole('textbox', { name: /type to search or enter item name/i }).fill('Orphan Part');
 
