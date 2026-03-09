@@ -1,0 +1,4 @@
+name,sku,quantity_on_hand,price,cost
+Import Item Alpha,IMP-001,10,25.00,15.00
+Import Item Beta,IMP-002,5,50.00,30.00
+Import Item Gamma,IMP-003,20,10.00,5.00

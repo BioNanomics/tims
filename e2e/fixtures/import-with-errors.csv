@@ -1,0 +1,4 @@
+name,sku,quantity_on_hand,price,cost,categories
+Valid Row,ERR-001,10,25.00,15.00,
+,ERR-002,5,50.00,30.00,
+Has Bad Category,ERR-003,20,10.00,5.00,NonExistentCategory
