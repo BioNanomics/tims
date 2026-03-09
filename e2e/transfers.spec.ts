@@ -646,6 +646,11 @@ test.describe('Transfers – Trust Validation', () => {
         // Alpha ↔ Beta has only a PENDING trust relationship (seeded)
         await loginAs(page, ALPHA_ADMIN);
 
+        // Find an item that belongs to Team Alpha (not hardcoded ID)
+        const alphaItemId = artisan(
+            `tinker --execute="echo \\App\\Models\\Item::where('location_id', ${LOC_TEAM_ALPHA})->value('id');"`,
+        ).trim();
+
         // Bypass the UI dropdown restriction by POSTing directly
         const xsrf = await getXsrfToken(page);
         const response = await page.request.post(
@@ -655,7 +660,7 @@ test.describe('Transfers – Trust Validation', () => {
                 form: {
                     direction: 'outgoing',
                     other_location_id: String(LOC_TEAM_BETA),
-                    item_id: '1', // any seeded item
+                    item_id: alphaItemId,
                     quantity: '1',
                     transfer_type: 'permanent',
                 },
