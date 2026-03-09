@@ -429,9 +429,13 @@ class TransferCompletionController extends Controller
                     // Refresh to get updated status
                     $transfer->refresh();
 
-                    // Note: Trust charge is NOT applied here because it should have already been
-                    // applied in the approval method (senderApprove/receiverApprove) when the
-                    // final approval was given. Receipt configuration is a separate action.
+                    // Adjust inventory now that transfer is approved (for permanent transfers).
+                    // This is needed because the auto-approve-as-receiver path bypasses the
+                    // normal approval flow that would have called adjustInventoryOnApproval.
+                    $this->transferService->adjustInventoryOnApproval($transfer, $request->user());
+
+                    // Note: Trust charge is handled during the completion step below
+                    // (it checks trust_relationship_transaction_id before applying).
 
                     DB::commit();
 
@@ -696,11 +700,6 @@ class TransferCompletionController extends Controller
 
         DB::beginTransaction();
         try {
-            $transferItem = $transfer->transferItems->first();
-            $sourceItem = $transferItem->sourceItem;
-            $destinationItem = $transferItem->destinationItem;
-            $quantity = $transfer->quantity_approved;
-
             // With the new loan behavior:
             // - Source quantity was NOT reduced when loaned (items tracked via checkout)
             // - Destination quantity WAS added (they had physical possession)
@@ -708,46 +707,58 @@ class TransferCompletionController extends Controller
             // - Source: No quantity adjustment needed (checkout will be marked returned)
             // - Destination: Reduce quantity (they no longer have the items)
 
-            // Remove from destination (they're returning the physical items)
-            if ($destinationItem) {
-                $destinationItem->adjustQuantity(-$quantity, 'Loan returned to ' . $transfer->sourceLocation->name);
-            }
+            // Process ALL loan transfer items, not just the first
+            foreach ($transfer->transferItems as $transferItem) {
+                if (!$transferItem->isLoan()) {
+                    continue;
+                }
 
-            // Update transfer
-            $transfer->update(['actual_return_at' => now()]);
+                $sourceItem = $transferItem->sourceItem;
+                $destinationItem = $transferItem->destinationItem;
+                $quantity = $transferItem->quantity_approved ?? $transferItem->quantity;
 
-            // Mark all checkouts associated with this transfer item as returned
-            // There should be checkouts on both source and destination items
-            $checkouts = \App\Models\ItemCheckout::where('transfer_item_id', $transferItem->id)
-                ->whereNull('returned_at')
-                ->get();
+                // Remove from destination (they're returning the physical items)
+                if ($destinationItem) {
+                    $destinationItem->adjustQuantity(-$quantity, 'Loan returned to ' . $transfer->sourceLocation->name);
+                }
 
-            foreach ($checkouts as $checkout) {
-                $checkout->markAsReturned();
+                // Mark all checkouts associated with this transfer item as returned
+                $checkouts = \App\Models\ItemCheckout::where('transfer_item_id', $transferItem->id)
+                    ->whereNull('returned_at')
+                    ->get();
 
-                // Log checkout return history for the item
-                $item = $checkout->item;
-                if ($item) {
+                foreach ($checkouts as $checkout) {
+                    $checkout->markAsReturned();
+
+                    // Log checkout return history for the item
+                    $item = $checkout->item;
+                    if ($item) {
+                        ItemHistory::log(
+                            $item,
+                            'checkin',
+                            $request->user(),
+                            $quantity,
+                            "Loan returned (Transfer #{$transfer->id})",
+                            ['checkout_id' => $checkout->id, 'transfer_id' => $transfer->id]
+                        );
+                    }
+                }
+
+                // Log history for source item
+                if ($sourceItem) {
                     ItemHistory::log(
-                        $item,
-                        'checkin',
+                        $sourceItem,
+                        'loan_returned',
                         $request->user(),
                         $quantity,
-                        "Loan returned (Transfer #{$transfer->id})",
-                        ['checkout_id' => $checkout->id, 'transfer_id' => $transfer->id]
+                        "Loan returned from {$transfer->destinationLocation->name}",
+                        ['transfer_id' => $transfer->id, 'transfer_item_id' => $transferItem->id]
                     );
                 }
             }
 
-            // Log history for source item
-            ItemHistory::log(
-                $sourceItem,
-                'loan_returned',
-                $request->user(),
-                $quantity,
-                "Loan returned from {$transfer->destinationLocation->name}",
-                ['transfer_id' => $transfer->id]
-            );
+            // Update transfer
+            $transfer->update(['actual_return_at' => now()]);
 
             DB::commit();
 

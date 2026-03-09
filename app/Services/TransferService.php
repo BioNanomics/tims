@@ -678,23 +678,6 @@ class TransferService
             return;
         }
 
-        // Guard: Check if inventory has already been adjusted for this transfer
-        $firstTransferItem = $transfer->transferItems->first();
-        if ($firstTransferItem && $firstTransferItem->sourceItem) {
-            $existingAdjustment = ItemHistory::where('item_id', $firstTransferItem->sourceItem->id)
-                ->where('event_type', 'quantity_adjusted')
-                ->whereJsonContains('metadata->transfer_id', $transfer->id)
-                ->exists();
-
-            if ($existingAdjustment) {
-                Log::info('Inventory already adjusted for transfer, skipping', [
-                    'transfer_id' => $transfer->id,
-                    'source_item_id' => $firstTransferItem->sourceItem->id,
-                ]);
-                return;
-            }
-        }
-
         foreach ($transfer->transferItems as $transferItem) {
             $sourceItem = $transferItem->sourceItem;
             if (!$sourceItem) {
@@ -705,6 +688,21 @@ class TransferService
             $isLoan = $transferItem->isLoan();
 
             if (!$isLoan) {
+                // Guard: Check if inventory has already been adjusted for this specific item
+                $existingAdjustment = ItemHistory::where('item_id', $sourceItem->id)
+                    ->where('event_type', 'quantity_adjusted')
+                    ->whereJsonContains('metadata->transfer_id', $transfer->id)
+                    ->exists();
+
+                if ($existingAdjustment) {
+                    Log::info('Inventory already adjusted for transfer item, skipping', [
+                        'transfer_id' => $transfer->id,
+                        'source_item_id' => $sourceItem->id,
+                        'transfer_item_id' => $transferItem->id,
+                    ]);
+                    continue;
+                }
+
                 $sourceItem->adjustQuantity(-$quantityApproved, 'Approved transfer to ' . $transfer->destinationLocation->name);
 
                 $sourceItem->checkAndNotifyLowStock();
