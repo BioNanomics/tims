@@ -198,9 +198,14 @@ test.describe('Trust Invitations', () => {
         // Should show expiration
         await expect(page.getByText(/This invitation expires on/)).toBeVisible();
 
-        // The e2e user's lab should be shown as an eligible location
-        // (It's the only eligible one, so it shows as "Requesting as: <name>")
-        await expect(page.getByRole('strong').filter({ hasText: 'Trust Invitation E2E Lab' })).toBeVisible();
+        // The e2e user's lab should be shown as an eligible location.
+        // If it's the only eligible one, it shows as "Requesting as: <strong>name</strong>".
+        // If other specs have created additional locations for this user, a <select> dropdown appears instead.
+        const strongLabel = page.getByRole('strong').filter({ hasText: 'Trust Invitation E2E Lab' });
+        const selectOption = page.locator('select option').filter({ hasText: 'Trust Invitation E2E Lab' });
+        const hasStrongLabel = await strongLabel.isVisible().catch(() => false);
+        const hasSelectOption = (await selectOption.count()) > 0;
+        expect(hasStrongLabel || hasSelectOption).toBe(true);
     });
 
     test('request trust via invitation', async ({ page }) => {
@@ -209,7 +214,13 @@ test.describe('Trust Invitations', () => {
         const token = generatedTokenUrl.split('/trust-invitations/')[1];
         await page.goto(`/trust-invitations/${token}`);
 
-        // Click "Request Trust Relationship" button (e2e lab is auto-selected since it's the only eligible location)
+        // If there are multiple eligible locations, select the e2e lab from the dropdown first
+        const locationSelect = page.locator('select#requesting_location_id');
+        if (await locationSelect.isVisible().catch(() => false)) {
+            await locationSelect.selectOption({ label: 'Trust Invitation E2E Lab' });
+        }
+
+        // Click "Request Trust Relationship" button
         await page.getByRole('button', { name: 'Request Trust Relationship' }).click();
 
         // Settings modal should appear
