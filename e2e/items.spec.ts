@@ -1,0 +1,246 @@
+import { test, expect } from './fixtures/auth';
+import { type Page } from '@playwright/test';
+
+/**
+ * Helper: create a location via the UI and return its ID from the URL.
+ */
+async function createLocation(page: Page, name: string): Promise<number> {
+    await page.goto('/locations/create');
+    await page.getByLabel(/name/i).first().fill(name);
+    await page.getByRole('button', { name: /create/i }).first().click();
+    await page.waitForURL(/\/locations\/\d+/);
+    const match = page.url().match(/\/locations\/(\d+)/);
+    if (!match) throw new Error('Could not extract location ID from URL');
+    return Number(match[1]);
+}
+
+/**
+ * Helper: create a basic item and return its ID.
+ * Navigates to the create form, fills name + quantity, submits, then clicks
+ * the item in the table to navigate to its show page and extract the ID.
+ */
+async function createItem(
+    page: Page,
+    locationId: number,
+    name: string,
+    quantity: number = 10,
+): Promise<number> {
+    await page.goto(`/locations/${locationId}/items/create`);
+    await page.locator('#name').fill(name);
+    await page.locator('#quantity_on_hand').fill(String(quantity));
+    await page.getByRole('button', { name: 'Create Item' }).click();
+    // Store redirects to the items index by default
+    await page.waitForURL(/\/locations\/\d+\/items(?:\/?\?|$)/);
+    // Click the item name in the table (table rows use @click to navigate)
+    await page.getByText(name, { exact: true }).first().click();
+    await page.waitForURL(/\/locations\/\d+\/items\/\d+/);
+    const match = page.url().match(/\/items\/(\d+)/);
+    if (!match) throw new Error(`Could not extract item ID from URL for "${name}"`);
+    return Number(match[1]);
+}
+
+test.describe('Items CRUD', () => {
+    let locationId: number;
+    const locationName = `Items E2E ${Date.now()}`;
+
+    test.beforeAll(async ({ browser }) => {
+        const page = await browser.newPage();
+        // Manual login (not fixture — beforeAll doesn't support fixtures)
+        await page.goto('/login');
+        await page.getByLabel('Email').fill('e2e@example.com');
+        await page.getByLabel('Password').fill('Password123!');
+        await page.getByRole('button', { name: /log in/i }).click();
+        await page.waitForURL(/\/(dashboard|verify-email)/);
+        if (page.url().includes('/verify-email')) {
+            await page.goto('/dashboard');
+        }
+        await page.waitForURL('**/dashboard');
+        locationId = await createLocation(page, locationName);
+        await page.close();
+    });
+
+    // ── 1. Items index shows inventory list ──────────────────────────────
+    test('items index page loads with heading and create button', async ({
+        authenticatedPage: page,
+    }) => {
+        await page.goto(`/locations/${locationId}/items`);
+        await expect(
+            page.getByRole('heading', { name: new RegExp(`Items.*${locationName}|${locationName}.*Items`, 'i') }),
+        ).toBeVisible();
+        // Create Item button should be present (may appear multiple times for desktop/mobile)
+        await expect(
+            page.getByRole('button', { name: 'Create Item' }).first(),
+        ).toBeVisible();
+    });
+
+    // ── 2. Search / filter items ─────────────────────────────────────────
+    test('can search items by name', async ({ authenticatedPage: page }) => {
+        const itemName = `Searchable Widget ${Date.now()}`;
+        await createItem(page, locationId, itemName, 5);
+        // Go to index
+        await page.goto(`/locations/${locationId}/items`);
+        const searchInput = page.getByPlaceholder(/search/i);
+        await expect(searchInput).toBeVisible();
+        await searchInput.fill(itemName);
+        // Wait for Inertia reload with search results (debounced)
+        await page.waitForTimeout(1000);
+        await expect(page.getByText(itemName).first()).toBeVisible();
+        // Search for something that won't match
+        await searchInput.fill('zzznonexistent999');
+        await page.waitForTimeout(1000);
+        await expect(page.getByText(itemName).first()).not.toBeVisible();
+    });
+
+    // ── 3. Create a new item ─────────────────────────────────────────────
+    test('can create a new item with name, SKU, and quantity', async ({
+        authenticatedPage: page,
+    }) => {
+        const itemName = `Test Item ${Date.now()}`;
+        await page.goto(`/locations/${locationId}/items/create`);
+        await expect(page.getByRole('heading', { name: 'Create Item' })).toBeVisible();
+
+        await page.locator('#name').fill(itemName);
+        await page.locator('#sku').fill('SKU-E2E-001');
+        await page.locator('#quantity_on_hand').fill('25');
+        await page.locator('#price').fill('9.99');
+
+        await page.getByRole('button', { name: 'Create Item' }).click();
+        // Should redirect to items index with flash message
+        await page.waitForURL(/\/locations\/\d+\/items/);
+        await expect(page.getByText('Item created successfully.')).toBeVisible();
+    });
+
+    // ── 4. Validation errors for required fields ─────────────────────────
+    test('shows validation errors when required fields are empty', async ({
+        authenticatedPage: page,
+    }) => {
+        await page.goto(`/locations/${locationId}/items/create`);
+        // Clear any default values and bypass HTML5 validation
+        const nameInput = page.locator('#name');
+        const qtyInput = page.locator('#quantity_on_hand');
+        await nameInput.fill('');
+        await qtyInput.fill('');
+        // Remove HTML5 required attributes to allow submission
+        await nameInput.evaluate((el) => el.removeAttribute('required'));
+        await qtyInput.evaluate((el) => el.removeAttribute('required'));
+
+        await page.getByRole('button', { name: 'Create Item' }).click();
+        // Server-side validation errors should appear
+        await expect(page.getByText(/name.*required|required.*name/i).first()).toBeVisible();
+    });
+
+    // ── 5. View item details page ────────────────────────────────────────
+    test('can view item details page with all sections', async ({
+        authenticatedPage: page,
+    }) => {
+        const itemName = `Detail Item ${Date.now()}`;
+        const itemId = await createItem(page, locationId, itemName, 15);
+        await page.goto(`/locations/${locationId}/items/${itemId}`);
+
+        // Heading
+        await expect(page.getByRole('heading', { name: itemName })).toBeVisible();
+        // Item Details section
+        await expect(page.getByRole('heading', { name: 'Item Details' })).toBeVisible();
+        await expect(page.getByText('Quantity on Hand', { exact: true })).toBeVisible();
+        // Checkout section
+        await expect(page.getByRole('heading', { name: 'Checkout Item' })).toBeVisible();
+        // Adjust Quantity section (owner should have adjust permissions)
+        await expect(page.getByRole('heading', { name: 'Adjust Quantity' })).toBeVisible();
+        // Edit button
+        await expect(
+            page.getByRole('link', { name: 'Edit' }).or(page.getByRole('link', { name: 'Edit Item' })),
+        ).toBeVisible();
+    });
+
+    // ── 6. Edit item properties ──────────────────────────────────────────
+    test('can edit an existing item', async ({ authenticatedPage: page }) => {
+        const originalName = `Edit Target ${Date.now()}`;
+        const itemId = await createItem(page, locationId, originalName, 8);
+        await page.goto(`/locations/${locationId}/items/${itemId}/edit`);
+
+        await expect(page.getByRole('heading', { name: new RegExp(`Edit.*${originalName}`) })).toBeVisible();
+
+        const updatedName = `Updated ${originalName}`;
+        await page.locator('#name').fill(updatedName);
+        await page.locator('#sku').fill('SKU-UPDATED');
+
+        await page.getByRole('button', { name: 'Update Item' }).click();
+        // Redirects to item show page
+        await page.waitForURL(/\/locations\/\d+\/items\/\d+/);
+        await expect(page.getByText('Item updated successfully.')).toBeVisible();
+        await expect(page.getByRole('heading', { name: updatedName })).toBeVisible();
+    });
+
+    // ── 7. Adjust item quantity ──────────────────────────────────────────
+    test('can adjust item quantity from the show page', async ({
+        authenticatedPage: page,
+    }) => {
+        const itemName = `Adjust Target ${Date.now()}`;
+        const itemId = await createItem(page, locationId, itemName, 20);
+        await page.goto(`/locations/${locationId}/items/${itemId}`);
+
+        // Fill the adjust form
+        await page.locator('#adjust_amount').fill('5');
+        await page.locator('#reason').fill('E2E test restock');
+        await page.getByRole('button', { name: 'Adjust' }).click();
+
+        await expect(page.getByText('Quantity adjusted successfully.')).toBeVisible();
+    });
+
+    // ── 8. Delete item with confirmation ─────────────────────────────────
+    test('can delete an item via the edit page', async ({
+        authenticatedPage: page,
+    }) => {
+        const itemName = `Delete Target ${Date.now()}`;
+        const itemId = await createItem(page, locationId, itemName, 3);
+        await page.goto(`/locations/${locationId}/items/${itemId}/edit`);
+
+        // Native confirm dialog
+        page.on('dialog', (dialog) => dialog.accept());
+        await page.getByRole('button', { name: 'Delete' }).click();
+
+        // Should redirect to items index with flash
+        await page.waitForURL(/\/locations\/\d+\/items(?!\/)/, { timeout: 10000 });
+        await expect(page.getByText('Item deleted successfully.')).toBeVisible();
+    });
+
+    // ── 9. Item type displays correctly ────────────────────────────────────
+    test('item show page displays consumable type', async ({
+        authenticatedPage: page,
+    }) => {
+        const itemName = `Type Check ${Date.now()}`;
+        const itemId = await createItem(page, locationId, itemName, 1);
+        await page.goto(`/locations/${locationId}/items/${itemId}`);
+
+        // Default items are consumable
+        await expect(page.getByText('Consumable').first()).toBeVisible();
+    });
+
+    // ── 10. Export items (CSV download) ──────────────────────────────────
+    test('items index has an export button', async ({
+        authenticatedPage: page,
+    }) => {
+        await page.goto(`/locations/${locationId}/items`);
+        const exportButton = page.getByRole('link', { name: 'Export' }).or(
+            page.getByRole('button', { name: 'Export' }),
+        );
+        await expect(exportButton.first()).toBeVisible();
+    });
+
+    // ── 11. Dismiss delete confirmation ──────────────────────────────────
+    test('dismissing delete confirmation keeps item intact', async ({
+        authenticatedPage: page,
+    }) => {
+        const itemName = `Keep Target ${Date.now()}`;
+        const itemId = await createItem(page, locationId, itemName, 5);
+        await page.goto(`/locations/${locationId}/items/${itemId}/edit`);
+
+        // Dismiss the native confirm dialog
+        page.on('dialog', (dialog) => dialog.dismiss());
+        await page.getByRole('button', { name: 'Delete' }).click();
+
+        // Should stay on the edit page
+        await expect(page).toHaveURL(/\/items\/\d+\/edit/);
+        await expect(page.getByRole('heading', { name: new RegExp(itemName) })).toBeVisible();
+    });
+});
