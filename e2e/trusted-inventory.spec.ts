@@ -22,6 +22,11 @@
  */
 
 import { test, expect, type Page } from '@playwright/test';
+import { execSync } from 'node:child_process';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 // ---------------------------------------------------------------------------
 // Seeded credentials
@@ -41,6 +46,11 @@ const LOC_TEAM_BETA      = 3;
 // Helpers
 // ---------------------------------------------------------------------------
 
+function artisan(cmd: string): string {
+    const bin = process.env.CI ? 'php' : './vendor/bin/sail';
+    return execSync(`${bin} artisan ${cmd}`, { cwd: PROJECT_ROOT }).toString().trim();
+}
+
 async function loginAs(page: Page, creds: { email: string; password: string }) {
     await page.goto('/login');
     await page.getByLabel('Email').fill(creds.email);
@@ -52,6 +62,16 @@ async function loginAs(page: Page, creds: { email: string; password: string }) {
     }
     await page.waitForURL('**/dashboard');
 }
+
+// ---------------------------------------------------------------------------
+// Setup — restore inventory browsing flags that earlier specs may toggle
+// ---------------------------------------------------------------------------
+
+test.beforeAll(() => {
+    artisan(
+        `tinker --execute="\\App\\Models\\TrustRelationship::where('status','approved')->update(['requester_allow_inventory_browsing'=>true,'requested_allow_inventory_browsing'=>true]);"`,
+    );
+});
 
 // ---------------------------------------------------------------------------
 // Tests — Page Structure & Content
