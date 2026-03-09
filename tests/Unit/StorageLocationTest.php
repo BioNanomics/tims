@@ -165,5 +165,107 @@ class StorageLocationTest extends TestCase
         $this->assertNotNull($shelf->parent_id);
         $this->assertEquals($warehouse->id, $shelf->parent_id);
     }
+
+    // ========== HasHierarchy trait ==========
+
+    public function test_get_descendant_ids_includes_self(): void
+    {
+        $location = Location::factory()->create();
+
+        $warehouse = $location->storageLocations()->create([
+            'name' => 'Warehouse A',
+        ]);
+
+        $shelf = $location->storageLocations()->create([
+            'name' => 'Shelf 1',
+            'parent_id' => $warehouse->id,
+        ]);
+
+        $ids = $warehouse->getDescendantIds();
+
+        $this->assertContains($warehouse->id, $ids);
+        $this->assertContains($shelf->id, $ids);
+        $this->assertCount(2, $ids);
+    }
+
+    public function test_get_descendant_ids_returns_only_self_for_leaf(): void
+    {
+        $location = Location::factory()->create();
+
+        $warehouse = $location->storageLocations()->create([
+            'name' => 'Warehouse A',
+        ]);
+
+        $ids = $warehouse->getDescendantIds();
+
+        $this->assertEquals([$warehouse->id], $ids);
+    }
+
+    public function test_get_descendant_ids_traverses_deep_hierarchy(): void
+    {
+        $location = Location::factory()->create();
+
+        $warehouse = $location->storageLocations()->create(['name' => 'Warehouse']);
+        $shelf = $location->storageLocations()->create([
+            'name' => 'Shelf',
+            'parent_id' => $warehouse->id,
+        ]);
+        $bin = $location->storageLocations()->create([
+            'name' => 'Bin',
+            'parent_id' => $shelf->id,
+        ]);
+
+        $ids = $warehouse->getDescendantIds();
+
+        $this->assertCount(3, $ids);
+        $this->assertContains($warehouse->id, $ids);
+        $this->assertContains($shelf->id, $ids);
+        $this->assertContains($bin->id, $ids);
+    }
+
+    public function test_expand_with_descendants_expands_id_array(): void
+    {
+        $location = Location::factory()->create();
+
+        $warehouse = $location->storageLocations()->create(['name' => 'Warehouse']);
+        $shelf = $location->storageLocations()->create([
+            'name' => 'Shelf',
+            'parent_id' => $warehouse->id,
+        ]);
+        $bin = $location->storageLocations()->create([
+            'name' => 'Bin',
+            'parent_id' => $shelf->id,
+        ]);
+
+        $expanded = StorageLocation::expandWithDescendants([$warehouse->id]);
+
+        $this->assertContains($warehouse->id, $expanded);
+        $this->assertContains($shelf->id, $expanded);
+        $this->assertContains($bin->id, $expanded);
+        $this->assertCount(3, $expanded);
+    }
+
+    public function test_expand_with_descendants_returns_unique_ids(): void
+    {
+        $location = Location::factory()->create();
+
+        $warehouse = $location->storageLocations()->create(['name' => 'Warehouse']);
+        $shelf = $location->storageLocations()->create([
+            'name' => 'Shelf',
+            'parent_id' => $warehouse->id,
+        ]);
+
+        // Pass both — shelf IDs should not be duplicated
+        $expanded = StorageLocation::expandWithDescendants([$warehouse->id, $shelf->id]);
+
+        $this->assertCount(2, $expanded);
+    }
+
+    public function test_expand_with_descendants_handles_empty_array(): void
+    {
+        $expanded = StorageLocation::expandWithDescendants([]);
+
+        $this->assertEmpty($expanded);
+    }
 }
 
