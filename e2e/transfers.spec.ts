@@ -621,6 +621,65 @@ test.describe('Transfers – Receiver Perspective', () => {
 // Tests — Access Control
 // ---------------------------------------------------------------------------
 
+test.describe('Transfers – Trust Validation', () => {
+    test('trusted transfer dropdown does not list locations with only pending trust', async ({ page }) => {
+        // Alpha ↔ Beta has only a PENDING trust relationship (seeded)
+        await loginAs(page, ALPHA_ADMIN);
+        await page.goto(`/locations/${LOC_TEAM_ALPHA}/transfers/create`);
+
+        // Select "Send Items" direction
+        await page.getByRole('button', { name: /send items/i }).click();
+
+        // "Trusted Location" is the default mode — check the destination dropdown
+        const sendToSelect = page.getByLabel(/send to/i);
+        await expect(sendToSelect).toBeVisible();
+
+        // Central Supply should appear (approved trust)
+        const options = sendToSelect.locator('option');
+        await expect(options.filter({ hasText: 'Central Supply' })).toHaveCount(1);
+
+        // Team Beta should NOT appear (only pending trust)
+        await expect(options.filter({ hasText: 'Team Beta' })).toHaveCount(0);
+    });
+
+    test('server rejects trusted transfer to location with only pending trust', async ({ page }) => {
+        // Alpha ↔ Beta has only a PENDING trust relationship (seeded)
+        await loginAs(page, ALPHA_ADMIN);
+
+        // Find an item that belongs to Team Alpha (not hardcoded ID)
+        const alphaItemId = artisan(
+            `tinker --execute="echo \\App\\Models\\Item::where('location_id', ${LOC_TEAM_ALPHA})->value('id');"`,
+        ).trim();
+
+        // Bypass the UI dropdown restriction by POSTing directly
+        const xsrf = await getXsrfToken(page);
+        const response = await page.request.post(
+            `/locations/${LOC_TEAM_ALPHA}/transfers`,
+            {
+                headers: { 'X-XSRF-TOKEN': xsrf },
+                form: {
+                    direction: 'outgoing',
+                    other_location_id: String(LOC_TEAM_BETA),
+                    item_id: alphaItemId,
+                    quantity: '1',
+                    transfer_type: 'permanent',
+                },
+            },
+        );
+
+        // Should be redirected back with validation errors (422-like via redirect)
+        expect(response.status()).toBeLessThan(400);
+        // The transfer should NOT have been created
+        await page.goto(`/locations/${LOC_TEAM_ALPHA}/transfers`);
+        const table = page.getByRole('table');
+        // Team Beta should not appear as a destination in Alpha's transfers
+        const betaRows = table.locator('tr').filter({ hasText: 'Team Beta' });
+        await expect(betaRows).toHaveCount(0);
+    });
+});
+
+// ---------------------------------------------------------------------------
+
 test.describe('Transfers – Access Control', () => {
     test('unauthenticated user is redirected to login', async ({ page }) => {
         await page.goto(`/locations/${LOC_CENTRAL_SUPPLY}/transfers`);
