@@ -599,6 +599,74 @@ class TransferTest extends TestCase
         $response->assertForbidden();
     }
 
+    public function test_cannot_create_trusted_transfer_with_pending_trust_relationship(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $locationA->addUser($user, 'admin');
+
+        // Only a pending trust relationship (factory default is pending)
+        TrustRelationship::factory()->create([
+            'requester_location_id' => $locationA->id,
+            'requested_location_id' => $locationB->id,
+        ]);
+
+        $item = $locationA->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $response = $this->actingAs($user)->post(route('locations.transfers.store', $locationA), [
+            'direction' => 'outgoing',
+            'other_location_id' => $locationB->id,
+            'item_id' => $item->id,
+            'quantity' => 2,
+            'transfer_type' => 'permanent',
+        ]);
+
+        $response->assertSessionHasErrors('other_location_id');
+        $this->assertDatabaseMissing('transfers', [
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+        ]);
+    }
+
+    public function test_cannot_create_trusted_transfer_with_revoked_trust_relationship(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $locationA->addUser($user, 'admin');
+
+        // Revoked trust relationship
+        TrustRelationship::factory()->revoked()->create([
+            'requester_location_id' => $locationA->id,
+            'requested_location_id' => $locationB->id,
+        ]);
+
+        $item = $locationA->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $response = $this->actingAs($user)->post(route('locations.transfers.store', $locationA), [
+            'direction' => 'outgoing',
+            'other_location_id' => $locationB->id,
+            'item_id' => $item->id,
+            'quantity' => 2,
+            'transfer_type' => 'permanent',
+        ]);
+
+        $response->assertSessionHasErrors('other_location_id');
+        $this->assertDatabaseMissing('transfers', [
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+        ]);
+    }
+
     public function test_member_cannot_create_transfer(): void
     {
         $user = User::factory()->create();
