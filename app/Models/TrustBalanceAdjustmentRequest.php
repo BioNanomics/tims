@@ -91,18 +91,25 @@ class TrustBalanceAdjustmentRequest extends Model
             throw new \Exception('This request has already been processed.');
         }
 
-        // Perform the actual balance adjustment
+        // Perform the actual balance adjustment.
+        // We must not pass requestedByLocation to credit()/debit(). Those methods apply opposite sign
+        // depending on performer: requester → +amount for credit / -amount for debit, requested → the reverse.
+        // Passing "who requested" would wrongly flip the effect when the requested location is the requester.
         if ($this->type === 'credit') {
+            // Credit always means "balance goes up" (more owed to the requester). credit() applies +amount
+            // only when the performer is the requester. So we always pass requester so the balance increases
+            // whether the requester or the requested location submitted the request.
             $this->trustRelationship->credit(
                 $this->amount,
                 $approver,
-                $this->requestedByLocation,
+                $this->trustRelationship->requesterLocation,
                 $this->description . ' (Approved request #' . $this->id . ')'
             );
         } else {
-            // A debit adjustment always reduces the absolute balance (what the creditor is owed).
-            // The creditor is the requester when balance >= 0, or the requested when balance < 0.
-            // Passing the creditor location to debit() ensures the balance always moves toward zero.
+            // The intended rule for a debit is: "reduce what the creditor is owed" → balance moves toward zero.
+            // debit() applies -amount when the performer is the requester, +amount when the performer is the requested.
+            // The creditor is whoever is owed: requester when balance >= 0, requested when balance < 0.
+            // Passing the creditor as performer ensures we always reduce the absolute balance correctly.
             $creditorLocation = $this->trustRelationship->balance >= 0
                 ? $this->trustRelationship->requesterLocation
                 : $this->trustRelationship->requestedLocation;
