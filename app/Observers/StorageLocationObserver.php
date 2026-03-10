@@ -3,40 +3,15 @@
 namespace App\Observers;
 
 use App\Models\StorageLocation;
-use Illuminate\Support\Facades\Cache;
 
-class StorageLocationObserver
+class StorageLocationObserver extends LocationCacheObserver
 {
     /**
-     * Handle the StorageLocation "created" event.
+     * Get the cache key for storage location tree.
      */
-    public function created(StorageLocation $storageLocation): void
+    protected function getCacheKey(int $locationId): string
     {
-        $this->clearLocationCache($storageLocation->location_id);
-    }
-
-    /**
-     * Handle the StorageLocation "updated" event.
-     */
-    public function updated(StorageLocation $storageLocation): void
-    {
-        $this->clearLocationCache($storageLocation->location_id);
-    }
-
-    /**
-     * Handle the StorageLocation "deleted" event.
-     */
-    public function deleted(StorageLocation $storageLocation): void
-    {
-        $this->clearLocationCache($storageLocation->location_id);
-    }
-
-    /**
-     * Clear storage location tree cache for a location.
-     */
-    protected function clearLocationCache(int $locationId): void
-    {
-        Cache::forget("location.{$locationId}.storage_locations.tree");
+        return "location.{$locationId}.storage_locations.tree";
     }
 }
 

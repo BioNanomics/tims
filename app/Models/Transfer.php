@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Traits\GeneratesTokens;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -10,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Transfer extends Model
 {
-    use HasFactory;
+    use HasFactory, GeneratesTokens;
 
     protected $fillable = [
         'source_location_id',
@@ -294,11 +295,12 @@ class Transfer extends Model
     }
 
     /**
-     * Generate a new join token (32-character URL-safe random string).
+     * Generate a new join token (64-character hex string).
+     * Delegates to the GeneratesTokens trait.
      */
     public static function generateJoinToken(): string
     {
-        return bin2hex(random_bytes(32)); // 64-character hex string
+        return static::generateToken();
     }
 
     /**

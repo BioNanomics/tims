@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Rules\PhoneNumber;
+use App\Rules\ValidationRules;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -55,37 +57,12 @@ class Location extends Model
         return [
             'name' => 'required|string|max:255',
             'description' => 'nullable|string|max:1000',
-            'contact_email' => [
-                'nullable',
-                'email:rfc',
-                'max:255',
-                // Ensure email has a valid TLD (at least 2 characters after the last dot)
-                'regex:/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/',
-            ],
+            'contact_email' => array_merge(['nullable'], ValidationRules::EMAIL_RULES),
             'contact_phone' => [
                 'nullable',
                 'string',
                 'max:255',
-                // Require at least 10 digits (standard phone number length)
-                // Optional country code with + prefix, accepts formats like:
-                // (555) 123-4567, 555-123-4567, +1-555-123-4567, 5551234567, 555.123.4567
-                function ($attribute, $value, $fail) {
-                    if ($value === null || $value === '') {
-                        return; // nullable is handled separately
-                    }
-                    // Remove all non-digit characters except the leading +
-                    $digitsOnly = preg_replace('/[^0-9]/', '', $value);
-                    if (strlen($digitsOnly) < 10) {
-                        $fail('The ' . str_replace('_', ' ', $attribute) . ' must contain at least 10 digits.');
-                    }
-                    if (strlen($digitsOnly) > 15) {
-                        $fail('The ' . str_replace('_', ' ', $attribute) . ' must not exceed 15 digits.');
-                    }
-                    // Validate format: only allow digits, spaces, dashes, dots, parentheses, and optional leading +
-                    if (!preg_match('/^[\+]?[0-9()\-\s\.]+$/', $value)) {
-                        $fail('The ' . str_replace('_', ' ', $attribute) . ' format is invalid.');
-                    }
-                },
+                new PhoneNumber,
             ],
             'require_transfer_approval' => 'boolean',
         ];

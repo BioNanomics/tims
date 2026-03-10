@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Traits\GeneratesTokens;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -9,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class LocationPendingJoin extends Model
 {
-    use HasFactory;
+    use HasFactory, GeneratesTokens;
 
     protected $table = 'location_pending_joins';
 
@@ -75,14 +76,6 @@ class LocationPendingJoin extends Model
     public function respondedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'responded_by_user_id');
-    }
-
-    /**
-     * Generate a unique invitation token.
-     */
-    public static function generateToken(): string
-    {
-        return bin2hex(random_bytes(32)); // 64-character hex string
     }
 
     /**
