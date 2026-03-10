@@ -62,24 +62,34 @@ class TransferServiceTest extends TestCase
         $this->assertEquals($trust->id, $result->id);
     }
 
-    /**
-     * @todo Known bug: orWhere operator precedence causes status/revoked_at
-     *       filters to only apply to one side of the OR clause.
-     *       See: findActiveTrustRelationship() query structure.
-     */
     public function test_find_active_trust_relationship_returns_null_when_pending(): void
     {
-        $this->markTestSkipped('Known query bug: orWhere precedence causes pending relationships to be returned.');
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+
+        TrustRelationship::factory()->create([
+            'requester_location_id' => $locationA->id,
+            'requested_location_id' => $locationB->id,
+        ]);
+
+        $result = $this->service->findActiveTrustRelationship($locationA, $locationB);
+
+        $this->assertNull($result);
     }
 
-    /**
-     * @todo Known bug: orWhere operator precedence causes status/revoked_at
-     *       filters to only apply to one side of the OR clause.
-     *       See: findActiveTrustRelationship() query structure.
-     */
     public function test_find_active_trust_relationship_returns_null_when_revoked(): void
     {
-        $this->markTestSkipped('Known query bug: orWhere precedence causes revoked relationships to be returned.');
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+
+        TrustRelationship::factory()->revoked()->create([
+            'requester_location_id' => $locationA->id,
+            'requested_location_id' => $locationB->id,
+        ]);
+
+        $result = $this->service->findActiveTrustRelationship($locationA, $locationB);
+
+        $this->assertNull($result);
     }
 
     public function test_find_active_trust_relationship_returns_null_when_none_exists(): void
@@ -144,14 +154,19 @@ class TransferServiceTest extends TestCase
         $this->assertNull($result['reason']);
     }
 
-    /**
-     * @todo Known bug: canTransferTo relies on findActiveTrustRelationship
-     *       which has an orWhere precedence issue. Revoked relationships
-     *       are incorrectly returned as active.
-     */
     public function test_can_transfer_to_blocks_trusted_with_revoked_relationship(): void
     {
-        $this->markTestSkipped('Known query bug: revoked relationships incorrectly pass trust check.');
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+
+        TrustRelationship::factory()->revoked()->create([
+            'requester_location_id' => $locationA->id,
+            'requested_location_id' => $locationB->id,
+        ]);
+
+        $result = $this->service->canTransferTo($locationA, $locationB, 'trusted');
+
+        $this->assertFalse($result['allowed']);
     }
 
     public function test_can_transfer_to_allows_loan_without_trust_relationship(): void
