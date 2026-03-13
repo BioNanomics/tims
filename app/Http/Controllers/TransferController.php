@@ -190,6 +190,7 @@ class TransferController extends Controller
             ->with([
                 'vendors',
                 'activeCheckouts',
+                'storageLocations',
                 'outgoingTransferItems' => function ($query) {
                     $query->whereHas('transfer', function ($q) {
                         $q->where('status', 'pending');
@@ -206,6 +207,9 @@ class TransferController extends Controller
             ])
             ->orderBy('name')
             ->get();
+
+        // Hide appended attributes that aren't needed on transfer pages to avoid N+1 queries
+        $items->each->makeHidden(['on_order_quantity', 'storage_location_display']);
 
         // Get trusted locations (where we can send/request transfers with auto-approval)
         // Include charge settings for each relationship
@@ -324,6 +328,7 @@ class TransferController extends Controller
             ->with([
                 'vendors',
                 'activeCheckouts',
+                'storageLocations',
                 'outgoingTransferItems' => function ($query) {
                     $query->whereHas('transfer', function ($q) {
                         $q->where('status', 'pending');
@@ -340,6 +345,9 @@ class TransferController extends Controller
             ])
             ->orderBy('name')
             ->get();
+
+        // Hide appended attributes that aren't needed on transfer pages to avoid N+1 queries
+        $items->each->makeHidden(['on_order_quantity', 'storage_location_display']);
 
         // Get trusted locations (where we can send/request transfers with auto-approval)
         // Include charge settings for each relationship
@@ -545,6 +553,7 @@ class TransferController extends Controller
             ->with([
                 'vendors',
                 'activeCheckouts',
+                'storageLocations',
                 'outgoingTransferItems' => function ($query) {
                     $query->whereHas('transfer', function ($q) {
                         $q->where('status', 'pending');
