@@ -5831,9 +5831,12 @@ class TransferTest extends TestCase
         $this->assertNotEmpty($items);
 
         $firstItem = $items[0];
-        // These attributes should be hidden to avoid N+1 queries
+        // These attributes should be hidden to avoid N+1 queries and prevent data leaking
         $this->assertArrayNotHasKey('on_order_quantity', $firstItem);
         $this->assertArrayNotHasKey('storage_location_display', $firstItem);
+        $this->assertArrayNotHasKey('storageLocations', $firstItem);
+        $this->assertArrayNotHasKey('storage_locations', $firstItem);
+        $this->assertArrayNotHasKey('precomputed_on_order_quantity', $firstItem);
 
         // These attributes should still be present (needed by the transfer form)
         $this->assertArrayHasKey('available_quantity', $firstItem);

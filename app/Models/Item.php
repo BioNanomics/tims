@@ -41,6 +41,15 @@ class Item extends Model
     ];
 
     /**
+     * Attributes hidden from serialization.
+     * precomputed_on_order_quantity is an internal optimization detail
+     * set by precomputeOnOrderQuantities() and should never appear in API responses.
+     */
+    protected $hidden = [
+        'precomputed_on_order_quantity',
+    ];
+
+    /**
      * The accessors to append to the model's array form.
      */
     protected $appends = [

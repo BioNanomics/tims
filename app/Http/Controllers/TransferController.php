@@ -208,8 +208,9 @@ class TransferController extends Controller
             ->orderBy('name')
             ->get();
 
-        // Hide appended attributes that aren't needed on transfer pages to avoid N+1 queries
-        $items->each->makeHidden(['on_order_quantity', 'storage_location_display']);
+        // Hide appended attributes and eager-loaded relations not needed on transfer pages
+        // to avoid N+1 queries and prevent internal data from leaking into JSON responses
+        $items->each->makeHidden(['on_order_quantity', 'storage_location_display', 'storageLocations']);
 
         // Get trusted locations (where we can send/request transfers with auto-approval)
         // Include charge settings for each relationship
@@ -346,8 +347,9 @@ class TransferController extends Controller
             ->orderBy('name')
             ->get();
 
-        // Hide appended attributes that aren't needed on transfer pages to avoid N+1 queries
-        $items->each->makeHidden(['on_order_quantity', 'storage_location_display']);
+        // Hide appended attributes and eager-loaded relations not needed on transfer pages
+        // to avoid N+1 queries and prevent internal data from leaking into JSON responses
+        $items->each->makeHidden(['on_order_quantity', 'storage_location_display', 'storageLocations']);
 
         // Get trusted locations (where we can send/request transfers with auto-approval)
         // Include charge settings for each relationship

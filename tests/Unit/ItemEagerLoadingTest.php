@@ -779,4 +779,66 @@ class ItemEagerLoadingTest extends TestCase
         $freshItem = $item->fresh();
         $this->assertEquals($freshItem->available_quantity, $eagerItem->available_quantity);
     }
+
+    // ==========================================
+    // Serialization — internal attributes hidden
+    // ==========================================
+
+    public function test_precomputed_on_order_quantity_is_hidden_from_serialization(): void
+    {
+        $location = Location::factory()->create();
+
+        $item = $location->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 50,
+        ]);
+
+        $item->setAttribute('precomputed_on_order_quantity', 42);
+
+        $array = $item->toArray();
+
+        // The internal attribute should not appear in serialized output
+        $this->assertArrayNotHasKey('precomputed_on_order_quantity', $array);
+        // But the accessor should still work
+        $this->assertEquals(42, $item->on_order_quantity);
+    }
+
+    public function test_precomputed_on_order_quantity_hidden_after_batch_precompute(): void
+    {
+        $location = Location::factory()->create();
+        $vendor = Vendor::factory()->create(['location_id' => $location->id]);
+        $user = User::factory()->create();
+
+        $item = $location->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 50,
+        ]);
+
+        $po = PurchaseOrder::create([
+            'location_id' => $location->id,
+            'vendor_id' => $vendor->id,
+            'status' => 'ordered',
+            'order_date' => now(),
+            'ordered_by' => $user->id,
+        ]);
+
+        PurchaseOrderItem::create([
+            'purchase_order_id' => $po->id,
+            'item_id' => $item->id,
+            'item_name' => 'Test Item',
+            'quantity_ordered' => 20,
+            'quantity_received' => 5,
+        ]);
+
+        $items = Item::where('id', $item->id)->get();
+        Item::precomputeOnOrderQuantities($items);
+
+        $serialized = $items->first()->toArray();
+
+        // Internal attribute should not leak into JSON
+        $this->assertArrayNotHasKey('precomputed_on_order_quantity', $serialized);
+        // on_order_quantity appended attribute should still work correctly
+        $this->assertArrayHasKey('on_order_quantity', $serialized);
+        $this->assertEquals(15, $serialized['on_order_quantity']);
+    }
 }
