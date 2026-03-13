@@ -5806,4 +5806,130 @@ class TransferTest extends TestCase
 
         $response->assertForbidden();
     }
+
+    // ==========================================
+    // N+1 Query Fix Tests — makeHidden & eager-loading
+    // ==========================================
+
+    public function test_get_location_data_items_exclude_expensive_appended_attributes(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $location->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $response = $this->actingAs($user)->getJson(route('locations.transfers.location-data', $location));
+
+        $response->assertOk();
+
+        $items = $response->json('items');
+        $this->assertNotEmpty($items);
+
+        $firstItem = $items[0];
+        // These attributes should be hidden to avoid N+1 queries
+        $this->assertArrayNotHasKey('on_order_quantity', $firstItem);
+        $this->assertArrayNotHasKey('storage_location_display', $firstItem);
+
+        // These attributes should still be present (needed by the transfer form)
+        $this->assertArrayHasKey('available_quantity', $firstItem);
+        $this->assertArrayHasKey('checked_out_quantity', $firstItem);
+        $this->assertArrayHasKey('pending_transfer_quantity', $firstItem);
+    }
+
+    public function test_get_location_data_items_have_correct_available_quantity(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $locationA->addUser($user, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item = $locationA->items()->create([
+            'name' => 'Quantity Test Item',
+            'quantity_on_hand' => 100,
+            'consumable' => false,
+        ]);
+
+        // Active checkout for 25
+        $item->checkouts()->create([
+            'user_id' => $user->id,
+            'quantity' => 25,
+            'checked_out_at' => now(),
+        ]);
+
+        // Pending outgoing transfer for 10
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'pending',
+            'quantity_requested' => 10,
+            'requested_by_user_id' => $user->id,
+            'is_trusted_transfer' => true,
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 10,
+            'transfer_type' => 'permanent',
+        ]);
+
+        $response = $this->actingAs($user)->getJson(route('locations.transfers.location-data', $locationA));
+
+        $response->assertOk();
+
+        $items = $response->json('items');
+        $testItem = collect($items)->firstWhere('name', 'Quantity Test Item');
+
+        $this->assertNotNull($testItem);
+        $this->assertEquals(25, $testItem['checked_out_quantity']);
+        $this->assertEquals(10, $testItem['pending_transfer_quantity']);
+        // available = 100 - 25 (checkout) - 10 (pending transfer) = 65
+        $this->assertEquals(65, $testItem['available_quantity']);
+    }
+
+    public function test_fetch_items_from_trusted_location_returns_correct_quantities(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $locationA->addUser($user, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item = $locationB->items()->create([
+            'name' => 'Remote Item',
+            'quantity_on_hand' => 80,
+            'consumable' => false,
+        ]);
+
+        // Active checkout on the remote item
+        $item->checkouts()->create([
+            'user_id' => $user->id,
+            'quantity' => 15,
+            'checked_out_at' => now(),
+        ]);
+
+        $response = $this->actingAs($user)->get(route('locations.transfers.items-from', [
+            'location' => $locationA->id,
+            'sourceLocation' => $locationB->id,
+        ]));
+
+        $response->assertOk();
+
+        $items = $response->json();
+        $remoteItem = collect($items)->firstWhere('name', 'Remote Item');
+
+        $this->assertNotNull($remoteItem);
+        $this->assertEquals(80, $remoteItem['quantity_on_hand']);
+        $this->assertEquals(15, $remoteItem['checked_out_quantity']);
+        // available = 80 - 15 = 65
+        $this->assertEquals(65, $remoteItem['available_quantity']);
+    }
 }
