@@ -557,10 +557,10 @@ const applyPrefillFromItem = (item: CloneSearchItem) => {
         : [];
     form.custom_field_values = { ...(item.custom_field_values ?? {}) };
 
-    const allAssociations = (item.vendor_associations ?? [])
+    const allAssociations: VendorAssociation[] = (item.vendor_associations ?? [])
         .filter((assoc) => validVendorIds.has(assoc.vendor_id))
         .map((assoc) => ({
-            vendor_id: assoc.vendor_id as number | '',
+            vendor_id: assoc.vendor_id,
             item_number: assoc.item_number ?? '',
             vendor_sku: assoc.vendor_sku ?? '',
             product_link: assoc.product_link ?? '',

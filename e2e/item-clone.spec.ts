@@ -59,7 +59,9 @@ test.describe('Item create — autofill from existing inventory panel', () => {
         await page.goto(`/locations/${LOC_TEAM_ALPHA}/items/create`);
 
         await expect(page.getByRole('heading', { name: 'Create Item' })).toBeVisible();
-        await expect(page.getByRole('heading', { name: 'Autofill from existing inventory' })).toBeVisible();
+        await expect(
+            page.getByRole('heading', { name: /Autofill from existing inventory/i, level: 3 }),
+        ).toBeVisible();
         await expect(page.getByText('Search by name, SKU, notes, or vendor part #')).toBeVisible();
         await expect(page.locator('#clone_search_q')).toBeVisible();
     });
@@ -126,7 +128,7 @@ test.describe('Item create — autofill from existing inventory panel', () => {
         await expect(page).toHaveURL(new RegExp(`/locations/${LOC_TEAM_ALPHA}/items/create`));
         await expect(page.locator('#name')).toHaveValue('NEO Brushless Motor');
         await expect(page.locator('#sku')).toHaveValue('REV-21-1650');
-        await expect(page.locator('#price')).toHaveValue('60');
+        await expect(page.locator('#price')).toHaveValue('60.00');
         await expect(page.locator('#notes')).toHaveValue(/High-performance brushless motor/i);
         await expect(page.locator('#quantity_on_hand')).toHaveValue('21');
         await expect(page.locator('#product_link_0')).toHaveValue(/revrobotics\.com\/rev-21-1650/i);
@@ -168,7 +170,7 @@ test.describe('Item create — autofill from existing inventory panel', () => {
         await expect(page).toHaveURL(new RegExp(`/locations/${LOC_TEAM_ALPHA}/items/create`));
         await expect(page.locator('#name')).toHaveValue('Falcon 500 Motor');
         await expect(page.locator('#sku')).toHaveValue('am-6515');
-        await expect(page.locator('#price')).toHaveValue('140');
+        await expect(page.locator('#price')).toHaveValue('140.00');
         await expect(page.locator('#notes')).toHaveValue(/high torque/i);
         await expect(page.locator('#product_link_0')).not.toHaveValue('');
     });
@@ -184,7 +186,10 @@ test.describe('Item create — autofill from existing inventory panel', () => {
         await page.getByRole('button', { name: /^search$/i }).click();
         await searchResp;
 
-        const row = page.getByRole('listitem').filter({ hasText: 'NEO Brushless Motor' });
+        const row = page
+            .getByRole('listitem')
+            .filter({ hasText: 'NEO Brushless Motor' })
+            .filter({ hasText: 'Trusted' });
         await expect(row.getByRole('button', { name: /^prefill$/i })).toBeVisible();
     });
 });

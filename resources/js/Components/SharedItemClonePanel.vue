@@ -105,9 +105,6 @@ onUnmounted(() => {
     <div class="rounded-lg border border-indigo-100 bg-indigo-50/50 p-4 space-y-3">
         <div>
             <h3 class="text-sm font-semibold text-gray-900">Autofill from existing inventory</h3>
-            <p class="mt-1 text-xs text-gray-600">
-                Search this location, trusted partners, and global-vendor parts. Prefill copies fields into the form below; nothing is saved until you create the item.
-            </p>
         </div>
         <div class="flex flex-col gap-2 sm:flex-row sm:items-end">
             <div class="flex-1">
