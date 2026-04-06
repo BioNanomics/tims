@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, useForm } from '@inertiajs/vue3';
 import BackButton from '@/Components/BackButton.vue';
@@ -15,8 +15,8 @@ import CategoryTreeSelect, { type CategoryWithHierarchy } from '@/Components/Cat
 import VendorPreferenceButtons from '@/Components/VendorPreferenceButtons.vue';
 import StorageLocationInput, { type StorageLocationNode } from '@/Components/StorageLocationInput.vue';
 import VendorSelectWithCreate from '@/Components/VendorSelectWithCreate.vue';
-import { parseVendorUrl } from '@/Utils/vendorUrlParser';
 import { useProductScraper, type ProductData } from '@/composables/useProductScraper';
+import { useVendorLinkAutofill } from '@/composables/useVendorLinkAutofill';
 
 interface Location {
     id: number;
@@ -322,78 +322,45 @@ const handleVendorCreated = (vendor: Vendor) => {
     localVendors.value.push(vendor);
 };
 
-/**
- * Handle paste event on product link field to auto-populate vendor and item number
- */
-const handleProductLinkPaste = async (event: ClipboardEvent, index: number) => {
-    // Mobile browsers often don't populate clipboardData; fall back to reading
-    // the input's v-model value after the browser has inserted the pasted text.
-    let pastedText = event.clipboardData?.getData('text')?.trim();
-    if (!pastedText) {
-        await nextTick();
-        pastedText = form.vendors[index].product_link?.trim();
-    }
+const handleProductLinkInput = (index: number) => {
+    vendorLinkAutofill.handleProductLinkInput(index);
+};
 
-    if (!pastedText) return;
-
-    // Only process if it looks like a URL
-    if (!pastedText.startsWith('http://') && !pastedText.startsWith('https://')) {
-        return;
-    }
-
-    const result = parseVendorUrl(pastedText, localVendors.value);
-
-    const vendorAssoc = form.vendors[index];
-
-    // Auto-select vendor if matched and not already selected
-    if (result.vendor && !vendorAssoc.vendor_id) {
-        vendorAssoc.vendor_id = result.vendor.id;
-    }
-
-    // Auto-fill product number if extracted and field is empty
-    if (result.productNumber && !vendorAssoc.item_number) {
-        vendorAssoc.item_number = result.productNumber;
-    }
-
-    // Fetch product data from vendor website
-    const productData = await scrapeProduct(pastedText, props.location.id);
-
-    if (productData?.success && productData.data) {
+const vendorLinkAutofill = useVendorLinkAutofill({
+    vendors: localVendors,
+    locationId: props.location.id,
+    getVendorAssociation: (index) => form.vendors[index],
+    getProductLink: (index) => form.vendors[index]?.product_link,
+    scrapeProduct,
+    onScrapedProductData: (data) => {
         // Store scraped data for later use (if categories are selected after pasting)
-        lastScrapedData.value = productData.data;
+        lastScrapedData.value = data;
 
-        // Auto-populate item name (only if empty)
+        // Auto-populate item name (only if empty — do not clobber manual entry)
         // If a specific variant is selected, append variant title to product name
-        if (productData.data.name && !form.name) {
-            if (productData.data.selected_variant_title) {
-                form.name = `${productData.data.name} (${productData.data.selected_variant_title})`;
+        if (data.name && !form.name) {
+            if (data.selected_variant_title) {
+                form.name = `${data.name} (${data.selected_variant_title})`;
             } else {
-                form.name = productData.data.name;
+                form.name = data.name;
             }
         }
 
-        // Auto-populate price (only if empty)
-        if (productData.data.price !== null && !form.price) {
-            form.price = productData.data.price.toString();
+        // Auto-populate price/cost (only if empty)
+        if (data.price !== null && !form.price) {
+            form.price = data.price.toString();
         }
-
-        // Auto-populate cost (only if empty)
-        if (productData.data.price !== null && !form.cost) {
-            form.cost = productData.data.price.toString();
-        }
-
-        // Auto-populate item number from SKU if not already filled
-        if (productData.data.sku && !vendorAssoc.item_number) {
-            vendorAssoc.item_number = productData.data.sku;
+        if (data.price !== null && !form.cost) {
+            form.cost = data.price.toString();
         }
 
         // Auto-populate custom fields if categories are selected
         if (mergedCustomFields.value.length > 0) {
-            const mappedValues = mapScrapedDataToCustomFields(productData.data, mergedCustomFields.value);
+            const mappedValues = mapScrapedDataToCustomFields(data, mergedCustomFields.value);
             Object.assign(form.custom_field_values, mappedValues);
         }
-    }
-};
+    },
+});
 
 // Watch for custom field changes and initialize boolean fields to false
 watch(mergedCustomFields, (fields) => {
@@ -548,7 +515,7 @@ const submit = () => {
                                             type="url"
                                             class="mt-1 block w-full text-sm"
                                             placeholder="https://..."
-                                            @paste="handleProductLinkPaste($event, index)"
+                                            @input="handleProductLinkInput(index)"
                                         />
                                         <InputError :message="(form.errors as any)[`vendors.${index}.product_link`]" class="mt-1 text-xs" />
                                     </div>

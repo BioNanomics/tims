@@ -121,6 +121,30 @@ class ProductScraperServiceTest extends TestCase
         $this->assertTrue($result['success']);
     }
 
+    public function test_vendor_whitelist_handles_m_prefix(): void
+    {
+        Http::fake([
+            'https://m.example.com/products/test.json' => Http::response([
+                'product' => [
+                    'title' => 'Test Product',
+                    'variants' => [['price' => '29.99']],
+                    'body_html' => '<p>Description</p>',
+                ],
+            ], 200),
+        ]);
+
+        $vendor = Vendor::factory()->create([
+            'website' => 'https://www.example.com',
+        ]);
+
+        $result = $this->service->scrapeProduct(
+            'https://m.example.com/products/test',
+            [$vendor]
+        );
+
+        $this->assertTrue($result['success']);
+    }
+
     public function test_returns_error_when_vendor_not_whitelisted(): void
     {
         $vendor = Vendor::factory()->create([
