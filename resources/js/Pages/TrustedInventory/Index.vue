@@ -12,6 +12,20 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import { decimalToFraction } from '@/Utils/fractionUtils';
 import { formatCurrency } from '@/Utils/currencyUtils';
+import { buildItemsIndexFilterQuery } from '@/composables/itemsIndexFilterQuery';
+import { useItemsIndexApplyFilters } from '@/composables/useItemsIndexApplyFilters';
+import type {
+    CustomFieldDefinition,
+    CustomFieldFilters,
+    ItemCategory,
+    Location,
+    NumberValueInfo,
+    PaginatedItems,
+    StorageLocationNode,
+    StorageLocationRow,
+    VendorSummary,
+} from '@/types';
+
 interface CartItem {
     item_id: number;
     quantity: number;
@@ -28,29 +42,6 @@ interface CurrentUserLocation {
     name: string;
 }
 
-interface ItemCategory {
-    id: number;
-    name: string;
-}
-
-interface StorageLocation {
-    id: number;
-    name: string;
-    path: string;
-}
-
-interface Vendor {
-    id: number;
-    name: string;
-    is_global: boolean;
-    pivot?: {
-        item_number: string | null;
-        vendor_sku: string | null;
-        product_link: string | null;
-        preference: 'preferred' | 'discouraged' | null;
-    };
-}
-
 interface Item {
     id: number;
     name: string;
@@ -65,65 +56,20 @@ interface Item {
     available_quantity: number;
     on_order_quantity: number;
     storage_location: string | null;
-    storage_locations: StorageLocation[];
+    storage_locations: StorageLocationRow[];
     storage_location_display: string | null;
-    vendors: Vendor[];
-}
-
-interface Location {
-    id: number;
-    name: string;
+    vendors: VendorSummary[];
 }
 
 interface Category extends CategoryWithHierarchy {
     custom_fields: CustomFieldDefinition[];
 }
 
-interface Vendor {
-    id: number;
-    name: string;
-}
-
-interface StorageLocationNode {
-    id: number;
-    name: string;
-    path: string;
-    depth: number;
-    children?: StorageLocationNode[];
-}
-
-interface NumberValueInfo {
-    decimal: number;
-    display: string;
-    representations: string[];
-}
-
-interface CustomFieldDefinition {
-    name: string;
-    type: 'text' | 'number' | 'date' | 'boolean' | 'select' | 'multiselect';
-    required: boolean;
-    options?: string[];
-    filtered_options?: string[]; // Dynamically filtered options based on current results
-    filtered_text_values?: string[]; // Dynamically filtered text values for autocomplete
-    sort_order?: number;
-    unique_values?: NumberValueInfo[];
-}
-
-interface CustomFieldFilters {
-    [key: string]: string | boolean | { min?: string; max?: string; values?: string[] };
-}
-
-interface PaginatedItems {
-    data: Item[];
-    links: { url: string | null; label: string; active: boolean }[];
-    current_page: number;
-    last_page: number;
-    total: number;
-}
+type TrustedPaginatedItems = PaginatedItems<Item>;
 
 const props = defineProps<{
     trustedLocation: Location;
-    items: PaginatedItems;
+    items: TrustedPaginatedItems;
     filters: {
         search?: string;
         category_ids?: number[];
@@ -135,7 +81,7 @@ const props = defineProps<{
         custom_fields?: CustomFieldFilters;
     };
     categories: Category[];
-    vendors: Vendor[];
+    vendors: VendorSummary[];
     storageLocations?: StorageLocationNode[];
     storageLocationMode?: 'freeform' | 'hierarchy' | 'both';
     customFieldDefinitions: CustomFieldDefinition[];
@@ -450,9 +396,6 @@ const detectMobileDevice = () => {
 };
 const isMobileDevice = ref(detectMobileDevice());
 
-// Debounce timer
-let debounceTimer: ReturnType<typeof setTimeout> | null = null;
-
 // On mount, if search query is present (from global search), scroll to and highlight the search input
 onMounted(() => {
     // Load cart from localStorage
@@ -467,76 +410,25 @@ onMounted(() => {
     }
 });
 
-// Build filter params for the request
-const buildFilterParams = () => {
-    const params: Record<string, any> = {};
+const buildFilterParams = () =>
+    buildItemsIndexFilterQuery({
+        searchQuery: searchQuery.value,
+        lowStockOnly: lowStockOnly.value,
+        hideNoAvailable: hideNoAvailable.value,
+        consumableFilter: consumableFilter.value,
+        selectedCategoryIds: selectedCategoryIds.value,
+        selectedVendorIds: selectedVendorIds.value,
+        selectedStorageLocationIds: selectedStorageLocationIds.value,
+        customFieldFilters: customFieldFilters.value,
+    });
 
-    // Always include search parameter to ensure proper clearing
-    // Trim whitespace to avoid sending empty spaces as search terms
-    const trimmedSearch = searchQuery.value.trim();
-    if (trimmedSearch) {
-        params.search = trimmedSearch;
-    }
-
-    if (lowStockOnly.value) params.low_stock = true;
-    params.hide_no_available = hideNoAvailable.value;
-    if (consumableFilter.value !== 'all') params.consumable = consumableFilter.value;
-    if (selectedCategoryIds.value.length > 0) params.category_ids = selectedCategoryIds.value;
-    if (selectedVendorIds.value.length > 0) params.vendor_ids = selectedVendorIds.value;
-    if (selectedStorageLocationIds.value.length > 0) params.storage_location_ids = selectedStorageLocationIds.value;
-
-    // Custom field filters
-    const activeCustomFields: CustomFieldFilters = {};
-    for (const [key, value] of Object.entries(customFieldFilters.value)) {
-        if (value !== '' && value !== null && value !== undefined) {
-            if (typeof value === 'object' && !Array.isArray(value)) {
-                const hasValue = Object.values(value).some(v =>
-                    v !== '' && v !== null && v !== undefined &&
-                    (!Array.isArray(v) || v.length > 0)
-                );
-                if (hasValue) activeCustomFields[key] = value;
-            } else {
-                activeCustomFields[key] = value;
-            }
-        }
-    }
-    if (Object.keys(activeCustomFields).length > 0) {
-        params.custom_fields = activeCustomFields;
-    }
-
-    return params;
-};
-
-// Apply filters with debouncing for text inputs
-const applyFilters = (immediate = false) => {
-    if (debounceTimer) clearTimeout(debounceTimer);
-
-    const doApply = () => {
-        // Check if search input is currently focused before making the request
-        const wasSearchFocused = document.activeElement === searchInputRef.value;
-
-        router.get(route('trusted-inventory.index', props.trustedLocation.id), buildFilterParams(), {
-            preserveScroll: true,
-            preserveState: true,
-            replace: true,
-            only: ['items', 'filters', 'filteredCount', 'categories', 'vendors', 'storageLocations', 'customFieldDefinitions'],
-            onFinish: () => {
-                // Restore focus to search input if it was focused before the request
-                if (wasSearchFocused) {
-                    nextTick(() => {
-                        searchInputRef.value?.focus();
-                    });
-                }
-            },
-        });
-    };
-
-    if (immediate) {
-        doApply();
-    } else {
-        debounceTimer = setTimeout(doApply, 500);
-    }
-};
+const { applyFilters } = useItemsIndexApplyFilters({
+    searchInputRef,
+    getRequest: () => ({
+        url: route('trusted-inventory.index', props.trustedLocation.id),
+        params: buildFilterParams(),
+    }),
+});
 
 // Watch search with debouncing
 watch(searchQuery, () => {
