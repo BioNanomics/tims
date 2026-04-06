@@ -306,8 +306,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('locations.items.create');
     Route::get('/locations/{location}/items/clone-search', [ItemController::class, 'cloneSearch'])
         ->name('locations.items.clone-search');
-    Route::post('/locations/{location}/items/clone-from-shared', [ItemController::class, 'cloneFromShared'])
-        ->name('locations.items.clone-from-shared');
+    Route::post('/locations/{location}/items/duplicate-check', [ItemController::class, 'duplicateCheck'])
+        ->name('locations.items.duplicate-check');
     Route::post('/locations/{location}/items', [ItemController::class, 'store'])
         ->name('locations.items.store');
     Route::get('/locations/{location}/items/{item}', [ItemController::class, 'show'])

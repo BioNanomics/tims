@@ -1,51 +1,57 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue';
-import { router } from '@inertiajs/vue3';
+import { onUnmounted, ref, watch } from 'vue';
 import axios from 'axios';
-import Modal from '@/Components/Modal.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputLabel from '@/Components/InputLabel.vue';
-import Checkbox from '@/Components/Checkbox.vue';
 
 const props = defineProps<{
     locationId: number;
 }>();
 
+const emit = defineEmits<{
+    (e: 'prefill-selected', item: CloneSearchItem): void;
+}>();
+
 interface CloneSearchItem {
     id: number;
+    location_id: number;
     name: string;
     sku: string | null;
+    price?: number | string | null;
+    cost?: number | string | null;
+    notes?: string | null;
+    consumable?: boolean;
+    restock_threshold?: number | null;
+    quantity_on_hand?: number | null;
+    storage_location?: string | null;
+    storage_location_ids?: number[] | null;
+    category_ids?: number[] | null;
+    custom_field_values?: Record<string, any> | null;
     location_name?: string | null;
     visibility: string;
+    vendor_id?: number | null;
     vendor_name?: string | null;
+    item_number?: string | null;
+    vendor_sku?: string | null;
     product_link?: string | null;
     photo_url?: string | null;
+    vendor_associations?: Array<{
+        vendor_id: number;
+        vendor_name?: string | null;
+        item_number?: string | null;
+        vendor_sku?: string | null;
+        product_link?: string | null;
+        preference?: 'preferred' | 'discouraged' | null;
+    }> | null;
 }
 
 const searchQuery = ref('');
 const searching = ref(false);
 const searchError = ref<string | null>(null);
 const results = ref<CloneSearchItem[]>([]);
-
-const showOptions = ref(false);
-const pendingSourceId = ref<number | null>(null);
-const cloning = ref(false);
-
-const cloneOptions = reactive({
-    copy_name: true,
-    copy_sku: true,
-    copy_price: true,
-    copy_cost: true,
-    copy_notes: true,
-    copy_consumable: true,
-    copy_restock_threshold: true,
-    copy_quantity_on_hand: false,
-    copy_custom_field_values: true,
-    copy_photo: true,
-    copy_vendors: true,
-});
+let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
 const runSearch = async () => {
     const q = searchQuery.value.trim();
@@ -67,45 +73,40 @@ const runSearch = async () => {
     }
 };
 
-const openCloneModal = (id: number) => {
-    pendingSourceId.value = id;
-    showOptions.value = true;
+const prefillItem = (selected: CloneSearchItem) => {
+    emit('prefill-selected', selected);
 };
 
-const closeModal = () => {
-    showOptions.value = false;
-    pendingSourceId.value = null;
-};
+watch(searchQuery, (value) => {
+    if (searchDebounceTimer) {
+        clearTimeout(searchDebounceTimer);
+    }
 
-const confirmClone = () => {
-    if (pendingSourceId.value === null) {
+    const q = value.trim();
+    if (q.length < 2) {
+        results.value = [];
+        searchError.value = null;
         return;
     }
-    cloning.value = true;
-    router.post(
-        route('locations.items.clone-from-shared', props.locationId),
-        {
-            source_item_id: pendingSourceId.value,
-            ...cloneOptions,
-        },
-        {
-            preserveScroll: true,
-            onFinish: () => {
-                cloning.value = false;
-            },
-        }
-    );
-};
+
+    searchDebounceTimer = setTimeout(() => {
+        runSearch();
+    }, 350);
+});
+
+onUnmounted(() => {
+    if (searchDebounceTimer) {
+        clearTimeout(searchDebounceTimer);
+    }
+});
 </script>
 
 <template>
     <div class="rounded-lg border border-indigo-100 bg-indigo-50/50 p-4 space-y-3">
         <div>
-            <h3 class="text-sm font-semibold text-gray-900">Clone from shared inventory</h3>
+            <h3 class="text-sm font-semibold text-gray-900">Autofill from existing inventory</h3>
             <p class="mt-1 text-xs text-gray-600">
-                Results include parts from locations that trust yours and allow inventory browsing, plus items anywhere that are
-                tied to an approved global vendor. Nothing is “published” for public cloning beyond those rules. Categories and
-                storage locations are not copied; set those for your location after cloning.
+                Search this location, trusted partners, and global-vendor parts. Prefill copies fields into the form below; nothing is saved until you create the item.
             </p>
         </div>
         <div class="flex flex-col gap-2 sm:flex-row sm:items-end">
@@ -138,83 +139,19 @@ const confirmClone = () => {
                             <span v-if="row.sku && row.location_name"> · </span>
                             <span v-if="row.location_name">{{ row.location_name }}</span>
                             <span class="ml-1 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium uppercase text-gray-600">
-                                {{ row.visibility === 'trusted' ? 'Trusted' : 'Global vendor' }}
+                                {{
+                                    row.visibility === 'local'
+                                        ? 'This location'
+                                        : (row.visibility === 'trusted' ? 'Trusted' : 'Global vendor')
+                                }}
                             </span>
                         </p>
                         <p v-if="row.vendor_name" class="text-xs text-gray-500 truncate">{{ row.vendor_name }}</p>
                     </div>
                 </div>
-                <SecondaryButton type="button" class="shrink-0 text-sm" @click="openCloneModal(row.id)">Clone…</SecondaryButton>
+                <SecondaryButton type="button" class="shrink-0 text-sm" @click="prefillItem(row)">Prefill</SecondaryButton>
             </li>
         </ul>
-        <p v-else-if="!searching && searchQuery.trim().length >= 2 && !searchError" class="text-xs text-gray-500">No shared items matched.</p>
-
-        <Modal :show="showOptions" max-width="lg" @close="closeModal">
-            <div class="p-6 space-y-4">
-                <h3 class="text-lg font-medium text-gray-900">Clone options</h3>
-                <p class="text-sm text-gray-600">Uncheck fields you do not want on the new item. Quantity defaults to zero unless you enable it.</p>
-                <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <label class="flex items-center gap-2 text-sm text-gray-700">
-                        <Checkbox :checked="cloneOptions.copy_name" @update:checked="(v: boolean) => (cloneOptions.copy_name = v)" />
-                        Name
-                    </label>
-                    <label class="flex items-center gap-2 text-sm text-gray-700">
-                        <Checkbox :checked="cloneOptions.copy_sku" @update:checked="(v: boolean) => (cloneOptions.copy_sku = v)" />
-                        SKU
-                    </label>
-                    <label class="flex items-center gap-2 text-sm text-gray-700">
-                        <Checkbox :checked="cloneOptions.copy_price" @update:checked="(v: boolean) => (cloneOptions.copy_price = v)" />
-                        Price
-                    </label>
-                    <label class="flex items-center gap-2 text-sm text-gray-700">
-                        <Checkbox :checked="cloneOptions.copy_cost" @update:checked="(v: boolean) => (cloneOptions.copy_cost = v)" />
-                        Cost
-                    </label>
-                    <label class="flex items-center gap-2 text-sm text-gray-700">
-                        <Checkbox :checked="cloneOptions.copy_notes" @update:checked="(v: boolean) => (cloneOptions.copy_notes = v)" />
-                        Notes
-                    </label>
-                    <label class="flex items-center gap-2 text-sm text-gray-700">
-                        <Checkbox :checked="cloneOptions.copy_consumable" @update:checked="(v: boolean) => (cloneOptions.copy_consumable = v)" />
-                        Consumable flag
-                    </label>
-                    <label class="flex items-center gap-2 text-sm text-gray-700">
-                        <Checkbox
-                            :checked="cloneOptions.copy_restock_threshold"
-                            @update:checked="(v: boolean) => (cloneOptions.copy_restock_threshold = v)"
-                        />
-                        Restock threshold
-                    </label>
-                    <label class="flex items-center gap-2 text-sm text-gray-700">
-                        <Checkbox
-                            :checked="cloneOptions.copy_quantity_on_hand"
-                            @update:checked="(v: boolean) => (cloneOptions.copy_quantity_on_hand = v)"
-                        />
-                        Quantity on hand
-                    </label>
-                    <label class="flex items-center gap-2 text-sm text-gray-700">
-                        <Checkbox
-                            :checked="cloneOptions.copy_custom_field_values"
-                            @update:checked="(v: boolean) => (cloneOptions.copy_custom_field_values = v)"
-                        />
-                        Custom field values
-                    </label>
-                    <label class="flex items-center gap-2 text-sm text-gray-700">
-                        <Checkbox :checked="cloneOptions.copy_photo" @update:checked="(v: boolean) => (cloneOptions.copy_photo = v)" />
-                        Photo (copy file)
-                    </label>
-                    <label class="flex items-center gap-2 text-sm text-gray-700">
-                        <Checkbox :checked="cloneOptions.copy_vendors" @update:checked="(v: boolean) => (cloneOptions.copy_vendors = v)" />
-                        Vendor links (global / your location only)
-                    </label>
-                </div>
-                <div class="flex justify-end gap-2 pt-2">
-                    <SecondaryButton type="button" @click="closeModal">Cancel</SecondaryButton>
-                    <PrimaryButton type="button" :disabled="cloning" @click="confirmClone">
-                        {{ cloning ? 'Cloning…' : 'Clone into this location' }}
-                    </PrimaryButton>
-                </div>
-            </div>
-        </Modal>
+        <p v-else-if="!searching && searchQuery.trim().length >= 2 && !searchError" class="text-xs text-gray-500">No items matched.</p>
     </div>
 </template>
