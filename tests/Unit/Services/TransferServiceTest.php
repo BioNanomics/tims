@@ -62,24 +62,34 @@ class TransferServiceTest extends TestCase
         $this->assertEquals($trust->id, $result->id);
     }
 
-    /**
-     * @todo Known bug: orWhere operator precedence causes status/revoked_at
-     *       filters to only apply to one side of the OR clause.
-     *       See: findActiveTrustRelationship() query structure.
-     */
     public function test_find_active_trust_relationship_returns_null_when_pending(): void
     {
-        $this->markTestSkipped('Known query bug: orWhere precedence causes pending relationships to be returned.');
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+
+        TrustRelationship::factory()->create([
+            'requester_location_id' => $locationA->id,
+            'requested_location_id' => $locationB->id,
+        ]);
+
+        $result = $this->service->findActiveTrustRelationship($locationA, $locationB);
+
+        $this->assertNull($result);
     }
 
-    /**
-     * @todo Known bug: orWhere operator precedence causes status/revoked_at
-     *       filters to only apply to one side of the OR clause.
-     *       See: findActiveTrustRelationship() query structure.
-     */
     public function test_find_active_trust_relationship_returns_null_when_revoked(): void
     {
-        $this->markTestSkipped('Known query bug: orWhere precedence causes revoked relationships to be returned.');
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+
+        TrustRelationship::factory()->revoked()->create([
+            'requester_location_id' => $locationA->id,
+            'requested_location_id' => $locationB->id,
+        ]);
+
+        $result = $this->service->findActiveTrustRelationship($locationA, $locationB);
+
+        $this->assertNull($result);
     }
 
     public function test_find_active_trust_relationship_returns_null_when_none_exists(): void
@@ -144,14 +154,19 @@ class TransferServiceTest extends TestCase
         $this->assertNull($result['reason']);
     }
 
-    /**
-     * @todo Known bug: canTransferTo relies on findActiveTrustRelationship
-     *       which has an orWhere precedence issue. Revoked relationships
-     *       are incorrectly returned as active.
-     */
     public function test_can_transfer_to_blocks_trusted_with_revoked_relationship(): void
     {
-        $this->markTestSkipped('Known query bug: revoked relationships incorrectly pass trust check.');
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+
+        TrustRelationship::factory()->revoked()->create([
+            'requester_location_id' => $locationA->id,
+            'requested_location_id' => $locationB->id,
+        ]);
+
+        $result = $this->service->canTransferTo($locationA, $locationB, 'trusted');
+
+        $this->assertFalse($result['allowed']);
     }
 
     public function test_can_transfer_to_allows_loan_without_trust_relationship(): void
@@ -961,5 +976,242 @@ class TransferServiceTest extends TestCase
         $this->assertDatabaseMissing('item_history', [
             'item_id' => $sourceItem->id,
         ]);
+    }
+
+    // ---------------------------------------------------------------
+    // finalizeFullApproval
+    // ---------------------------------------------------------------
+
+    public function test_finalize_full_approval_sets_status_and_quantities(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+
+        $sourceItem = Item::factory()->create([
+            'location_id' => $locationA->id,
+            'quantity_on_hand' => 100,
+        ]);
+
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'pending',
+            'sender_approved_at' => now(),
+            'receiver_approved_at' => now(),
+            'requested_by_user_id' => $user->id,
+        ]);
+
+        $transferItem = TransferItem::factory()->create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem->id,
+            'quantity' => 5,
+        ]);
+
+        $this->service->finalizeFullApproval($transfer, $user);
+
+        $transfer->refresh();
+        $transferItem->refresh();
+
+        $this->assertEquals('approved', $transfer->status);
+        $this->assertEquals(5, $transfer->quantity_approved);
+        $this->assertEquals($user->id, $transfer->approved_by_user_id);
+        $this->assertEquals(5, $transferItem->quantity_approved);
+    }
+
+    public function test_finalize_full_approval_skips_charge_when_flag_is_false(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+
+        $sourceItem = Item::factory()->create([
+            'location_id' => $locationA->id,
+            'quantity_on_hand' => 100,
+        ]);
+
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'pending',
+            'sender_approved_at' => now(),
+            'receiver_approved_at' => now(),
+            'requested_by_user_id' => $user->id,
+        ]);
+
+        TransferItem::factory()->create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem->id,
+            'quantity' => 5,
+        ]);
+
+        // Should not throw even with no trust relationship when applyCharge is false
+        $this->service->finalizeFullApproval($transfer, $user, false);
+
+        $transfer->refresh();
+        $this->assertEquals('approved', $transfer->status);
+        $this->assertNull($transfer->trust_relationship_transaction_id);
+    }
+
+    // ---------------------------------------------------------------
+    // sendApprovalNotification
+    // ---------------------------------------------------------------
+
+    public function test_send_approval_notification_does_not_throw_with_no_location(): void
+    {
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => null,
+            'destination_location_id' => null,
+        ]);
+
+        // Should not throw
+        $this->service->sendApprovalNotification($transfer, 'sender');
+        $this->service->sendApprovalNotification($transfer, 'receiver');
+
+        $this->assertTrue(true); // No exception thrown
+    }
+
+    // ---------------------------------------------------------------
+    // applyTrustChargeOnApproval
+    // ---------------------------------------------------------------
+
+    public function test_apply_trust_charge_on_approval_skips_non_approved(): void
+    {
+        $user = User::factory()->create();
+
+        $transfer = Transfer::factory()->create([
+            'status' => 'pending',
+        ]);
+
+        // Should not throw or modify anything
+        $this->service->applyTrustChargeOnApproval($transfer, $user);
+        $transfer->refresh();
+        $this->assertNull($transfer->trust_relationship_transaction_id);
+    }
+
+    public function test_apply_trust_charge_on_approval_skips_when_already_applied(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+
+        $trust = TrustRelationship::factory()->approved()->create([
+            'requester_location_id' => $locationA->id,
+            'requested_location_id' => $locationB->id,
+        ]);
+
+        // Create a real trust relationship transaction via credit
+        $sourceItem = Item::factory()->create([
+            'location_id' => $locationA->id,
+            'quantity_on_hand' => 10,
+            'price' => 10.00,
+        ]);
+
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'approved',
+            'requested_by_user_id' => $user->id,
+            'charge_amount' => 10.00,
+            'charge_applied' => true,
+        ]);
+
+        TransferItem::factory()->create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem->id,
+            'quantity' => 1,
+        ]);
+
+        // Apply the charge first time
+        $this->service->applyTrustCharge($transfer, $user, 10.00);
+        $transfer->refresh();
+        $originalTransactionId = $transfer->trust_relationship_transaction_id;
+        $this->assertNotNull($originalTransactionId);
+
+        // Second call should not create a new transaction (skips early)
+        $this->service->applyTrustChargeOnApproval($transfer, $user);
+        $transfer->refresh();
+        $this->assertEquals($originalTransactionId, $transfer->trust_relationship_transaction_id);
+    }
+
+    // ---------------------------------------------------------------
+    // adjustInventoryOnApproval
+    // ---------------------------------------------------------------
+
+    public function test_adjust_inventory_on_approval_reduces_source_for_permanent(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+
+        $sourceItem = Item::factory()->create([
+            'location_id' => $locationA->id,
+            'quantity_on_hand' => 100,
+        ]);
+
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'approved',
+            'requested_by_user_id' => $user->id,
+        ]);
+
+        TransferItem::factory()->create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem->id,
+            'quantity' => 10,
+            'quantity_approved' => 10,
+            'transfer_type' => 'permanent',
+        ]);
+
+        $this->service->adjustInventoryOnApproval($transfer, $user);
+
+        $sourceItem->refresh();
+        $this->assertEquals(90, $sourceItem->quantity_on_hand);
+    }
+
+    public function test_adjust_inventory_on_approval_skips_loans(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+
+        $sourceItem = Item::factory()->create([
+            'location_id' => $locationA->id,
+            'quantity_on_hand' => 100,
+        ]);
+
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'approved',
+            'requested_by_user_id' => $user->id,
+        ]);
+
+        TransferItem::factory()->create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem->id,
+            'quantity' => 10,
+            'quantity_approved' => 10,
+            'transfer_type' => 'loan',
+        ]);
+
+        $this->service->adjustInventoryOnApproval($transfer, $user);
+
+        $sourceItem->refresh();
+        $this->assertEquals(100, $sourceItem->quantity_on_hand); // Unchanged for loans
+    }
+
+    public function test_adjust_inventory_on_approval_skips_non_approved(): void
+    {
+        $user = User::factory()->create();
+
+        $transfer = Transfer::factory()->create([
+            'status' => 'pending',
+        ]);
+
+        // Should not throw or modify anything
+        $this->service->adjustInventoryOnApproval($transfer, $user);
+        $this->assertTrue(true);
     }
 }

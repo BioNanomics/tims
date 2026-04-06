@@ -41,6 +41,15 @@ class Item extends Model
     ];
 
     /**
+     * Attributes hidden from serialization.
+     * precomputed_on_order_quantity is an internal optimization detail
+     * set by precomputeOnOrderQuantities() and should never appear in API responses.
+     */
+    protected $hidden = [
+        'precomputed_on_order_quantity',
+    ];
+
+    /**
      * The accessors to append to the model's array form.
      */
     protected $appends = [
@@ -242,9 +251,17 @@ class Item extends Model
     /**
      * Get the quantity currently checked out (excludes tracking-only checkouts).
      * Tracking-only checkouts are displayed but don't reduce available quantity.
+     *
+     * Uses the eager-loaded activeCheckouts collection when available to avoid N+1 queries.
      */
     public function getCheckedOutQuantityAttribute(): int
     {
+        if ($this->relationLoaded('activeCheckouts')) {
+            return $this->activeCheckouts
+                ->filter(fn ($checkout) => !$checkout->is_tracking_only)
+                ->sum('quantity');
+        }
+
         return $this->activeCheckouts()->affectsQuantity()->sum('quantity');
     }
 
@@ -296,9 +313,18 @@ class Item extends Model
      * - Items from pending/approved inbound transfers (where this location is the destination)
      *
      * This helps users understand what inventory is expected to arrive.
+     *
+     * Uses pre-computed value from precomputeOnOrderQuantities() when available
+     * to avoid N+1 queries when serializing collections.
      */
     public function getOnOrderQuantityAttribute(): int
     {
+        // Use pre-computed value if set via batch method
+        if (isset($this->attributes['precomputed_on_order_quantity'])) {
+            return (int) $this->attributes['precomputed_on_order_quantity'];
+        }
+
+        // Fall back to per-item queries (for single-item access)
         // Get quantity from purchase orders (ordered but not yet received)
         $purchaseOrderQuantity = \App\Models\PurchaseOrderItem::where('item_id', $this->id)
             ->whereHas('purchaseOrder', function ($query) {
@@ -328,6 +354,65 @@ class Item extends Model
             });
 
         return $purchaseOrderQuantity + $inboundTransferQuantity;
+    }
+
+    /**
+     * Pre-compute on_order_quantity for a collection of items using batch queries.
+     *
+     * Replaces ~2N individual queries with 2 aggregate queries, then maps results
+     * back onto each item. Call this before serializing item collections that need
+     * on_order_quantity to avoid N+1 query issues.
+     *
+     * @param \Illuminate\Database\Eloquent\Collection<int, Item> $items
+     */
+    public static function precomputeOnOrderQuantities(\Illuminate\Database\Eloquent\Collection $items): void
+    {
+        if ($items->isEmpty()) {
+            return;
+        }
+
+        $itemIds = $items->pluck('id');
+        $locationIds = $items->pluck('location_id')->unique();
+
+        // Batch query 1: Purchase order quantities grouped by item_id
+        $poQuantities = \App\Models\PurchaseOrderItem::whereIn('item_id', $itemIds)
+            ->whereHas('purchaseOrder', function ($query) use ($locationIds) {
+                $query->whereIn('location_id', $locationIds)
+                    ->whereIn('status', ['draft', 'ordered', 'partially_received']);
+            })
+            ->get()
+            ->groupBy('item_id')
+            ->map(fn ($group) => $group->sum(
+                fn ($orderItem) => max(0, $orderItem->quantity_ordered - $orderItem->quantity_received)
+            ));
+
+        // Batch query 2: Inbound transfer quantities
+        $itemNames = $items->pluck('name')->unique();
+
+        $transferItems = \App\Models\TransferItem::whereHas('transfer', function ($query) use ($locationIds) {
+                $query->whereIn('destination_location_id', $locationIds)
+                    ->whereIn('status', ['pending', 'approved']);
+            })
+            ->where('transfer_type', 'permanent')
+            ->where(function ($query) use ($itemIds, $itemNames) {
+                $query->whereIn('destination_item_id', $itemIds)
+                    ->orWhereIn('destination_item_name', $itemNames)
+                    ->orWhereIn('merge_with_item_id', $itemIds);
+            })
+            ->get();
+
+        // Map transfer items back to each source item and set pre-computed values
+        foreach ($items as $item) {
+            $poQty = $poQuantities->get($item->id, 0);
+
+            $txQty = $transferItems->filter(function ($ti) use ($item) {
+                return $ti->destination_item_id == $item->id
+                    || $ti->destination_item_name == $item->name
+                    || $ti->merge_with_item_id == $item->id;
+            })->sum(fn ($ti) => $ti->quantity_approved ?? $ti->quantity);
+
+            $item->setAttribute('precomputed_on_order_quantity', $poQty + $txQty);
+        }
     }
 
     /**

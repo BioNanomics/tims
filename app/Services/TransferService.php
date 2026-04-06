@@ -9,6 +9,8 @@ use App\Models\Transfer;
 use App\Models\TransferItem;
 use App\Models\TrustRelationship;
 use App\Models\User;
+use App\Notifications\TransferRequestNotification;
+use App\Services\NotificationService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -28,13 +30,14 @@ class TransferService
     public function findActiveTrustRelationship(Location $location1, Location $location2): ?TrustRelationship
     {
         return TrustRelationship::where(function ($query) use ($location1, $location2) {
-            $query->where('requester_location_id', $location1->id)
-                ->where('requested_location_id', $location2->id);
-        })
-            ->orWhere(function ($query) use ($location1, $location2) {
-                $query->where('requester_location_id', $location2->id)
+            $query->where(function ($q) use ($location1, $location2) {
+                $q->where('requester_location_id', $location1->id)
+                    ->where('requested_location_id', $location2->id);
+            })->orWhere(function ($q) use ($location1, $location2) {
+                $q->where('requester_location_id', $location2->id)
                     ->where('requested_location_id', $location1->id);
-            })
+            });
+        })
             ->where('status', 'approved')
             ->whereNull('revoked_at')
             ->first();
@@ -261,6 +264,460 @@ class TransferService
             'source_adjusted' => $sourceAdjusted,
             'destination_adjusted' => $destinationAdjusted,
         ];
+    }
+
+    /**
+     * Finalize a transfer when both parties have approved.
+     * This is the unified finalization block that was previously duplicated
+     * across senderApprove, receiverApprove, approvePriceOverride, and joinWithPairingCode.
+     *
+     * @param Transfer $transfer The transfer to finalize
+     * @param User $user The user performing the finalization
+     * @param bool $applyCharge Whether to apply trust charge (false for ad-hoc/join transfers)
+     */
+    public function finalizeFullApproval(Transfer $transfer, User $user, bool $applyCharge = true): void
+    {
+        // Calculate total quantity from all items
+        $totalQuantity = $transfer->transferItems->sum('quantity');
+        $transfer->update([
+            'quantity_approved' => $totalQuantity,
+            'approved_by_user_id' => $user->id,
+            'status' => 'approved',
+        ]);
+
+        // Update transfer items with approved quantity
+        foreach ($transfer->transferItems as $transferItem) {
+            $transferItem->update(['quantity_approved' => $transferItem->quantity]);
+        }
+
+        $transfer->refresh();
+
+        // Apply trust charge now that transfer is approved (trusted transfers only)
+        if ($applyCharge) {
+            $this->applyTrustChargeOnApproval($transfer, $user);
+        }
+
+        // Adjust inventory now that transfer is approved (for permanent transfers)
+        $this->adjustInventoryOnApproval($transfer, $user);
+
+        // IMPORTANT: Refresh transfer to ensure trust_relationship_transaction_id is loaded
+        // This prevents double-charging in autoCompleteWithConfiguration
+        $transfer->refresh();
+
+        // Send approval notification to source location managers
+        // Only send when both parties have approved (transfer is fully approved)
+        $this->sendTransferApprovedNotification($transfer);
+
+        // If receipt is pre-configured, auto-complete the transfer
+        if ($transfer->hasReceiptConfiguration()) {
+            $this->autoCompleteWithConfiguration($transfer, $user);
+            $transfer->refresh();
+        }
+    }
+
+    /**
+     * Auto-complete a transfer using pre-configured receipt settings.
+     * This is called when both parties have approved and receipt configuration exists.
+     */
+    public function autoCompleteWithConfiguration(Transfer $transfer, User $user): void
+    {
+        if (!$transfer->hasReceiptConfiguration()) {
+            throw new \Exception('Transfer does not have receipt configuration.');
+        }
+
+        $destinationLocation = $transfer->destinationLocation;
+        $totalTransferValue = 0;
+        $itemsProcessed = 0;
+
+        // Process each transfer item with its own receipt configuration
+        foreach ($transfer->transferItems as $transferItem) {
+            $sourceItem = $transferItem->sourceItem;
+            if (!$sourceItem) {
+                continue;
+            }
+
+            // Get per-item config (fallback to transfer-level for backward compatibility)
+            $completionOption = $transferItem->completion_option ?? $transfer->completion_option;
+            $mergeWithItemId = $transferItem->merge_with_item_id ?? $transfer->merge_with_item_id;
+            $newItemName = $transferItem->new_item_name ?? $transfer->new_item_name;
+            $newItemSku = $transferItem->new_item_sku ?? $transfer->new_item_sku;
+            $newItemPrice = $transferItem->new_item_price ?? $transfer->new_item_price;
+            $newItemNotes = $transferItem->new_item_notes ?? $transfer->new_item_notes;
+
+            $quantityApproved = $transferItem->quantity_approved ?? $transferItem->quantity;
+            $isLoan = $transferItem->isLoan();
+
+            // For permanent transfers, quantity was already reduced from source item at approval stage
+            // (when transfer went through normal approval workflow).
+            // However, if transfer was created directly as approved (e.g., in tests), the approval
+            // timestamps won't be set, so we need to adjust inventory here as a fallback.
+            // For loans, we do NOT reduce quantity_on_hand - the item stays at source
+            // but will be tracked as "checked out" via ItemCheckout.
+            $needsInventoryAdjustment = !$isLoan &&
+                (!$transfer->sender_approved_at && !$transfer->receiver_approved_at);
+
+            if ($needsInventoryAdjustment) {
+                $sourceItem->adjustQuantity(-$quantityApproved, 'Transferred to ' . $destinationLocation->name);
+                $sourceItem->checkAndNotifyLowStock();
+            }
+
+            if ($isLoan) {
+                // For loans, create checkout at SOURCE to track items loaned to destination
+                $sourceCheckout = $sourceItem->checkouts()->create([
+                    'user_id' => $user->id,
+                    'borrowing_location_id' => $destinationLocation->id,
+                    'transfer_item_id' => $transferItem->id,
+                    'quantity' => $quantityApproved,
+                    'checked_out_at' => now(),
+                    'expected_return_at' => $transferItem->expected_return_at,
+                    'notes' => "Loan transfer #{$transfer->id} to {$destinationLocation->name}",
+                ]);
+
+                // Log history for the source checkout/loan
+                ItemHistory::log(
+                    $sourceItem,
+                    'checkout',
+                    $user,
+                    -$quantityApproved,
+                    "Loan to {$destinationLocation->name} (Transfer #{$transfer->id})",
+                    ['checkout_id' => $sourceCheckout->id, 'transfer_id' => $transfer->id]
+                );
+            }
+
+            // Variable to store the destination item (created or merged)
+            $destinationItem = null;
+
+            if ($completionOption === 'create_new') {
+                // Create new item at destination
+                $destinationItem = $destinationLocation->items()->create([
+                    'name' => $newItemName ?? $sourceItem->name,
+                    'sku' => $newItemSku ?? $sourceItem->sku,
+                    'price' => $newItemPrice ?? $sourceItem->price,
+                    'quantity_on_hand' => $quantityApproved,
+                    'restock_threshold' => null, // Location-specific - destination should set their own threshold
+                    'consumable' => $sourceItem->consumable,
+                    'notes' => $newItemNotes ?? $sourceItem->notes,
+                    'storage_location' => $sourceItem->storage_location,
+                    'custom_field_values' => $sourceItem->custom_field_values,
+                ]);
+
+                // Copy categories
+                $destinationItem->categories()->attach($sourceItem->categories->pluck('id'));
+
+                // Copy vendor associations
+                foreach ($sourceItem->vendors as $vendor) {
+                    $destinationItem->vendors()->attach($vendor->id, [
+                        'item_number' => $vendor->pivot->item_number,
+                        'product_link' => $vendor->pivot->product_link,
+                        'preference' => $vendor->pivot->preference,
+                    ]);
+                }
+
+                // Update transfer item with item names for traceability
+                $transferItem->update([
+                    'destination_item_id' => $destinationItem->id,
+                    'merged' => false,
+                    'source_item_name' => $sourceItem->name,
+                    'destination_item_name' => null,
+                ]);
+
+                // Log history
+                ItemHistory::log(
+                    $destinationItem,
+                    'created',
+                    $user,
+                    $quantityApproved,
+                    "Created from transfer from {$transfer->sourceLocation->name} (Transfer #{$transfer->id})",
+                    ['transfer_id' => $transfer->id, 'source_item_id' => $sourceItem->id]
+                );
+            } elseif ($mergeWithItemId) {
+                // Merge with existing item
+                $destinationItem = Item::findOrFail($mergeWithItemId);
+
+                // Verify item belongs to destination location
+                if ($destinationItem->location_id !== $destinationLocation->id) {
+                    throw new \Exception("Target item '{$destinationItem->name}' does not belong to the destination location.");
+                }
+
+                // Increase quantity of existing item
+                $destinationItem->adjustQuantity($quantityApproved, "Merged from transfer from {$transfer->sourceLocation->name}");
+
+                // Update transfer item with item names for traceability
+                $transferItem->update([
+                    'destination_item_id' => $destinationItem->id,
+                    'merged' => true,
+                    'source_item_name' => $sourceItem->name,
+                    'destination_item_name' => $destinationItem->name,
+                ]);
+
+                // Log history
+                ItemHistory::log(
+                    $destinationItem,
+                    'quantity_adjusted',
+                    $user,
+                    $quantityApproved,
+                    "Merged from transfer from {$transfer->sourceLocation->name} (Transfer #{$transfer->id})",
+                    ['transfer_id' => $transfer->id, 'source_item_id' => $sourceItem->id]
+                );
+            }
+
+            // For loans, create checkout at DESTINATION to indicate items need to be returned to source
+            // This is a tracking-only checkout - it doesn't reduce available quantity
+            if ($isLoan && $destinationItem) {
+                $destCheckout = $destinationItem->checkouts()->create([
+                    'user_id' => $user->id,
+                    'borrowing_location_id' => $transfer->source_location_id, // Source is the "lender"
+                    'transfer_item_id' => $transferItem->id,
+                    'quantity' => $quantityApproved,
+                    'checked_out_at' => now(),
+                    'expected_return_at' => $transferItem->expected_return_at,
+                    'notes' => "Borrowed from {$transfer->sourceLocation->name} (Transfer #{$transfer->id}) - needs to be returned",
+                    'is_tracking_only' => true, // Tracking only - borrowed items remain fully available
+                ]);
+
+                // Log history for the destination checkout (no quantity change since it's tracking-only)
+                ItemHistory::log(
+                    $destinationItem,
+                    'checkout',
+                    $user,
+                    0, // No quantity change - tracking only
+                    "Borrowed from {$transfer->sourceLocation->name} (Transfer #{$transfer->id}) - tracking only",
+                    ['checkout_id' => $destCheckout->id, 'transfer_id' => $transfer->id, 'is_tracking_only' => true]
+                );
+            }
+
+            // Log history for source item
+            // Only log quantity change if inventory was actually adjusted at completion
+            // (i.e., if it wasn't already adjusted at approval stage)
+            $quantityChange = $needsInventoryAdjustment ? -$quantityApproved : 0;
+            ItemHistory::log(
+                $sourceItem,
+                'transferred',
+                $user,
+                $quantityChange,
+                "Transferred to {$destinationLocation->name} (Transfer #{$transfer->id})",
+                ['transfer_id' => $transfer->id]
+            );
+
+            // Calculate the transfer value for this item
+            $itemValue = ($sourceItem->price ?? 0) * $quantityApproved;
+            $totalTransferValue += $itemValue;
+            $itemsProcessed++;
+        }
+
+        // Update transfer status to completed
+        $transfer->update([
+            'status' => 'completed',
+            'completed_at' => now(),
+        ]);
+
+        // Handle trust relationship balance and charging
+        // Skip if charge has already been applied (e.g., at approval time)
+        if (!$transfer->trust_relationship_transaction_id) {
+            $this->applyCompletionTrustCharge($transfer, $user, $totalTransferValue, $itemsProcessed);
+        }
+    }
+
+    /**
+     * Apply trust charge at transfer completion time (fallback for when not applied at approval).
+     */
+    public function applyCompletionTrustCharge(Transfer $transfer, User $user, float $totalTransferValue, int $itemsProcessed): void
+    {
+        // Use the confirmed/overridden charge_amount if set, otherwise fall back to calculated value
+        $effectiveChargeAmount = $transfer->charge_amount ?? $transfer->getEffectiveChargeAmount();
+
+        if ($effectiveChargeAmount <= 0 && $totalTransferValue <= 0) {
+            return;
+        }
+
+        $trustRelationship = $this->findActiveTrustRelationship(
+            $transfer->sourceLocation,
+            $transfer->destinationLocation
+        );
+
+        if (!$trustRelationship) {
+            return;
+        }
+
+        // Check charge setting for the sender (source location)
+        $chargeSetting = $trustRelationship->getChargeSettingForSender($transfer->source_location_id);
+
+        // Determine if we should apply charge
+        $shouldCharge = false;
+        if ($chargeSetting === 'always') {
+            $shouldCharge = true;
+        } elseif ($chargeSetting === 'ask') {
+            $shouldCharge = $transfer->charge_applied ?? false;
+        }
+
+        // Use the effective charge amount (overridden or calculated from pricing workflow)
+        // Only fall back to item-calculated totalTransferValue if no pricing workflow was used
+        $chargeAmount = $effectiveChargeAmount > 0 ? $effectiveChargeAmount : $totalTransferValue;
+
+        if ($shouldCharge && $chargeAmount > 0) {
+            $itemText = $itemsProcessed > 1 ? "{$itemsProcessed} items" : '1 item';
+
+            try {
+                $transaction = $trustRelationship->credit(
+                    $chargeAmount,
+                    $user,
+                    $transfer->sourceLocation,
+                    "Transfer #{$transfer->id}: {$itemText} to {$transfer->destinationLocation->name}",
+                    $transfer
+                );
+
+                $updateData = [
+                    'trust_relationship_transaction_id' => $transaction->id,
+                    'charge_applied' => true,
+                ];
+                if (!$transfer->charge_amount) {
+                    $updateData['charge_amount'] = $chargeAmount;
+                }
+                $transfer->update($updateData);
+            } catch (\Exception $e) {
+                Log::error("Failed to apply trust charge for transfer #{$transfer->id}: " . $e->getMessage());
+            }
+        }
+    }
+
+    /**
+     * Send approval request notification to the appropriate location managers.
+     *
+     * @param Transfer $transfer The transfer that needs approval
+     * @param string $approvalType Either 'sender' or 'receiver' to indicate who needs to approve
+     */
+    public function sendApprovalNotification(Transfer $transfer, string $approvalType): void
+    {
+        // Eager load transfer items and their source items for the notification
+        $transfer->load('transferItems.sourceItem');
+
+        // Determine which location needs to approve
+        if ($approvalType === 'sender') {
+            if (!$transfer->source_location_id) {
+                return;
+            }
+            $location = Location::find($transfer->source_location_id);
+        } else {
+            if (!$transfer->destination_location_id) {
+                return;
+            }
+            $location = Location::find($transfer->destination_location_id);
+        }
+
+        if (!$location) {
+            return;
+        }
+
+        NotificationService::notifyLocationManagers($location, new TransferRequestNotification($transfer, $approvalType));
+    }
+
+    /**
+     * Send transfer approved notification to source location managers.
+     */
+    public function sendTransferApprovedNotification(Transfer $transfer): void
+    {
+        if (!$transfer->source_location_id) {
+            return;
+        }
+
+        $location = Location::find($transfer->source_location_id);
+        if (!$location) {
+            return;
+        }
+
+        NotificationService::notifyLocationManagers($location, new \App\Notifications\TransferApprovedNotification($transfer));
+    }
+
+    /**
+     * Send transfer rejected notification to source location managers.
+     */
+    public function sendTransferRejectedNotification(Transfer $transfer): void
+    {
+        if (!$transfer->source_location_id) {
+            return;
+        }
+
+        $location = Location::find($transfer->source_location_id);
+        if (!$location) {
+            return;
+        }
+
+        NotificationService::notifyLocationManagers($location, new \App\Notifications\TransferRejectedNotification($transfer));
+    }
+
+    /**
+     * Apply trust charge when a transfer is approved (both parties have approved).
+     * This updates the trust balance immediately upon approval, before completion.
+     */
+    public function applyTrustChargeOnApproval(Transfer $transfer, User $user): void
+    {
+        if ($transfer->status !== 'approved') {
+            return;
+        }
+
+        if ($transfer->trust_relationship_transaction_id) {
+            return;
+        }
+
+        $effectiveChargeAmount = $transfer->getEffectiveChargeAmount();
+
+        if ($effectiveChargeAmount <= 0) {
+            return;
+        }
+
+        $this->applyTrustCharge($transfer, $user, $effectiveChargeAmount);
+    }
+
+    /**
+     * Adjust inventory quantities when transfer is approved.
+     * For permanent transfers, the sender's quantity_on_hand is reduced immediately.
+     * For loans, inventory is NOT adjusted (tracked via checkouts instead).
+     */
+    public function adjustInventoryOnApproval(Transfer $transfer, User $user): void
+    {
+        if ($transfer->status !== 'approved') {
+            return;
+        }
+
+        foreach ($transfer->transferItems as $transferItem) {
+            $sourceItem = $transferItem->sourceItem;
+            if (!$sourceItem) {
+                continue;
+            }
+
+            $quantityApproved = $transferItem->quantity_approved ?? $transferItem->quantity;
+            $isLoan = $transferItem->isLoan();
+
+            if (!$isLoan) {
+                // Guard: Check if inventory has already been adjusted for this specific item
+                $existingAdjustment = ItemHistory::where('item_id', $sourceItem->id)
+                    ->where('event_type', 'quantity_adjusted')
+                    ->whereJsonContains('metadata->transfer_id', $transfer->id)
+                    ->exists();
+
+                if ($existingAdjustment) {
+                    Log::info('Inventory already adjusted for transfer item, skipping', [
+                        'transfer_id' => $transfer->id,
+                        'source_item_id' => $sourceItem->id,
+                        'transfer_item_id' => $transferItem->id,
+                    ]);
+                    continue;
+                }
+
+                $sourceItem->adjustQuantity(-$quantityApproved, 'Approved transfer to ' . $transfer->destinationLocation->name);
+
+                $sourceItem->checkAndNotifyLowStock();
+
+                ItemHistory::log(
+                    $sourceItem,
+                    'quantity_adjusted',
+                    $user,
+                    -$quantityApproved,
+                    "Inventory reduced upon transfer approval to {$transfer->destinationLocation->name} (Transfer #{$transfer->id})",
+                    ['transfer_id' => $transfer->id, 'transfer_item_id' => $transferItem->id]
+                );
+            }
+        }
     }
 }
 

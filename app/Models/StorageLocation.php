@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Traits\HasHierarchy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class StorageLocation extends Model
 {
-    use HasFactory;
+    use HasFactory, HasHierarchy;
 
     protected $fillable = [
         'location_id',
@@ -112,39 +113,6 @@ class StorageLocation extends Model
         foreach ($this->children as $child) {
             $child->updatePathAndDepth();
         }
-    }
-
-    /**
-     * Get all descendant IDs of this storage location (including this location's ID).
-     */
-    public function getDescendantIds(): array
-    {
-        $ids = [$this->id];
-
-        foreach ($this->children as $child) {
-            $ids = array_merge($ids, $child->getDescendantIds());
-        }
-
-        return $ids;
-    }
-
-    /**
-     * Get all descendant IDs for multiple storage locations.
-     *
-     * @param array $storageLocationIds Array of storage location IDs
-     * @return array Array of all storage location IDs including descendants
-     */
-    public static function expandWithDescendants(array $storageLocationIds): array
-    {
-        $allIds = [];
-
-        $storageLocations = static::whereIn('id', $storageLocationIds)->get();
-
-        foreach ($storageLocations as $storageLocation) {
-            $allIds = array_merge($allIds, $storageLocation->getDescendantIds());
-        }
-
-        return array_unique($allIds);
     }
 
     /**
