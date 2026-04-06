@@ -63,8 +63,7 @@ class ProductScraperService
             return false;
         }
 
-        // Normalize host (remove www.)
-        $urlHost = preg_replace('/^www\./', '', strtolower($urlHost));
+        $urlHost = $this->normalizeHostForVendorMatch($urlHost);
 
         foreach ($vendors as $vendor) {
             if (!$vendor->website) {
@@ -76,8 +75,7 @@ class ProductScraperService
                 continue;
             }
 
-            // Normalize vendor host (remove www.)
-            $vendorHost = preg_replace('/^www\./', '', strtolower($vendorHost));
+            $vendorHost = $this->normalizeHostForVendorMatch($vendorHost);
 
             if ($urlHost === $vendorHost) {
                 return true;
@@ -85,6 +83,22 @@ class ProductScraperService
         }
 
         return false;
+    }
+
+    /**
+     * Strip leading www. and m. repeatedly so mobile hosts (e.g. m.mcmaster.com)
+     * match vendor websites stored as www.example.com (aligned with JS vendorUrlParser).
+     */
+    protected function normalizeHostForVendorMatch(string $host): string
+    {
+        $host = strtolower($host);
+        $previous = '';
+        while ($previous !== $host) {
+            $previous = $host;
+            $host = preg_replace('/^(www\.|m\.)/', '', $host) ?? '';
+        }
+
+        return $host;
     }
 
     /**
