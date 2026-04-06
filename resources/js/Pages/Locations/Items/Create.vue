@@ -15,6 +15,7 @@ import CategoryTreeSelect, { type CategoryWithHierarchy } from '@/Components/Cat
 import VendorPreferenceButtons from '@/Components/VendorPreferenceButtons.vue';
 import StorageLocationInput, { type StorageLocationNode } from '@/Components/StorageLocationInput.vue';
 import VendorSelectWithCreate from '@/Components/VendorSelectWithCreate.vue';
+import SharedItemClonePanel from '@/Components/SharedItemClonePanel.vue';
 import { parseVendorUrl } from '@/Utils/vendorUrlParser';
 import { useProductScraper, type ProductData } from '@/composables/useProductScraper';
 
@@ -431,6 +432,8 @@ const submit = () => {
             <div class="mx-auto max-w-2xl sm:px-6 lg:px-8">
                 <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                     <form @submit.prevent="submit" class="p-6 space-y-6">
+                        <SharedItemClonePanel :location-id="location.id" />
+
                         <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
                             <div>
                                 <InputLabel for="name" value="Name" />

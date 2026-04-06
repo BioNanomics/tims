@@ -9,6 +9,7 @@ use App\Models\Location;
 use App\Models\StorageLocation;
 use App\Services\CustomFieldFilterService;
 use App\Services\FilterMetadataService;
+use App\Services\ItemCloneService;
 use App\Services\ItemImportService;
 use App\Services\SearchSynonymService;
 use App\Support\FractionParser;
@@ -527,6 +528,92 @@ class ItemController extends Controller
         });
 
         return response()->json(['results' => $results]);
+    }
+
+    /**
+     * Search items that can be cloned into this location (trusted partners with inventory browsing, or items linked to approved global vendors).
+     */
+    public function cloneSearch(Request $request, Location $location): \Illuminate\Http\JsonResponse
+    {
+        Gate::authorize('manageInventory', $location);
+
+        $validated = $request->validate([
+            'q' => 'required|string|min:2|max:255',
+            'limit' => 'sometimes|integer|min:1|max:50',
+        ]);
+
+        $service = new ItemCloneService();
+        $items = $service->search(
+            $location,
+            $validated['q'],
+            $validated['limit'] ?? 25
+        );
+
+        return response()->json(['items' => $items]);
+    }
+
+    /**
+     * Clone a visible item from another location into this location's inventory.
+     */
+    public function cloneFromShared(Request $request, Location $location)
+    {
+        Gate::authorize('manageInventory', $location);
+
+        $validated = $request->validate([
+            'source_item_id' => ['required', Rule::exists('items', 'id')->whereNull('deleted_at')],
+            'copy_name' => 'sometimes|boolean',
+            'copy_sku' => 'sometimes|boolean',
+            'copy_price' => 'sometimes|boolean',
+            'copy_cost' => 'sometimes|boolean',
+            'copy_notes' => 'sometimes|boolean',
+            'copy_consumable' => 'sometimes|boolean',
+            'copy_restock_threshold' => 'sometimes|boolean',
+            'copy_quantity_on_hand' => 'sometimes|boolean',
+            'copy_custom_field_values' => 'sometimes|boolean',
+            'copy_photo' => 'sometimes|boolean',
+            'copy_vendors' => 'sometimes|boolean',
+        ]);
+
+        $defaults = [
+            'copy_name' => true,
+            'copy_sku' => true,
+            'copy_price' => true,
+            'copy_cost' => true,
+            'copy_notes' => true,
+            'copy_consumable' => true,
+            'copy_restock_threshold' => true,
+            'copy_quantity_on_hand' => false,
+            'copy_custom_field_values' => true,
+            'copy_photo' => true,
+            'copy_vendors' => true,
+        ];
+
+        $options = array_merge($defaults, array_intersect_key($validated, $defaults));
+
+        $source = Item::with('vendors')->findOrFail($validated['source_item_id']);
+
+        $service = new ItemCloneService();
+        if (!$service->sourceItemIsCloneable($source, $location)) {
+            abort(403, 'This item cannot be cloned into your inventory.');
+        }
+
+        $newItem = $service->cloneItem($source, $location, $options);
+
+        ItemHistory::log(
+            $newItem,
+            'created',
+            Auth::user(),
+            $newItem->quantity_on_hand,
+            'Item cloned from shared inventory',
+            ['source_item_id' => $source->id, 'source_location_id' => $source->location_id]
+        );
+
+        $returnUrl = route('locations.items.show', [$location->id, $newItem->id]);
+        $editUrl = route('locations.items.edit', [$location->id, $newItem->id])
+            .'?returnUrl='.urlencode($returnUrl);
+
+        return redirect()->to($editUrl)
+            ->with('success', 'Item cloned. Add categories or storage for your team, then save.');
     }
 
     /**
