@@ -143,6 +143,41 @@ class Item extends Model
     }
 
     /**
+     * Eager-load constraint for outgoing transfer rows that affect available quantity (pending permanent / open loans).
+     */
+    public static function pendingOutgoingTransferItemsEagerLoadConstraint(): \Closure
+    {
+        return function ($query) {
+            $query->whereHas('transfer', function ($q) {
+                $q->where('status', 'pending');
+            })
+                ->where(function ($q) {
+                    $q->where('transfer_type', 'permanent')
+                        ->orWhere(function ($subQ) {
+                            $subQ->where('transfer_type', 'loan')
+                                ->whereNull('actual_return_at');
+                        });
+                })
+                ->with('transfer:id,status');
+        };
+    }
+
+    /**
+     * Relationships typically eager-loaded when computing available quantity for listings.
+     *
+     * @return array<string, mixed>
+     */
+    public static function eagerLoadBundleForAvailableQuantity(): array
+    {
+        return [
+            'categories',
+            'vendors',
+            'activeCheckouts',
+            'outgoingTransferItems' => static::pendingOutgoingTransferItemsEagerLoadConstraint(),
+        ];
+    }
+
+    /**
      * Scope to get items with low stock.
      */
     public function scopeLowStock(Builder $query): Builder
@@ -168,13 +203,81 @@ class Item extends Model
     }
 
     /**
+     * Available quantity (excluding tracking-only checkouts) at or below restock threshold.
+     */
+    public function scopeLowAvailableStockAgainstThreshold(Builder $query): Builder
+    {
+        return $query->whereNotNull('restock_threshold')
+            ->whereRaw('quantity_on_hand - (
+                    SELECT COALESCE(SUM(quantity), 0)
+                    FROM item_checkouts
+                    WHERE item_checkouts.item_id = items.id
+                    AND item_checkouts.returned_at IS NULL
+                    AND item_checkouts.is_tracking_only = false
+                ) - (
+                    SELECT COALESCE(SUM(
+                        CASE
+                            WHEN transfer_items.quantity_approved IS NOT NULL
+                            THEN transfer_items.quantity_approved
+                            ELSE transfer_items.quantity
+                        END
+                    ), 0)
+                    FROM transfer_items
+                    INNER JOIN transfers ON transfer_items.transfer_id = transfers.id
+                    WHERE transfer_items.source_item_id = items.id
+                    AND transfers.status = ?
+                    AND (
+                        transfer_items.transfer_type = ?
+                        OR (
+                            transfer_items.transfer_type = ?
+                            AND transfer_items.actual_return_at IS NULL
+                        )
+                    )
+                ) <= restock_threshold', ['pending', 'permanent', 'loan']);
+    }
+
+    /**
+     * Items with any quantity still available after checkouts and in-flight transfers (pending + approved).
+     */
+    public function scopeWhereHasPositiveAvailableQuantity(Builder $query): Builder
+    {
+        return $query->where(function ($q) {
+            $q->whereRaw('quantity_on_hand - (
+                    SELECT COALESCE(SUM(quantity), 0)
+                    FROM item_checkouts
+                    WHERE item_checkouts.item_id = items.id
+                    AND item_checkouts.returned_at IS NULL
+                ) - (
+                    SELECT COALESCE(SUM(
+                        CASE
+                            WHEN transfer_items.quantity_approved IS NOT NULL
+                            THEN transfer_items.quantity_approved
+                            ELSE transfer_items.quantity
+                        END
+                    ), 0)
+                    FROM transfer_items
+                    INNER JOIN transfers ON transfer_items.transfer_id = transfers.id
+                    WHERE transfer_items.source_item_id = items.id
+                    AND transfers.status IN (?, ?)
+                    AND (
+                        transfer_items.transfer_type = ?
+                        OR (
+                            transfer_items.transfer_type = ?
+                            AND transfer_items.actual_return_at IS NULL
+                        )
+                    )
+                ) > 0', ['pending', 'approved', 'permanent', 'loan']);
+        });
+    }
+
+    /**
      * Adjust the quantity of this item atomically.
      *
      * Uses atomic increment/decrement to prevent race conditions when
      * multiple users adjust the same item simultaneously.
      *
-     * @param int $amount Positive to add, negative to subtract
-     * @param string|null $reason Optional reason (for caller's reference - not stored here)
+     * @param  int  $amount  Positive to add, negative to subtract
+     * @param  string|null  $reason  Optional reason (for caller's reference - not stored here)
      */
     public function adjustQuantity(int $amount, ?string $reason = null): void
     {
@@ -207,10 +310,11 @@ class Item extends Model
     public function checkAndNotifyLowStock(): void
     {
         // If item is not low on stock, clear the notification timestamp
-        if (!$this->isLowStock()) {
+        if (! $this->isLowStock()) {
             if ($this->last_low_stock_notification_sent_at !== null) {
                 $this->update(['last_low_stock_notification_sent_at' => null]);
             }
+
             return;
         }
 
@@ -295,8 +399,7 @@ class Item extends Model
      * This is useful when validating if a pending transfer can be approved,
      * to avoid counting the transfer being approved against itself.
      *
-     * @param int $excludeTransferId The transfer ID to exclude from pending calculations
-     * @return int
+     * @param  int  $excludeTransferId  The transfer ID to exclude from pending calculations
      */
     public function getAvailableQuantityExcludingTransfer(int $excludeTransferId): int
     {
@@ -338,9 +441,9 @@ class Item extends Model
 
         // Get quantity from pending inbound transfers (where this location is the destination)
         $inboundTransferQuantity = \App\Models\TransferItem::whereHas('transfer', function ($query) {
-                $query->where('destination_location_id', $this->location_id)
-                    ->whereIn('status', ['pending', 'approved']);
-            })
+            $query->where('destination_location_id', $this->location_id)
+                ->whereIn('status', ['pending', 'approved']);
+        })
             ->where(function ($query) {
                 // Match by destination_item_id if it exists, by item name, or by merge_with_item_id
                 $query->where('destination_item_id', $this->id)
@@ -418,15 +521,14 @@ class Item extends Model
     /**
      * Get the quantity committed to pending outgoing transfers, excluding a specific transfer.
      *
-     * @param int $excludeTransferId The transfer ID to exclude
-     * @return int
+     * @param  int  $excludeTransferId  The transfer ID to exclude
      */
     protected function getPendingTransferQuantityExcludingTransfer(int $excludeTransferId): int
     {
         return TransferItem::where('source_item_id', $this->id)
             ->whereHas('transfer', function ($query) use ($excludeTransferId) {
                 $query->where('status', 'pending')
-                      ->where('id', '!=', $excludeTransferId);
+                    ->where('id', '!=', $excludeTransferId);
             })
             ->where(function ($query) {
                 // Include permanent transfers
@@ -434,7 +536,7 @@ class Item extends Model
                     // Or loans that haven't been returned
                     ->orWhere(function ($q) {
                         $q->where('transfer_type', 'loan')
-                          ->whereNull('actual_return_at');
+                            ->whereNull('actual_return_at');
                     });
             })
             ->get()
@@ -464,7 +566,7 @@ class Item extends Model
                 ->filter(function ($transferItem) {
                     // Only count if transfer is pending (not approved/completed/cancelled/rejected)
                     $transfer = $transferItem->transfer;
-                    if (!$transfer || $transfer->status !== 'pending') {
+                    if (! $transfer || $transfer->status !== 'pending') {
                         return false;
                     }
 
@@ -492,7 +594,7 @@ class Item extends Model
                     // Or loans that haven't been returned
                     ->orWhere(function ($q) {
                         $q->where('transfer_type', 'loan')
-                          ->whereNull('actual_return_at');
+                            ->whereNull('actual_return_at');
                     });
             })
             ->get()
@@ -506,7 +608,7 @@ class Item extends Model
      * Find potential matching items in a location based on similarity to this item.
      * Returns items with a confidence score (0-100).
      *
-     * @param int $locationId The location to search in
+     * @param  int  $locationId  The location to search in
      * @return \Illuminate\Support\Collection Collection of items with 'confidence' attribute added
      */
     public function findPotentialMatches(int $locationId): \Illuminate\Support\Collection
@@ -516,18 +618,19 @@ class Item extends Model
         return $candidates->map(function ($candidate) {
             $confidence = $this->calculateMatchConfidence($candidate);
             $candidate->confidence = $confidence;
+
             return $candidate;
         })
-        ->filter(fn($item) => $item->confidence > 0)
-        ->sortByDesc('confidence')
-        ->values();
+            ->filter(fn ($item) => $item->confidence > 0)
+            ->sortByDesc('confidence')
+            ->values();
     }
 
     /**
      * Calculate match confidence between this item and a candidate item.
      * Returns a score from 0-100.
      *
-     * @param Item $candidate The item to compare against
+     * @param  Item  $candidate  The item to compare against
      * @return int Confidence score (0-100)
      */
     private function calculateMatchConfidence(Item $candidate): int
@@ -542,7 +645,7 @@ class Item extends Model
             $similarity = 0;
             similar_text(strtolower($this->name), strtolower($candidate->name), $similarity);
             if ($similarity > 70) {
-                $score += (int)($similarity * 0.3); // Up to 30 points for 100% similarity
+                $score += (int) ($similarity * 0.3); // Up to 30 points for 100% similarity
             }
         }
 
@@ -582,8 +685,8 @@ class Item extends Model
     /**
      * Static method to find potential matches for a given item in a location.
      *
-     * @param Item $sourceItem The source item to find matches for
-     * @param int $locationId The location to search in
+     * @param  Item  $sourceItem  The source item to find matches for
+     * @param  int  $locationId  The location to search in
      * @return \Illuminate\Support\Collection Collection of items with 'confidence' attribute
      */
     public static function findMatchesFor(Item $sourceItem, int $locationId): \Illuminate\Support\Collection

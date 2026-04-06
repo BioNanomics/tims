@@ -1,33 +1,24 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref, toRef } from 'vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, Link, useForm } from '@inertiajs/vue3';
 import BackButton from '@/Components/BackButton.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
-import DangerButton from '@/Components/DangerButton.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputError from '@/Components/InputError.vue';
 import Checkbox from '@/Components/Checkbox.vue';
-import CustomFieldInput, { type CustomFieldDefinition } from '@/Components/CustomFieldInput.vue';
+import CustomFieldInput from '@/Components/CustomFieldInput.vue';
 import CategoryTreeSelect, { type CategoryWithHierarchy } from '@/Components/CategoryTreeSelect.vue';
-import VendorPreferenceButtons from '@/Components/VendorPreferenceButtons.vue';
 import StorageLocationInput, { type StorageLocationNode } from '@/Components/StorageLocationInput.vue';
-import VendorSelectWithCreate from '@/Components/VendorSelectWithCreate.vue';
-import { useProductScraper, type ProductData } from '@/composables/useProductScraper';
-import { useVendorLinkAutofill } from '@/composables/useVendorLinkAutofill';
+import VendorAssociationList from '@/Components/VendorAssociationList.vue';
+import { useItemFormScrapeAndCustomFields, type ItemFormVendorLike } from '@/composables/useItemForm';
+import { useVendorAssociations } from '@/composables/useVendorAssociations';
 
 interface Location {
     id: number;
     name: string;
-}
-
-interface Vendor {
-    id: number;
-    name: string;
-    is_global: boolean;
-    website?: string | null;
 }
 
 interface CustomField {
@@ -42,17 +33,9 @@ interface Category extends CategoryWithHierarchy {
     custom_fields: CustomField[] | null;
 }
 
-interface VendorAssociation {
-    vendor_id: number | '';
-    item_number: string;
-    vendor_sku: string;
-    product_link: string;
-    preference: 'preferred' | 'discouraged' | '';
-}
-
 const props = defineProps<{
     location: Location;
-    vendors: Vendor[];
+    vendors: ItemFormVendorLike[];
     categories: Category[];
     storageLocations: StorageLocationNode[];
     storageLocationMode: 'freeform' | 'hierarchy' | 'both';
@@ -60,14 +43,7 @@ const props = defineProps<{
     returnUrl: string;
 }>();
 
-// Local vendors list that can be updated when new vendors are created
-const localVendors = ref<Vendor[]>([...props.vendors]);
-
-// Product scraper composable
-const { scrapeProduct, loading: scrapingProduct, error: scrapeError } = useProductScraper();
-
-// Store last scraped data for category selection edge case
-const lastScrapedData = ref<any>(null);
+const localVendors = ref<ItemFormVendorLike[]>([...props.vendors]);
 
 const form = useForm({
     name: '',
@@ -81,308 +57,22 @@ const form = useForm({
     storage_location: '',
     storage_location_ids: [] as number[],
     category_ids: [] as number[],
-    vendors: [] as VendorAssociation[],
+    vendors: [],
     custom_field_values: {} as Record<string, any>,
 });
 
-// Compute merged custom fields from all selected categories
-const mergedCustomFields = computed(() => {
-    const fieldsMap = new Map<string, CustomFieldDefinition>();
-    let fieldIndex = 0;
+const categoriesRef = toRef(props, 'categories');
 
-    props.categories
-        .filter(cat => form.category_ids.includes(cat.id))
-        .forEach(cat => {
-            if (cat.custom_fields && Array.isArray(cat.custom_fields)) {
-                cat.custom_fields.forEach(field => {
-                    // If field already exists, merge (keep the one with required=true if conflict)
-                    const existing = fieldsMap.get(field.name);
-                    // Use sort_order if set, otherwise use index-based order
-                    const effectiveSortOrder = field.sort_order ?? (fieldIndex * 10);
-                    if (existing) {
-                        // Merge: keep required if either is required, merge options, use lower sort_order
-                        fieldsMap.set(field.name, {
-                            ...existing,
-                            required: existing.required || field.required,
-                            options: [...new Set([...(existing.options || []), ...(field.options || [])])],
-                            sort_order: Math.min(existing.sort_order ?? 9999, effectiveSortOrder),
-                            categoryName: existing.categoryName + ', ' + cat.name,
-                        });
-                    } else {
-                        fieldsMap.set(field.name, {
-                            ...field,
-                            sort_order: effectiveSortOrder,
-                            categoryName: cat.name,
-                        });
-                    }
-                    fieldIndex++;
-                });
-            }
-        });
-
-    // Sort by sort_order (lower values first), then by name for stable ordering
-    return Array.from(fieldsMap.values()).sort((a, b) => {
-        const orderA = a.sort_order ?? 9999;
-        const orderB = b.sort_order ?? 9999;
-        if (orderA !== orderB) return orderA - orderB;
-        return a.name.localeCompare(b.name);
-    });
-});
-
-/**
- * Map scraped product data to custom fields
- */
-const mapScrapedDataToCustomFields = (productData: ProductData, customFields: CustomFieldDefinition[]): Record<string, any> => {
-    const mappedValues: Record<string, any> = {};
-
-    // Create a searchable data structure from product data
-    const searchableData: Record<string, any> = {
-        ...productData,
-    };
-
-    // Add tags as individual searchable items
-    if (productData.tags && Array.isArray(productData.tags)) {
-        productData.tags.forEach(tag => {
-            const tagLower = tag.toLowerCase();
-            searchableData[tagLower] = tag;
-        });
-    }
-
-    // Add options as searchable items
-    if (productData.options && Array.isArray(productData.options)) {
-        productData.options.forEach(option => {
-            if (option.name && option.values) {
-                searchableData[option.name.toLowerCase()] = option.values;
-            }
-        });
-    }
-
-    // Add variant data
-    if (productData.variants && productData.variants.length > 0) {
-        const firstVariant = productData.variants[0];
-        if (firstVariant.weight !== null) {
-            searchableData['weight'] = firstVariant.weight;
-            searchableData['weight_unit'] = firstVariant.weight_unit;
-        }
-    }
-
-    for (const field of customFields) {
-        // Skip if field already has a value
-        if (form.custom_field_values[field.name]) continue;
-
-        const fieldNameLower = field.name.toLowerCase();
-        let value: any = null;
-
-        switch (field.type) {
-            case 'text':
-                // Look for exact or partial match in searchable data
-                for (const [key, val] of Object.entries(searchableData)) {
-                    if (key.includes(fieldNameLower) || fieldNameLower.includes(key)) {
-                        if (typeof val === 'string') {
-                            value = val;
-                            break;
-                        }
-                    }
-                }
-                break;
-
-            case 'number':
-                // Look for numeric values
-                for (const [key, val] of Object.entries(searchableData)) {
-                    if (key.includes(fieldNameLower) || fieldNameLower.includes(key)) {
-                        if (typeof val === 'number') {
-                            value = val;
-                            break;
-                        } else if (typeof val === 'string') {
-                            // Extract number from string (e.g., "12V" -> 12, "120 PSI" -> 120)
-                            const match = val.match(/(\d+\.?\d*)/);
-                            if (match) {
-                                value = parseFloat(match[1]);
-                                break;
-                            }
-                        }
-                    }
-                }
-                break;
-
-            case 'select':
-                // Try to match against available options
-                if (field.options && field.options.length > 0) {
-                    for (const [key, val] of Object.entries(searchableData)) {
-                        if (key.includes(fieldNameLower) || fieldNameLower.includes(key)) {
-                            if (typeof val === 'string') {
-                                // Check if value matches any option (case-insensitive)
-                                const matchedOption = field.options.find(opt =>
-                                    opt.toLowerCase() === val.toLowerCase()
-                                );
-                                if (matchedOption) {
-                                    value = matchedOption;
-                                    break;
-                                }
-                            } else if (Array.isArray(val)) {
-                                // If it's an array, try to match the first value
-                                const matchedOption = field.options.find(opt =>
-                                    val.some(v => opt.toLowerCase() === v.toLowerCase())
-                                );
-                                if (matchedOption) {
-                                    value = matchedOption;
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                }
-                break;
-
-            case 'multiselect':
-                // Try to match multiple values against available options
-                if (field.options && field.options.length > 0) {
-                    const matchedOptions: string[] = [];
-                    for (const [key, val] of Object.entries(searchableData)) {
-                        if (key.includes(fieldNameLower) || fieldNameLower.includes(key)) {
-                            if (Array.isArray(val)) {
-                                val.forEach(v => {
-                                    const matchedOption = field.options!.find(opt =>
-                                        opt.toLowerCase() === v.toLowerCase()
-                                    );
-                                    if (matchedOption && !matchedOptions.includes(matchedOption)) {
-                                        matchedOptions.push(matchedOption);
-                                    }
-                                });
-                            }
-                        }
-                    }
-                    if (matchedOptions.length > 0) {
-                        value = matchedOptions;
-                    }
-                }
-                break;
-
-            case 'boolean':
-                // Look for boolean indicators
-                for (const [key, val] of Object.entries(searchableData)) {
-                    if (key.includes(fieldNameLower) || fieldNameLower.includes(key)) {
-                        if (typeof val === 'boolean') {
-                            value = val;
-                            break;
-                        } else if (typeof val === 'string') {
-                            const valLower = val.toLowerCase();
-                            if (['yes', 'true', '1', 'on'].includes(valLower)) {
-                                value = true;
-                                break;
-                            } else if (['no', 'false', '0', 'off'].includes(valLower)) {
-                                value = false;
-                                break;
-                            }
-                        }
-                        // Check if the field name appears in tags (e.g., "waterproof" tag)
-                        if (productData.tags && productData.tags.some(tag =>
-                            tag.toLowerCase().includes(fieldNameLower)
-                        )) {
-                            value = true;
-                            break;
-                        }
-                    }
-                }
-                break;
-        }
-
-        if (value !== null) {
-            mappedValues[field.name] = value;
-        }
-    }
-
-    return mappedValues;
-};
-
-const addVendor = () => {
-    form.vendors.push({
-        vendor_id: '',
-        item_number: '',
-        vendor_sku: '',
-        product_link: '',
-        preference: '',
-    });
-};
-
-const removeVendor = (index: number) => {
-    form.vendors.splice(index, 1);
-};
-
-const getAvailableVendors = (currentIndex: number) => {
-    const selectedVendorIds = form.vendors
-        .filter((_, index) => index !== currentIndex)
-        .map(v => v.vendor_id)
-        .filter(id => id !== '');
-    return localVendors.value.filter(v => !selectedVendorIds.includes(v.id));
-};
-
-const handleVendorCreated = (vendor: Vendor) => {
-    // Add the newly created vendor to the local vendors list
-    localVendors.value.push(vendor);
-};
-
-const handleProductLinkInput = (index: number) => {
-    vendorLinkAutofill.handleProductLinkInput(index);
-};
-
-const vendorLinkAutofill = useVendorLinkAutofill({
-    vendors: localVendors,
+const { mergedCustomFields, scrapingProduct, handleProductLinkInput } = useItemFormScrapeAndCustomFields({
+    form,
+    categories: categoriesRef,
+    localVendors,
     locationId: props.location.id,
-    getVendorAssociation: (index) => form.vendors[index],
-    getProductLink: (index) => form.vendors[index]?.product_link,
-    scrapeProduct,
-    onScrapedProductData: (data) => {
-        // Store scraped data for later use (if categories are selected after pasting)
-        lastScrapedData.value = data;
-
-        // Auto-populate item name (only if empty — do not clobber manual entry)
-        // If a specific variant is selected, append variant title to product name
-        if (data.name && !form.name) {
-            if (data.selected_variant_title) {
-                form.name = `${data.name} (${data.selected_variant_title})`;
-            } else {
-                form.name = data.name;
-            }
-        }
-
-        // Auto-populate price/cost (only if empty)
-        if (data.price !== null && !form.price) {
-            form.price = data.price.toString();
-        }
-        if (data.price !== null && !form.cost) {
-            form.cost = data.price.toString();
-        }
-
-        // Auto-populate custom fields if categories are selected
-        if (mergedCustomFields.value.length > 0) {
-            const mappedValues = mapScrapedDataToCustomFields(data, mergedCustomFields.value);
-            Object.assign(form.custom_field_values, mappedValues);
-        }
-    },
 });
 
-// Watch for custom field changes and initialize boolean fields to false
-watch(mergedCustomFields, (fields) => {
-    fields.forEach(field => {
-        if (field.type === 'boolean' && form.custom_field_values[field.name] === undefined) {
-            form.custom_field_values[field.name] = false;
-        }
-    });
-}, { immediate: true, deep: true });
+const { addVendor, removeVendor, getAvailableVendors, handleVendorCreated } = useVendorAssociations(form, localVendors);
 
-// Watch for category changes to auto-populate custom fields if we have scraped data
-watch(() => form.category_ids, () => {
-    if (lastScrapedData.value && mergedCustomFields.value.length > 0) {
-        const mappedValues = mapScrapedDataToCustomFields(lastScrapedData.value, mergedCustomFields.value);
-        // Only populate fields that are still empty
-        for (const [key, value] of Object.entries(mappedValues)) {
-            if (!form.custom_field_values[key]) {
-                form.custom_field_values[key] = value;
-            }
-        }
-    }
-}, { deep: true });
+const maxVendorRows = computed(() => localVendors.value.length);
 
 const submit = () => {
     form.post(route('locations.items.store', props.location.id) + `?returnUrl=${encodeURIComponent(props.returnUrl)}`);
@@ -457,91 +147,19 @@ const submit = () => {
 
                         </div>
 
-                        <!-- Vendors Section -->
-                        <div class="border-t pt-6">
-                            <div class="flex items-center justify-between mb-4">
-                                <InputLabel value="Vendors (Optional)" class="text-base font-medium" />
-                                <SecondaryButton type="button" @click="addVendor" :disabled="form.vendors.length >= localVendors.length">
-                                    + Add Vendor
-                                </SecondaryButton>
-                            </div>
-                            <InputError :message="form.errors.vendors" class="mt-2" />
-
-                            <div v-if="form.vendors.length === 0" class="text-sm text-gray-500 italic">
-                                No vendors added. Click "Add Vendor" to associate vendors with this item.
-                            </div>
-
-                            <div v-for="(vendorAssoc, index) in form.vendors" :key="index" class="mb-3 p-3 border rounded-lg bg-gray-50">
-                                <div class="flex flex-wrap items-end gap-2">
-                                    <!-- Vendor Select -->
-                                    <div class="flex-1 min-w-[150px]">
-                                        <InputLabel :for="`vendor_${index}`" value="Vendor" class="text-xs" />
-                                        <VendorSelectWithCreate
-                                            :id="`vendor_${index}`"
-                                            v-model="vendorAssoc.vendor_id"
-                                            :vendors="getAvailableVendors(index)"
-                                            :location-id="location.id"
-                                            :can-create-vendor="canCreateVendor"
-                                            :required="true"
-                                            select-class="mt-1 block w-full text-sm border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
-                                            @vendor-created="handleVendorCreated"
-                                        />
-                                        <InputError :message="(form.errors as any)[`vendors.${index}.vendor_id`]" class="mt-1 text-xs" />
-                                    </div>
-                                    <!-- Item Number -->
-                                    <div class="w-32">
-                                        <InputLabel :for="`item_number_${index}`" value="Item #" class="text-xs" />
-                                        <TextInput :id="`item_number_${index}`" v-model="vendorAssoc.item_number" type="text" class="mt-1 block w-full text-sm" placeholder="Item #" />
-                                        <InputError :message="(form.errors as any)[`vendors.${index}.item_number`]" class="mt-1 text-xs" />
-                                    </div>
-                                    <!-- Vendor SKU -->
-                                    <div class="w-32">
-                                        <InputLabel :for="`vendor_sku_${index}`" value="Vendor SKU" class="text-xs" />
-                                        <TextInput :id="`vendor_sku_${index}`" v-model="vendorAssoc.vendor_sku" type="text" class="mt-1 block w-full text-sm" placeholder="SKU" />
-                                        <InputError :message="(form.errors as any)[`vendors.${index}.vendor_sku`]" class="mt-1 text-xs" />
-                                    </div>
-                                    <!-- Product Link -->
-                                    <div class="flex-1 min-w-[120px]">
-                                        <div class="flex items-center gap-2">
-                                            <InputLabel :for="`product_link_${index}`" value="Link" class="text-xs" />
-                                            <svg v-if="scrapingProduct" class="animate-spin h-3 w-3 text-indigo-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                                            </svg>
-                                        </div>
-                                        <TextInput
-                                            :id="`product_link_${index}`"
-                                            v-model="vendorAssoc.product_link"
-                                            type="url"
-                                            class="mt-1 block w-full text-sm"
-                                            placeholder="https://..."
-                                            @input="handleProductLinkInput(index)"
-                                        />
-                                        <InputError :message="(form.errors as any)[`vendors.${index}.product_link`]" class="mt-1 text-xs" />
-                                    </div>
-                                    <!-- Preference Buttons -->
-                                    <div class="flex-shrink-0">
-                                        <InputLabel value="Pref" class="text-xs" />
-                                        <div class="mt-1">
-                                            <VendorPreferenceButtons v-model="vendorAssoc.preference" />
-                                        </div>
-                                    </div>
-                                    <!-- Remove Button -->
-                                    <div class="flex-shrink-0">
-                                        <button
-                                            type="button"
-                                            @click="removeVendor(index)"
-                                            class="p-2 text-red-600 hover:text-red-800 hover:bg-red-50 rounded-md transition-colors"
-                                            title="Remove vendor"
-                                        >
-                                            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                            </svg>
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
+                        <VendorAssociationList
+                            :associations="form.vendors"
+                            :form-errors="form.errors"
+                            :get-available-vendors="getAvailableVendors"
+                            :location-id="location.id"
+                            :can-create-vendor="canCreateVendor"
+                            :scraping-product="scrapingProduct"
+                            :max-vendor-rows="maxVendorRows"
+                            @add-vendor="addVendor"
+                            @remove-vendor="removeVendor"
+                            @vendor-created="handleVendorCreated"
+                            @product-link-input="handleProductLinkInput"
+                        />
 
                         <CategoryTreeSelect
                             :categories="categories"

@@ -2,23 +2,25 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\StoreItemRequest;
+use App\Http\Requests\UpdateItemRequest;
 use App\Models\Category;
 use App\Models\Item;
 use App\Models\ItemHistory;
 use App\Models\Location;
 use App\Models\StorageLocation;
+use App\Services\CategoryHierarchyService;
 use App\Services\CustomFieldFilterService;
+use App\Services\CustomFieldValidationService;
 use App\Services\FilterMetadataService;
 use App\Services\ItemImportService;
 use App\Services\SearchSynonymService;
-use App\Support\FractionParser;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use League\Csv\Writer;
@@ -32,273 +34,10 @@ class ItemController extends Controller
      */
     private const MAX_UNIQUE_VALUES_FOR_FILTER_LIST = 15;
 
-    /**
-     * Maximum depth to traverse when building category hierarchy.
-     * Prevents infinite loops in case of circular references.
-     */
-    private const MAX_CATEGORY_DEPTH = 20;
-
-    /**
-     * Normalize quote characters in a string to straight quotes.
-     * Converts curly/smart quotes to straight quotes for consistent comparison.
-     */
-    protected function normalizeQuotes(string $value): string
-    {
-        // Replace curly double quotes with straight quotes
-        // U+201C (left) and U+201D (right)
-        $value = str_replace([chr(0xE2).chr(0x80).chr(0x9C), chr(0xE2).chr(0x80).chr(0x9D)], '"', $value);
-        // Replace curly single quotes with straight quotes
-        // U+2018 (left) and U+2019 (right)
-        $value = str_replace([chr(0xE2).chr(0x80).chr(0x98), chr(0xE2).chr(0x80).chr(0x99)], "'", $value);
-        return $value;
-    }
-
-    /**
-     * Validate custom field values against category field definitions.
-     * Validates both required fields and type constraints.
-     *
-     * @param array $categoryIds The selected category IDs
-     * @param array $customFieldValues The submitted custom field values
-     * @return array Validation errors for custom fields
-     */
-    protected function validateCustomFields(array $categoryIds, array $customFieldValues): array
-    {
-        $errors = [];
-
-        if (empty($categoryIds)) {
-            return $errors;
-        }
-
-        // Get all custom field definitions from selected categories
-        $categories = Category::whereIn('id', $categoryIds)->get();
-        $allFields = [];
-
-        foreach ($categories as $category) {
-            if (is_array($category->custom_fields)) {
-                foreach ($category->custom_fields as $field) {
-                    $fieldName = $field['name'];
-                    // Track all fields (if same field in multiple categories, use first definition)
-                    // but if any instance is required, mark as required
-                    if (!isset($allFields[$fieldName])) {
-                        $allFields[$fieldName] = $field;
-                    } elseif (!empty($field['required'])) {
-                        $allFields[$fieldName]['required'] = true;
-                    }
-                }
-            }
-        }
-
-        // Validate each field
-        foreach ($allFields as $fieldName => $field) {
-            $value = $customFieldValues[$fieldName] ?? null;
-            $type = $field['type'] ?? 'text';
-            $isRequired = !empty($field['required']);
-            $options = $field['options'] ?? [];
-
-            // DEBUG: Log what we're validating
-            \Log::info("Custom field validation START", [
-                'field_name' => $fieldName,
-                'raw_value' => $value,
-                'value_type' => gettype($value),
-                'is_required' => $isRequired,
-                'field_type' => $type,
-                'options_count' => count($options),
-            ]);
-
-            // Trim string values to handle whitespace-only inputs
-            if (is_string($value)) {
-                $value = trim($value);
-                // Normalize quote characters for consistent comparison
-                $value = $this->normalizeQuotes($value);
-                \Log::info("Custom field validation TRIMMED & NORMALIZED", [
-                    'field_name' => $fieldName,
-                    'normalized_value' => $value,
-                ]);
-            }
-
-            // Normalize quote characters in options for select/multiselect fields
-            if (in_array($type, ['select', 'multiselect']) && !empty($options)) {
-                $options = array_map([$this, 'normalizeQuotes'], $options);
-                \Log::info("Custom field validation OPTIONS NORMALIZED", [
-                    'field_name' => $fieldName,
-                    'normalized_options' => $options,
-                ]);
-            }
-
-            // Check required fields
-            if ($isRequired) {
-                $isEmpty = $value === null || $value === '' || (is_array($value) && empty($value));
-                \Log::info("Custom field validation REQUIRED CHECK", [
-                    'field_name' => $fieldName,
-                    'is_empty' => $isEmpty,
-                ]);
-                if ($isEmpty) {
-                    $errors["custom_field_values.{$fieldName}"] = "The {$fieldName} field is required.";
-                    continue; // Skip type validation for empty required fields
-                }
-            }
-
-            // Skip type validation if value is empty and not required
-            // This allows optional fields to be left blank
-            if ($value === null || $value === '') {
-                \Log::info("Custom field validation SKIPPED (empty optional)", [
-                    'field_name' => $fieldName,
-                    'value_is_null' => $value === null,
-                    'value_is_empty_string' => $value === '',
-                ]);
-                continue;
-            }
-
-            // For array values (multiselect), skip if empty array
-            if (is_array($value) && empty($value)) {
-                \Log::info("Custom field validation SKIPPED (empty array)", [
-                    'field_name' => $fieldName,
-                ]);
-                continue;
-            }
-
-            \Log::info("Custom field validation PROCEEDING to type validation", [
-                'field_name' => $fieldName,
-                'value' => $value,
-                'type' => $type,
-            ]);
-
-            // Type-specific validation
-            switch ($type) {
-                case 'number':
-                    // Accept same number/fraction formats as import service for consistency
-                    // Supports decimals (1.25), simple fractions (3/4), mixed numbers (1-1/4)
-                    if (!FractionParser::isValid($value)) {
-                        $errors["custom_field_values.{$fieldName}"] = "The {$fieldName} field must be a number (decimals like '1.25' or fractions like '3/4' or '1-1/4').";
-                    }
-                    break;
-
-                case 'date':
-                    if (!$this->isValidDate($value)) {
-                        $errors["custom_field_values.{$fieldName}"] = "The {$fieldName} field must be a valid date.";
-                    }
-                    break;
-
-                case 'boolean':
-                    // Accept same boolean-like values as import service for consistency
-                    $boolValues = ['true', 'false', '1', '0', 'yes', 'no', 'y', 'n'];
-                    if (!is_bool($value) && !is_int($value) && !in_array(strtolower(trim((string) $value)), $boolValues, true)) {
-                        $errors["custom_field_values.{$fieldName}"] = "The {$fieldName} field must be true or false.";
-                    }
-                    break;
-
-                case 'select':
-                    \Log::info("Custom field validation SELECT", [
-                        'field_name' => $fieldName,
-                        'value' => $value,
-                        'options' => $options,
-                        'in_array_result' => in_array($value, $options, true),
-                    ]);
-                    if (!empty($options) && !in_array($value, $options, true)) {
-                        \Log::error("Custom field validation SELECT FAILED", [
-                            'field_name' => $fieldName,
-                            'value' => $value,
-                            'value_length' => strlen($value),
-                            'options' => $options,
-                        ]);
-                        $errors["custom_field_values.{$fieldName}"] = "The {$fieldName} field must be one of: " . implode(', ', $options) . '.';
-                    }
-                    break;
-
-                case 'multiselect':
-                    if (!is_array($value)) {
-                        $errors["custom_field_values.{$fieldName}"] = "The {$fieldName} field must be an array.";
-                    } elseif (!empty($options)) {
-                        $invalidValues = array_diff($value, $options);
-                        if (!empty($invalidValues)) {
-                            $errors["custom_field_values.{$fieldName}"] = "The {$fieldName} field contains invalid options: " . implode(', ', $invalidValues) . '.';
-                        }
-                    }
-                    break;
-
-                case 'text':
-                default:
-                    if (!is_string($value) && !is_numeric($value)) {
-                        $errors["custom_field_values.{$fieldName}"] = "The {$fieldName} field must be text.";
-                    }
-                    break;
-            }
-        }
-
-        return $errors;
-    }
-
-    /**
-     * Check if a string is a valid date.
-     */
-    private function isValidDate(mixed $value): bool
-    {
-        if (!is_string($value)) {
-            return false;
-        }
-        $timestamp = strtotime($value);
-        return $timestamp !== false;
-    }
-
-    /**
-     * Normalize custom field values based on their types.
-     * Converts boolean-like values to actual PHP booleans for consistency.
-     *
-     * @param array $categoryIds The selected category IDs
-     * @param array $customFieldValues The submitted custom field values
-     * @return array Normalized custom field values
-     */
-    protected function normalizeCustomFieldValues(array $categoryIds, array $customFieldValues): array
-    {
-        if (empty($categoryIds) || empty($customFieldValues)) {
-            return $customFieldValues;
-        }
-
-        // Get all custom field definitions from selected categories
-        $categories = Category::whereIn('id', $categoryIds)->get();
-        $fieldTypes = [];
-
-        foreach ($categories as $category) {
-            if (is_array($category->custom_fields)) {
-                foreach ($category->custom_fields as $field) {
-                    $fieldTypes[$field['name']] = $field['type'] ?? 'text';
-                }
-            }
-        }
-
-        // Normalize values based on field types
-        $normalized = [];
-        foreach ($customFieldValues as $fieldName => $value) {
-            $type = $fieldTypes[$fieldName] ?? 'text';
-
-            if ($type === 'boolean' && $value !== null && $value !== '') {
-                // Convert boolean-like values to actual PHP boolean
-                $normalized[$fieldName] = $this->parseBooleanValue($value);
-            } elseif ($type === 'number' && $value !== null && $value !== '') {
-                // Convert fraction/decimal values to float (e.g., "3/4" -> 0.75, "1-1/4" -> 1.25)
-                $parsedValue = FractionParser::parse($value);
-                $normalized[$fieldName] = $parsedValue !== null ? $parsedValue : $value;
-            } else {
-                $normalized[$fieldName] = $value;
-            }
-        }
-
-        return $normalized;
-    }
-
-    /**
-     * Convert a boolean-like value to actual boolean.
-     * Matches the logic in ItemImportService for consistency.
-     */
-    protected function parseBooleanValue($value): bool
-    {
-        if (is_bool($value)) {
-            return $value;
-        }
-
-        $falseValues = ['false', '0', 'no', 'n', ''];
-        return !in_array(strtolower(trim((string) $value)), $falseValues, true);
-    }
+    public function __construct(
+        protected CategoryHierarchyService $categoryHierarchy,
+        protected CustomFieldValidationService $customFieldValidation,
+    ) {}
 
     /**
      * Display a listing of items for a location.
@@ -307,146 +46,15 @@ class ItemController extends Controller
     {
         Gate::authorize('view', $location);
 
-        // Eager load relationships needed for available_quantity calculation to prevent N+1 queries
-        $query = $location->items()->with([
-            'categories',
-            'vendors',
-            'activeCheckouts',
-            'outgoingTransferItems' => function ($query) {
-                $query->whereHas('transfer', function ($q) {
-                    $q->where('status', 'pending');
-                })
-                ->where(function ($q) {
-                    $q->where('transfer_type', 'permanent')
-                      ->orWhere(function ($subQ) {
-                          $subQ->where('transfer_type', 'loan')
-                               ->whereNull('actual_return_at');
-                      });
-                })
-                ->with('transfer:id,status');
-            }
-        ]);
+        $query = $this->newItemIndexQuery($location);
+        $hideNoAvailable = $this->applyItemIndexFilters($query, $request);
 
-        // Search across name, SKU, and description with fuzzy matching
-        if ($request->filled('search')) {
-            SearchSynonymService::applySearch($query, $request->input('search'), ['name', 'sku', 'notes'], [
-                'vendors' => ['item_vendor.item_number', 'item_vendor.vendor_sku'],
-            ]);
-        }
-
-        // Filter by multiple categories (OR logic) - includes items from descendant categories
-        if ($request->filled('category_ids')) {
-            $categoryIds = (array) $request->input('category_ids');
-            // Expand category IDs to include all descendant categories
-            $expandedCategoryIds = Category::expandWithDescendants($categoryIds);
-            $query->whereHas('categories', function ($q) use ($expandedCategoryIds) {
-                $q->whereIn('categories.id', $expandedCategoryIds);
-            });
-        }
-
-        // Filter by multiple vendors (OR logic)
-        if ($request->filled('vendor_ids')) {
-            $vendorIds = (array) $request->input('vendor_ids');
-            $query->whereHas('vendors', function ($q) use ($vendorIds) {
-                $q->whereIn('vendors.id', $vendorIds);
-            });
-        }
-
-        // Filter by multiple storage locations (OR logic) - includes items from descendant locations
-        if ($request->filled('storage_location_ids')) {
-            $storageLocationIds = (array) $request->input('storage_location_ids');
-            // Expand storage location IDs to include all descendant locations
-            $expandedStorageLocationIds = StorageLocation::expandWithDescendants($storageLocationIds);
-            $query->whereHas('storageLocations', function ($q) use ($expandedStorageLocationIds) {
-                $q->whereIn('storage_locations.id', $expandedStorageLocationIds);
-            });
-        }
-
-        // Filter by consumable type
-        if ($request->filled('consumable')) {
-            $consumable = $request->input('consumable');
-            if ($consumable !== '' && $consumable !== 'all') {
-                $query->where('consumable', $consumable === 'true' || $consumable === '1' || $consumable === true);
-            }
-        }
-
-        // Filter by low stock
-        if ($request->boolean('low_stock')) {
-            $query->lowStock();
-        }
-
-        // Filter by low available stock (available_quantity <= restock_threshold)
-        if ($request->boolean('low_available_stock')) {
-            $query->whereNotNull('restock_threshold')
-                ->whereRaw('quantity_on_hand - (
-                    SELECT COALESCE(SUM(quantity), 0)
-                    FROM item_checkouts
-                    WHERE item_checkouts.item_id = items.id
-                    AND item_checkouts.returned_at IS NULL
-                    AND item_checkouts.is_tracking_only = false
-                ) - (
-                    SELECT COALESCE(SUM(
-                        CASE
-                            WHEN transfer_items.quantity_approved IS NOT NULL
-                            THEN transfer_items.quantity_approved
-                            ELSE transfer_items.quantity
-                        END
-                    ), 0)
-                    FROM transfer_items
-                    INNER JOIN transfers ON transfer_items.transfer_id = transfers.id
-                    WHERE transfer_items.source_item_id = items.id
-                    AND transfers.status = ?
-                    AND (
-                        transfer_items.transfer_type = ?
-                        OR (
-                            transfer_items.transfer_type = ?
-                            AND transfer_items.actual_return_at IS NULL
-                        )
-                    )
-                ) <= restock_threshold', ['pending', 'permanent', 'loan']);
-        }
-
-        // Filter to hide items with no available quantity
-        // Default to true (hide items with no available quantity) unless explicitly set to false
-        $hideNoAvailable = $request->boolean('hide_no_available', true);
-
-        if ($hideNoAvailable) {
-            $query->where(function ($q) {
-                $q->whereRaw('quantity_on_hand - (
-                    SELECT COALESCE(SUM(quantity), 0)
-                    FROM item_checkouts
-                    WHERE item_checkouts.item_id = items.id
-                    AND item_checkouts.returned_at IS NULL
-                ) - (
-                    SELECT COALESCE(SUM(
-                        CASE
-                            WHEN transfer_items.quantity_approved IS NOT NULL
-                            THEN transfer_items.quantity_approved
-                            ELSE transfer_items.quantity
-                        END
-                    ), 0)
-                    FROM transfer_items
-                    INNER JOIN transfers ON transfer_items.transfer_id = transfers.id
-                    WHERE transfer_items.source_item_id = items.id
-                    AND transfers.status IN (?, ?)
-                    AND (
-                        transfer_items.transfer_type = ?
-                        OR (
-                            transfer_items.transfer_type = ?
-                            AND transfer_items.actual_return_at IS NULL
-                        )
-                    )
-                ) > 0', ['pending', 'approved', 'permanent', 'loan']);
-            });
-        }
-
-        // Get all categories for the location with their hierarchy (needed for field type lookup)
-        $categories = $this->getCategoriesWithHierarchy($location);
+        $categories = $this->categoryHierarchy->forLocation($location);
 
         // Filter by custom fields (AND logic - all conditions must match)
         if ($request->filled('custom_fields')) {
             $customFieldFilters = CustomFieldFilterService::parseFilters($request->input('custom_fields'));
-            (new CustomFieldFilterService())->apply($query, $customFieldFilters, $location, $categories);
+            (new CustomFieldFilterService)->apply($query, $customFieldFilters, $location, $categories);
         }
 
         // Get total count before pagination for "X of Y items" display
@@ -454,7 +62,7 @@ class ItemController extends Controller
         $filteredCount = $query->count();
 
         // Compute filtered metadata for dynamic filter options
-        $filterMetadataService = new FilterMetadataService();
+        $filterMetadataService = new FilterMetadataService;
         $filteredMetadata = $filterMetadataService->computeFilteredMetadata($query, $location, $categories);
 
         $items = $query->orderBy('name')->paginate(20)->withQueryString();
@@ -545,7 +153,7 @@ class ItemController extends Controller
 
         // Apply search filter
         if ($request->filled('search')) {
-            $search = $this->normalizeQuotes($request->input('search'));
+            $search = $this->customFieldValidation->normalizeQuotes($request->input('search'));
             $query->where(function ($q) use ($search) {
                 $q->whereRaw('LOWER(name) LIKE ?', ["%{$search}%"])
                     ->orWhereRaw('LOWER(sku) LIKE ?', ["%{$search}%"])
@@ -599,47 +207,21 @@ class ItemController extends Controller
 
         // Apply low available stock filter
         if ($request->boolean('low_available_stock')) {
-            $query->whereNotNull('restock_threshold')
-                ->whereRaw('quantity_on_hand - (
-                    SELECT COALESCE(SUM(quantity), 0)
-                    FROM item_checkouts
-                    WHERE item_checkouts.item_id = items.id
-                    AND item_checkouts.returned_at IS NULL
-                    AND item_checkouts.is_tracking_only = false
-                ) - (
-                    SELECT COALESCE(SUM(
-                        CASE
-                            WHEN transfer_items.quantity_approved IS NOT NULL
-                            THEN transfer_items.quantity_approved
-                            ELSE transfer_items.quantity
-                        END
-                    ), 0)
-                    FROM transfer_items
-                    INNER JOIN transfers ON transfer_items.transfer_id = transfers.id
-                    WHERE transfer_items.source_item_id = items.id
-                    AND transfers.status = ?
-                    AND (
-                        transfer_items.transfer_type = ?
-                        OR (
-                            transfer_items.transfer_type = ?
-                            AND transfer_items.actual_return_at IS NULL
-                        )
-                    )
-                ) <= restock_threshold', ['pending', 'permanent', 'loan']);
+            $query->lowAvailableStockAgainstThreshold();
         }
 
         // Apply custom field filters
         if ($request->filled('custom_fields')) {
             $customFieldFilters = CustomFieldFilterService::parseFilters($request->input('custom_fields'));
-            $categories = $this->getCategoriesWithHierarchy($location);
-            (new CustomFieldFilterService())->apply($query, $customFieldFilters, $location, $categories);
+            $categories = $this->categoryHierarchy->forLocation($location);
+            (new CustomFieldFilterService)->apply($query, $customFieldFilters, $location, $categories);
         }
 
         // Get all items (no pagination)
         $items = $query->orderBy('name')->get();
 
         // Generate CSV
-        $importService = new ItemImportService();
+        $importService = new ItemImportService;
         $headers = array_keys(ItemImportService::IMPORTABLE_FIELDS);
         $customFieldHeaders = $importService->getCustomFieldHeaders($location);
         $allHeaders = array_merge($headers, $customFieldHeaders);
@@ -695,7 +277,7 @@ class ItemController extends Controller
         }
 
         $csvContent = $csv->toString();
-        $filename = 'items-export-' . str_replace(' ', '-', strtolower($location->name)) . '-' . date('Y-m-d') . '.csv';
+        $filename = 'items-export-'.str_replace(' ', '-', strtolower($location->name)).'-'.date('Y-m-d').'.csv';
 
         return response()->streamDownload(function () use ($csvContent) {
             echo $csvContent;
@@ -715,35 +297,12 @@ class ItemController extends Controller
         $categories = Cache::remember(
             "location.{$location->id}.categories.hierarchy",
             3600,
-            fn() => $this->getCategoriesWithHierarchy($location)
+            fn () => $this->categoryHierarchy->forLocation($location)
         );
 
         $vendors = \App\Models\Vendor::forLocation($location->id)->orderBy('name')->get();
 
-        // Optimized storage location loading with caching (5 levels deep)
-        $storageLocations = Cache::remember(
-            "location.{$location->id}.storage_locations.tree",
-            1800, // 30 minutes
-            function () use ($location) {
-                return $location->rootStorageLocations()
-                    ->with(['children' => function ($query) {
-                        $query->orderBy('sort_order')->orderBy('name')
-                            ->with(['children' => function ($query) {
-                                $query->orderBy('sort_order')->orderBy('name')
-                                    ->with(['children' => function ($query) {
-                                        $query->orderBy('sort_order')->orderBy('name')
-                                            ->with(['children' => function ($query) {
-                                                $query->orderBy('sort_order')->orderBy('name')
-                                                    ->with(['children' => function ($query) {
-                                                        $query->orderBy('sort_order')->orderBy('name');
-                                                    }]);
-                                            }]);
-                                    }]);
-                            }]);
-                    }])
-                    ->get();
-            }
-        );
+        $storageLocations = $location->getCachedStorageLocationTree();
 
         return Inertia::render('Locations/Items/Create', [
             'location' => $location,
@@ -759,36 +318,13 @@ class ItemController extends Controller
     /**
      * Store a newly created item.
      */
-    public function store(Request $request, Location $location)
+    public function store(StoreItemRequest $request, Location $location)
     {
-        Gate::authorize('manageInventory', $location);
-
-        $validated = $request->validate([
-            'name' => 'required|string|max:255',
-            'sku' => 'nullable|string|max:255',
-            'price' => 'nullable|numeric|min:0',
-            'cost' => 'nullable|numeric|min:0',
-            'quantity_on_hand' => 'required|integer|min:0',
-            'restock_threshold' => 'nullable|integer|min:0',
-            'consumable' => 'required|boolean',
-            'notes' => 'nullable|string',
-            'storage_location' => 'nullable|string|max:255',
-            'storage_location_ids' => 'nullable|array',
-            'storage_location_ids.*' => 'exists:storage_locations,id',
-            'custom_field_values' => 'nullable|array',
-            'category_ids' => 'nullable|array',
-            'category_ids.*' => 'exists:categories,id',
-            'vendors' => 'nullable|array',
-            'vendors.*.vendor_id' => 'required|exists:vendors,id',
-            'vendors.*.item_number' => 'nullable|string|max:255',
-            'vendors.*.vendor_sku' => 'nullable|string|max:255',
-            'vendors.*.product_link' => 'nullable|url',
-            'vendors.*.preference' => 'nullable|in:preferred,discouraged',
-        ]);
+        $validated = $request->validated();
 
         // Validate storage_location_ids belong to this location
         $storageLocationIds = $request->input('storage_location_ids', []);
-        if (!empty($storageLocationIds)) {
+        if (! empty($storageLocationIds)) {
             $validStorageLocations = \App\Models\StorageLocation::whereIn('id', $storageLocationIds)
                 ->where('location_id', $location->id)
                 ->pluck('id')
@@ -801,14 +337,14 @@ class ItemController extends Controller
         // Validate custom fields against category definitions
         $categoryIds = $request->input('category_ids', []);
         $customFieldValues = $request->input('custom_field_values', []);
-        $customFieldErrors = $this->validateCustomFields($categoryIds, $customFieldValues);
+        $customFieldErrors = $this->customFieldValidation->validate($categoryIds, $customFieldValues);
 
-        if (!empty($customFieldErrors)) {
+        if (! empty($customFieldErrors)) {
             return back()->withErrors($customFieldErrors)->withInput();
         }
 
         // Normalize custom field values (e.g., convert boolean-like values to actual booleans)
-        $validated['custom_field_values'] = $this->normalizeCustomFieldValues($categoryIds, $customFieldValues);
+        $validated['custom_field_values'] = $this->customFieldValidation->normalize($categoryIds, $customFieldValues);
 
         $item = $location->items()->create($validated);
 
@@ -817,7 +353,7 @@ class ItemController extends Controller
         }
 
         // Sync storage locations
-        if (!empty($storageLocationIds)) {
+        if (! empty($storageLocationIds)) {
             $item->storageLocations()->sync($storageLocationIds);
         }
 
@@ -867,19 +403,7 @@ class ItemController extends Controller
             'activeCheckouts.borrowingLocation',
             'vendors',
             'storageLocations',
-            'outgoingTransferItems' => function ($query) {
-                $query->whereHas('transfer', function ($q) {
-                    $q->where('status', 'pending');
-                })
-                ->where(function ($q) {
-                    $q->where('transfer_type', 'permanent')
-                      ->orWhere(function ($subQ) {
-                          $subQ->where('transfer_type', 'loan')
-                               ->whereNull('actual_return_at');
-                      });
-                })
-                ->with('transfer:id,status');
-            }
+            'outgoingTransferItems' => Item::pendingOutgoingTransferItemsEagerLoadConstraint(),
         ]);
 
         // Check if user can view transaction history (inventory_manager+ role or global admin)
@@ -899,6 +423,7 @@ class ItemController extends Controller
                     $entry->source_type = 'transfer';
                     $entry->transfer = ['id' => $entry->metadata['transfer_id']];
                 }
+
                 return $entry;
             });
         }
@@ -906,6 +431,7 @@ class ItemController extends Controller
         // Add authorization info for each active checkout
         $item->activeCheckouts->transform(function ($checkout) {
             $checkout->can_checkin = Auth::user()->can('checkin', $checkout);
+
             return $checkout;
         });
 
@@ -945,35 +471,12 @@ class ItemController extends Controller
         $categories = Cache::remember(
             "location.{$location->id}.categories.hierarchy",
             3600,
-            fn() => $this->getCategoriesWithHierarchy($location)
+            fn () => $this->categoryHierarchy->forLocation($location)
         );
 
         $vendors = \App\Models\Vendor::forLocation($location->id)->orderBy('name')->get();
 
-        // Optimized storage location loading with caching (5 levels deep)
-        $storageLocations = Cache::remember(
-            "location.{$location->id}.storage_locations.tree",
-            1800, // 30 minutes
-            function () use ($location) {
-                return $location->rootStorageLocations()
-                    ->with(['children' => function ($query) {
-                        $query->orderBy('sort_order')->orderBy('name')
-                            ->with(['children' => function ($query) {
-                                $query->orderBy('sort_order')->orderBy('name')
-                                    ->with(['children' => function ($query) {
-                                        $query->orderBy('sort_order')->orderBy('name')
-                                            ->with(['children' => function ($query) {
-                                                $query->orderBy('sort_order')->orderBy('name')
-                                                    ->with(['children' => function ($query) {
-                                                        $query->orderBy('sort_order')->orderBy('name');
-                                                    }]);
-                                            }]);
-                                    }]);
-                            }]);
-                    }])
-                    ->get();
-            }
-        );
+        $storageLocations = $location->getCachedStorageLocationTree();
 
         // Log slow page loads
         $loadTime = microtime(true) - $startTime;
@@ -1003,38 +506,15 @@ class ItemController extends Controller
     /**
      * Update the specified item.
      */
-    public function update(Request $request, Location $location, Item $item)
+    public function update(UpdateItemRequest $request, Location $location, Item $item)
     {
-        Gate::authorize('manageInventory', $location);
-
         abort_if($item->location_id !== $location->id, 404);
 
-        $validated = $request->validate([
-            'name' => 'required|string|max:255',
-            'sku' => 'nullable|string|max:255',
-            'price' => 'nullable|numeric|min:0',
-            'cost' => 'nullable|numeric|min:0',
-            'quantity_on_hand' => 'required|integer|min:0',
-            'restock_threshold' => 'nullable|integer|min:0',
-            'consumable' => 'required|boolean',
-            'notes' => 'nullable|string',
-            'storage_location' => 'nullable|string|max:255',
-            'storage_location_ids' => 'nullable|array',
-            'storage_location_ids.*' => 'exists:storage_locations,id',
-            'custom_field_values' => 'nullable|array',
-            'category_ids' => 'nullable|array',
-            'category_ids.*' => 'exists:categories,id',
-            'vendors' => 'nullable|array',
-            'vendors.*.vendor_id' => 'required|exists:vendors,id',
-            'vendors.*.item_number' => 'nullable|string|max:255',
-            'vendors.*.vendor_sku' => 'nullable|string|max:255',
-            'vendors.*.product_link' => 'nullable|url',
-            'vendors.*.preference' => 'nullable|in:preferred,discouraged',
-        ]);
+        $validated = $request->validated();
 
         // Validate storage_location_ids belong to this location
         $storageLocationIds = $request->input('storage_location_ids', []);
-        if (!empty($storageLocationIds)) {
+        if (! empty($storageLocationIds)) {
             $validStorageLocations = \App\Models\StorageLocation::whereIn('id', $storageLocationIds)
                 ->where('location_id', $location->id)
                 ->pluck('id')
@@ -1047,14 +527,14 @@ class ItemController extends Controller
         // Validate custom fields against category definitions
         $categoryIds = $request->input('category_ids', []);
         $customFieldValues = $request->input('custom_field_values', []);
-        $customFieldErrors = $this->validateCustomFields($categoryIds, $customFieldValues);
+        $customFieldErrors = $this->customFieldValidation->validate($categoryIds, $customFieldValues);
 
-        if (!empty($customFieldErrors)) {
+        if (! empty($customFieldErrors)) {
             return back()->withErrors($customFieldErrors)->withInput();
         }
 
         // Normalize custom field values (e.g., convert boolean-like values to actual booleans)
-        $validated['custom_field_values'] = $this->normalizeCustomFieldValues($categoryIds, $customFieldValues);
+        $validated['custom_field_values'] = $this->customFieldValidation->normalize($categoryIds, $customFieldValues);
 
         // Load relationships BEFORE updating to capture old values for change tracking
         $item->load(['categories', 'vendors', 'storageLocations']);
@@ -1104,7 +584,7 @@ class ItemController extends Controller
         // Always redirect to show page, preserving returnUrl query parameter
         $showRoute = route('locations.items.show', [$location, $item]);
         if ($request->has('returnUrl')) {
-            $showRoute .= '?returnUrl=' . urlencode($request->query('returnUrl'));
+            $showRoute .= '?returnUrl='.urlencode($request->query('returnUrl'));
         }
 
         return redirect($showRoute)
@@ -1163,24 +643,24 @@ class ItemController extends Controller
             // Priority 1: Warn if quantity on hand would go negative
             if ($newQuantityOnHand < 0) {
                 return back()->withErrors([
-                    'negative_warning' => "⚠️ This adjustment will result in negative inventory: {$newQuantityOnHand} items on hand. " .
-                        "Current quantity on hand: {$item->quantity_on_hand}. " .
-                        "Adjustment amount: {$validated['amount']}. " .
-                        "This means you'll be recording inventory you don't physically have. " .
-                        "Please confirm you want to proceed.",
+                    'negative_warning' => "⚠️ This adjustment will result in negative inventory: {$newQuantityOnHand} items on hand. ".
+                        "Current quantity on hand: {$item->quantity_on_hand}. ".
+                        "Adjustment amount: {$validated['amount']}. ".
+                        "This means you'll be recording inventory you don't physically have. ".
+                        'Please confirm you want to proceed.',
                 ])->withInput();
             }
 
             // Priority 2: Warn if available quantity would go negative (but quantity on hand is still positive)
             if ($newAvailableQuantity < 0) {
                 return back()->withErrors([
-                    'negative_warning' => "⚠️ This adjustment will result in negative available quantity: {$newAvailableQuantity} items available. " .
-                        "Current quantity on hand: {$item->quantity_on_hand}. " .
-                        "Currently checked out: {$checkedOutQuantity}. " .
-                        "Pending transfers: {$pendingTransferQuantity}. " .
-                        "New quantity on hand: {$newQuantityOnHand}. " .
-                        "This means you'll have more items committed than physically available. " .
-                        "Please confirm you want to proceed.",
+                    'negative_warning' => "⚠️ This adjustment will result in negative available quantity: {$newAvailableQuantity} items available. ".
+                        "Current quantity on hand: {$item->quantity_on_hand}. ".
+                        "Currently checked out: {$checkedOutQuantity}. ".
+                        "Pending transfers: {$pendingTransferQuantity}. ".
+                        "New quantity on hand: {$newQuantityOnHand}. ".
+                        "This means you'll have more items committed than physically available. ".
+                        'Please confirm you want to proceed.',
                 ])->withInput();
             }
         }
@@ -1202,7 +682,7 @@ class ItemController extends Controller
         // Always redirect to show page, preserving returnUrl query parameter
         $showRoute = route('locations.items.show', [$location, $item]);
         if ($request->has('returnUrl')) {
-            $showRoute .= '?returnUrl=' . urlencode($request->query('returnUrl'));
+            $showRoute .= '?returnUrl='.urlencode($request->query('returnUrl'));
         }
 
         return redirect($showRoute)
@@ -1234,72 +714,69 @@ class ItemController extends Controller
             ->with('success', 'Photo uploaded successfully.');
     }
 
-    /**
-     * Get categories with hierarchy data for tree display.
-     * Uses memoization to compute paths efficiently in a single pass.
-     *
-     * @return \Illuminate\Support\Collection
-     */
-    private function getCategoriesWithHierarchy(Location $location)
+    private function newItemIndexQuery(Location $location): Builder
     {
-        // Fetch all categories with their parent relationships
-        $categories = $location->categories()
-            ->select(['id', 'name', 'parent_id', 'custom_fields'])
-            ->orderBy('name')
-            ->get();
+        return Item::query()
+            ->where('location_id', $location->id)
+            ->with(Item::eagerLoadBundleForAvailableQuantity());
+    }
 
-        // Build hierarchy data: compute depth and full_path for each category
-        $categoryMap = $categories->keyBy('id');
+    /**
+     * @return bool Value for filters.hide_no_available in the index response
+     */
+    private function applyItemIndexFilters(Builder $query, Request $request): bool
+    {
+        if ($request->filled('search')) {
+            SearchSynonymService::applySearch($query, $request->input('search'), ['name', 'sku', 'notes'], [
+                'vendors' => ['item_vendor.item_number', 'item_vendor.vendor_sku'],
+            ]);
+        }
 
-        // Memoization cache for computed paths: [id => ['depth' => int, 'path_parts' => array]]
-        $pathCache = [];
+        if ($request->filled('category_ids')) {
+            $categoryIds = (array) $request->input('category_ids');
+            $expandedCategoryIds = Category::expandWithDescendants($categoryIds);
+            $query->whereHas('categories', function ($q) use ($expandedCategoryIds) {
+                $q->whereIn('categories.id', $expandedCategoryIds);
+            });
+        }
 
-        // Helper function to compute path with memoization
-        $computePath = function ($categoryId) use ($categoryMap, &$pathCache, &$computePath) {
-            // Return cached result if available
-            if (isset($pathCache[$categoryId])) {
-                return $pathCache[$categoryId];
+        if ($request->filled('vendor_ids')) {
+            $vendorIds = (array) $request->input('vendor_ids');
+            $query->whereHas('vendors', function ($q) use ($vendorIds) {
+                $q->whereIn('vendors.id', $vendorIds);
+            });
+        }
+
+        if ($request->filled('storage_location_ids')) {
+            $storageLocationIds = (array) $request->input('storage_location_ids');
+            $expandedStorageLocationIds = StorageLocation::expandWithDescendants($storageLocationIds);
+            $query->whereHas('storageLocations', function ($q) use ($expandedStorageLocationIds) {
+                $q->whereIn('storage_locations.id', $expandedStorageLocationIds);
+            });
+        }
+
+        if ($request->filled('consumable')) {
+            $consumable = $request->input('consumable');
+            if ($consumable !== '' && $consumable !== 'all') {
+                $query->where('consumable', $consumable === 'true' || $consumable === '1' || $consumable === true);
             }
+        }
 
-            $category = $categoryMap[$categoryId] ?? null;
-            if (!$category) {
-                return ['depth' => 0, 'path_parts' => []];
-            }
+        if ($request->boolean('low_stock')) {
+            $query->lowStock();
+        }
 
-            // Base case: no parent
-            if ($category->parent_id === null || !isset($categoryMap[$category->parent_id])) {
-                $pathCache[$categoryId] = ['depth' => 0, 'path_parts' => [$category->name]];
-                return $pathCache[$categoryId];
-            }
+        if ($request->boolean('low_available_stock')) {
+            $query->lowAvailableStockAgainstThreshold();
+        }
 
-            // Recursive case: get parent's path and extend it
-            $parentPath = $computePath($category->parent_id);
+        $hideNoAvailable = $request->boolean('hide_no_available', true);
 
-            // Safety check for max depth (prevents infinite loops from circular references)
-            if ($parentPath['depth'] >= self::MAX_CATEGORY_DEPTH) {
-                $pathCache[$categoryId] = ['depth' => $parentPath['depth'], 'path_parts' => [$category->name]];
-                return $pathCache[$categoryId];
-            }
+        if ($hideNoAvailable) {
+            $query->whereHasPositiveAvailableQuantity();
+        }
 
-            $pathCache[$categoryId] = [
-                'depth' => $parentPath['depth'] + 1,
-                'path_parts' => array_merge($parentPath['path_parts'], [$category->name]),
-            ];
-            return $pathCache[$categoryId];
-        };
-
-        return $categories->map(function ($category) use ($computePath) {
-            $pathData = $computePath($category->id);
-
-            return [
-                'id' => $category->id,
-                'name' => $category->name,
-                'parent_id' => $category->parent_id,
-                'custom_fields' => $category->custom_fields,
-                'depth' => $pathData['depth'],
-                'full_path' => implode(' > ', $pathData['path_parts']),
-            ];
-        })->sortBy('full_path')->values();
+        return $hideNoAvailable;
     }
 
     /**
@@ -1340,8 +817,8 @@ class ItemController extends Controller
             $newValue = $validated[$field] ?? null;
 
             if ($oldValue != $newValue) {
-                $oldDisplay = $oldValue !== null ? '$' . number_format($oldValue, 2) : '—';
-                $newDisplay = $newValue !== null ? '$' . number_format($newValue, 2) : '—';
+                $oldDisplay = $oldValue !== null ? '$'.number_format($oldValue, 2) : '—';
+                $newDisplay = $newValue !== null ? '$'.number_format($newValue, 2) : '—';
                 $changes[] = "{$label}: {$oldDisplay} → {$newDisplay}";
             }
         }
@@ -1357,8 +834,8 @@ class ItemController extends Controller
             $newValue = $validated[$field] ?? null;
 
             if ($oldValue != $newValue) {
-                $oldDisplay = $oldValue !== null ? (string)$oldValue : '—';
-                $newDisplay = $newValue !== null ? (string)$newValue : '—';
+                $oldDisplay = $oldValue !== null ? (string) $oldValue : '—';
+                $newDisplay = $newValue !== null ? (string) $newValue : '—';
                 $changes[] = "{$label}: {$oldDisplay} → {$newDisplay}";
             }
         }
@@ -1394,20 +871,20 @@ class ItemController extends Controller
         if ($oldCategoryIds != $newCategoryIdsSorted) {
             $oldCategoryNames = $item->categories->pluck('name')->toArray();
             $newCategories = \App\Models\Category::whereIn('id', $newCategoryIds)->pluck('name', 'id');
-            $newCategoryNames = collect($newCategoryIds)->map(fn($id) => $newCategories[$id] ?? "ID:{$id}")->toArray();
+            $newCategoryNames = collect($newCategoryIds)->map(fn ($id) => $newCategories[$id] ?? "ID:{$id}")->toArray();
 
             $added = array_diff($newCategoryNames, $oldCategoryNames);
             $removed = array_diff($oldCategoryNames, $newCategoryNames);
 
-            if (!empty($added) || !empty($removed)) {
+            if (! empty($added) || ! empty($removed)) {
                 $changeParts = [];
-                if (!empty($removed)) {
-                    $changeParts[] = 'Removed: ' . implode(', ', $removed);
+                if (! empty($removed)) {
+                    $changeParts[] = 'Removed: '.implode(', ', $removed);
                 }
-                if (!empty($added)) {
-                    $changeParts[] = 'Added: ' . implode(', ', $added);
+                if (! empty($added)) {
+                    $changeParts[] = 'Added: '.implode(', ', $added);
                 }
-                $changes[] = 'Categories: ' . implode('; ', $changeParts);
+                $changes[] = 'Categories: '.implode('; ', $changeParts);
             }
         }
 
@@ -1418,27 +895,27 @@ class ItemController extends Controller
         if ($oldStorageLocationIds != $newStorageLocationIdsSorted) {
             $oldStorageNames = $item->storageLocations->pluck('path')->toArray();
             $newStorageLocations = \App\Models\StorageLocation::whereIn('id', $newStorageLocationIds)->pluck('path', 'id');
-            $newStorageNames = collect($newStorageLocationIds)->map(fn($id) => $newStorageLocations[$id] ?? "ID:{$id}")->toArray();
+            $newStorageNames = collect($newStorageLocationIds)->map(fn ($id) => $newStorageLocations[$id] ?? "ID:{$id}")->toArray();
 
             $added = array_diff($newStorageNames, $oldStorageNames);
             $removed = array_diff($oldStorageNames, $newStorageNames);
 
-            if (!empty($added) || !empty($removed)) {
+            if (! empty($added) || ! empty($removed)) {
                 $changeParts = [];
-                if (!empty($removed)) {
-                    $changeParts[] = 'Removed: ' . implode(', ', $removed);
+                if (! empty($removed)) {
+                    $changeParts[] = 'Removed: '.implode(', ', $removed);
                 }
-                if (!empty($added)) {
-                    $changeParts[] = 'Added: ' . implode(', ', $added);
+                if (! empty($added)) {
+                    $changeParts[] = 'Added: '.implode(', ', $added);
                 }
-                $changes[] = 'Storage Locations: ' . implode('; ', $changeParts);
+                $changes[] = 'Storage Locations: '.implode('; ', $changeParts);
             }
         }
 
         // Track vendor changes
         $this->trackVendorChanges($item, $newVendors, $changes);
 
-        return !empty($changes) ? implode(', ', $changes) : 'No changes detected';
+        return ! empty($changes) ? implode(', ', $changes) : 'No changes detected';
     }
 
     /**
@@ -1475,16 +952,16 @@ class ItemController extends Controller
 
         // Find added vendors
         $addedVendorIds = array_diff(array_keys($newVendorData), array_keys($oldVendors));
-        if (!empty($addedVendorIds)) {
-            $addedNames = collect($addedVendorIds)->map(fn($id) => $newVendorData[$id]['name'])->toArray();
-            $changes[] = 'Vendors Added: ' . implode(', ', $addedNames);
+        if (! empty($addedVendorIds)) {
+            $addedNames = collect($addedVendorIds)->map(fn ($id) => $newVendorData[$id]['name'])->toArray();
+            $changes[] = 'Vendors Added: '.implode(', ', $addedNames);
         }
 
         // Find removed vendors
         $removedVendorIds = array_diff(array_keys($oldVendors), array_keys($newVendorData));
-        if (!empty($removedVendorIds)) {
-            $removedNames = collect($removedVendorIds)->map(fn($id) => $oldVendors[$id]['name'])->toArray();
-            $changes[] = 'Vendors Removed: ' . implode(', ', $removedNames);
+        if (! empty($removedVendorIds)) {
+            $removedNames = collect($removedVendorIds)->map(fn ($id) => $oldVendors[$id]['name'])->toArray();
+            $changes[] = 'Vendors Removed: '.implode(', ', $removedNames);
         }
 
         // Find modified vendor pivot data
@@ -1518,8 +995,8 @@ class ItemController extends Controller
                 $vendorChanges[] = "Preference: {$oldVal} → {$newVal}";
             }
 
-            if (!empty($vendorChanges)) {
-                $changes[] = "Vendor '{$old['name']}': " . implode(', ', $vendorChanges);
+            if (! empty($vendorChanges)) {
+                $changes[] = "Vendor '{$old['name']}': ".implode(', ', $vendorChanges);
             }
         }
     }
@@ -1538,6 +1015,7 @@ class ItemController extends Controller
         if (is_array($value)) {
             return implode(', ', $value);
         }
-        return (string)$value;
+
+        return (string) $value;
     }
 }

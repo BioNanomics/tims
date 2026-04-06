@@ -116,6 +116,27 @@ class StorageLocation extends Model
     }
 
     /**
+     * Nested eager-load for children (ordering matches item forms).
+     *
+     * @param  int  $depth  How many levels of children to load under each parent.
+     */
+    public static function nestedChildrenEagerLoad(int $depth = 5): array
+    {
+        if ($depth <= 0) {
+            return [];
+        }
+
+        return [
+            'children' => function ($query) use ($depth) {
+                $query->orderBy('sort_order')->orderBy('name');
+                if ($depth > 1) {
+                    $query->with(static::nestedChildrenEagerLoad($depth - 1));
+                }
+            },
+        ];
+    }
+
+    /**
      * Boot method to handle model events.
      */
     protected static function boot()
@@ -142,4 +163,3 @@ class StorageLocation extends Model
         });
     }
 }
-
