@@ -429,6 +429,46 @@ class ItemEagerLoadingTest extends TestCase
         $this->assertEquals(10, $items->first()->on_order_quantity);
     }
 
+    public function test_precompute_inbound_transfer_counted_once_when_dest_id_and_name_match_same_item(): void
+    {
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $user = User::factory()->create();
+
+        $destItem = $locationA->items()->create([
+            'name' => 'Unique Dest Name',
+            'quantity_on_hand' => 50,
+        ]);
+
+        $sourceItem = $locationB->items()->create([
+            'name' => 'Source Item',
+            'quantity_on_hand' => 100,
+        ]);
+
+        $transfer = Transfer::create([
+            'source_location_id' => $locationB->id,
+            'destination_location_id' => $locationA->id,
+            'status' => 'pending',
+            'quantity_requested' => 7,
+            'requested_by_user_id' => $user->id,
+            'is_trusted_transfer' => true,
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem->id,
+            'destination_item_id' => $destItem->id,
+            'destination_item_name' => $destItem->name,
+            'quantity' => 7,
+            'transfer_type' => 'permanent',
+        ]);
+
+        $items = Item::where('id', $destItem->id)->get();
+        Item::precomputeOnOrderQuantities($items);
+
+        $this->assertEquals(7, $items->first()->on_order_quantity);
+    }
+
     public function test_precompute_excludes_loan_transfers(): void
     {
         $locationA = Location::factory()->create();
