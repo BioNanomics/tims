@@ -459,6 +459,8 @@ class ItemController extends Controller
 
         $items = $query->orderBy('name')->paginate(20)->withQueryString();
 
+        Item::precomputeOnOrderQuantities($items->getCollection());
+
         // Use filtered metadata for categories, vendors, and storage locations
         $vendorsWithItems = $filteredMetadata['vendors'];
         $storageLocations = $filteredMetadata['storageLocations'];

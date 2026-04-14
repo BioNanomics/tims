@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Item;
 use App\Models\Location;
 use App\Models\User;
 use App\Models\Vendor;
@@ -260,6 +261,8 @@ class VendorController extends Controller
             ->with('location')
             ->orderBy('name')
             ->get();
+
+        Item::precomputeOnOrderQuantities($items);
 
         // If viewing from a location context, check authorization for private data
         $locationId = $request->query('location_id') ? (int) $request->query('location_id') : null;
