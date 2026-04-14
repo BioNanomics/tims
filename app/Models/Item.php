@@ -414,7 +414,8 @@ class Item extends Model
      * Sum effective inbound transfer quantity (COALESCE(approved, requested)) per destination item.
      *
      * A single transfer line can match an item by destination_item_id, merge_with_item_id, and/or
-     * destination_item_name; the per-item accessor counts that line at most once, so we UNION
+     * destination_item_name (name matches are restricted to items at transfers.destination_location_id,
+     * matching getOnOrderQuantityAttribute); the per-item accessor counts that line at most once, so we UNION
      * the three match paths and deduplicate (ti_id, item_id) before summing.
      *
      * @param  Collection<int, int>  $itemIds
@@ -447,6 +448,7 @@ class Item extends Model
             ->join('transfers', 'transfers.id', '=', 'transfer_items.transfer_id')
             ->join('items', function ($join) use ($itemIds) {
                 $join->whereColumn('items.name', 'transfer_items.destination_item_name')
+                    ->whereColumn('items.location_id', 'transfers.destination_location_id')
                     ->whereIn('items.id', $itemIds);
             })
             ->whereIn('transfers.destination_location_id', $locationIds)
