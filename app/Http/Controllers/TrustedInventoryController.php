@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Category;
+use App\Models\Item;
 use App\Models\Location;
 use App\Models\StorageLocation;
 use App\Models\TrustRelationship;
@@ -120,6 +121,8 @@ class TrustedInventoryController extends Controller
         $filteredMetadata = $filterMetadataService->computeFilteredMetadata($query, $trustedLocation, $categories);
 
         $items = $query->orderBy('name')->paginate(20)->withQueryString();
+
+        Item::precomputeOnOrderQuantities($items->getCollection());
 
         // Use filtered metadata for vendors and storage locations
         $vendors = $filteredMetadata['vendors'];
