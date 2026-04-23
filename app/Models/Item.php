@@ -5,6 +5,8 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -462,9 +464,9 @@ class Item extends Model
     /**
      * Pre-compute on_order_quantity for a collection of items using batch queries.
      *
-     * Replaces ~2N individual queries with 2 aggregate queries, then maps results
-     * back onto each item. Call this before serializing item collections that need
-     * on_order_quantity to avoid N+1 query issues.
+     * Replaces ~2N individual queries with two grouped SQL queries (purchase orders
+     * and inbound transfers), then maps totals onto each item. Call this before
+     * serializing item collections that need on_order_quantity to avoid N+1 queries.
      *
      * @param \Illuminate\Database\Eloquent\Collection<int, Item> $items
      */
@@ -477,45 +479,93 @@ class Item extends Model
         $itemIds = $items->pluck('id');
         $locationIds = $items->pluck('location_id')->unique();
 
-        // Batch query 1: Purchase order quantities grouped by item_id
-        $poQuantities = \App\Models\PurchaseOrderItem::whereIn('item_id', $itemIds)
-            ->whereHas('purchaseOrder', function ($query) use ($locationIds) {
-                $query->whereIn('location_id', $locationIds)
-                    ->whereIn('status', ['draft', 'ordered', 'partially_received']);
-            })
-            ->get()
-            ->groupBy('item_id')
-            ->map(fn ($group) => $group->sum(
-                fn ($orderItem) => max(0, $orderItem->quantity_ordered - $orderItem->quantity_received)
-            ));
+        $poQuantities = self::aggregatePurchaseOrderOnOrderByItemId($itemIds, $locationIds);
+        $txQuantities = self::aggregateInboundTransferOnOrderByItemId($itemIds, $locationIds);
 
-        // Batch query 2: Inbound transfer quantities
-        $itemNames = $items->pluck('name')->unique();
-
-        $transferItems = \App\Models\TransferItem::whereHas('transfer', function ($query) use ($locationIds) {
-                $query->whereIn('destination_location_id', $locationIds)
-                    ->whereIn('status', ['pending', 'approved']);
-            })
-            ->where('transfer_type', 'permanent')
-            ->where(function ($query) use ($itemIds, $itemNames) {
-                $query->whereIn('destination_item_id', $itemIds)
-                    ->orWhereIn('destination_item_name', $itemNames)
-                    ->orWhereIn('merge_with_item_id', $itemIds);
-            })
-            ->get();
-
-        // Map transfer items back to each source item and set pre-computed values
         foreach ($items as $item) {
-            $poQty = $poQuantities->get($item->id, 0);
-
-            $txQty = $transferItems->filter(function ($ti) use ($item) {
-                return $ti->destination_item_id == $item->id
-                    || $ti->destination_item_name == $item->name
-                    || $ti->merge_with_item_id == $item->id;
-            })->sum(fn ($ti) => $ti->quantity_approved ?? $ti->quantity);
-
+            $poQty = (int) ($poQuantities[$item->id] ?? 0);
+            $txQty = (int) ($txQuantities[$item->id] ?? 0);
             $item->setAttribute('precomputed_on_order_quantity', $poQty + $txQty);
         }
+    }
+
+    /**
+     * Sum remaining (ordered minus received, floored at zero) per item via one grouped query.
+     *
+     * @param  Collection<int, int>  $itemIds
+     * @param  Collection<int, int>  $locationIds
+     * @return Collection<int, int|string>
+     */
+    protected static function aggregatePurchaseOrderOnOrderByItemId(
+        Collection $itemIds,
+        Collection $locationIds
+    ): Collection {
+        $remainingExpr = '(CASE WHEN purchase_order_items.quantity_ordered > purchase_order_items.quantity_received '
+            .'THEN purchase_order_items.quantity_ordered - purchase_order_items.quantity_received ELSE 0 END)';
+
+        return DB::table('purchase_order_items')
+            ->join('purchase_orders', 'purchase_orders.id', '=', 'purchase_order_items.purchase_order_id')
+            ->whereIn('purchase_order_items.item_id', $itemIds)
+            ->whereIn('purchase_orders.location_id', $locationIds)
+            ->whereIn('purchase_orders.status', ['draft', 'ordered', 'partially_received'])
+            ->groupBy('purchase_order_items.item_id')
+            ->selectRaw('purchase_order_items.item_id as item_id, SUM('.$remainingExpr.') as total')
+            ->pluck('total', 'item_id');
+    }
+
+    /**
+     * Sum effective inbound transfer quantity (COALESCE(approved, requested)) per destination item.
+     *
+     * A single transfer line can match an item by destination_item_id, merge_with_item_id, and/or
+     * destination_item_name (name matches are restricted to items at transfers.destination_location_id,
+     * matching getOnOrderQuantityAttribute); the per-item accessor counts that line at most once, so we UNION
+     * the three match paths and deduplicate (ti_id, item_id) before summing.
+     *
+     * @param  Collection<int, int>  $itemIds
+     * @param  Collection<int, int>  $locationIds
+     * @return Collection<int, int|string>
+     */
+    protected static function aggregateInboundTransferOnOrderByItemId(
+        Collection $itemIds,
+        Collection $locationIds
+    ): Collection {
+        $effExpr = 'COALESCE(transfer_items.quantity_approved, transfer_items.quantity)';
+
+        $byDestinationItemId = DB::table('transfer_items')
+            ->join('transfers', 'transfers.id', '=', 'transfer_items.transfer_id')
+            ->whereIn('transfers.destination_location_id', $locationIds)
+            ->whereIn('transfers.status', ['pending', 'approved'])
+            ->where('transfer_items.transfer_type', 'permanent')
+            ->whereIn('transfer_items.destination_item_id', $itemIds)
+            ->selectRaw('transfer_items.id as ti_id, transfer_items.destination_item_id as item_id, '.$effExpr.' as eff_qty');
+
+        $byMergeWithItemId = DB::table('transfer_items')
+            ->join('transfers', 'transfers.id', '=', 'transfer_items.transfer_id')
+            ->whereIn('transfers.destination_location_id', $locationIds)
+            ->whereIn('transfers.status', ['pending', 'approved'])
+            ->where('transfer_items.transfer_type', 'permanent')
+            ->whereIn('transfer_items.merge_with_item_id', $itemIds)
+            ->selectRaw('transfer_items.id as ti_id, transfer_items.merge_with_item_id as item_id, '.$effExpr.' as eff_qty');
+
+        $byDestinationItemName = DB::table('transfer_items')
+            ->join('transfers', 'transfers.id', '=', 'transfer_items.transfer_id')
+            ->join('items', function ($join) use ($itemIds) {
+                $join->whereColumn('items.name', 'transfer_items.destination_item_name')
+                    ->whereColumn('items.location_id', 'transfers.destination_location_id')
+                    ->whereIn('items.id', $itemIds);
+            })
+            ->whereIn('transfers.destination_location_id', $locationIds)
+            ->whereIn('transfers.status', ['pending', 'approved'])
+            ->where('transfer_items.transfer_type', 'permanent')
+            ->selectRaw('transfer_items.id as ti_id, items.id as item_id, '.$effExpr.' as eff_qty');
+
+        $union = $byDestinationItemId->union($byMergeWithItemId)->union($byDestinationItemName);
+
+        return DB::query()
+            ->fromSub($union, 'inbound_transfer_line_item')
+            ->selectRaw('item_id, SUM(eff_qty) as total')
+            ->groupBy('item_id')
+            ->pluck('total', 'item_id');
     }
 
     /**

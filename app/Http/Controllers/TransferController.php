@@ -185,12 +185,13 @@ class TransferController extends Controller
         Gate::authorize('manageInventory', $location);
 
         // Get items from this location (for outgoing transfers) with vendor relationships
-        // Eager load relationships needed for available_quantity calculation to prevent N+1 queries
+        // Eager load relationships needed for available_quantity calculation to prevent N+1 queries.
+        // storageLocations is omitted: storage_location_display is hidden for transfer payloads, so
+        // Laravel skips that append without resolving the accessor (see makeHidden below).
         $items = $location->items()
             ->with([
                 'vendors',
                 'activeCheckouts',
-                'storageLocations',
                 'outgoingTransferItems' => function ($query) {
                     $query->whereHas('transfer', function ($q) {
                         $q->where('status', 'pending');
@@ -324,12 +325,13 @@ class TransferController extends Controller
             ->toArray();
 
         // Get items from this location (for outgoing transfers) with vendor relationships
-        // Eager load relationships needed for available_quantity calculation to prevent N+1 queries
+        // Eager load relationships needed for available_quantity calculation to prevent N+1 queries.
+        // storageLocations is omitted: storage_location_display is hidden for transfer payloads, so
+        // Laravel skips that append without resolving the accessor (see makeHidden below).
         $items = $location->items()
             ->with([
                 'vendors',
                 'activeCheckouts',
-                'storageLocations',
                 'outgoingTransferItems' => function ($query) {
                     $query->whereHas('transfer', function ($q) {
                         $q->where('status', 'pending');
@@ -550,12 +552,12 @@ class TransferController extends Controller
         }
 
         // Get all items with appended attributes (available_quantity, checked_out_quantity) and vendor relationships
-        // Eager load relationships needed for available_quantity calculation to prevent N+1 queries
+        // Eager load relationships needed for available_quantity calculation to prevent N+1 queries.
+        // storageLocations is omitted: the JSON payload maps explicit fields only (no storage display).
         $items = $sourceLocation->items()
             ->with([
                 'vendors',
                 'activeCheckouts',
-                'storageLocations',
                 'outgoingTransferItems' => function ($query) {
                     $query->whereHas('transfer', function ($q) {
                         $q->where('status', 'pending');
