@@ -1,14 +1,15 @@
 <?php
 
 use App\Http\Controllers\AccessRequestController;
+use App\Http\Controllers\Admin\GlobalVendorApprovalController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GlobalItemSearchController;
 use App\Http\Controllers\ItemCheckoutController;
 use App\Http\Controllers\ItemController;
 use App\Http\Controllers\ItemImportController;
-use App\Http\Controllers\LocationController;
 use App\Http\Controllers\LocationContactController;
+use App\Http\Controllers\LocationController;
 use App\Http\Controllers\LocationFavoriteController;
 use App\Http\Controllers\LocationJoinController;
 use App\Http\Controllers\LocationMemberInvitationController;
@@ -20,19 +21,18 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PurchaseOrderController;
 use App\Http\Controllers\ShoppingListController;
 use App\Http\Controllers\StorageLocationController;
-use App\Http\Controllers\TransferController;
 use App\Http\Controllers\TransferApprovalController;
 use App\Http\Controllers\TransferCompletionController;
+use App\Http\Controllers\TransferController;
 use App\Http\Controllers\TransferJoinController;
 use App\Http\Controllers\TrustAccountController;
 use App\Http\Controllers\TrustBalanceAdjustmentRequestController;
+use App\Http\Controllers\TrustedInventoryController;
 use App\Http\Controllers\TrustInvitationController;
 use App\Http\Controllers\TrustInvitationTokenController;
 use App\Http\Controllers\TrustRelationshipController;
-use App\Http\Controllers\TrustedInventoryController;
 use App\Http\Controllers\VendorContactController;
 use App\Http\Controllers\VendorController;
-use App\Http\Controllers\Admin\GlobalVendorApprovalController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -304,6 +304,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('locations.items.export');
     Route::get('/locations/{location}/items/create', [ItemController::class, 'create'])
         ->name('locations.items.create');
+    Route::get('/locations/{location}/items/clone-search', [ItemController::class, 'cloneSearch'])
+        ->name('locations.items.clone-search');
+    Route::post('/locations/{location}/items/duplicate-check', [ItemController::class, 'duplicateCheck'])
+        ->name('locations.items.duplicate-check');
     Route::post('/locations/{location}/items', [ItemController::class, 'store'])
         ->name('locations.items.store');
     Route::get('/locations/{location}/items/{item}', [ItemController::class, 'show'])
