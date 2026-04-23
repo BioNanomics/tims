@@ -115,6 +115,8 @@ class TrustedInventoryController extends Controller
 
         $items = $query->orderBy('name')->paginate(20)->withQueryString();
 
+        Item::precomputeOnOrderQuantities($items->getCollection());
+
         // Use filtered metadata for vendors and storage locations
         $vendors = $filteredMetadata['vendors'];
         $storageLocations = $filteredMetadata['storageLocations'];
