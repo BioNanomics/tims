@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 
 class Location extends Model
 {
@@ -18,7 +20,9 @@ class Location extends Model
      * Role constants for location membership.
      */
     public const ROLE_ADMIN = 'admin';
+
     public const ROLE_INVENTORY_MANAGER = 'inventory_manager';
+
     public const ROLE_MEMBER = 'member';
 
     /**
@@ -26,7 +30,9 @@ class Location extends Model
      * Higher numbers indicate more permissions.
      */
     public const ROLE_LEVEL_ADMIN = 3;
+
     public const ROLE_LEVEL_INVENTORY_MANAGER = 2;
+
     public const ROLE_LEVEL_MEMBER = 1;
 
     protected $fillable = [
@@ -133,8 +139,6 @@ class Location extends Model
     {
         return $this->hasMany(LocationMemberAuditLog::class);
     }
-
-
 
     /**
      * Get the admins of this location.
@@ -273,6 +277,22 @@ class Location extends Model
     }
 
     /**
+     * Root storage locations with nested children (cached), for item create/edit forms.
+     *
+     * @return Collection<int, StorageLocation>
+     */
+    public function getCachedStorageLocationTree(int $ttlSeconds = 1800, int $childDepth = 5): Collection
+    {
+        return Cache::remember(
+            "location.{$this->id}.storage_locations.tree",
+            $ttlSeconds,
+            fn () => $this->rootStorageLocations()
+                ->with(StorageLocation::nestedChildrenEagerLoad($childDepth))
+                ->get()
+        );
+    }
+
+    /**
      * Get transfers where this location is the source.
      */
     public function outgoingTransfers(): HasMany
@@ -333,6 +353,7 @@ class Location extends Model
 
     /**
      * Cache for user membership data to avoid repeated queries.
+     *
      * @var array<string, object|null>
      */
     private static array $membershipCache = [];
@@ -347,7 +368,7 @@ class Location extends Model
     {
         $cacheKey = "{$this->id}:{$user->id}";
 
-        if (!array_key_exists($cacheKey, self::$membershipCache)) {
+        if (! array_key_exists($cacheKey, self::$membershipCache)) {
             $pivot = $this->users()->where('user_id', $user->id)->first();
             self::$membershipCache[$cacheKey] = $pivot?->pivot;
         }
@@ -394,11 +415,12 @@ class Location extends Model
     public function userHasRole(User $user, string $minimumRole): bool
     {
         $userRole = $this->getUserRole($user);
-        if (!$userRole) {
+        if (! $userRole) {
             return false;
         }
 
         $hierarchy = self::getRoleHierarchy();
+
         return ($hierarchy[$userRole] ?? 0) >= ($hierarchy[$minimumRole] ?? 0);
     }
 
