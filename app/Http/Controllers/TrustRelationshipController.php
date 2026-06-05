@@ -402,7 +402,7 @@ class TrustRelationshipController extends Controller
                     $unitPrice = $item->sourceItem?->price ?? 0;
                     $writer->insertOne([
                         $index === 0 ? $transaction->id : '',
-                        $index === 0 ? $transaction->transfer->created_at->format('Y-m-d') : '',
+                        $index === 0 ? $transaction->created_at->format('Y-m-d') : '',
                         $index === 0 ? 'Transfer Charge' : '',
                         $safe($item->source_item_name ?? $item->sourceItem?->name ?? ''),
                         $qty,
