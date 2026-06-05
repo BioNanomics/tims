@@ -692,7 +692,7 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                             <h3 class="text-lg font-medium text-gray-900">Transaction History</h3>
                             <a
                                 :href="route('locations.trust-relationships.export-csv', { location: props.location.id, trustRelationship: props.trustRelationship.id })"
-                                class="inline-flex items-center gap-1.5 text-sm font-medium text-gray-600 hover:text-gray-900"
+                                class="inline-flex items-center gap-1.5 rounded-md bg-gray-700 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-gray-600"
                             >
                                 <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
