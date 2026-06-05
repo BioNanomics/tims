@@ -386,14 +386,10 @@ class TrustRelationshipController extends Controller
         $writer->insertOne([
             'Transaction ID', 'Date', 'Type', 'Item Name', 'Quantity', 'Unit Price',
             'Charge Amount', 'Source Item Categories', 'Receiver Item Categories',
-            'Performed By', 'Performed By Location', 'Balance After',
+            'Performed By', 'Performed By Location',
         ]);
 
-        $previousBalance = 0;
         foreach ($transactions as $transaction) {
-            $signedAmount = $transaction->balance_after - $previousBalance;
-            $previousBalance = $transaction->balance_after;
-
             if ($transaction->isTransferCharge() && $transaction->transfer) {
                 $items = $transaction->transfer->transferItems;
                 foreach ($items as $index => $item) {
@@ -406,12 +402,11 @@ class TrustRelationshipController extends Controller
                         $item->source_item_name ?? $item->sourceItem?->name ?? '',
                         $qty,
                         number_format($unitPrice, 2),
-                        $index === 0 ? number_format($signedAmount, 2) : '',
+                        $index === 0 ? number_format($transaction->amount, 2) : '',
                         $item->sourceItem?->categories->map(fn ($c) => $c->getFullPath())->join('; ') ?? '',
                         $item->destinationItem?->categories->map(fn ($c) => $c->getFullPath())->join('; ') ?? '',
                         $index === 0 ? ($transaction->performedBy?->name ?? '') : '',
                         $index === 0 ? ($transaction->performedByLocation?->name ?? '') : '',
-                        $index === 0 ? number_format($transaction->balance_after, 2) : '',
                     ]);
                 }
             } else {
@@ -421,11 +416,10 @@ class TrustRelationshipController extends Controller
                     ucfirst($transaction->type),
                     $transaction->description,
                     '', '',
-                    number_format($signedAmount, 2),
+                    number_format($transaction->amount, 2),
                     '', '',
                     $transaction->performedBy?->name ?? '',
                     $transaction->performedByLocation?->name ?? '',
-                    number_format($transaction->balance_after, 2),
                 ]);
             }
         }
