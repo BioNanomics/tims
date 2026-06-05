@@ -382,25 +382,31 @@ class TrustRelationshipController extends Controller
             ->get();
 
         $writer = Writer::createFromString();
+        $writer->setOutputBOM(Writer::BOM_UTF8);
         $writer->insertOne([
-            'Date', 'Type', 'Item Name', 'Quantity', 'Unit Price',
+            'Transaction ID', 'Date', 'Type', 'Item Name', 'Quantity', 'Unit Price',
             'Charge Amount', 'Source Item Categories', 'Receiver Item Categories',
             'Performed By', 'Performed By Location', 'Balance After',
         ]);
 
+        $previousBalance = 0;
         foreach ($transactions as $transaction) {
+            $signedAmount = $transaction->balance_after - $previousBalance;
+            $previousBalance = $transaction->balance_after;
+
             if ($transaction->isTransferCharge() && $transaction->transfer) {
                 $items = $transaction->transfer->transferItems;
                 foreach ($items as $index => $item) {
                     $qty = $item->quantity_approved ?? $item->quantity;
                     $unitPrice = $item->sourceItem?->price ?? 0;
                     $writer->insertOne([
-                        $transaction->transfer->created_at->format('Y-m-d'),
-                        'Transfer Charge',
+                        $index === 0 ? $transaction->id : '',
+                        $index === 0 ? $transaction->transfer->created_at->format('Y-m-d') : '',
+                        $index === 0 ? 'Transfer Charge' : '',
                         $item->source_item_name ?? $item->sourceItem?->name ?? '',
                         $qty,
                         number_format($unitPrice, 2),
-                        $index === 0 ? number_format($transaction->amount, 2) : '',
+                        $index === 0 ? number_format($signedAmount, 2) : '',
                         $item->sourceItem?->categories->map(fn ($c) => $c->getFullPath())->join('; ') ?? '',
                         $item->destinationItem?->categories->map(fn ($c) => $c->getFullPath())->join('; ') ?? '',
                         $index === 0 ? ($transaction->performedBy?->name ?? '') : '',
@@ -410,11 +416,12 @@ class TrustRelationshipController extends Controller
                 }
             } else {
                 $writer->insertOne([
+                    $transaction->id,
                     $transaction->created_at->format('Y-m-d'),
                     ucfirst($transaction->type),
                     $transaction->description,
                     '', '',
-                    number_format($transaction->amount, 2),
+                    number_format($signedAmount, 2),
                     '', '',
                     $transaction->performedBy?->name ?? '',
                     $transaction->performedByLocation?->name ?? '',
