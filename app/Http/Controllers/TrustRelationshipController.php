@@ -381,6 +381,11 @@ class TrustRelationshipController extends Controller
             ->oldest()
             ->get();
 
+        // Prefix values that start with formula-trigger characters to prevent CSV injection.
+        $safe = static function (string $value): string {
+            return preg_match('/^[=+\-@\t\r]/', $value) ? "'" . $value : $value;
+        };
+
         $writer = Writer::createFromString();
         $writer->setOutputBOM(Writer::BOM_UTF8);
         $writer->insertOne([
@@ -399,14 +404,14 @@ class TrustRelationshipController extends Controller
                         $index === 0 ? $transaction->id : '',
                         $index === 0 ? $transaction->transfer->created_at->format('Y-m-d') : '',
                         $index === 0 ? 'Transfer Charge' : '',
-                        $item->source_item_name ?? $item->sourceItem?->name ?? '',
+                        $safe($item->source_item_name ?? $item->sourceItem?->name ?? ''),
                         $qty,
                         number_format($unitPrice, 2),
                         $index === 0 ? number_format($transaction->amount, 2) : '',
-                        $item->sourceItem?->categories->map(fn ($c) => $c->getFullPath())->join('; ') ?? '',
-                        $item->destinationItem?->categories->map(fn ($c) => $c->getFullPath())->join('; ') ?? '',
-                        $index === 0 ? ($transaction->performedBy?->name ?? '') : '',
-                        $index === 0 ? ($transaction->performedByLocation?->name ?? '') : '',
+                        $safe($item->sourceItem?->categories->map(fn ($c) => $c->getFullPath())->join('; ') ?? ''),
+                        $safe($item->destinationItem?->categories->map(fn ($c) => $c->getFullPath())->join('; ') ?? ''),
+                        $index === 0 ? $safe($transaction->performedBy?->name ?? '') : '',
+                        $index === 0 ? $safe($transaction->performedByLocation?->name ?? '') : '',
                     ]);
                 }
             } else {
@@ -414,12 +419,12 @@ class TrustRelationshipController extends Controller
                     $transaction->id,
                     $transaction->created_at->format('Y-m-d'),
                     ucfirst($transaction->type),
-                    $transaction->description,
+                    $safe($transaction->description ?? ''),
                     '', '',
                     number_format($transaction->amount, 2),
                     '', '',
-                    $transaction->performedBy?->name ?? '',
-                    $transaction->performedByLocation?->name ?? '',
+                    $safe($transaction->performedBy?->name ?? ''),
+                    $safe($transaction->performedByLocation?->name ?? ''),
                 ]);
             }
         }
