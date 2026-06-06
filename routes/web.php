@@ -133,6 +133,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('locations.trust-relationships.index');
     Route::get('/locations/{location}/trust-relationships/{trustRelationship}', [TrustRelationshipController::class, 'show'])
         ->name('locations.trust-relationships.show');
+    Route::get('/locations/{location}/trust-relationships/{trustRelationship}/export-csv', [TrustRelationshipController::class, 'exportCsv'])
+        ->name('locations.trust-relationships.export-csv');
     Route::get('/locations/{location}/trust-requests/pending', [TrustRelationshipController::class, 'pending'])
         ->name('locations.trust-requests.pending');
 
