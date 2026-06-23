@@ -13,6 +13,7 @@ use App\Services\CategoryHierarchyService;
 use App\Services\CustomFieldFilterService;
 use App\Services\CustomFieldValidationService;
 use App\Services\FilterMetadataService;
+use App\Services\ItemCloneService;
 use App\Services\ItemImportService;
 use App\Services\SearchSynonymService;
 use Illuminate\Database\Eloquent\Builder;
@@ -66,6 +67,8 @@ class ItemController extends Controller
         $filteredMetadata = $filterMetadataService->computeFilteredMetadata($query, $location, $categories);
 
         $items = $query->orderBy('name')->paginate(20)->withQueryString();
+
+        Item::precomputeOnOrderQuantities($items->getCollection());
 
         // Use filtered metadata for categories, vendors, and storage locations
         $vendorsWithItems = $filteredMetadata['vendors'];
@@ -135,6 +138,116 @@ class ItemController extends Controller
         });
 
         return response()->json(['results' => $results]);
+    }
+
+    /**
+     * Search items that can be cloned into this location (trusted partners with inventory browsing, or items linked to approved global vendors).
+     */
+    public function cloneSearch(Request $request, Location $location): \Illuminate\Http\JsonResponse
+    {
+        Gate::authorize('manageInventory', $location);
+
+        $validated = $request->validate([
+            'q' => 'required|string|min:2|max:255',
+            'limit' => 'sometimes|integer|min:1|max:50',
+        ]);
+
+        $service = new ItemCloneService;
+        $items = $service->search(
+            $location,
+            $validated['q'],
+            $validated['limit'] ?? 25
+        );
+
+        return response()->json(['items' => $items]);
+    }
+
+    /**
+     * Check if a likely duplicate already exists in this location.
+     * Duplicate signals:
+     *  - exact same name + SKU
+     *  - same name + same vendor item number
+     */
+    public function duplicateCheck(Request $request, Location $location): \Illuminate\Http\JsonResponse
+    {
+        Gate::authorize('manageInventory', $location);
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'sku' => 'nullable|string|max:255',
+            'vendor_item_numbers' => 'nullable|array',
+            'vendor_item_numbers.*' => 'nullable|string|max:255',
+        ]);
+
+        $name = mb_strtolower(trim($validated['name']));
+        $sku = isset($validated['sku']) ? mb_strtolower(trim((string) $validated['sku'])) : '';
+        $vendorItemNumbers = collect($validated['vendor_item_numbers'] ?? [])
+            ->map(fn ($v) => mb_strtolower(trim((string) $v)))
+            ->filter(fn ($v) => $v !== '')
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($name === '') {
+            return response()->json(['has_duplicates' => false, 'candidates' => []]);
+        }
+
+        $items = $location->items()
+            ->with('vendors')
+            ->where(function ($query) use ($name, $sku, $vendorItemNumbers) {
+                if ($sku !== '') {
+                    $query->where(function ($q) use ($name, $sku) {
+                        $q->whereRaw('LOWER(items.name) = ?', [$name])
+                            ->whereRaw('LOWER(COALESCE(items.sku, "")) = ?', [$sku]);
+                    });
+                }
+
+                if ($vendorItemNumbers !== []) {
+                    $query->orWhere(function ($q) use ($name, $vendorItemNumbers) {
+                        $q->whereRaw('LOWER(items.name) = ?', [$name])
+                            ->whereHas('vendors', function ($vq) use ($vendorItemNumbers) {
+                                $vq->whereIn(\DB::raw('LOWER(item_vendor.item_number)'), $vendorItemNumbers);
+                            });
+                    });
+                }
+            })
+            ->orderBy('name')
+            ->limit(10)
+            ->get();
+
+        $candidates = $items->map(function (Item $item) use ($name, $sku, $vendorItemNumbers, $location) {
+            $reasons = [];
+            $itemName = mb_strtolower(trim((string) $item->name));
+            $itemSku = mb_strtolower(trim((string) ($item->sku ?? '')));
+
+            if ($sku !== '' && $itemName === $name && $itemSku === $sku) {
+                $reasons[] = 'same_name_and_sku';
+            }
+
+            if ($vendorItemNumbers !== [] && $itemName === $name) {
+                $matchesVendorItemNumber = $item->vendors->contains(function ($vendor) use ($vendorItemNumbers) {
+                    $number = mb_strtolower(trim((string) ($vendor->pivot?->item_number ?? '')));
+
+                    return $number !== '' && in_array($number, $vendorItemNumbers, true);
+                });
+                if ($matchesVendorItemNumber) {
+                    $reasons[] = 'same_name_and_vendor_item_number';
+                }
+            }
+
+            return [
+                'id' => $item->id,
+                'name' => $item->name,
+                'sku' => $item->sku,
+                'show_url' => route('locations.items.show', [$location->id, $item->id]),
+                'reasons' => $reasons,
+            ];
+        })->filter(fn ($c) => $c['reasons'] !== [])->values();
+
+        return response()->json([
+            'has_duplicates' => $candidates->isNotEmpty(),
+            'candidates' => $candidates,
+        ]);
     }
 
     /**
