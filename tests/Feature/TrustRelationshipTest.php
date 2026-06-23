@@ -1622,6 +1622,8 @@ class TrustRelationshipTest extends TestCase
         $this->assertContains('Quantity', $headers);
         $this->assertContains('Unit Price', $headers);
         $this->assertContains('Total', $headers);
+        $this->assertContains('Sender Item Categories', $headers);
+        $this->assertContains('Receiver Item Categories', $headers);
         $this->assertContains('Performed By', $headers);
         $this->assertContains('Performed By Location', $headers);
     }
