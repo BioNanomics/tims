@@ -131,6 +131,28 @@ const adjustForm = useForm({
     confirm_negative: false,
 });
 
+const adjustSign = ref<'+' | '-'>('+');
+
+const parseToAbsoluteNumber = (value: string): number => Math.abs(parseInt(value) || 0);
+
+const applyAdjustSign = (absVal: number) => {
+    adjustForm.amount = adjustSign.value === '-' ? (-absVal).toString() : absVal.toString();
+};
+
+const adjustAbsAmount = computed({
+    get() {
+        return parseToAbsoluteNumber(adjustForm.amount).toString();
+    },
+    set(newVal: string) {
+        applyAdjustSign(parseToAbsoluteNumber(newVal));
+    },
+});
+
+const toggleAdjustSign = () => {
+    adjustSign.value = adjustSign.value === '+' ? '-' : '+';
+    applyAdjustSign(parseToAbsoluteNumber(adjustForm.amount));
+};
+
 const showAddToShoppingListModal = ref(false);
 const showNegativeAdjustmentModal = ref(false);
 const negativeAdjustmentWarning = ref('');
@@ -244,6 +266,7 @@ const submitAdjustment = () => {
         onSuccess: () => {
             adjustForm.reset();
             adjustForm.confirm_negative = false;
+            adjustSign.value = '+';
             showNegativeAdjustmentModal.value = false;
         },
         onError: () => {
@@ -838,11 +861,19 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
 
                             <form @submit.prevent="adjust" class="space-y-4">
                                 <div>
-                                    <InputLabel for="adjust_amount" value="Adjustment (+ or -)" />
-                                    <TextInput id="adjust_amount" v-model="adjustForm.amount" type="text" inputmode="numeric" class="mt-1 block w-full min-h-[44px]" required />
+                                    <InputLabel for="adjust_amount" value="Adjustment Amount" />
+                                    <div class="mt-1 flex items-center gap-2">
+                                        <button
+                                            type="button"
+                                            @click="toggleAdjustSign"
+                                            class="inline-flex items-center justify-center w-12 h-[44px] rounded-md border border-gray-300 bg-white text-lg font-bold text-gray-700 shadow-sm transition duration-150 ease-in-out hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 min-h-[44px]"
+                                            :aria-label="adjustSign === '+' ? 'Switch to negative adjustment' : 'Switch to positive adjustment'"
+                                        >{{ adjustSign === '+' ? '+' : '−' }}</button>
+                                        <TextInput id="adjust_amount" v-model="adjustAbsAmount" type="text" inputmode="numeric" class="block w-full min-h-[44px]" required />
+                                    </div>
                                     <InputError :message="adjustForm.errors.amount" class="mt-2" />
                                     <p class="mt-1 text-xs text-gray-500">
-                                        Use positive numbers to add stock, negative to reduce.
+                                        Tap <strong>+</strong> or <strong>−</strong> to set the direction, then enter the amount.
                                     </p>
                                 </div>
                                 <div>
