@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Category;
 use App\Models\Item;
 use App\Models\Location;
 use App\Models\LocationContact;
@@ -1752,6 +1753,92 @@ class TrustRelationshipTest extends TestCase
             $this->assertNotEmpty($cols[1], 'Date should not be blank');
             $this->assertNotEmpty($cols[2], 'Type should not be blank');
         }
+    }
+
+    public function test_csv_export_sender_and_receiver_categories_are_independent(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+        $location1->addUser($user, 'admin');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        // Sender category belongs to location1
+        $senderCategory = Category::create([
+            'name' => 'Lab Equipment',
+            'location_id' => $location1->id,
+        ]);
+
+        // Receiver category belongs to location2 (different name)
+        $receiverCategory = Category::create([
+            'name' => 'Borrowed Goods',
+            'location_id' => $location2->id,
+        ]);
+
+        $sourceItem = Item::factory()->create(['location_id' => $location1->id, 'name' => 'Pipette', 'price' => 20.00]);
+        $sourceItem->categories()->attach($senderCategory->id);
+
+        $destinationItem = Item::factory()->create(['location_id' => $location2->id, 'name' => 'Pipette', 'price' => 20.00]);
+        $destinationItem->categories()->attach($receiverCategory->id);
+
+        $transfer = Transfer::create([
+            'source_location_id' => $location1->id,
+            'destination_location_id' => $location2->id,
+            'requested_by_user_id' => $user->id,
+            'quantity_requested' => 1,
+            'quantity_approved' => 1,
+            'status' => 'completed',
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem->id,
+            'destination_item_id' => $destinationItem->id,
+            'source_item_name' => $sourceItem->name,
+            'quantity' => 1,
+            'quantity_approved' => 1,
+            'transfer_type' => 'permanent',
+            'merged' => false,
+        ]);
+
+        $trustRelationship->transactions()->create([
+            'amount' => 20.00,
+            'type' => 'transfer_charge',
+            'balance_after' => 20.00,
+            'description' => 'Transfer charge',
+            'transfer_id' => $transfer->id,
+            'performed_by_user_id' => $user->id,
+            'performed_by_location_id' => $location1->id,
+        ]);
+
+        $response = $this->actingAs($user)->get(
+            route('locations.trust-relationships.export-csv', [$location1, $trustRelationship])
+        );
+
+        $content = $response->streamedContent();
+
+        // Both category names should appear
+        $this->assertStringContainsString('Lab Equipment', $content);
+        $this->assertStringContainsString('Borrowed Goods', $content);
+
+        // Parse the data row and verify categories are in the correct columns
+        $withoutBom = ltrim($content, "\xEF\xBB\xBF");
+        $rows = array_values(array_filter(explode("\n", trim($withoutBom))));
+        $dataRow = str_getcsv($rows[1]); // first data row (index 1, after header)
+
+        $senderCategoriesCol = 7;   // 'Sender Item Categories'
+        $receiverCategoriesCol = 8; // 'Receiver Item Categories'
+
+        $this->assertStringContainsString('Lab Equipment', $dataRow[$senderCategoriesCol]);
+        $this->assertStringContainsString('Borrowed Goods', $dataRow[$receiverCategoriesCol]);
+        $this->assertStringNotContainsString('Borrowed Goods', $dataRow[$senderCategoriesCol]);
+        $this->assertStringNotContainsString('Lab Equipment', $dataRow[$receiverCategoriesCol]);
     }
 
     public function test_member_cannot_export_csv(): void
