@@ -888,11 +888,14 @@ class TrustRelationshipTest extends TestCase
         $response->assertInertia(fn ($page) => $page
             ->component('Locations/Trust/Show')
             ->has('transactions.data', 4)
-            ->where('transactions.data', fn ($data) => collect($data)
-                ->pluck('type')
-                ->sort()
-                ->values()
-                ->all() === ['audit', 'credit', 'debit', 'transfer_charge'])
+            ->where('transactions.data', function ($data) {
+                $types = collect($data)->pluck('type');
+
+                return $types->contains('audit')
+                    && $types->contains('credit')
+                    && $types->contains('debit')
+                    && $types->contains('transfer_charge');
+            })
         );
     }
 

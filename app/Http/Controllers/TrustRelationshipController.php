@@ -342,10 +342,10 @@ class TrustRelationshipController extends Controller
             'data' => $transactions->getCollection()->map(function ($transaction) {
                 return [
                     'id' => $transaction->id,
-                    'amount' => (string) $transaction->amount,
+                    'amount' => $transaction->amount,
                     'type' => $transaction->type,
                     'description' => $transaction->description,
-                    'balance_after' => (string) $transaction->balance_after,
+                    'balance_after' => $transaction->balance_after,
                     'created_at' => $transaction->created_at?->toISOString(),
                     'performed_by' => $transaction->performedBy ? [
                         'id' => $transaction->performedBy->id,
