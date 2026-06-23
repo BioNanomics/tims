@@ -346,7 +346,7 @@ class TrustRelationshipController extends Controller
                     'type' => $transaction->type,
                     'description' => $transaction->description,
                     'balance_after' => $transaction->balance_after,
-                    'created_at' => $transaction->created_at?->toISOString(),
+                    'created_at' => $transaction->created_at?->toIso8601String(),
                     'performed_by' => $transaction->performedBy ? [
                         'id' => $transaction->performedBy->id,
                         'name' => $transaction->performedBy->name,
