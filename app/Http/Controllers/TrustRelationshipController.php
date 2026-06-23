@@ -389,29 +389,30 @@ class TrustRelationshipController extends Controller
         $writer = Writer::createFromString();
         $writer->setOutputBOM(Writer::BOM_UTF8);
         $writer->insertOne([
-            'Transaction ID', 'Date', 'Type', 'Item Name', 'Quantity', 'Unit Price',
-            'Charge Amount', 'Source Item Categories', 'Receiver Item Categories',
+            'Transfer #', 'Date', 'Type', 'Item Name', 'Quantity', 'Unit Price',
+            'Total', 'Sender Item Categories', 'Receiver Item Categories',
             'Performed By', 'Performed By Location',
         ]);
 
         foreach ($transactions as $transaction) {
             if ($transaction->isTransferCharge() && $transaction->transfer) {
                 $items = $transaction->transfer->transferItems;
-                foreach ($items as $index => $item) {
+                foreach ($items as $item) {
                     $qty = $item->quantity_approved ?? $item->quantity;
                     $unitPrice = $item->sourceItem?->price ?? 0;
+                    $lineTotal = $qty * $unitPrice;
                     $writer->insertOne([
-                        $index === 0 ? $transaction->id : '',
-                        $index === 0 ? $transaction->created_at->format('Y-m-d') : '',
-                        $index === 0 ? 'Transfer Charge' : '',
+                        $transaction->transfer->id,
+                        $transaction->created_at->format('Y-m-d'),
+                        'Transfer Charge',
                         $safe($item->source_item_name ?? $item->sourceItem?->name ?? ''),
                         $qty,
                         number_format($unitPrice, 2),
-                        $index === 0 ? number_format($transaction->amount, 2) : '',
+                        number_format($lineTotal, 2),
                         $safe($item->sourceItem?->categories->map(fn ($c) => $c->getFullPath())->join('; ') ?? ''),
                         $safe($item->destinationItem?->categories->map(fn ($c) => $c->getFullPath())->join('; ') ?? ''),
-                        $index === 0 ? $safe($transaction->performedBy?->name ?? '') : '',
-                        $index === 0 ? $safe($transaction->performedByLocation?->name ?? '') : '',
+                        $safe($transaction->performedBy?->name ?? ''),
+                        $safe($transaction->performedByLocation?->name ?? ''),
                     ]);
                 }
             } else {

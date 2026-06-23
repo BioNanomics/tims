@@ -1615,13 +1615,13 @@ class TrustRelationshipTest extends TestCase
         $firstLine = explode("\n", $withoutBom)[0];
         $headers = str_getcsv($firstLine);
 
-        $this->assertContains('Transaction ID', $headers);
+        $this->assertContains('Transfer #', $headers);
         $this->assertContains('Date', $headers);
         $this->assertContains('Type', $headers);
         $this->assertContains('Item Name', $headers);
         $this->assertContains('Quantity', $headers);
         $this->assertContains('Unit Price', $headers);
-        $this->assertContains('Charge Amount', $headers);
+        $this->assertContains('Total', $headers);
         $this->assertContains('Performed By', $headers);
         $this->assertContains('Performed By Location', $headers);
     }
@@ -1729,12 +1729,27 @@ class TrustRelationshipTest extends TestCase
         $content = $response->streamedContent();
         $this->assertStringContainsString('Drill Bit Set', $content);
         $this->assertStringContainsString('Safety Goggles', $content);
-        $this->assertStringContainsString('102.50', $content);
+        // Per-line totals: 2 * 45.00 = 90.00, 1 * 12.50 = 12.50
+        $this->assertStringContainsString('90.00', $content);
+        $this->assertStringContainsString('12.50', $content);
+        // Transfer ID should appear (not transaction ID)
+        $this->assertStringContainsString((string) $transfer->id, $content);
 
         // Header + 2 item rows = 3 rows
         $withoutBom = ltrim($content, "\xEF\xBB\xBF");
         $dataRows = array_filter(explode("\n", trim($withoutBom)));
         $this->assertCount(3, $dataRows); // 1 header + 2 item rows
+
+        // All data rows should have no blank leading fields (transfer-level fields repeated)
+        $rows = array_values($dataRows);
+        // Skip header row; check the two item rows
+        foreach (array_slice($rows, 1) as $row) {
+            $cols = str_getcsv($row);
+            // Column 0 = Transfer #, Column 1 = Date, Column 2 = Type
+            $this->assertNotEmpty($cols[0], 'Transfer # should not be blank');
+            $this->assertNotEmpty($cols[1], 'Date should not be blank');
+            $this->assertNotEmpty($cols[2], 'Type should not be blank');
+        }
     }
 
     public function test_member_cannot_export_csv(): void
