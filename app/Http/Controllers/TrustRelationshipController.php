@@ -335,7 +335,38 @@ class TrustRelationshipController extends Controller
         $transactions = $trustRelationship->transactions()
             ->with(['performedBy', 'performedByLocation', 'transfer'])
             ->latest()
-            ->paginate(20);
+            ->paginate(20)
+            ->withQueryString();
+
+        $transactionHistory = [
+            'data' => $transactions->getCollection()->map(function ($transaction) {
+                return [
+                    'id' => $transaction->id,
+                    'amount' => (string) $transaction->amount,
+                    'type' => $transaction->type,
+                    'description' => $transaction->description,
+                    'balance_after' => (string) $transaction->balance_after,
+                    'created_at' => $transaction->created_at?->toISOString(),
+                    'performed_by' => $transaction->performedBy ? [
+                        'id' => $transaction->performedBy->id,
+                        'name' => $transaction->performedBy->name,
+                        'email' => $transaction->performedBy->email,
+                    ] : null,
+                    'performed_by_location' => $transaction->performedByLocation ? [
+                        'id' => $transaction->performedByLocation->id,
+                        'name' => $transaction->performedByLocation->name,
+                        'description' => $transaction->performedByLocation->description,
+                    ] : null,
+                    'transfer' => $transaction->transfer ? [
+                        'id' => $transaction->transfer->id,
+                    ] : null,
+                ];
+            })->values(),
+            'current_page' => $transactions->currentPage(),
+            'last_page' => $transactions->lastPage(),
+            'per_page' => $transactions->perPage(),
+            'total' => $transactions->total(),
+        ];
 
         return Inertia::render('Locations/Trust/Show', [
             'location' => $location,
@@ -353,7 +384,7 @@ class TrustRelationshipController extends Controller
             'allowInventoryBrowsing' => $allowInventoryBrowsing,
             'pendingIncomingRequests' => $pendingIncomingRequests,
             'pendingOutgoingRequests' => $pendingOutgoingRequests,
-            'transactions' => $transactions,
+            'transactions' => $transactionHistory,
             'can' => [
                 'manageTrustRelationshipLifecycle' => Gate::allows('manageTrustRelationshipLifecycle', $location),
                 'viewTrustRelationshipSettings' => Gate::allows('viewTrustRelationshipSettings', $location),

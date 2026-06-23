@@ -714,6 +714,188 @@ class TrustRelationshipTest extends TestCase
         );
     }
 
+    public function test_show_page_returns_paginated_transaction_history_with_expected_shape(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+        $location1->addUser($user, 'admin');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        for ($i = 0; $i < 25; $i++) {
+            $trustRelationship->transactions()->create([
+                'amount' => 10 + $i,
+                'type' => $i % 2 === 0 ? 'credit' : 'debit',
+                'balance_after' => 10 + $i,
+                'description' => "Transaction {$i}",
+                'performed_by_user_id' => $user->id,
+                'performed_by_location_id' => $location1->id,
+            ]);
+        }
+
+        $response = $this->actingAs($user)->get(route('locations.trust-relationships.show', [
+            'location' => $location1,
+            'trustRelationship' => $trustRelationship,
+        ]));
+
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Trust/Show')
+            ->has('transactions.data', 20)
+            ->where('transactions.current_page', 1)
+            ->where('transactions.last_page', 2)
+            ->where('transactions.per_page', 20)
+            ->where('transactions.total', 25)
+        );
+
+        $secondPageResponse = $this->actingAs($user)->get(route('locations.trust-relationships.show', [
+            'location' => $location1,
+            'trustRelationship' => $trustRelationship,
+            'page' => 2,
+        ]));
+
+        $secondPageResponse->assertInertia(fn ($page) => $page
+            ->component('Locations/Trust/Show')
+            ->has('transactions.data', 5)
+            ->where('transactions.current_page', 2)
+            ->where('transactions.last_page', 2)
+            ->where('transactions.per_page', 20)
+            ->where('transactions.total', 25)
+        );
+    }
+
+    public function test_show_page_includes_transaction_relations_in_history_payload(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create(['description' => 'Sender location']);
+        $location2 = Location::factory()->create();
+        $location1->addUser($user, 'admin');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        $transfer = Transfer::create([
+            'source_location_id' => $location1->id,
+            'destination_location_id' => $location2->id,
+            'requested_by_user_id' => $user->id,
+            'quantity_requested' => 1,
+            'quantity_approved' => 1,
+            'status' => 'completed',
+        ]);
+
+        $trustRelationship->transactions()->create([
+            'amount' => 15.5,
+            'type' => 'transfer_charge',
+            'balance_after' => 15.5,
+            'description' => 'Transfer charge',
+            'transfer_id' => $transfer->id,
+            'performed_by_user_id' => $user->id,
+            'performed_by_location_id' => $location1->id,
+        ]);
+
+        $response = $this->actingAs($user)->get(route('locations.trust-relationships.show', [
+            'location' => $location1,
+            'trustRelationship' => $trustRelationship,
+        ]));
+
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Trust/Show')
+            ->has('transactions.data', 1)
+            ->where('transactions.data.0.type', 'transfer_charge')
+            ->where('transactions.data.0.transfer.id', $transfer->id)
+            ->where('transactions.data.0.performed_by.id', $user->id)
+            ->where('transactions.data.0.performed_by.name', $user->name)
+            ->where('transactions.data.0.performed_by_location.id', $location1->id)
+            ->where('transactions.data.0.performed_by_location.name', $location1->name)
+            ->where('transactions.data.0.performed_by_location.description', 'Sender location')
+        );
+    }
+
+    public function test_show_page_includes_all_supported_transaction_types_in_history_payload(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+        $location1->addUser($user, 'admin');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        $transfer = Transfer::create([
+            'source_location_id' => $location1->id,
+            'destination_location_id' => $location2->id,
+            'requested_by_user_id' => $user->id,
+            'quantity_requested' => 1,
+            'quantity_approved' => 1,
+            'status' => 'completed',
+        ]);
+
+        $trustRelationship->transactions()->create([
+            'amount' => 10,
+            'type' => 'credit',
+            'balance_after' => 10,
+            'description' => 'Credit',
+            'performed_by_user_id' => $user->id,
+            'performed_by_location_id' => $location1->id,
+        ]);
+
+        $trustRelationship->transactions()->create([
+            'amount' => 5,
+            'type' => 'debit',
+            'balance_after' => 5,
+            'description' => 'Debit',
+            'performed_by_user_id' => $user->id,
+            'performed_by_location_id' => $location1->id,
+        ]);
+
+        $trustRelationship->transactions()->create([
+            'amount' => 15,
+            'type' => 'transfer_charge',
+            'balance_after' => 20,
+            'description' => 'Transfer charge',
+            'transfer_id' => $transfer->id,
+            'performed_by_user_id' => $user->id,
+            'performed_by_location_id' => $location1->id,
+        ]);
+
+        $trustRelationship->transactions()->create([
+            'amount' => 0,
+            'type' => 'audit',
+            'balance_after' => 20,
+            'description' => 'Audit entry',
+            'performed_by_user_id' => $user->id,
+            'performed_by_location_id' => $location1->id,
+        ]);
+
+        $response = $this->actingAs($user)->get(route('locations.trust-relationships.show', [
+            'location' => $location1,
+            'trustRelationship' => $trustRelationship,
+        ]));
+
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Trust/Show')
+            ->has('transactions.data', 4)
+            ->where('transactions.data', fn ($data) => collect($data)
+                ->pluck('type')
+                ->sort()
+                ->values()
+                ->all() === ['audit', 'credit', 'debit', 'transfer_charge'])
+        );
+    }
+
     // ==========================================
     // Trust Invitation Token Tests
     // ==========================================
