@@ -1830,10 +1830,14 @@ class TrustRelationshipTest extends TestCase
         // Parse the data row and verify categories are in the correct columns
         $withoutBom = ltrim($content, "\xEF\xBB\xBF");
         $rows = array_values(array_filter(explode("\n", trim($withoutBom))));
+        $headers = str_getcsv($rows[0]);
         $dataRow = str_getcsv($rows[1]); // first data row (index 1, after header)
 
-        $senderCategoriesCol = 7;   // 'Sender Item Categories'
-        $receiverCategoriesCol = 8; // 'Receiver Item Categories'
+        $senderCategoriesCol = array_search('Sender Item Categories', $headers);
+        $receiverCategoriesCol = array_search('Receiver Item Categories', $headers);
+
+        $this->assertNotFalse($senderCategoriesCol, 'Sender Item Categories column not found');
+        $this->assertNotFalse($receiverCategoriesCol, 'Receiver Item Categories column not found');
 
         $this->assertStringContainsString('Lab Equipment', $dataRow[$senderCategoriesCol]);
         $this->assertStringContainsString('Borrowed Goods', $dataRow[$receiverCategoriesCol]);
