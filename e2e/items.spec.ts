@@ -179,12 +179,20 @@ test.describe('Items CRUD', () => {
         const itemId = await createItem(page, locationId, itemName, 20);
         await page.goto(`/locations/${locationId}/items/${itemId}`);
 
+        const signToggle = page.getByRole('button', { name: 'Switch to negative adjustment' });
+        await expect(signToggle).toBeVisible();
+        await expect(signToggle).toHaveText('+');
+        await signToggle.click();
+        await expect(signToggle).toHaveText('−');
+        await expect(page.getByRole('button', { name: 'Switch to positive adjustment' })).toBeVisible();
+
         // Fill the adjust form
         await page.locator('#adjust_amount').fill('5');
         await page.locator('#reason').fill('E2E test restock');
         await page.getByRole('button', { name: 'Adjust' }).click();
 
         await expect(page.getByText('Quantity adjusted successfully.')).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Switch to negative adjustment' })).toHaveText('+');
     });
 
     // ── 8. Delete item with confirmation ─────────────────────────────────
