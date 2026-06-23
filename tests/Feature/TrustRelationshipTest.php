@@ -2,8 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\Item;
 use App\Models\Location;
 use App\Models\LocationContact;
+use App\Models\Transfer;
+use App\Models\TransferItem;
 use App\Models\TrustRelationship;
 use App\Models\TrustRelationshipInvitationToken;
 use App\Models\User;
@@ -1516,6 +1519,284 @@ class TrustRelationshipTest extends TestCase
         $this->assertEquals('never', $trustRelationship->requested_charge_setting);
         // Requester side should remain unchanged
         $this->assertEquals('ask', $trustRelationship->requester_charge_setting);
+    }
+
+    // ==========================================
+    // CSV Export Tests (exportCsv)
+    // ==========================================
+
+    public function test_admin_can_export_csv_as_requester(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+        $location1->addUser($user, 'admin');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        $response = $this->actingAs($user)->get(
+            route('locations.trust-relationships.export-csv', [$location1, $trustRelationship])
+        );
+
+        $response->assertOk();
+        $response->assertDownload();
+        $response->assertHeader('Content-Type', 'text/csv; charset=UTF-8');
+    }
+
+    public function test_admin_can_export_csv_as_requested(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+        $location2->addUser($user, 'admin');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        $response = $this->actingAs($user)->get(
+            route('locations.trust-relationships.export-csv', [$location2, $trustRelationship])
+        );
+
+        $response->assertOk();
+        $response->assertDownload();
+    }
+
+    public function test_csv_export_filename_contains_partner_slug_and_date(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create(['name' => 'Alpha Lab']);
+        $location2 = Location::factory()->create(['name' => 'Beta Lab']);
+        $location1->addUser($user, 'admin');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        $response = $this->actingAs($user)->get(
+            route('locations.trust-relationships.export-csv', [$location1, $trustRelationship])
+        );
+
+        $expectedFilename = 'trust-transactions-beta-lab-' . now()->format('Y-m-d') . '.csv';
+        $response->assertDownload($expectedFilename);
+    }
+
+    public function test_csv_export_has_correct_column_headers(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+        $location1->addUser($user, 'admin');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        $response = $this->actingAs($user)->get(
+            route('locations.trust-relationships.export-csv', [$location1, $trustRelationship])
+        );
+
+        $content = $response->streamedContent();
+        $withoutBom = ltrim($content, "\xEF\xBB\xBF");
+        $firstLine = explode("\n", $withoutBom)[0];
+        $headers = str_getcsv($firstLine);
+
+        $this->assertContains('Transaction ID', $headers);
+        $this->assertContains('Date', $headers);
+        $this->assertContains('Type', $headers);
+        $this->assertContains('Item Name', $headers);
+        $this->assertContains('Quantity', $headers);
+        $this->assertContains('Unit Price', $headers);
+        $this->assertContains('Charge Amount', $headers);
+        $this->assertContains('Performed By', $headers);
+        $this->assertContains('Performed By Location', $headers);
+    }
+
+    public function test_csv_export_includes_credit_transaction_as_single_row(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+        $location1->addUser($user, 'admin');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        $trustRelationship->transactions()->create([
+            'amount' => 150.75,
+            'type' => 'credit',
+            'balance_after' => 150.75,
+            'description' => 'Manual top-up',
+            'performed_by_user_id' => $user->id,
+            'performed_by_location_id' => $location1->id,
+        ]);
+
+        $response = $this->actingAs($user)->get(
+            route('locations.trust-relationships.export-csv', [$location1, $trustRelationship])
+        );
+
+        $content = $response->streamedContent();
+        $this->assertStringContainsString('150.75', $content);
+        $this->assertStringContainsString('Credit', $content);
+        $this->assertStringContainsString('Manual top-up', $content);
+        $this->assertStringContainsString($user->name, $content);
+        $this->assertStringContainsString($location1->name, $content);
+
+        // Should be exactly one data row (header + 1 row)
+        $withoutBom = ltrim($content, "\xEF\xBB\xBF");
+        $dataRows = array_filter(explode("\n", trim($withoutBom)));
+        $this->assertCount(2, $dataRows); // 1 header + 1 data row
+    }
+
+    public function test_csv_export_expands_transfer_charge_one_row_per_item(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+        $location1->addUser($user, 'admin');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        $item1 = Item::factory()->create(['location_id' => $location1->id, 'name' => 'Drill Bit Set', 'price' => 45.00]);
+        $item2 = Item::factory()->create(['location_id' => $location1->id, 'name' => 'Safety Goggles', 'price' => 12.50]);
+
+        $transfer = Transfer::create([
+            'source_location_id' => $location1->id,
+            'destination_location_id' => $location2->id,
+            'requested_by_user_id' => $user->id,
+            'quantity_requested' => 3,
+            'quantity_approved' => 3,
+            'status' => 'completed',
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item1->id,
+            'source_item_name' => $item1->name,
+            'quantity' => 2,
+            'quantity_approved' => 2,
+            'transfer_type' => 'permanent',
+            'merged' => false,
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item2->id,
+            'source_item_name' => $item2->name,
+            'quantity' => 1,
+            'quantity_approved' => 1,
+            'transfer_type' => 'permanent',
+            'merged' => false,
+        ]);
+
+        $trustRelationship->transactions()->create([
+            'amount' => 102.50,
+            'type' => 'transfer_charge',
+            'balance_after' => 102.50,
+            'description' => 'Transfer charge',
+            'transfer_id' => $transfer->id,
+            'performed_by_user_id' => $user->id,
+            'performed_by_location_id' => $location1->id,
+        ]);
+
+        $response = $this->actingAs($user)->get(
+            route('locations.trust-relationships.export-csv', [$location1, $trustRelationship])
+        );
+
+        $content = $response->streamedContent();
+        $this->assertStringContainsString('Drill Bit Set', $content);
+        $this->assertStringContainsString('Safety Goggles', $content);
+        $this->assertStringContainsString('102.50', $content);
+
+        // Header + 2 item rows = 3 rows
+        $withoutBom = ltrim($content, "\xEF\xBB\xBF");
+        $dataRows = array_filter(explode("\n", trim($withoutBom)));
+        $this->assertCount(3, $dataRows); // 1 header + 2 item rows
+    }
+
+    public function test_member_cannot_export_csv(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+        $location1->addUser($user, 'member');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        $response = $this->actingAs($user)->get(
+            route('locations.trust-relationships.export-csv', [$location1, $trustRelationship])
+        );
+
+        $response->assertForbidden();
+    }
+
+    public function test_unrelated_location_cannot_export_csv(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+        $location3 = Location::factory()->create();
+        $location3->addUser($user, 'admin');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        $response = $this->actingAs($user)->get(
+            route('locations.trust-relationships.export-csv', [$location3, $trustRelationship])
+        );
+
+        $response->assertForbidden();
+    }
+
+    public function test_unauthenticated_user_cannot_export_csv(): void
+    {
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        $response = $this->get(
+            route('locations.trust-relationships.export-csv', [$location1, $trustRelationship])
+        );
+
+        $response->assertRedirect(route('login'));
     }
 
     public function test_update_allow_inventory_browsing_as_requested_side(): void

@@ -8,8 +8,11 @@ use App\Models\TrustRelationship;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
+use League\Csv\Writer;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class TrustRelationshipController extends Controller
 {
@@ -356,6 +359,84 @@ class TrustRelationshipController extends Controller
                 'viewTrustRelationshipSettings' => Gate::allows('viewTrustRelationshipSettings', $location),
                 'manageTrustRelationshipSettings' => Gate::allows('manageTrustRelationshipSettings', $location),
             ],
+        ]);
+    }
+
+    public function exportCsv(Location $location, TrustRelationship $trustRelationship): StreamedResponse
+    {
+        Gate::authorize('viewTrustRelationships', $location);
+
+        if ($trustRelationship->requester_location_id !== $location->id &&
+            $trustRelationship->requested_location_id !== $location->id) {
+            abort(403, 'Unauthorized');
+        }
+
+        $transactions = $trustRelationship->transactions()
+            ->with([
+                'transfer.transferItems.sourceItem.categories',
+                'transfer.transferItems.destinationItem.categories',
+                'performedBy',
+                'performedByLocation',
+            ])
+            ->oldest()
+            ->get();
+
+        // Prefix values that start with formula-trigger characters to prevent CSV injection.
+        $safe = static function (string $value): string {
+            return preg_match('/^[=+\-@\t\r]/', $value) ? "'" . $value : $value;
+        };
+
+        $writer = Writer::createFromString();
+        $writer->setOutputBOM(Writer::BOM_UTF8);
+        $writer->insertOne([
+            'Transaction ID', 'Date', 'Type', 'Item Name', 'Quantity', 'Unit Price',
+            'Charge Amount', 'Source Item Categories', 'Receiver Item Categories',
+            'Performed By', 'Performed By Location',
+        ]);
+
+        foreach ($transactions as $transaction) {
+            if ($transaction->isTransferCharge() && $transaction->transfer) {
+                $items = $transaction->transfer->transferItems;
+                foreach ($items as $index => $item) {
+                    $qty = $item->quantity_approved ?? $item->quantity;
+                    $unitPrice = $item->sourceItem?->price ?? 0;
+                    $writer->insertOne([
+                        $index === 0 ? $transaction->id : '',
+                        $index === 0 ? $transaction->created_at->format('Y-m-d') : '',
+                        $index === 0 ? 'Transfer Charge' : '',
+                        $safe($item->source_item_name ?? $item->sourceItem?->name ?? ''),
+                        $qty,
+                        number_format($unitPrice, 2),
+                        $index === 0 ? number_format($transaction->amount, 2) : '',
+                        $safe($item->sourceItem?->categories->map(fn ($c) => $c->getFullPath())->join('; ') ?? ''),
+                        $safe($item->destinationItem?->categories->map(fn ($c) => $c->getFullPath())->join('; ') ?? ''),
+                        $index === 0 ? $safe($transaction->performedBy?->name ?? '') : '',
+                        $index === 0 ? $safe($transaction->performedByLocation?->name ?? '') : '',
+                    ]);
+                }
+            } else {
+                $writer->insertOne([
+                    $transaction->id,
+                    $transaction->created_at->format('Y-m-d'),
+                    ucfirst($transaction->type),
+                    $safe($transaction->description ?? ''),
+                    '', '',
+                    number_format($transaction->amount, 2),
+                    '', '',
+                    $safe($transaction->performedBy?->name ?? ''),
+                    $safe($transaction->performedByLocation?->name ?? ''),
+                ]);
+            }
+        }
+
+        $partnerName = $trustRelationship->requester_location_id === $location->id
+            ? $trustRelationship->requestedLocation->name
+            : $trustRelationship->requesterLocation->name;
+
+        $filename = 'trust-transactions-' . Str::slug($partnerName) . '-' . now()->format('Y-m-d') . '.csv';
+
+        return response()->streamDownload(fn () => print($writer->toString()), $filename, [
+            'Content-Type' => 'text/csv',
         ]);
     }
 }

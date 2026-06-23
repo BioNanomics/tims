@@ -346,6 +346,36 @@ test.describe('Trust Relationships', () => {
     });
 
     // -----------------------------------------------------------------------
+    // CSV Export
+    // -----------------------------------------------------------------------
+
+    test('export CSV button is visible on trust relationship detail page', async ({ page }) => {
+        await loginAs(page, USER_B);
+        await page.goto(`/locations/${locB}/trust-relationships`);
+
+        const trustRow = page.getByRole('row').filter({ hasText: 'Trust E2E Lab Alpha' });
+        await trustRow.click();
+        await page.waitForURL(/\/trust-relationships\/\d+/);
+
+        await expect(page.getByRole('link', { name: /export csv/i })).toBeVisible();
+    });
+
+    test('clicking export CSV triggers a file download', async ({ page }) => {
+        await loginAs(page, USER_B);
+        await page.goto(`/locations/${locB}/trust-relationships`);
+
+        const trustRow = page.getByRole('row').filter({ hasText: 'Trust E2E Lab Alpha' });
+        await trustRow.click();
+        await page.waitForURL(/\/trust-relationships\/\d+/);
+
+        const downloadPromise = page.waitForEvent('download');
+        await page.getByRole('link', { name: /export csv/i }).click();
+        const download = await downloadPromise;
+
+        expect(download.suggestedFilename()).toMatch(/^trust-transactions-.*\.csv$/);
+    });
+
+    // -----------------------------------------------------------------------
     // Destroy — revoke the trust relationship
     // -----------------------------------------------------------------------
 
