@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Category;
 use App\Models\Item;
 use App\Models\ItemCheckout;
+use App\Models\ItemHistory;
 use App\Models\Location;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
@@ -1874,6 +1875,39 @@ class ItemTest extends TestCase
         );
     }
 
+    public function test_storage_location_filter_metadata_includes_paths_for_filter_chips(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $room = $location->storageLocations()->create(['name' => 'Room A']);
+        $shelf = $location->storageLocations()->create([
+            'name' => 'Shelf 1',
+            'parent_id' => $room->id,
+        ]);
+
+        $item = $location->items()->create([
+            'name' => 'Stored Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+        $item->storageLocations()->attach($shelf->id);
+
+        $response = $this->actingAs($user)->get(route('locations.items.index', [
+            'location' => $location->id,
+            'storage_location_ids' => [$shelf->id],
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->where('storageLocations.0.id', $room->id)
+            ->where('storageLocations.0.path', 'Room A')
+            ->where('storageLocations.0.children.0.id', $shelf->id)
+            ->where('storageLocations.0.children.0.path', 'Room A > Shelf 1')
+        );
+    }
+
     public function test_filter_by_custom_field_text(): void
     {
         $user = User::factory()->create();
@@ -3334,6 +3368,241 @@ class ItemTest extends TestCase
             ->get(route('locations.items.export', $location));
 
         $response->assertForbidden();
+    }
+
+    // ──────────────────────────────────────────────────
+    // Bulk Inventory
+    // ──────────────────────────────────────────────────
+
+    public function test_inventory_manager_can_view_bulk_inventory_page(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'inventory_manager');
+
+        $location->items()->create([
+            'name' => 'Inventory Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+        $location->items()->create([
+            'name' => 'Zero Available Item',
+            'quantity_on_hand' => 0,
+            'consumable' => false,
+        ]);
+
+        $response = $this->actingAs($user)
+            ->get(route('locations.items.inventory.index', $location));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Items/Inventory')
+            ->where('canManageInventory', true)
+            ->where('filters.hide_no_available', false)
+            ->has('items.data', 2)
+            ->where('items.data.0.name', 'Inventory Item')
+            ->where('items.data.1.name', 'Zero Available Item')
+        );
+    }
+
+    public function test_admin_and_global_admin_can_view_bulk_inventory_page(): void
+    {
+        $admin = User::factory()->create();
+        $globalAdmin = User::factory()->create(['is_admin' => true]);
+        $location = Location::factory()->create();
+        $location->addUser($admin, 'admin');
+
+        $location->items()->create([
+            'name' => 'Inventory Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('locations.items.inventory.index', $location))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->component('Locations/Items/Inventory'));
+
+        $this->actingAs($globalAdmin)
+            ->get(route('locations.items.inventory.index', $location))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->component('Locations/Items/Inventory'));
+    }
+
+    public function test_member_cannot_view_or_post_bulk_inventory(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+
+        $item = $location->items()->create([
+            'name' => 'Inventory Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('locations.items.inventory.index', $location))
+            ->assertForbidden();
+
+        $this->actingAs($user)
+            ->post(route('locations.items.inventory.store', $location), [
+                'counts' => [$item->id => 5],
+            ])
+            ->assertForbidden();
+    }
+
+    public function test_bulk_inventory_page_uses_existing_item_filters(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'inventory_manager');
+
+        $location->items()->create([
+            'name' => 'Alpha Widget',
+            'quantity_on_hand' => 10,
+            'consumable' => true,
+        ]);
+        $location->items()->create([
+            'name' => 'Beta Widget',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $response = $this->actingAs($user)->get(route('locations.items.inventory.index', [
+            'location' => $location->id,
+            'search' => 'Alpha',
+            'consumable' => 'true',
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Items/Inventory')
+            ->where('filters.search', 'Alpha')
+            ->where('filters.consumable', 'true')
+            ->has('items.data', 1)
+            ->where('items.data.0.name', 'Alpha Widget')
+            ->where('filteredCount', 1)
+        );
+    }
+
+    public function test_bulk_inventory_save_sets_on_hand_to_counted_plus_checked_out_and_logs_history(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'inventory_manager');
+
+        $item = $location->items()->create([
+            'name' => 'Inventory Item',
+            'quantity_on_hand' => 20,
+            'consumable' => false,
+        ]);
+
+        $item->checkouts()->create([
+            'user_id' => $user->id,
+            'quantity' => 3,
+            'checked_out_at' => now(),
+        ]);
+
+        $response = $this->actingAs($user)
+            ->post(route('locations.items.inventory.store', $location), [
+                'counts' => [$item->id => 7],
+            ]);
+
+        $response->assertRedirect();
+        $response->assertSessionHas('success', 'Inventory counts saved successfully.');
+
+        $item->refresh();
+        $this->assertEquals(10, $item->quantity_on_hand);
+
+        $history = ItemHistory::where('item_id', $item->id)
+            ->where('event_type', 'inventory_count')
+            ->first();
+
+        $this->assertNotNull($history);
+        $this->assertEquals(-10, $history->quantity_change);
+        $this->assertEquals($user->id, $history->user_id);
+        $this->assertStringContainsString('Quantity on Hand 20 -> 10', $history->notes);
+        $this->assertSame([
+            'previous_quantity_on_hand' => 20,
+            'counted_quantity' => 7,
+            'checked_out_quantity' => 3,
+            'new_quantity_on_hand' => 10,
+            'quantity_change' => -10,
+        ], $history->metadata);
+    }
+
+    public function test_bulk_inventory_skips_blank_counts_and_accepts_zero(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'inventory_manager');
+
+        $blankItem = $location->items()->create([
+            'name' => 'Blank Count Item',
+            'quantity_on_hand' => 8,
+            'consumable' => false,
+        ]);
+        $zeroItem = $location->items()->create([
+            'name' => 'Zero Count Item',
+            'quantity_on_hand' => 8,
+            'consumable' => false,
+        ]);
+
+        $response = $this->actingAs($user)
+            ->post(route('locations.items.inventory.store', $location), [
+                'counts' => [
+                    $blankItem->id => '',
+                    $zeroItem->id => 0,
+                ],
+            ]);
+
+        $response->assertRedirect();
+
+        $this->assertEquals(8, $blankItem->refresh()->quantity_on_hand);
+        $this->assertEquals(0, $zeroItem->refresh()->quantity_on_hand);
+
+        $this->assertDatabaseMissing('item_history', [
+            'item_id' => $blankItem->id,
+            'event_type' => 'inventory_count',
+        ]);
+        $this->assertDatabaseHas('item_history', [
+            'item_id' => $zeroItem->id,
+            'event_type' => 'inventory_count',
+            'quantity_change' => -8,
+        ]);
+    }
+
+    public function test_bulk_inventory_rejects_items_from_other_locations(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $otherLocation = Location::factory()->create();
+        $location->addUser($user, 'inventory_manager');
+
+        $item = $location->items()->create([
+            'name' => 'Inventory Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+        $otherItem = $otherLocation->items()->create([
+            'name' => 'Other Inventory Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $response = $this->actingAs($user)
+            ->post(route('locations.items.inventory.store', $location), [
+                'counts' => [
+                    $item->id => 4,
+                    $otherItem->id => 4,
+                ],
+            ]);
+
+        $response->assertSessionHasErrors('counts');
+
+        $this->assertEquals(10, $item->refresh()->quantity_on_hand);
+        $this->assertEquals(10, $otherItem->refresh()->quantity_on_hand);
     }
 
     // ──────────────────────────────────────────────────

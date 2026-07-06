@@ -670,6 +670,14 @@ const navigateToCreate = (): void => {
                             Import
                         </SecondaryButton>
                     </Link>
+                    <Link :href="route('locations.items.inventory.index', location.id)">
+                        <SecondaryButton>
+                            <svg class="h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-6m4 6V7m4 10v-4M5 19h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                            </svg>
+                            Perform Inventory
+                        </SecondaryButton>
+                    </Link>
                     <PrimaryButton @click="navigateToCreate">Create Item</PrimaryButton>
                 </div>
             </div>
@@ -679,7 +687,10 @@ const navigateToCreate = (): void => {
             <div class="py-8">
                 <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
                 <!-- Mobile Action Buttons (visible only on mobile) -->
-                <div v-if="canManageInventory" class="md:hidden mb-4 px-4">
+                <div v-if="canManageInventory" class="md:hidden mb-4 px-4 space-y-2">
+                    <Link :href="route('locations.items.inventory.index', location.id)" class="block">
+                        <SecondaryButton class="w-full justify-center min-h-[44px]">Perform Inventory</SecondaryButton>
+                    </Link>
                     <PrimaryButton @click="navigateToCreate" class="w-full justify-center min-h-[44px]">Create Item</PrimaryButton>
                 </div>
 

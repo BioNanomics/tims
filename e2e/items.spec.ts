@@ -71,6 +71,9 @@ test.describe('Items CRUD', () => {
         await expect(
             page.getByRole('button', { name: 'Create Item' }).first(),
         ).toBeVisible();
+        await expect(
+            page.getByRole('link', { name: 'Perform Inventory' }).first(),
+        ).toBeVisible();
     });
 
     // ── 2. Search / filter items ─────────────────────────────────────────
@@ -227,7 +230,42 @@ test.describe('Items CRUD', () => {
         await expect(exportButton.first()).toBeVisible();
     });
 
-    // ── 11. Dismiss delete confirmation ──────────────────────────────────
+    // ── 11. Bulk inventory across filtered results ───────────────────────
+    test('can save bulk inventory counts entered across filtered results', async ({
+        authenticatedPage: page,
+    }) => {
+        const firstName = `Inventory Alpha ${Date.now()}`;
+        const secondName = `Inventory Beta ${Date.now()}`;
+        const firstId = await createItem(page, locationId, firstName, 50);
+        const secondId = await createItem(page, locationId, secondName, 60);
+
+        await page.goto(`/locations/${locationId}/items`);
+        await page.getByRole('link', { name: 'Perform Inventory' }).first().click();
+        await page.waitForURL(/\/locations\/\d+\/items\/inventory/);
+
+        const searchInput = page.getByPlaceholder(/search/i);
+        await searchInput.fill(firstName);
+        await page.waitForTimeout(1000);
+        await page.getByLabel(`Counted Quantity for ${firstName}`).fill('4');
+
+        await searchInput.fill(secondName);
+        await page.waitForTimeout(1000);
+        await expect(page.getByText(secondName).first()).toBeVisible();
+        await page.getByLabel(`Counted Quantity for ${secondName}`).fill('6');
+
+        await page.getByRole('button', { name: 'Save Counts' }).first().click();
+        await expect(page.getByText('Inventory counts saved successfully.')).toBeVisible();
+
+        await page.goto(`/locations/${locationId}/items/${firstId}`);
+        await expect(page.getByText('Inventory Count').first()).toBeVisible();
+        await expect(page.getByText('Quantity on Hand 50 -> 4').first()).toBeVisible();
+
+        await page.goto(`/locations/${locationId}/items/${secondId}`);
+        await expect(page.getByText('Inventory Count').first()).toBeVisible();
+        await expect(page.getByText('Quantity on Hand 60 -> 6').first()).toBeVisible();
+    });
+
+    // ── 12. Dismiss delete confirmation ──────────────────────────────────
     test('dismissing delete confirmation keeps item intact', async ({
         authenticatedPage: page,
     }) => {

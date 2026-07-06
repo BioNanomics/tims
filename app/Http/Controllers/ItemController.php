@@ -20,8 +20,10 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use League\Csv\Writer;
@@ -47,58 +49,96 @@ class ItemController extends Controller
     {
         Gate::authorize('view', $location);
 
-        $query = $this->newItemIndexQuery($location);
-        $hideNoAvailable = $this->applyItemIndexFilters($query, $request);
+        return Inertia::render('Locations/Items/Index', $this->getItemIndexProps($request, $location));
+    }
 
-        $categories = $this->categoryHierarchy->forLocation($location);
+    /**
+     * Display the bulk inventory count page for a location.
+     */
+    public function inventory(Request $request, Location $location): Response
+    {
+        Gate::authorize('manageInventory', $location);
 
-        // Filter by custom fields (AND logic - all conditions must match)
-        if ($request->filled('custom_fields')) {
-            $customFieldFilters = CustomFieldFilterService::parseFilters($request->input('custom_fields'));
-            (new CustomFieldFilterService)->apply($query, $customFieldFilters, $location, $categories);
+        return Inertia::render('Locations/Items/Inventory', $this->getItemIndexProps(
+            $request,
+            $location,
+            fn (Builder $query) => $query->with('storageLocations'),
+            false
+        ));
+    }
+
+    /**
+     * Store bulk inventory count results.
+     */
+    public function storeInventory(Request $request, Location $location)
+    {
+        Gate::authorize('manageInventory', $location);
+
+        $validated = $request->validate([
+            'counts' => 'required|array|min:1',
+            'counts.*' => 'nullable|integer|min:0',
+        ]);
+
+        $counts = collect($validated['counts'])
+            ->filter(fn ($value) => $value !== null && $value !== '')
+            ->mapWithKeys(fn ($value, $itemId) => [(int) $itemId => (int) $value]);
+
+        if ($counts->isEmpty()) {
+            throw ValidationException::withMessages([
+                'counts' => 'Enter at least one counted quantity before saving.',
+            ]);
         }
 
-        // Get total count before pagination for "X of Y items" display
-        $totalCount = $location->items()->count();
-        $filteredCount = $query->count();
+        $changedItems = collect();
 
-        // Compute filtered metadata for dynamic filter options
-        $filterMetadataService = new FilterMetadataService;
-        $filteredMetadata = $filterMetadataService->computeFilteredMetadata($query, $location, $categories);
+        DB::transaction(function () use ($counts, $location, &$changedItems) {
+            $items = Item::query()
+                ->where('location_id', $location->id)
+                ->whereIn('id', $counts->keys())
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
 
-        $items = $query->orderBy('name')->paginate(20)->withQueryString();
+            if ($items->count() !== $counts->count()) {
+                throw ValidationException::withMessages([
+                    'counts' => 'One or more submitted items do not belong to this location.',
+                ]);
+            }
 
-        Item::precomputeOnOrderQuantities($items->getCollection());
+            foreach ($counts as $itemId => $countedQuantity) {
+                /** @var \App\Models\Item $item */
+                $item = $items->get($itemId);
+                $previousQuantityOnHand = $item->quantity_on_hand;
+                $checkedOutQuantity = $item->activeCheckouts()->affectsQuantity()->sum('quantity');
+                $newQuantityOnHand = $countedQuantity + $checkedOutQuantity;
+                $quantityChange = $newQuantityOnHand - $previousQuantityOnHand;
 
-        // Use filtered metadata for categories, vendors, and storage locations
-        $vendorsWithItems = $filteredMetadata['vendors'];
-        $storageLocations = $filteredMetadata['storageLocations'];
-        $filteredCategories = $filteredMetadata['categories'];
+                $item->update(['quantity_on_hand' => $newQuantityOnHand]);
 
-        // Build custom field definitions from filtered categories with metadata
-        $customFieldDefinitions = $filterMetadataService->buildCustomFieldDefinitions(
-            $filteredCategories,
-            $filteredMetadata['customFieldOptions'],
-            self::MAX_UNIQUE_VALUES_FOR_FILTER_LIST
-        );
+                ItemHistory::log(
+                    $item,
+                    'inventory_count',
+                    Auth::user(),
+                    $quantityChange,
+                    "Inventory count: Quantity on Hand {$previousQuantityOnHand} -> {$newQuantityOnHand}; Counted Quantity {$countedQuantity}; Checked Out {$checkedOutQuantity}.",
+                    [
+                        'previous_quantity_on_hand' => $previousQuantityOnHand,
+                        'counted_quantity' => $countedQuantity,
+                        'checked_out_quantity' => $checkedOutQuantity,
+                        'new_quantity_on_hand' => $newQuantityOnHand,
+                        'quantity_change' => $quantityChange,
+                    ]
+                );
 
-        // Build filters array with actual values used
-        $filters = $request->only(['search', 'category_ids', 'vendor_ids', 'storage_location_ids', 'consumable', 'low_stock', 'low_available_stock', 'custom_fields']);
-        $filters['hide_no_available'] = $hideNoAvailable;
+                if ($quantityChange !== 0) {
+                    $changedItems->push($item);
+                }
+            }
+        });
 
-        return Inertia::render('Locations/Items/Index', [
-            'location' => $location,
-            'items' => $items,
-            'filters' => $filters,
-            'canManageInventory' => Gate::allows('manageInventory', $location),
-            'categories' => $filteredCategories,
-            'vendors' => $vendorsWithItems,
-            'storageLocations' => $storageLocations,
-            'storageLocationMode' => $location->storage_location_mode,
-            'customFieldDefinitions' => $customFieldDefinitions,
-            'totalCount' => $totalCount,
-            'filteredCount' => $filteredCount,
-        ]);
+        $changedItems->each(fn (Item $item) => $item->checkAndNotifyLowStock());
+
+        return back()->with('success', 'Inventory counts saved successfully.');
     }
 
     /**
@@ -835,9 +875,73 @@ class ItemController extends Controller
     }
 
     /**
+     * Build shared item listing props for the normal items index and bulk inventory page.
+     */
+    private function getItemIndexProps(Request $request, Location $location, ?callable $configureQuery = null, bool $defaultHideNoAvailable = true): array
+    {
+        $query = $this->newItemIndexQuery($location);
+
+        if ($configureQuery !== null) {
+            $configureQuery($query);
+        }
+
+        $hideNoAvailable = $this->applyItemIndexFilters($query, $request, $defaultHideNoAvailable);
+
+        $categories = $this->categoryHierarchy->forLocation($location);
+
+        // Filter by custom fields (AND logic - all conditions must match)
+        if ($request->filled('custom_fields')) {
+            $customFieldFilters = CustomFieldFilterService::parseFilters($request->input('custom_fields'));
+            (new CustomFieldFilterService)->apply($query, $customFieldFilters, $location, $categories);
+        }
+
+        // Get total count before pagination for "X of Y items" display
+        $totalCount = $location->items()->count();
+        $filteredCount = $query->count();
+
+        // Compute filtered metadata for dynamic filter options
+        $filterMetadataService = new FilterMetadataService;
+        $filteredMetadata = $filterMetadataService->computeFilteredMetadata($query, $location, $categories);
+
+        $items = $query->orderBy('name')->paginate(20)->withQueryString();
+
+        Item::precomputeOnOrderQuantities($items->getCollection());
+
+        // Use filtered metadata for categories, vendors, and storage locations
+        $vendorsWithItems = $filteredMetadata['vendors'];
+        $storageLocations = $filteredMetadata['storageLocations'];
+        $filteredCategories = $filteredMetadata['categories'];
+
+        // Build custom field definitions from filtered categories with metadata
+        $customFieldDefinitions = $filterMetadataService->buildCustomFieldDefinitions(
+            $filteredCategories,
+            $filteredMetadata['customFieldOptions'],
+            self::MAX_UNIQUE_VALUES_FOR_FILTER_LIST
+        );
+
+        // Build filters array with actual values used
+        $filters = $request->only(['search', 'category_ids', 'vendor_ids', 'storage_location_ids', 'consumable', 'low_stock', 'low_available_stock', 'custom_fields']);
+        $filters['hide_no_available'] = $hideNoAvailable;
+
+        return [
+            'location' => $location,
+            'items' => $items,
+            'filters' => $filters,
+            'canManageInventory' => Gate::allows('manageInventory', $location),
+            'categories' => $filteredCategories,
+            'vendors' => $vendorsWithItems,
+            'storageLocations' => $storageLocations,
+            'storageLocationMode' => $location->storage_location_mode,
+            'customFieldDefinitions' => $customFieldDefinitions,
+            'totalCount' => $totalCount,
+            'filteredCount' => $filteredCount,
+        ];
+    }
+
+    /**
      * @return bool Value for filters.hide_no_available in the index response
      */
-    private function applyItemIndexFilters(Builder $query, Request $request): bool
+    private function applyItemIndexFilters(Builder $query, Request $request, bool $defaultHideNoAvailable = true): bool
     {
         if ($request->filled('search')) {
             SearchSynonymService::applySearch($query, $request->input('search'), ['name', 'sku', 'notes'], [
@@ -883,7 +987,7 @@ class ItemController extends Controller
             $query->lowAvailableStockAgainstThreshold();
         }
 
-        $hideNoAvailable = $request->boolean('hide_no_available', true);
+        $hideNoAvailable = $request->boolean('hide_no_available', $defaultHideNoAvailable);
 
         if ($hideNoAvailable) {
             $query->whereHasPositiveAvailableQuantity();

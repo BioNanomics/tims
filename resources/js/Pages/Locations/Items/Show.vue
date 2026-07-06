@@ -367,6 +367,7 @@ function formatEventType(eventType: string): string {
         'transferred': 'Transferred',
         'merged': 'Merged',
         'loan_returned': 'Loan Returned',
+        'inventory_count': 'Inventory Count',
         'imported': 'Imported',
         'transfer_requested': 'Transfer Requested',
         'transfer_rejected': 'Transfer Rejected',
@@ -412,6 +413,7 @@ function getEventTypeClass(eventType: string): string {
     const neutralEvents = [
         'updated',
         'stock_adjustment',
+        'inventory_count',
         'merged',
         'transfer_requested'
     ];
@@ -1206,4 +1208,3 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
         </Modal>
     </AuthenticatedLayout>
 </template>
-
