@@ -23,6 +23,15 @@ class ItemTest extends TestCase
 {
     use RefreshDatabase;
 
+    private function logInventoryCountDaysAgo(Item $item, ?User $user, int $daysAgo, string $notes): ItemHistory
+    {
+        $history = ItemHistory::log($item, 'inventory_count', $user, 0, $notes);
+        $history->created_at = now()->subDays($daysAgo);
+        $history->save();
+
+        return $history;
+    }
+
     public function test_admin_can_create_item(): void
     {
         $user = User::factory()->create();
@@ -1908,6 +1917,53 @@ class ItemTest extends TestCase
         );
     }
 
+    public function test_inventory_age_filter_includes_never_counted_and_stale_items(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $neverCounted = $location->items()->create([
+            'name' => 'Never Counted',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+        $oldCounted = $location->items()->create([
+            'name' => 'Old Counted',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+        $recentlyCounted = $location->items()->create([
+            'name' => 'Recently Counted',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+        $recountedRecent = $location->items()->create([
+            'name' => 'Recounted Recent',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $this->logInventoryCountDaysAgo($oldCounted, $user, 31, 'Old inventory count');
+        $this->logInventoryCountDaysAgo($recentlyCounted, $user, 5, 'Recent inventory count');
+        $this->logInventoryCountDaysAgo($recountedRecent, $user, 31, 'Old inventory count');
+        $this->logInventoryCountDaysAgo($recountedRecent, $user, 5, 'Recent inventory count');
+
+        $response = $this->actingAs($user)->get(route('locations.items.index', [
+            'location' => $location->id,
+            'inventory_age' => '30',
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->where('filters.inventory_age', '30')
+            ->where('filteredCount', 2)
+            ->has('items.data', 2)
+            ->where('items.data.0.id', $neverCounted->id)
+            ->where('items.data.1.id', $oldCounted->id)
+        );
+    }
+
     public function test_filter_by_custom_field_text(): void
     {
         $user = User::factory()->create();
@@ -3483,6 +3539,47 @@ class ItemTest extends TestCase
             ->has('items.data', 1)
             ->where('items.data.0.name', 'Alpha Widget')
             ->where('filteredCount', 1)
+        );
+    }
+
+    public function test_bulk_inventory_page_uses_inventory_age_filter(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'inventory_manager');
+
+        $neverCounted = $location->items()->create([
+            'name' => 'Never Counted',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+        $oldCounted = $location->items()->create([
+            'name' => 'Old Counted',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+        $recentlyCounted = $location->items()->create([
+            'name' => 'Recently Counted',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $this->logInventoryCountDaysAgo($oldCounted, $user, 91, 'Old inventory count');
+        $this->logInventoryCountDaysAgo($recentlyCounted, $user, 10, 'Recent inventory count');
+
+        $response = $this->actingAs($user)->get(route('locations.items.inventory.index', [
+            'location' => $location->id,
+            'inventory_age' => '90',
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Locations/Items/Inventory')
+            ->where('filters.inventory_age', '90')
+            ->where('filteredCount', 2)
+            ->has('items.data', 2)
+            ->where('items.data.0.id', $neverCounted->id)
+            ->where('items.data.1.id', $oldCounted->id)
         );
     }
 

@@ -36,6 +36,7 @@ class ItemController extends Controller
      * If a field has more unique values than this, it will use a range/search filter instead.
      */
     private const MAX_UNIQUE_VALUES_FOR_FILTER_LIST = 15;
+    private const INVENTORY_AGE_FILTERS = [30, 90, 180, 365];
 
     public function __construct(
         protected CategoryHierarchyService $categoryHierarchy,
@@ -922,6 +923,9 @@ class ItemController extends Controller
         // Build filters array with actual values used
         $filters = $request->only(['search', 'category_ids', 'vendor_ids', 'storage_location_ids', 'consumable', 'low_stock', 'low_available_stock', 'custom_fields']);
         $filters['hide_no_available'] = $hideNoAvailable;
+        if ($inventoryAge = $this->normalizeInventoryAgeFilter($request)) {
+            $filters['inventory_age'] = (string) $inventoryAge;
+        }
 
         return [
             'location' => $location,
@@ -987,6 +991,14 @@ class ItemController extends Controller
             $query->lowAvailableStockAgainstThreshold();
         }
 
+        if ($inventoryAge = $this->normalizeInventoryAgeFilter($request)) {
+            $cutoff = now()->subDays($inventoryAge);
+            $query->whereDoesntHave('history', function ($q) use ($cutoff) {
+                $q->where('event_type', 'inventory_count')
+                    ->where('created_at', '>=', $cutoff);
+            });
+        }
+
         $hideNoAvailable = $request->boolean('hide_no_available', $defaultHideNoAvailable);
 
         if ($hideNoAvailable) {
@@ -994,6 +1006,17 @@ class ItemController extends Controller
         }
 
         return $hideNoAvailable;
+    }
+
+    private function normalizeInventoryAgeFilter(Request $request): ?int
+    {
+        if (! $request->filled('inventory_age')) {
+            return null;
+        }
+
+        $inventoryAge = (int) $request->input('inventory_age');
+
+        return in_array($inventoryAge, self::INVENTORY_AGE_FILTERS, true) ? $inventoryAge : null;
     }
 
     /**

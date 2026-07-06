@@ -94,6 +94,7 @@ const props = defineProps<{
         low_stock?: boolean;
         low_available_stock?: boolean;
         hide_no_available?: boolean;
+        inventory_age?: string;
         custom_fields?: CustomFieldFilters;
     };
     canManageInventory: boolean;
@@ -106,10 +107,18 @@ const props = defineProps<{
     filteredCount: number;
 }>();
 
+const inventoryAgeOptions = [
+    { value: '30', label: 'Longer than 30 days' },
+    { value: '90', label: 'Longer than 90 days' },
+    { value: '180', label: 'Longer than 6 months' },
+    { value: '365', label: 'Longer than 1 year' },
+];
+
 const searchQuery = ref(props.filters.search || '');
 const lowStockOnly = ref(props.filters.low_stock || false);
 const lowAvailableStockOnly = ref(props.filters.low_available_stock || false);
 const hideNoAvailable = ref(props.filters.hide_no_available ?? false);
+const inventoryAgeFilter = ref(props.filters.inventory_age ?? '');
 const consumableFilter = ref(props.filters.consumable ?? 'all');
 const selectedCategoryIds = ref<number[]>(
     Array.isArray(props.filters.category_ids)
@@ -184,6 +193,7 @@ const buildFilterParams = () => {
     if (lowStockOnly.value) params.low_stock = true;
     if (lowAvailableStockOnly.value) params.low_available_stock = true;
     params.hide_no_available = hideNoAvailable.value;
+    if (inventoryAgeFilter.value) params.inventory_age = inventoryAgeFilter.value;
     if (consumableFilter.value !== 'all') params.consumable = consumableFilter.value;
     if (selectedCategoryIds.value.length > 0) params.category_ids = selectedCategoryIds.value;
     if (selectedVendorIds.value.length > 0) params.vendor_ids = selectedVendorIds.value;
@@ -237,7 +247,7 @@ const applyFilters = (immediate = false) => {
 };
 
 watch(searchQuery, () => applyFilters(false));
-watch([lowStockOnly, lowAvailableStockOnly, hideNoAvailable, consumableFilter, selectedCategoryIds, selectedVendorIds, selectedStorageLocationIds], () => {
+watch([lowStockOnly, lowAvailableStockOnly, hideNoAvailable, inventoryAgeFilter, consumableFilter, selectedCategoryIds, selectedVendorIds, selectedStorageLocationIds], () => {
     applyFilters(true);
 }, { deep: true });
 watch(customFieldFilters, () => applyFilters(false), { deep: true });
@@ -255,6 +265,7 @@ const hasActiveFilters = computed(() => {
     return searchQuery.value ||
         lowStockOnly.value ||
         lowAvailableStockOnly.value ||
+        inventoryAgeFilter.value ||
         consumableFilter.value !== 'all' ||
         selectedCategoryIds.value.length > 0 ||
         selectedVendorIds.value.length > 0 ||
@@ -267,6 +278,7 @@ const clearAllFilters = () => {
     lowStockOnly.value = false;
     lowAvailableStockOnly.value = false;
     hideNoAvailable.value = false;
+    inventoryAgeFilter.value = '';
     consumableFilter.value = 'all';
     selectedCategoryIds.value = [];
     selectedVendorIds.value = [];
@@ -285,6 +297,9 @@ const removeFilter = (type: string, value?: any) => {
             break;
         case 'hide_no_available':
             hideNoAvailable.value = false;
+            break;
+        case 'inventory_age':
+            inventoryAgeFilter.value = '';
             break;
         case 'consumable':
             consumableFilter.value = 'all';
@@ -312,6 +327,7 @@ const handleRefresh = () => {
 const getCategoryName = (id: number) => props.categories.find(c => c.id === id)?.full_path || 'Unknown';
 const getVendorName = (id: number) => props.vendors.find(v => v.id === id)?.name || 'Unknown';
 const getStorageLocationPath = (id: number) => flattenedStorageLocations.value.find(l => l.id === id)?.path || 'Unknown';
+const getInventoryAgeLabel = (value: string): string => inventoryAgeOptions.find(option => option.value === value)?.label || 'Inventory freshness';
 
 const toggleVendor = (vendorId: number) => {
     const index = selectedVendorIds.value.indexOf(vendorId);
@@ -595,6 +611,20 @@ const saveInventory = () => {
                                 </label>
                             </div>
 
+                            <div>
+                                <label for="inventory_age_filter" class="block text-sm font-medium text-gray-700 mb-1">Inventory Freshness</label>
+                                <select
+                                    id="inventory_age_filter"
+                                    v-model="inventoryAgeFilter"
+                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                >
+                                    <option value="">Any</option>
+                                    <option v-for="option in inventoryAgeOptions" :key="option.value" :value="option.value">
+                                        {{ option.label }}
+                                    </option>
+                                </select>
+                            </div>
+
                             <CategoryTreeSelect
                                 :categories="categories"
                                 v-model="selectedCategoryIds"
@@ -848,6 +878,9 @@ const saveInventory = () => {
                         </span>
                         <span v-if="hideNoAvailable" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-orange-100 text-orange-800">
                             Hiding items with no available quantity <button @click="removeFilter('hide_no_available')" class="hover:text-orange-600">x</button>
+                        </span>
+                        <span v-if="inventoryAgeFilter" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-cyan-100 text-cyan-800">
+                            Inventory {{ getInventoryAgeLabel(inventoryAgeFilter).toLowerCase() }} <button @click="removeFilter('inventory_age')" class="hover:text-cyan-600">x</button>
                         </span>
                         <span v-if="consumableFilter !== 'all'" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
                             {{ consumableFilter === 'true' ? 'Consumable' : 'Non-Consumable' }} <button @click="removeFilter('consumable')" class="hover:text-green-600">x</button>

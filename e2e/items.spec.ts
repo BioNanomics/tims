@@ -1,5 +1,18 @@
 import { test, expect } from './fixtures/auth';
 import { type Page } from '@playwright/test';
+import { execSync } from 'node:child_process';
+
+const PROJECT_ROOT = process.cwd();
+
+function artisan(cmd: string): string {
+    const bin = process.env.CI ? 'php' : './vendor/bin/sail';
+    return execSync(`${bin} artisan ${cmd}`, { cwd: PROJECT_ROOT }).toString().trim();
+}
+
+function artisanTinker(code: string): string {
+    const escaped = code.replace(/"/g, '\\"');
+    return artisan(`tinker --execute="${escaped}"`);
+}
 
 /**
  * Helper: create a location via the UI and return its ID from the URL.
@@ -37,6 +50,12 @@ async function createItem(
     const match = page.url().match(/\/items\/(\d+)/);
     if (!match) throw new Error(`Could not extract item ID from URL for "${name}"`);
     return Number(match[1]);
+}
+
+function createInventoryCountHistory(itemId: number, daysAgo: number): void {
+    artisanTinker(
+        `\\App\\Models\\ItemHistory::whereKey(\\App\\Models\\ItemHistory::log(\\App\\Models\\Item::find(${itemId}), 'inventory_count', null, 0, 'E2E inventory count')->id)->update(['created_at' => now()->subDays(${daysAgo})]);`,
+    );
 }
 
 test.describe('Items CRUD', () => {
@@ -92,6 +111,40 @@ test.describe('Items CRUD', () => {
         await searchInput.fill('zzznonexistent999');
         await page.waitForTimeout(1000);
         await expect(page.getByText(itemName).first()).not.toBeVisible();
+    });
+
+    test('can filter items and inventory by inventory freshness', async ({
+        authenticatedPage: page,
+    }) => {
+        const stamp = Date.now();
+        const neverName = `Freshness Never ${stamp}`;
+        const oldName = `Freshness Old ${stamp}`;
+        const recentName = `Freshness Recent ${stamp}`;
+        const oldId = await createItem(page, locationId, oldName, 10);
+        const recentId = await createItem(page, locationId, recentName, 10);
+        await createItem(page, locationId, neverName, 10);
+
+        createInventoryCountHistory(oldId, 31);
+        createInventoryCountHistory(recentId, 5);
+
+        await page.goto(`/locations/${locationId}/items`);
+        await page.getByRole('button', { name: /^filters$/i }).click();
+        const itemsFreshness = page.getByLabel('Inventory Freshness');
+        await expect(itemsFreshness).toBeVisible();
+        await itemsFreshness.selectOption('30');
+        await page.waitForURL(/inventory_age=30/);
+        await expect(page.getByText(neverName).first()).toBeVisible();
+        await expect(page.getByText(oldName).first()).toBeVisible();
+        await expect(page.getByText(recentName).first()).not.toBeVisible();
+
+        await page.goto(`/locations/${locationId}/items/inventory?inventory_age=30`);
+        await page.getByRole('button', { name: /filters/i }).click();
+        const inventoryFreshness = page.getByLabel('Inventory Freshness');
+        await expect(inventoryFreshness).toBeVisible();
+        await expect(inventoryFreshness).toHaveValue('30');
+        await expect(page.getByText(neverName).first()).toBeVisible();
+        await expect(page.getByText(oldName).first()).toBeVisible();
+        await expect(page.getByText(recentName).first()).not.toBeVisible();
     });
 
     // ── 3. Create a new item ─────────────────────────────────────────────
