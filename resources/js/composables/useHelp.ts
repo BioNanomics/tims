@@ -130,16 +130,6 @@ const helpContentMap: Record<string, HelpContent> = {
                     'TIMS adds checked-out quantities to the counted quantity and records an Inventory Count transaction for each saved item',
                 ],
             },
-            {
-                title: 'Inventory Freshness',
-                content: 'Use Inventory Freshness filters to find items that need a recent physical count:',
-                items: [
-                    'Filter for items not inventoried in longer than 30 days, 90 days, 6 months, or 1 year',
-                    'Items that have never had an Inventory Count are included in every freshness filter',
-                    'The filter is available on both the Items page and the Perform Inventory page',
-                    'Combine freshness with other filters to count a specific category, vendor, or storage area',
-                ],
-            },
         ],
         relatedLinks: [
             { label: 'Dashboard', routeName: 'dashboard', description: 'Return to dashboard' },
