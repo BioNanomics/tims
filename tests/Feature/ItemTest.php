@@ -1047,6 +1047,61 @@ class ItemTest extends TestCase
         );
     }
 
+    public function test_items_index_does_not_hide_item_when_approved_transfer_would_double_count_availability(): void
+    {
+        $user = User::factory()->create();
+        $sourceLocation = Location::factory()->create();
+        $destLocation = Location::factory()->create();
+        $sourceLocation->addUser($user, 'admin');
+        $destLocation->addUser($user, 'admin');
+
+        $item = $sourceLocation->items()->create([
+            'name' => 'Item with Mixed Transfers',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $pendingTransfer = Transfer::create([
+            'source_location_id' => $sourceLocation->id,
+            'destination_location_id' => $destLocation->id,
+            'requested_by_user_id' => $user->id,
+            'quantity_requested' => 5,
+            'status' => 'pending',
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $pendingTransfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 5,
+            'transfer_type' => 'permanent',
+        ]);
+
+        $approvedTransfer = Transfer::create([
+            'source_location_id' => $sourceLocation->id,
+            'destination_location_id' => $destLocation->id,
+            'requested_by_user_id' => $user->id,
+            'quantity_requested' => 5,
+            'status' => 'approved',
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $approvedTransfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 5,
+            'transfer_type' => 'permanent',
+        ]);
+
+        $response = $this->actingAs($user)->get(route('locations.items.index', $sourceLocation));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->has('items.data', 1)
+            ->where('items.data.0.name', 'Item with Mixed Transfers')
+            ->where('items.data.0.available_quantity', 5)
+            ->where('filteredCount', 1)
+        );
+    }
+
     public function test_low_available_stock_filter_with_completed_transfer(): void
     {
         $user = User::factory()->create();
