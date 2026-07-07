@@ -8,6 +8,7 @@ import InputLabel from '@/Components/InputLabel.vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputError from '@/Components/InputError.vue';
 import PullToRefresh from '@/Components/PullToRefresh.vue';
+import LocationUsersTabNav from '@/Components/Locations/Users/LocationUsersTabNav.vue';
 import { ref, computed } from 'vue';
 import QrcodeVue from 'qrcode.vue';
 import { formatDateTime } from '@/Utils/dateUtils';
@@ -301,80 +302,13 @@ const handleRefresh = () => {
                     </SecondaryButton>
                 </div>
 
-                <!-- Tabs -->
-                <!-- Mobile Dropdown (visible only on mobile) -->
-                <div class="md:hidden mb-6 px-4">
-                    <label for="tab-select" class="sr-only">Select a tab</label>
-                    <select
-                        id="tab-select"
-                        v-model="activeTab"
-                        class="block w-full rounded-md border-gray-300 py-3 pl-3 pr-10 text-base focus:border-indigo-500 focus:outline-none focus:ring-indigo-500 min-h-[44px]"
-                    >
-                        <option value="members">Members ({{ users.length }})</option>
-                        <option v-if="can.inviteMembers" value="pending-joins">
-                            Pending Joins ({{ pendingInvitations.length + pendingJoinRequests.length }})
-                        </option>
-                        <option v-if="can.manageJoinLinks" value="join-links">
-                            Join Links ({{ joinLinks.length }})
-                        </option>
-                        <option v-if="can.viewMemberAuditLog" value="audit-log">
-                            Audit Log
-                        </option>
-                    </select>
-                </div>
-
-                <!-- Desktop Tabs (hidden on mobile) -->
-                <div class="hidden md:block mb-6 border-b border-gray-200">
-                    <nav class="-mb-px flex space-x-8">
-                        <button
-                            @click="activeTab = 'members'"
-                            :class="[
-                                activeTab === 'members'
-                                    ? 'border-indigo-500 text-indigo-600'
-                                    : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700',
-                                'whitespace-nowrap border-b-2 py-4 px-1 text-sm font-medium'
-                            ]"
-                        >
-                            Members ({{ users.length }})
-                        </button>
-                        <button
-                            v-if="can.inviteMembers"
-                            @click="activeTab = 'pending-joins'"
-                            :class="[
-                                activeTab === 'pending-joins'
-                                    ? 'border-indigo-500 text-indigo-600'
-                                    : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700',
-                                'whitespace-nowrap border-b-2 py-4 px-1 text-sm font-medium'
-                            ]"
-                        >
-                            Pending Joins ({{ pendingInvitations.length + pendingJoinRequests.length }})
-                        </button>
-                        <button
-                            v-if="can.manageJoinLinks"
-                            @click="activeTab = 'join-links'"
-                            :class="[
-                                activeTab === 'join-links'
-                                    ? 'border-indigo-500 text-indigo-600'
-                                    : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700',
-                                'whitespace-nowrap border-b-2 py-4 px-1 text-sm font-medium'
-                            ]"
-                        >
-                            Join Links ({{ joinLinks.length }})
-                        </button>
-                        <button
-                            v-if="can.viewMemberAuditLog"
-                            @click="activeTab = 'audit-log'"
-                            :class="[
-                                activeTab === 'audit-log'
-                                    ? 'border-indigo-500 text-indigo-600'
-                                    : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700',
-                                'whitespace-nowrap border-b-2 py-4 px-1 text-sm font-medium'
-                            ]"
-                        >
-                            Audit Log
-                        </button>
-                    </nav>
-                </div>
+                <LocationUsersTabNav
+                    v-model:active-tab="activeTab"
+                    :users-length="users.length"
+                    :pending-joins-count="pendingInvitations.length + pendingJoinRequests.length"
+                    :join-links-length="joinLinks.length"
+                    :can="can"
+                />
 
                 <!-- Members Tab -->
                 <div v-if="activeTab === 'members'" class="space-y-6">
