@@ -35,6 +35,7 @@ interface Transfer {
     awaiting_price_override_approval?: boolean;
     price_overridden?: boolean;
     price_override_approved?: boolean | null;
+    action_required?: boolean;
 }
 
 interface PaginationLink {
@@ -108,6 +109,7 @@ const props = defineProps<{
     partnerLocations: Location[];
     availableStatuses: string[];
     availableDirections: string[];
+    canManageInventory: boolean;
 }>();
 
 function formatDateDisplay(dateString: string): string {
@@ -131,19 +133,34 @@ const handleRefresh = () => {
 // Filter state
 const showFilters = ref(false);
 const directionFilter = ref(props.filters?.direction || 'all');
-const statusFilter = ref(props.filters?.status || 'all');
+
+function initialStatusFilter(): string {
+    const actionRequired =
+        props.filters?.action_required === true ||
+        props.filters?.action_required === 1 ||
+        props.filters?.action_required === '1';
+    if (props.canManageInventory && actionRequired) {
+        return '__action_required__';
+    }
+    return props.filters?.status || 'all';
+}
+const statusFilter = ref(initialStatusFilter());
+
 const partnerLocationFilter = ref(props.filters?.partner_location || 'all');
 
 // Check if any filters are available
 const hasAvailableFilters = computed(() => {
-    return props.availableDirections.length > 0 ||
+    return props.canManageInventory ||
+           props.availableDirections.length > 0 ||
            props.availableStatuses.length > 0 ||
            props.partnerLocations.length > 0;
 });
 
 // Check if any filters are active
 const hasActiveFilters = computed(() => {
-    return directionFilter.value !== 'all' || statusFilter.value !== 'all' || partnerLocationFilter.value !== 'all';
+    return directionFilter.value !== 'all' ||
+           statusFilter.value !== 'all' ||
+           partnerLocationFilter.value !== 'all';
 });
 
 // Apply filters
@@ -153,7 +170,9 @@ const applyFilters = () => {
     if (directionFilter.value !== 'all') {
         params.direction = directionFilter.value;
     }
-    if (statusFilter.value !== 'all') {
+    if (statusFilter.value === '__action_required__') {
+        params.action_required = '1';
+    } else if (statusFilter.value !== 'all') {
         params.status = statusFilter.value;
     }
     if (partnerLocationFilter.value !== 'all') {
@@ -241,7 +260,7 @@ const goToPage = (url: string | null) => {
 
                     <!-- Filter Panel -->
                     <div v-if="showFilters" class="mt-4 bg-white rounded-lg shadow-sm border border-gray-200 p-4">
-                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                             <!-- Direction Filter -->
                             <div v-if="availableDirections.length > 0">
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Direction</label>
@@ -255,14 +274,15 @@ const goToPage = (url: string | null) => {
                                 </select>
                             </div>
 
-                            <!-- Status Filter -->
-                            <div v-if="availableStatuses.length > 0">
+                            <!-- Status Filter (includes Action required for inventory managers) -->
+                            <div v-if="availableStatuses.length > 0 || canManageInventory">
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Status</label>
                                 <select
                                     v-model="statusFilter"
                                     class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
                                 >
                                     <option value="all">All Statuses</option>
+                                    <option v-if="canManageInventory" value="__action_required__">Action required</option>
                                     <option v-if="availableStatuses.includes('pending')" value="pending">Pending</option>
                                     <option v-if="availableStatuses.includes('approved')" value="approved">Approved</option>
                                     <option v-if="availableStatuses.includes('completed')" value="completed">Completed</option>
@@ -360,9 +380,17 @@ const goToPage = (url: string | null) => {
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap">
                                             <div class="flex flex-col gap-1">
-                                                <span :class="['inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium capitalize', getTransferStatusBadgeClass(transfer.status)]">
-                                                    {{ transfer.status }}
-                                                </span>
+                                                <div class="flex flex-row flex-wrap items-center gap-1">
+                                                    <span :class="['inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium capitalize', getTransferStatusBadgeClass(transfer.status)]">
+                                                        {{ transfer.status }}
+                                                    </span>
+                                                    <span
+                                                        v-if="transfer.action_required"
+                                                        class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium bg-emerald-100 text-emerald-800"
+                                                    >
+                                                        Action required
+                                                    </span>
+                                                </div>
                                                 <span v-if="transfer.awaiting_price_override_approval" class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-amber-100 text-amber-800">
                                                     <svg class="h-3 w-3 mr-1 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -396,9 +424,17 @@ const goToPage = (url: string | null) => {
                                         </p>
                                     </div>
                                     <div class="flex flex-col items-end gap-1 ml-2 flex-shrink-0">
-                                        <span :class="['inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium capitalize', getTransferStatusBadgeClass(transfer.status)]">
-                                            {{ transfer.status }}
-                                        </span>
+                                        <div class="flex flex-row flex-wrap justify-end gap-1">
+                                            <span :class="['inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium capitalize', getTransferStatusBadgeClass(transfer.status)]">
+                                                {{ transfer.status }}
+                                            </span>
+                                            <span
+                                                v-if="transfer.action_required"
+                                                class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium bg-emerald-100 text-emerald-800"
+                                            >
+                                                Action required
+                                            </span>
+                                        </div>
                                         <span v-if="transfer.awaiting_price_override_approval" class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-amber-100 text-amber-800">
                                             <svg class="h-3 w-3 mr-1 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />

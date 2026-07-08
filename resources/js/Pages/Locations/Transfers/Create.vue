@@ -8,92 +8,29 @@ import TextInput from '@/Components/TextInput.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
 import SearchableSelect from '@/Components/SearchableSelect.vue';
-import type { SearchableOption } from '@/Components/SearchableSelect.vue';
 import Modal from '@/Components/Modal.vue';
 import { ref, watch, computed, onMounted, nextTick } from 'vue';
-import type { PageProps } from '@/types';
+import type {
+    EligibleLocation,
+    Location,
+    PageProps,
+    TransferCreateItem,
+    TransferDraftData,
+    TransferSelectedLine,
+    TrustedLocation,
+} from '@/types';
 import { formatCurrency } from '@/Utils/currencyUtils';
-
-interface Location {
-    id: number;
-    name: string;
-}
-
-interface TrustedLocation {
-    id: number;
-    name: string;
-    charge_setting: 'always' | 'ask' | 'never'; // How this location charges when they send items
-    current_location_charge_setting: 'always' | 'ask' | 'never'; // How current location charges when sending to this location
-}
-
-interface VendorPivot {
-    item_id: number;
-    vendor_id: number;
-    item_number: string | null;
-    vendor_sku: string | null;
-    product_link: string | null;
-    preference: string | null;
-}
-
-interface Vendor {
-    id: number;
-    name: string;
-    pivot: VendorPivot;
-}
-
-interface Item {
-    id: number;
-    name: string;
-    sku: string | null;
-    quantity_on_hand: number;
-    available_quantity?: number;
-    checked_out_quantity?: number;
-    price?: number | null;
-    notes?: string | null;
-    consumable?: boolean;
-    vendors?: Vendor[];
-    vendor_item_numbers?: string[];
-}
-
-interface SelectedItem {
-    item_id: number;
-    quantity: number;
-    item: Item;
-    transfer_type: 'permanent' | 'loan';
-    expected_return_at: string;
-}
-
-interface DraftData {
-    timestamp: number;
-    selected_location_id: number | null;
-    direction: 'incoming' | 'outgoing';
-    use_pairing_code: boolean;
-    other_location_id: number | null;
-    selectedItems: {
-        item_id: number;
-        quantity: number;
-        transfer_type: 'permanent' | 'loan';
-        expected_return_at: string;
-    }[];
-    notes: string;
-    charge_applied: boolean;
-    // Pending item state (item selected but not yet added)
-    pending_item: {
-        item_id: number | string | null;
-        quantity: number;
-        transfer_type: 'permanent' | 'loan';
-        expected_return_at: string;
-    } | null;
-}
-
-interface EligibleLocation {
-    id: number;
-    name: string;
-}
+import { useSearchableTransferItems } from '@/composables/useTransferItems';
+import {
+    buildTransferDraftPayload,
+    useTransferDraftStorage,
+    validateTransferDraftLines,
+} from '@/composables/useTransferDraft';
+import { useTransferPricing } from '@/composables/useTransferPricing';
 
 const props = defineProps<{
     location: Location;
-    items: Item[];
+    items: TransferCreateItem[];
     // Note: This is named differently from the shared 'trustedLocations' prop (for navigation browsing)
     // to avoid prop collision. This contains ALL trusted partners for transfer purposes.
     trustedPartnersForTransfer: TrustedLocation[];
@@ -118,13 +55,15 @@ const isRestoringDraft = ref(false); // Indicates restoration is in progress (pr
 const showDraftNotification = ref(false);
 const draftSaveTimestamp = ref<number | null>(null);
 const showDraftSaveIndicator = ref(false);
-const pendingDraftRestore = ref<DraftData | null>(null); // Track draft waiting for items to load
+const pendingDraftRestore = ref<TransferDraftData | null>(null); // Track draft waiting for items to load
 
 // Compute draft storage key
 const draftStorageKey = computed(() => {
     if (!userId.value) return null;
     return `transfer_draft_${props.location.id}_${userId.value}`;
 });
+
+const draftPersist = useTransferDraftStorage(draftStorageKey);
 
 // Determine if we should pre-select the location based on navigation context
 // Don't pre-select if coming from cross-location context (trusted inventory browsing)
@@ -136,7 +75,7 @@ const shouldPreSelectLocation = !props.preselectedDirection || props.preselected
 // For outgoing transfers with pre-selected location, use props.items from current location
 // For cross-location context without pre-selection, start with empty array
 const initialDirection = props.preselectedDirection ?? (props.preselectedItemId ? 'outgoing' : 'incoming');
-const availableItems = ref<Item[]>(
+const availableItems = ref<TransferCreateItem[]>(
     shouldPreSelectLocation && initialDirection === 'outgoing' ? props.items : []
 );
 const loadingItems = ref(false);
@@ -151,39 +90,10 @@ const trustedPartnersForTransfer = ref<TrustedLocation[]>(
         : (shouldPreSelectLocation ? props.trustedPartnersForTransfer : [])
 );
 
-// Convert items to SearchableOption format with all vendor item numbers
-const searchableItems = computed<SearchableOption[]>(() => {
-    return availableItems.value
-        // Filter out items with 0 available quantity
-        .filter(item => {
-            const availableQty = item.available_quantity ?? item.quantity_on_hand;
-            return availableQty > 0;
-        })
-        .map(item => {
-            // Collect all vendor item numbers and SKUs from the pivot table for this item
-            const vendorItemNumbers: string[] = [];
-            item.vendors?.forEach(v => {
-                if (v.pivot?.item_number) vendorItemNumbers.push(v.pivot.item_number);
-                if (v.pivot?.vendor_sku) vendorItemNumbers.push(v.pivot.vendor_sku);
-            });
-
-            return {
-                id: item.id,
-                name: item.name,
-                sku: item.sku,
-                vendor_item_numbers: vendorItemNumbers, // Array of all vendor item numbers and SKUs
-                quantity_on_hand: item.quantity_on_hand,
-                available_quantity: item.available_quantity,
-                price: item.price,
-                notes: item.notes,
-                consumable: item.consumable,
-                vendors: item.vendors
-            };
-        });
-});
+const searchableItems = useSearchableTransferItems(availableItems);
 
 // Multi-item selection support
-const selectedItems = ref<SelectedItem[]>([]);
+const selectedItems = ref<TransferSelectedLine[]>([]);
 const currentItemId = ref<number | string | null>(props.preselectedItemId ?? null);
 const currentQuantity = ref<number>(1);
 const currentTransferType = ref<'permanent' | 'loan'>('permanent');
@@ -193,7 +103,7 @@ const currentExpectedReturnAt = ref<string>('');
 const hasAppliedCartItems = ref(false);
 
 // Parse cart items from session/query parameter
-const parseCartItems = (): SelectedItem[] => {
+const parseCartItems = (): TransferSelectedLine[] => {
     if (!props.preselectedCartItems || hasAppliedCartItems.value) return [];
 
     try {
@@ -207,7 +117,7 @@ const parseCartItems = (): SelectedItem[] => {
         }
 
         const cartData = JSON.parse(cartDataString);
-        const parsedItems: SelectedItem[] = [];
+        const parsedItems: TransferSelectedLine[] = [];
 
         for (const cartItem of cartData) {
             const item = availableItems.value.find(i => i.id === cartItem.item_id);
@@ -283,54 +193,10 @@ const hasItemsToTransfer = computed(() => {
     return selectedItems.value.length > 0 || hasValidPendingItem.value;
 });
 
-// Charge preference modal
-const showChargeModal = ref(false);
-
-// Price confirmation modal state
-const showPriceConfirmModal = ref(false);
-const priceOverrideEnabled = ref(false);
-const priceOverrideValue = ref('');
-
 // Validation modal state
 const showValidationModal = ref(false);
 const validationRemovedItems = ref<string[]>([]);
 const validationAdjustedItems = ref<string[]>([]);
-
-const selectedTrustedLocation = computed(() => {
-    if (!form.other_location_id) return null;
-    // Use optional chaining to prevent errors if trustedPartnersForTransfer is undefined during loading
-    return trustedPartnersForTransfer.value?.find(loc => loc.id === Number(form.other_location_id)) ?? null;
-});
-
-// Get the sender's charge setting based on transfer direction
-// The sender always controls whether to charge, regardless of who initiated
-const senderChargeSetting = computed(() => {
-    if (form.use_pairing_code) return null;
-
-    if (form.direction === 'outgoing') {
-        // Current location is sending, use current location's charge setting for this specific destination
-        return selectedTrustedLocation.value?.current_location_charge_setting ?? null;
-    } else {
-        // Other location is sending, use their charge setting
-        return selectedTrustedLocation.value?.charge_setting ?? null;
-    }
-});
-
-const shouldPromptForCharge = computed(() => {
-    // Only prompt when current location is the sender (outgoing transfers)
-    // For incoming requests, the sender will be prompted when they process the transfer
-    return !form.use_pairing_code &&
-           form.direction === 'outgoing' &&
-           senderChargeSetting.value === 'ask';
-});
-
-// Check if price confirmation should be shown (sender-initiated with 'always' charge setting)
-const shouldShowPriceConfirmation = computed(() => {
-    return !form.use_pairing_code &&
-           form.direction === 'outgoing' &&
-           senderChargeSetting.value === 'always' &&
-           selectedItemsTotal.value > 0;
-});
 
 // Add item to the selection
 const addItem = () => {
@@ -412,14 +278,6 @@ const selectedItemsTotal = computed(() => {
     return total;
 });
 
-// Check if we should show the running total
-const shouldShowRunningTotal = computed(() => {
-    return !form.use_pairing_code &&
-           senderChargeSetting.value &&
-           (selectedItems.value.length > 0 || hasValidPendingItem.value) &&
-           selectedItemsTotal.value > 0;
-});
-
 // Selected location for multi-location users
 // Conditionally pre-select based on navigation context (determined earlier)
 const selectedLocationId = ref<number | null>(shouldPreSelectLocation ? props.location.id : null);
@@ -455,6 +313,19 @@ const form = useForm({
     price_confirmed: false,
 });
 
+const {
+    showChargeModal,
+    showPriceConfirmModal,
+    priceOverrideEnabled,
+    priceOverrideValue,
+    selectedTrustedLocation,
+    senderChargeSetting,
+    shouldPromptForCharge,
+    shouldShowPriceConfirmation,
+    shouldShowRunningTotal,
+    resetPriceConfirmUi,
+} = useTransferPricing(form, trustedPartnersForTransfer, selectedItemsTotal, hasValidPendingItem, selectedItems);
+
 // ============================================================================
 // Draft/Auto-Save Helper Functions
 // ============================================================================
@@ -465,68 +336,30 @@ const form = useForm({
 const saveDraft = () => {
     if (!draftStorageKey.value) return;
 
-    const draftData: DraftData = {
-        timestamp: Date.now(),
-        selected_location_id: selectedLocationId.value,
-        direction: form.direction,
-        use_pairing_code: form.use_pairing_code,
-        other_location_id: form.other_location_id ? Number(form.other_location_id) : null,
-        selectedItems: selectedItems.value.map(item => ({
-            item_id: item.item_id,
-            quantity: item.quantity,
-            transfer_type: item.transfer_type,
-            expected_return_at: item.expected_return_at,
-        })),
-        notes: form.notes,
-        charge_applied: form.charge_applied,
-        // Save pending item state (item selected but not yet added)
-        pending_item: currentItemId.value ? {
-            item_id: currentItemId.value,
-            quantity: currentQuantity.value,
-            transfer_type: currentTransferType.value,
-            expected_return_at: currentExpectedReturnAt.value,
-        } : null,
-    };
+    const draftData = buildTransferDraftPayload({
+        selectedLocationId,
+        form,
+        selectedItems,
+        currentItemId,
+        currentQuantity,
+        currentTransferType,
+        currentExpectedReturnAt,
+    });
 
-    try {
-        localStorage.setItem(draftStorageKey.value, JSON.stringify(draftData));
-        draftSaveTimestamp.value = Date.now();
+    draftPersist.save(draftData);
+    draftSaveTimestamp.value = Date.now();
 
-        // Show save indicator briefly
-        showDraftSaveIndicator.value = true;
-        setTimeout(() => {
-            showDraftSaveIndicator.value = false;
-        }, 2000);
-    } catch (error) {
-        console.error('Failed to save draft:', error);
-    }
+    showDraftSaveIndicator.value = true;
+    setTimeout(() => {
+        showDraftSaveIndicator.value = false;
+    }, 2000);
 };
 
 /**
  * Load draft from localStorage and validate items
  */
-const loadDraft = (): DraftData | null => {
-    if (!draftStorageKey.value) return null;
-
-    try {
-        const draftJson = localStorage.getItem(draftStorageKey.value);
-        if (!draftJson) return null;
-
-        const draft: DraftData = JSON.parse(draftJson);
-
-        // Check if draft is expired (older than 24 hours)
-        const age = Date.now() - draft.timestamp;
-        const maxAge = 24 * 60 * 60 * 1000; // 24 hours in milliseconds
-        if (age > maxAge) {
-            clearDraft();
-            return null;
-        }
-
-        return draft;
-    } catch (error) {
-        console.error('Failed to load draft:', error);
-        return null;
-    }
+const loadDraft = (): TransferDraftData | null => {
+    return draftPersist.load();
 };
 
 /**
@@ -536,8 +369,7 @@ const clearDraft = () => {
     if (!draftStorageKey.value) return;
 
     try {
-        // Remove draft from localStorage
-        localStorage.removeItem(draftStorageKey.value);
+        draftPersist.clear();
 
         // Reset UI state flags
         showDraftNotification.value = false;
@@ -570,56 +402,15 @@ const clearDraft = () => {
  * Validate draft items against current available items
  * Returns validated items and lists of removed/adjusted items
  */
-const validateDraftItems = (draftItems: DraftData['selectedItems']): {
-    validatedItems: SelectedItem[];
-    removedItems: string[];
-    adjustedItems: string[];
-} => {
-    const validatedItems: SelectedItem[] = [];
-    const removedItems: string[] = [];
-    const adjustedItems: string[] = [];
-
-    for (const draftItem of draftItems) {
-        const item = availableItems.value.find(i => i.id === draftItem.item_id);
-
-        if (!item) {
-            // Item no longer exists
-            removedItems.push(`Item ID ${draftItem.item_id}`);
-            continue;
-        }
-
-        const availableQty = item.available_quantity ?? item.quantity_on_hand;
-
-        if (availableQty <= 0) {
-            // Item no longer available
-            removedItems.push(item.name);
-            continue;
-        }
-
-        let finalQuantity = draftItem.quantity;
-        if (draftItem.quantity > availableQty) {
-            // Quantity exceeds available stock - adjust it
-            finalQuantity = availableQty;
-            adjustedItems.push(`${item.name}: reduced from ${draftItem.quantity} to ${availableQty}`);
-        }
-
-        validatedItems.push({
-            item_id: item.id,
-            quantity: finalQuantity,
-            item: item,
-            transfer_type: draftItem.transfer_type,
-            expected_return_at: draftItem.expected_return_at,
-        });
-    }
-
-    return { validatedItems, removedItems, adjustedItems };
+const validateDraftItems = (draftItems: TransferDraftData['selectedItems']) => {
+    return validateTransferDraftLines(draftItems, availableItems.value);
 };
 
 /**
  * Restore draft to form state (Phase 1: Restore form metadata only)
  * Items will be restored in Phase 2 after availableItems updates
  */
-const restoreDraft = (draft: DraftData) => {
+const restoreDraft = (draft: TransferDraftData) => {
     // Set flag to prevent auto-save during restoration
     isRestoringDraft.value = true;
 
@@ -650,7 +441,7 @@ const restoreDraft = (draft: DraftData) => {
 /**
  * Complete draft restoration (Phase 2: Restore selected items after items are loaded)
  */
-const completeDraftRestore = (draft: DraftData) => {
+const completeDraftRestore = (draft: TransferDraftData) => {
     // Validate and restore selected items
     const { validatedItems, removedItems, adjustedItems } = validateDraftItems(draft.selectedItems);
     selectedItems.value = validatedItems;
@@ -684,17 +475,7 @@ const shouldRestoreDraft = (): boolean => {
            !props.preselectedOtherLocationId;
 };
 
-/**
- * Check if a draft exists in localStorage
- */
-const hasDraft = computed(() => {
-    if (!draftStorageKey.value) return false;
-    try {
-        return localStorage.getItem(draftStorageKey.value) !== null;
-    } catch {
-        return false;
-    }
-});
+const { hasDraft } = draftPersist;
 
 // Check if there are any trusted partners for transfer
 // Either when a location is selected, or when we have a preselected source location
@@ -714,7 +495,7 @@ const hasAppliedPreselectedSourceItem = ref(false);
 
 // Store initial items for reuse when switching back to outgoing
 // Start with empty array if no location is pre-selected (cross-location context)
-const initialItems = ref<Item[]>(shouldPreSelectLocation ? props.items : []);
+const initialItems = ref<TransferCreateItem[]>(shouldPreSelectLocation ? props.items : []);
 
 // Track previous direction to detect direction changes
 const previousDirection = ref<string | null>(null);
@@ -775,7 +556,9 @@ watch([() => form.direction, () => form.other_location_id, () => form.use_pairin
                     props.preselectedOtherLocationId === Number(otherLocationId) &&
                     !hasAppliedPreselectedSourceItem.value) {
                     // Verify the item exists in the fetched items
-                    const preselectedItem = fetchedItems.find((item: Item) => item.id === props.preselectedSourceItemId);
+                    const preselectedItem = fetchedItems.find(
+                        (item: TransferCreateItem) => item.id === props.preselectedSourceItemId,
+                    );
                     if (preselectedItem) {
                         currentItemId.value = props.preselectedSourceItemId;
                         hasAppliedPreselectedSourceItem.value = true;
@@ -1279,9 +1062,7 @@ const handlePriceConfirm = () => {
 
 const handlePriceConfirmCancel = () => {
     showPriceConfirmModal.value = false;
-    // Reset price confirmation state
-    priceOverrideEnabled.value = false;
-    priceOverrideValue.value = '';
+    resetPriceConfirmUi();
 };
 
 // Handle validation modal actions

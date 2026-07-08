@@ -11,6 +11,8 @@ import AutocompleteInput from '@/Components/AutocompleteInput.vue';
 import { ref, watch, computed, onMounted, nextTick } from 'vue';
 import { decimalToFraction } from '@/Utils/fractionUtils';
 import { formatCurrency } from '@/Utils/currencyUtils';
+import { buildItemsIndexFilterQuery } from '@/composables/itemsIndexFilterQuery';
+import { useItemsIndexApplyFilters } from '@/composables/useItemsIndexApplyFilters';
 
 interface ItemCategory {
     id: number;
@@ -163,81 +165,27 @@ const detectMobileDevice = () => {
 };
 const isMobileDevice = ref(detectMobileDevice());
 
-// Debounce timer
-let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+const buildFilterParams = () =>
+    buildItemsIndexFilterQuery({
+        searchQuery: searchQuery.value,
+        lowStockOnly: lowStockOnly.value,
+        lowAvailableStockOnly: lowAvailableStockOnly.value,
+        hideNoAvailable: hideNoAvailable.value,
+        inventoryAgeFilter: inventoryAgeFilter.value,
+        consumableFilter: consumableFilter.value,
+        selectedCategoryIds: selectedCategoryIds.value,
+        selectedVendorIds: selectedVendorIds.value,
+        selectedStorageLocationIds: selectedStorageLocationIds.value,
+        customFieldFilters: customFieldFilters.value,
+    });
 
-// Build filter params for the request
-const buildFilterParams = () => {
-    const params: Record<string, any> = {};
-
-    // Always include search parameter to ensure proper clearing
-    // Trim whitespace to avoid sending empty spaces as search terms
-    const trimmedSearch = searchQuery.value.trim();
-    if (trimmedSearch) {
-        params.search = trimmedSearch;
-    }
-
-    if (lowStockOnly.value) params.low_stock = true;
-    if (lowAvailableStockOnly.value) params.low_available_stock = true;
-    params.hide_no_available = hideNoAvailable.value;
-    if (inventoryAgeFilter.value) params.inventory_age = inventoryAgeFilter.value;
-    if (consumableFilter.value !== 'all') params.consumable = consumableFilter.value;
-    if (selectedCategoryIds.value.length > 0) params.category_ids = selectedCategoryIds.value;
-    if (selectedVendorIds.value.length > 0) params.vendor_ids = selectedVendorIds.value;
-    if (selectedStorageLocationIds.value.length > 0) params.storage_location_ids = selectedStorageLocationIds.value;
-
-    // Custom field filters
-    const activeCustomFields: CustomFieldFilters = {};
-    for (const [key, value] of Object.entries(customFieldFilters.value)) {
-        if (value !== '' && value !== null && value !== undefined) {
-            if (typeof value === 'object' && !Array.isArray(value)) {
-                const hasValue = Object.values(value).some(v =>
-                    v !== '' && v !== null && v !== undefined &&
-                    (!Array.isArray(v) || v.length > 0)
-                );
-                if (hasValue) activeCustomFields[key] = value;
-            } else {
-                activeCustomFields[key] = value;
-            }
-        }
-    }
-    if (Object.keys(activeCustomFields).length > 0) {
-        params.custom_fields = activeCustomFields;
-    }
-
-    return params;
-};
-
-// Apply filters with debouncing for text inputs
-const applyFilters = (immediate = false) => {
-    if (debounceTimer) clearTimeout(debounceTimer);
-
-    const doApply = () => {
-        // Check if search input is currently focused before making the request
-        const wasSearchFocused = document.activeElement === searchInputRef.value;
-
-        router.get(route('locations.items.index', props.location.id), buildFilterParams(), {
-            preserveScroll: true,
-            preserveState: true,
-            replace: true,
-            only: ['items', 'filters', 'filteredCount', 'categories', 'vendors', 'storageLocations', 'customFieldDefinitions'],
-            onFinish: () => {
-                // Restore focus to search input if it was focused before the request
-                if (wasSearchFocused) {
-                    nextTick(() => {
-                        searchInputRef.value?.focus();
-                    });
-                }
-            },
-        });
-    };
-
-    if (immediate) {
-        doApply();
-    } else {
-        debounceTimer = setTimeout(doApply, 500);
-    }
-};
+const { applyFilters } = useItemsIndexApplyFilters({
+    searchInputRef,
+    getRequest: () => ({
+        url: route('locations.items.index', props.location.id),
+        params: buildFilterParams(),
+    }),
+});
 
 // Watch search with debouncing
 watch(searchQuery, () => {
