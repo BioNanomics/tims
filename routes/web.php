@@ -306,6 +306,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('locations.items.export');
     Route::get('/locations/{location}/items/create', [ItemController::class, 'create'])
         ->name('locations.items.create');
+    Route::get('/locations/{location}/items/inventory', [ItemController::class, 'inventory'])
+        ->name('locations.items.inventory.index');
+    Route::post('/locations/{location}/items/inventory', [ItemController::class, 'storeInventory'])
+        ->name('locations.items.inventory.store');
     Route::get('/locations/{location}/items/clone-search', [ItemController::class, 'cloneSearch'])
         ->name('locations.items.clone-search');
     Route::post('/locations/{location}/items/duplicate-check', [ItemController::class, 'duplicateCheck'])

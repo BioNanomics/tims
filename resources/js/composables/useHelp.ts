@@ -93,6 +93,7 @@ const helpContentMap: Record<string, HelpContent> = {
                     'Edit item information and update quantities',
                     'Organize items using categories and storage locations',
                     'Import multiple items at once using CSV files',
+                    'Use Perform Inventory to reconcile counted quantities for multiple items',
                 ],
             },
             {
@@ -116,6 +117,17 @@ const helpContentMap: Record<string, HelpContent> = {
                     'Checkouts reduce available quantity but track who has the item and when it\'s due back',
                     'When items are checked back in, they automatically return to inventory',
                     'Use adjustments for consumables or permanent changes; use checkouts for durable items being borrowed',
+                ],
+            },
+            {
+                title: 'Performing Inventory Counts',
+                content: 'Inventory managers and admins can reconcile physical counts across many items:',
+                items: [
+                    'Click Perform Inventory from the Items page to enter counted quantities',
+                    'Use search, categories, vendors, storage locations, stock status, and custom field filters to focus the count',
+                    'Entered counts are preserved while paging or changing filters during the session',
+                    'Saving applies every populated count, including rows that are no longer visible',
+                    'TIMS adds checked-out quantities to the counted quantity and records an Inventory Count transaction for each saved item',
                 ],
             },
         ],
@@ -732,4 +744,3 @@ const fallbackContent: HelpContent = {
         },
     ],
 };
-

@@ -95,6 +95,7 @@ const props = defineProps<{
         low_stock?: boolean;
         low_available_stock?: boolean;
         hide_no_available?: boolean;
+        inventory_age?: string;
         custom_fields?: CustomFieldFilters;
     };
     canManageInventory: boolean;
@@ -107,11 +108,19 @@ const props = defineProps<{
     filteredCount: number;
 }>();
 
+const inventoryAgeOptions = [
+    { value: '30', label: 'Longer than 30 days' },
+    { value: '90', label: 'Longer than 90 days' },
+    { value: '180', label: 'Longer than 6 months' },
+    { value: '365', label: 'Longer than 1 year' },
+];
+
 // Initialize filter values from props
 const searchQuery = ref(props.filters.search || '');
 const lowStockOnly = ref(props.filters.low_stock || false);
 const lowAvailableStockOnly = ref(props.filters.low_available_stock || false);
 const hideNoAvailable = ref(props.filters.hide_no_available ?? true);
+const inventoryAgeFilter = ref(props.filters.inventory_age ?? '');
 const consumableFilter = ref(props.filters.consumable ?? 'all');
 const selectedCategoryIds = ref<number[]>(
     Array.isArray(props.filters.category_ids)
@@ -162,6 +171,7 @@ const buildFilterParams = () =>
         lowStockOnly: lowStockOnly.value,
         lowAvailableStockOnly: lowAvailableStockOnly.value,
         hideNoAvailable: hideNoAvailable.value,
+        inventoryAgeFilter: inventoryAgeFilter.value,
         consumableFilter: consumableFilter.value,
         selectedCategoryIds: selectedCategoryIds.value,
         selectedVendorIds: selectedVendorIds.value,
@@ -183,7 +193,7 @@ watch(searchQuery, () => {
 });
 
 // Watch filters - apply immediately
-watch([lowStockOnly, lowAvailableStockOnly, hideNoAvailable, consumableFilter, selectedCategoryIds, selectedVendorIds, selectedStorageLocationIds], () => {
+watch([lowStockOnly, lowAvailableStockOnly, hideNoAvailable, inventoryAgeFilter, consumableFilter, selectedCategoryIds, selectedVendorIds, selectedStorageLocationIds], () => {
     applyFilters(true);
 }, { deep: true });
 
@@ -230,6 +240,7 @@ const hasActiveFilters = computed(() => {
     return searchQuery.value ||
         lowStockOnly.value ||
         lowAvailableStockOnly.value ||
+        inventoryAgeFilter.value ||
         consumableFilter.value !== 'all' ||
         selectedCategoryIds.value.length > 0 ||
         selectedVendorIds.value.length > 0 ||
@@ -271,6 +282,7 @@ const clearAllFilters = () => {
     lowStockOnly.value = false;
     lowAvailableStockOnly.value = false;
     hideNoAvailable.value = true;
+    inventoryAgeFilter.value = '';
     consumableFilter.value = 'all';
     selectedCategoryIds.value = [];
     selectedVendorIds.value = [];
@@ -298,6 +310,9 @@ const removeFilter = (type: string, value?: any) => {
             break;
         case 'hide_no_available':
             hideNoAvailable.value = false;
+            break;
+        case 'inventory_age':
+            inventoryAgeFilter.value = '';
             break;
         case 'consumable':
             consumableFilter.value = 'all';
@@ -331,6 +346,10 @@ const getCategoryName = getCategoryFullPath;
 const getVendorName = (id: number) => {
     const vendor = props.vendors.find(v => v.id === id);
     return vendor?.name || 'Unknown';
+};
+
+const getInventoryAgeLabel = (value: string): string => {
+    return inventoryAgeOptions.find(option => option.value === value)?.label || 'Inventory freshness';
 };
 
 // Toggle vendor selection
@@ -618,6 +637,14 @@ const navigateToCreate = (): void => {
                             Import
                         </SecondaryButton>
                     </Link>
+                    <Link :href="route('locations.items.inventory.index', location.id)">
+                        <SecondaryButton>
+                            <svg class="h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-6m4 6V7m4 10v-4M5 19h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                            </svg>
+                            Perform Inventory
+                        </SecondaryButton>
+                    </Link>
                     <PrimaryButton @click="navigateToCreate">Create Item</PrimaryButton>
                 </div>
             </div>
@@ -627,7 +654,10 @@ const navigateToCreate = (): void => {
             <div class="py-8">
                 <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
                 <!-- Mobile Action Buttons (visible only on mobile) -->
-                <div v-if="canManageInventory" class="md:hidden mb-4 px-4">
+                <div v-if="canManageInventory" class="md:hidden mb-4 px-4 space-y-2">
+                    <Link :href="route('locations.items.inventory.index', location.id)" class="block">
+                        <SecondaryButton class="w-full justify-center min-h-[44px]">Perform Inventory</SecondaryButton>
+                    </Link>
                     <PrimaryButton @click="navigateToCreate" class="w-full justify-center min-h-[44px]">Create Item</PrimaryButton>
                 </div>
 
@@ -761,6 +791,20 @@ const navigateToCreate = (): void => {
                                 />
                                 <span class="text-sm text-gray-700">Hide items with no available quantity</span>
                             </label>
+                        </div>
+
+                        <div>
+                            <label for="inventory_age_filter" class="block text-sm font-medium text-gray-700 mb-1">Inventory Freshness</label>
+                            <select
+                                id="inventory_age_filter"
+                                v-model="inventoryAgeFilter"
+                                class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                            >
+                                <option value="">Any</option>
+                                <option v-for="option in inventoryAgeOptions" :key="option.value" :value="option.value">
+                                    {{ option.label }}
+                                </option>
+                            </select>
                         </div>
 
                         <!-- Categories Filter -->
@@ -1053,6 +1097,11 @@ const navigateToCreate = (): void => {
                     <span v-if="hideNoAvailable" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-orange-100 text-orange-800">
                         Hiding items with no available quantity
                         <button @click="removeFilter('hide_no_available')" class="hover:text-orange-600">×</button>
+                    </span>
+
+                    <span v-if="inventoryAgeFilter" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-cyan-100 text-cyan-800">
+                        Inventory {{ getInventoryAgeLabel(inventoryAgeFilter).toLowerCase() }}
+                        <button @click="removeFilter('inventory_age')" class="hover:text-cyan-600">×</button>
                     </span>
 
                     <span v-if="consumableFilter !== 'all'" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
