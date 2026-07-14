@@ -3,11 +3,10 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import BackButton from '@/Components/BackButton.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
-import SecondaryButton from '@/Components/SecondaryButton.vue';
 import CategoryTreeSelect, { type CategoryWithHierarchy } from '@/Components/CategoryTreeSelect.vue';
 import AutocompleteInput from '@/Components/AutocompleteInput.vue';
 import PullToRefresh from '@/Components/PullToRefresh.vue';
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { decimalToFraction } from '@/Utils/fractionUtils';
 
 interface ItemCategory {
@@ -184,6 +183,18 @@ const draftCounts = computed(() => {
 
 const draftCountTotal = computed(() => Object.keys(draftCounts.value).length);
 const canSave = computed(() => draftCountTotal.value > 0 && !isSaving.value);
+const hasUnsavedCounts = computed(() => draftCountTotal.value > 0);
+const unsavedCountsMessage = 'You have entered inventory counts that have not been saved. Leave this page without saving?';
+
+const isInventoryPageUrl = (url: URL) => {
+    if (typeof window === 'undefined') return true;
+
+    return url.pathname === new URL(route('locations.items.inventory.index', props.location.id), window.location.origin).pathname;
+};
+
+const confirmDiscardUnsavedCounts = () => {
+    return !hasUnsavedCounts.value || window.confirm(unsavedCountsMessage);
+};
 
 const buildFilterParams = () => {
     const params: Record<string, any> = {};
@@ -258,6 +269,32 @@ onMounted(() => {
             searchInputRef.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
             searchInputRef.value?.focus();
         });
+    }
+});
+
+const removeBeforeVisitListener = router.on('before', (event) => {
+    if (isInventoryPageUrl(event.detail.visit.url) || confirmDiscardUnsavedCounts()) {
+        return;
+    }
+
+    event.preventDefault();
+});
+
+const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+    if (!hasUnsavedCounts.value) return;
+
+    event.preventDefault();
+    event.returnValue = '';
+};
+
+if (typeof window !== 'undefined') {
+    window.addEventListener('beforeunload', handleBeforeUnload);
+}
+
+onBeforeUnmount(() => {
+    removeBeforeVisitListener();
+    if (typeof window !== 'undefined') {
+        window.removeEventListener('beforeunload', handleBeforeUnload);
     }
 });
 
@@ -573,9 +610,6 @@ const saveInventory = () => {
                                 <span v-if="hasActiveFilters" class="bg-indigo-100 text-indigo-800 text-xs font-medium px-2 py-0.5 rounded-full">Active</span>
                             </button>
 
-                            <Link :href="route('locations.items.index', location.id)" class="inline-flex">
-                                <SecondaryButton>Items</SecondaryButton>
-                            </Link>
                         </div>
                     </div>
 
