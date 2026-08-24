@@ -346,6 +346,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/locations/{location}/shopping-list/import-bom', [ShoppingListController::class, 'importBom'])
         ->middleware(['throttle:10,1'])
         ->name('locations.shopping-list.import-bom');
+    Route::post('/locations/{location}/shopping-list/cart-link', [ShoppingListController::class, 'cartLink'])
+        ->middleware(['throttle:20,1'])
+        ->name('locations.shopping-list.cart-link');
     Route::patch('/locations/{location}/shopping-list/{shoppingListItem}', [ShoppingListController::class, 'update'])
         ->middleware(['throttle:60,1'])
         ->name('locations.shopping-list.update');

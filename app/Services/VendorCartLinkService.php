@@ -1,0 +1,421 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Location;
+use App\Models\Vendor;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+
+class VendorCartLinkService
+{
+    private const REQUEST_TIMEOUT = 5;
+
+    private const USER_AGENT = 'Mozilla/5.0 (compatible; TIMS/1.0)';
+
+    /**
+     * Build a "send to cart" link (Shopify) or set of links (BigCommerce) for every
+     * shopping list item a location has queued for a given vendor, detecting the
+     * vendor's storefront platform live.
+     *
+     * @return array{platform: string, cart_url: string|null, cart_lines: array<int, array{id: int, item_name: string, quantity: int, url: string}>, view_cart_url: string|null, missing_items: array<int, array{item_name: string, reason: string}>, resolved_count: int, resolved_item_ids: int[]}
+     */
+    public function buildForLocationVendor(Location $location, Vendor $vendor): array
+    {
+        $lines = $location->shoppingListItems()
+            ->where('vendor_id', $vendor->id)
+            ->with('item.vendors')
+            ->get()
+            ->map(function ($listItem) use ($vendor) {
+                $pivot = $listItem->item?->vendors->firstWhere('id', $vendor->id)?->pivot;
+
+                return [
+                    'list_item' => $listItem,
+                    'product_link' => $pivot?->product_link,
+                    'vendor_sku' => $pivot?->vendor_sku,
+                ];
+            })
+            ->all();
+
+        if (empty($lines)) {
+            return ['platform' => 'unsupported', 'cart_url' => null, 'cart_lines' => [], 'view_cart_url' => null, 'missing_items' => [], 'resolved_count' => 0, 'resolved_item_ids' => []];
+        }
+
+        $baseUrl = $this->resolveBaseUrl($vendor, $lines);
+
+        if (!$baseUrl) {
+            return $this->allMissing($lines, 'This vendor has no website on file, so items can\'t be added automatically.');
+        }
+
+        $platform = $this->detectPlatform($baseUrl);
+
+        if ($platform === 'shopify') {
+            return $this->buildShopifyCart($baseUrl, $lines);
+        }
+
+        if ($platform === 'bigcommerce') {
+            return $this->buildBigCommerceCart($baseUrl, $lines);
+        }
+
+        return $this->allMissing($lines, "{$vendor->name}'s website isn't a supported storefront (Shopify or BigCommerce), so items can't be added automatically.");
+    }
+
+    /**
+     * @param array<int, array{list_item: mixed, product_link: string|null, vendor_sku: string|null}> $lines
+     */
+    private function resolveBaseUrl(Vendor $vendor, array $lines): ?string
+    {
+        $candidate = $vendor->website;
+
+        if (!$candidate) {
+            foreach ($lines as $line) {
+                if ($line['product_link']) {
+                    $candidate = $line['product_link'];
+                    break;
+                }
+            }
+        }
+
+        if (!$candidate) {
+            return null;
+        }
+
+        $parts = parse_url($candidate);
+        if (!isset($parts['host'])) {
+            return null;
+        }
+
+        $scheme = $parts['scheme'] ?? 'https';
+
+        return "{$scheme}://{$parts['host']}";
+    }
+
+    private function detectPlatform(string $baseUrl): string
+    {
+        try {
+            $response = Http::timeout(self::REQUEST_TIMEOUT)
+                ->withHeaders(['User-Agent' => self::USER_AGENT])
+                ->get("{$baseUrl}/products.json");
+
+            if ($response->successful() && is_array($response->json('products'))) {
+                return 'shopify';
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Vendor cart platform detection: Shopify probe failed', [
+                'base_url' => $baseUrl,
+                'error' => $e->getMessage(),
+            ]);
+        }
+
+        try {
+            $response = Http::timeout(self::REQUEST_TIMEOUT)
+                ->withHeaders(['User-Agent' => self::USER_AGENT])
+                ->get($baseUrl);
+
+            if ($response->successful() && preg_match('/var\s+BCData\s*=|cdn1[01]\.bigcommerce\.com/i', $response->body())) {
+                return 'bigcommerce';
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Vendor cart platform detection: BigCommerce probe failed', [
+                'base_url' => $baseUrl,
+                'error' => $e->getMessage(),
+            ]);
+        }
+
+        return 'unsupported';
+    }
+
+    /**
+     * @param array<int, array{list_item: mixed, product_link: string|null, vendor_sku: string|null}> $lines
+     */
+    private function buildShopifyCart(string $baseUrl, array $lines): array
+    {
+        // Every line with a product link gets a live fetch of its product.json — not
+        // just to resolve which variant to order, but because that same response is
+        // the only place we can see whether the variant is actually purchasable right
+        // now. Without checking `available`, an out-of-stock item still gets a cart
+        // link that silently bounces the user back to the product page.
+        $needsLookup = [];
+
+        foreach ($lines as $index => $line) {
+            if ($line['product_link']) {
+                $needsLookup[$index] = $line;
+            }
+        }
+
+        $responses = [];
+
+        if (!empty($needsLookup)) {
+            try {
+                $responses = Http::pool(function ($pool) use ($needsLookup) {
+                    foreach ($needsLookup as $index => $line) {
+                        $pool->as((string) $index)
+                            ->timeout(self::REQUEST_TIMEOUT)
+                            ->withHeaders(['User-Agent' => self::USER_AGENT])
+                            ->get($this->shopifyProductJsonUrl($line['product_link']));
+                    }
+                });
+            } catch (\Throwable $e) {
+                Log::warning('Vendor cart Shopify variant lookup pool failed', ['error' => $e->getMessage()]);
+            }
+        }
+
+        $cartParts = [];
+        $missing = [];
+        $resolvedItemIds = [];
+
+        foreach ($lines as $index => $line) {
+            $quantity = $line['list_item']->quantity;
+
+            if (!$line['product_link']) {
+                $missing[] = [
+                    'item_name' => $line['list_item']->item_name,
+                    'reason' => 'No product link on file for this vendor.',
+                ];
+                continue;
+            }
+
+            $variant = $this->findShopifyVariant(
+                $responses[(string) $index] ?? null,
+                $line['vendor_sku'],
+                $this->variantIdFromUrl($line['product_link'])
+            );
+
+            if (!$variant) {
+                $missing[] = [
+                    'item_name' => $line['list_item']->item_name,
+                    'reason' => "Couldn't determine which product option to order (no matching SKU on file).",
+                ];
+                continue;
+            }
+
+            if (($variant['available'] ?? true) === false) {
+                $missing[] = [
+                    'item_name' => $line['list_item']->item_name,
+                    'reason' => 'Currently out of stock at this vendor.',
+                ];
+                continue;
+            }
+
+            $cartParts[] = "{$variant['id']}:{$quantity}";
+            $resolvedItemIds[] = $line['list_item']->id;
+        }
+
+        return [
+            'platform' => 'shopify',
+            'cart_url' => $cartParts ? "{$baseUrl}/cart/" . implode(',', $cartParts) : null,
+            'cart_lines' => [],
+            'view_cart_url' => null,
+            'missing_items' => $missing,
+            'resolved_count' => count($cartParts),
+            'resolved_item_ids' => $resolvedItemIds,
+        ];
+    }
+
+    /**
+     * @param array<int, array{list_item: mixed, product_link: string|null, vendor_sku: string|null}> $lines
+     */
+    private function buildBigCommerceCart(string $baseUrl, array $lines): array
+    {
+        $cartLines = [];
+        $missing = [];
+        $needsStockCheck = [];
+
+        foreach ($lines as $index => $line) {
+            if (!$line['vendor_sku']) {
+                $missing[] = [
+                    'item_name' => $line['list_item']->item_name,
+                    'reason' => 'No SKU on file for this vendor.',
+                ];
+                continue;
+            }
+
+            if ($line['product_link']) {
+                // A product page is on file, so its embedded BCData can confirm whether
+                // this is actually purchasable before we hand out a cart link for it.
+                $needsStockCheck[$index] = $line;
+            } else {
+                // No product page to verify stock against — include it optimistically,
+                // same as before this check existed.
+                $cartLines[$index] = $this->buildBigCommerceCartLine($baseUrl, $line);
+            }
+        }
+
+        if (!empty($needsStockCheck)) {
+            try {
+                $responses = Http::pool(function ($pool) use ($needsStockCheck) {
+                    foreach ($needsStockCheck as $index => $line) {
+                        $pool->as((string) $index)
+                            ->timeout(self::REQUEST_TIMEOUT)
+                            ->withHeaders(['User-Agent' => self::USER_AGENT])
+                            ->get($line['product_link']);
+                    }
+                });
+            } catch (\Throwable $e) {
+                Log::warning('Vendor cart BigCommerce stock check pool failed', ['error' => $e->getMessage()]);
+                $responses = [];
+            }
+
+            foreach ($needsStockCheck as $index => $line) {
+                $inStock = $this->bigCommerceInStock($responses[(string) $index] ?? null);
+
+                if ($inStock === false) {
+                    $missing[] = [
+                        'item_name' => $line['list_item']->item_name,
+                        'reason' => 'Currently out of stock at this vendor.',
+                    ];
+                    continue;
+                }
+
+                // true, or unknown (fetch failed / field missing) — proceed optimistically
+                // when we can't positively confirm it's out of stock either way.
+                $cartLines[$index] = $this->buildBigCommerceCartLine($baseUrl, $line);
+            }
+        }
+
+        // Restore original shopping-list order rather than "no-check items first".
+        ksort($cartLines);
+        $cartLines = array_values($cartLines);
+
+        return [
+            'platform' => 'bigcommerce',
+            'cart_url' => null,
+            'cart_lines' => $cartLines,
+            'view_cart_url' => $cartLines ? "{$baseUrl}/cart.php" : null,
+            'missing_items' => $missing,
+            'resolved_count' => count($cartLines),
+            'resolved_item_ids' => array_column($cartLines, 'id'),
+        ];
+    }
+
+    /**
+     * @param array{list_item: mixed, product_link: string|null, vendor_sku: string|null} $line
+     * @return array{id: int, item_name: string, quantity: int, url: string}
+     */
+    private function buildBigCommerceCartLine(string $baseUrl, array $line): array
+    {
+        $quantity = $line['list_item']->quantity;
+
+        return [
+            'id' => $line['list_item']->id,
+            'item_name' => $line['list_item']->item_name,
+            'quantity' => $quantity,
+            'url' => "{$baseUrl}/cart.php?action=add&sku=" . urlencode($line['vendor_sku']) . "&qty={$quantity}",
+        ];
+    }
+
+    /**
+     * Read the `instock` flag out of a BigCommerce product page's embedded BCData —
+     * the same object ProductScraperService::scrapeBigCommerce() parses for a
+     * different feature. Returns null (unknown) rather than false whenever the
+     * signal isn't available, so a fetch failure or unfamiliar theme never
+     * excludes an item we simply couldn't verify.
+     */
+    private function bigCommerceInStock(mixed $response): ?bool
+    {
+        if (!$response instanceof Response || !$response->successful()) {
+            return null;
+        }
+
+        if (!preg_match('/var\s+BCData\s*=\s*(\{.*?\});/s', $response->body(), $matches)) {
+            return null;
+        }
+
+        $bcData = json_decode($matches[1], true);
+        $attrs = $bcData['product_attributes'] ?? null;
+
+        if (!is_array($attrs) || !array_key_exists('instock', $attrs)) {
+            return null;
+        }
+
+        return (bool) $attrs['instock'];
+    }
+
+    /**
+     * The `.json` product endpoint doesn't reliably include each variant's
+     * `available` flag (it's absent entirely on some stores/theme configurations),
+     * so stock checking needs the `.js` endpoint instead — Shopify's own storefront
+     * AJAX API, which always carries it. Its response is also unwrapped (the
+     * product fields sit at the top level, not nested under a "product" key).
+     */
+    private function shopifyProductJsonUrl(string $productLink): string
+    {
+        return preg_replace('/\?.*$/', '', $productLink) . '.js';
+    }
+
+    private function variantIdFromUrl(string $url): ?int
+    {
+        $query = parse_url($url, PHP_URL_QUERY);
+        if (!$query) {
+            return null;
+        }
+
+        parse_str($query, $params);
+
+        return isset($params['variant']) ? (int) $params['variant'] : null;
+    }
+
+    /**
+     * Find the exact variant a line refers to within its fetched product.json, so
+     * the caller can check both its id and its live `available` (in-stock) status.
+     * A variant id already present in the stored product link is trusted first
+     * (whoever entered it presumably chose that specific option); a SKU on file is
+     * used to disambiguate otherwise; a single-variant product needs no
+     * disambiguation at all.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function findShopifyVariant(mixed $response, ?string $vendorSku, ?int $urlVariantId): ?array
+    {
+        if (!$response instanceof Response || !$response->successful()) {
+            return null;
+        }
+
+        $variants = $response->json('variants');
+        if (!is_array($variants) || empty($variants)) {
+            return null;
+        }
+
+        if ($urlVariantId) {
+            foreach ($variants as $variant) {
+                if (isset($variant['id']) && (int) $variant['id'] === $urlVariantId) {
+                    return $variant;
+                }
+            }
+        }
+
+        if ($vendorSku) {
+            foreach ($variants as $variant) {
+                if (isset($variant['sku']) && strcasecmp(trim((string) $variant['sku']), trim($vendorSku)) === 0) {
+                    return $variant;
+                }
+            }
+
+            // A SKU is on file but didn't match any scraped variant — don't guess.
+            return null;
+        }
+
+        // No SKU on file to disambiguate; only safe to auto-pick when there's exactly one variant.
+        return count($variants) === 1 ? $variants[0] : null;
+    }
+
+    /**
+     * @param array<int, array{list_item: mixed, product_link: string|null, vendor_sku: string|null}> $lines
+     */
+    private function allMissing(array $lines, string $reason): array
+    {
+        return [
+            'platform' => 'unsupported',
+            'cart_url' => null,
+            'cart_lines' => [],
+            'view_cart_url' => null,
+            'missing_items' => array_map(fn ($line) => [
+                'item_name' => $line['list_item']->item_name,
+                'reason' => $reason,
+            ], $lines),
+            'resolved_count' => 0,
+            'resolved_item_ids' => [],
+        ];
+    }
+}
