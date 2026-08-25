@@ -121,15 +121,24 @@ watch(selectedVendorFilter, (vendorId) => {
 
     cartLinkLoading.value = true;
 
+    // Requests can resolve out of order if the user switches vendors quickly —
+    // only apply a response while its vendor is still the one selected, so a
+    // slow, stale response can't overwrite a newer selection's result.
     axios.post(route('locations.shopping-list.cart-link', props.location.id), { vendor_id: vendorId })
         .then(({ data }) => {
-            cartLinkResult.value = data;
+            if (selectedVendorFilter.value === vendorId) {
+                cartLinkResult.value = data;
+            }
         })
         .catch(() => {
-            cartLinkResult.value = null;
+            if (selectedVendorFilter.value === vendorId) {
+                cartLinkResult.value = null;
+            }
         })
         .finally(() => {
-            cartLinkLoading.value = false;
+            if (selectedVendorFilter.value === vendorId) {
+                cartLinkLoading.value = false;
+            }
         });
 });
 

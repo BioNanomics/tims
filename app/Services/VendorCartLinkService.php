@@ -26,13 +26,17 @@ class VendorCartLinkService
         $lines = $location->shoppingListItems()
             ->where('vendor_id', $vendor->id)
             ->with('item.vendors')
+            ->latest()
             ->get()
             ->map(function ($listItem) use ($vendor) {
                 $pivot = $listItem->item?->vendors->firstWhere('id', $vendor->id)?->pivot;
+                $productLink = $pivot?->product_link;
 
                 return [
                     'list_item' => $listItem,
-                    'product_link' => $pivot?->product_link,
+                    // Stored, user-editable data fetched server-side — never dispatch a
+                    // request to a link pointed at internal infrastructure.
+                    'product_link' => $productLink && $this->isSafeUrl($productLink) ? $productLink : null,
                     'vendor_sku' => $pivot?->vendor_sku,
                 ];
             })
@@ -66,10 +70,11 @@ class VendorCartLinkService
      */
     private function resolveBaseUrl(Vendor $vendor, array $lines): ?string
     {
-        $candidate = $vendor->website;
+        $candidate = ($vendor->website && $this->isSafeUrl($vendor->website)) ? $vendor->website : null;
 
         if (!$candidate) {
             foreach ($lines as $line) {
+                // Already validated safe when $lines was built.
                 if ($line['product_link']) {
                     $candidate = $line['product_link'];
                     break;
@@ -89,6 +94,30 @@ class VendorCartLinkService
         $scheme = $parts['scheme'] ?? 'https';
 
         return "{$scheme}://{$parts['host']}";
+    }
+
+    /**
+     * Reject requests aimed at a literal private/loopback/link-local IP address
+     * (e.g. a cloud metadata endpoint). `vendor.website` and each item's
+     * `product_link` are stored, user-editable values this service fetches
+     * server-side, so a maliciously-set literal internal IP must never be
+     * dispatched. This does not defend against DNS rebinding (a normal-looking
+     * hostname resolving to a private IP at request time) — closing that fully
+     * would need request-time IP interception, a larger change than this guard.
+     */
+    private function isSafeUrl(string $url): bool
+    {
+        $host = parse_url($url, PHP_URL_HOST);
+        if (!$host) {
+            return false;
+        }
+
+        if (!filter_var($host, FILTER_VALIDATE_IP)) {
+            // A normal hostname, not a literal IP — let it through.
+            return true;
+        }
+
+        return filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
     }
 
     private function detectPlatform(string $baseUrl): string
@@ -153,7 +182,7 @@ class VendorCartLinkService
                         $pool->as((string) $index)
                             ->timeout(self::REQUEST_TIMEOUT)
                             ->withHeaders(['User-Agent' => self::USER_AGENT])
-                            ->get($this->shopifyProductJsonUrl($line['product_link']));
+                            ->get($this->shopifyProductAjaxUrl($line['product_link']));
                     }
                 });
             } catch (\Throwable $e) {
@@ -176,11 +205,24 @@ class VendorCartLinkService
                 continue;
             }
 
-            $variant = $this->findShopifyVariant(
-                $responses[(string) $index] ?? null,
-                $line['vendor_sku'],
-                $this->variantIdFromUrl($line['product_link'])
-            );
+            $response = $responses[(string) $index] ?? null;
+
+            if (!$response instanceof Response || !$response->successful()) {
+                // Distinct from "no matching SKU" below — this is a fetch failure, not
+                // a data problem, so the fix (if any) is different: retry, don't edit
+                // the SKU.
+                $missing[] = [
+                    'item_name' => $line['list_item']->item_name,
+                    'reason' => "Couldn't reach the vendor's site to verify this item right now.",
+                ];
+                continue;
+            }
+
+            $variants = $response->json('variants');
+
+            $variant = is_array($variants)
+                ? $this->findShopifyVariant($variants, $line['vendor_sku'], $this->variantIdFromUrl($line['product_link']))
+                : null;
 
             if (!$variant) {
                 $missing[] = [
@@ -339,7 +381,7 @@ class VendorCartLinkService
      * AJAX API, which always carries it. Its response is also unwrapped (the
      * product fields sit at the top level, not nested under a "product" key).
      */
-    private function shopifyProductJsonUrl(string $productLink): string
+    private function shopifyProductAjaxUrl(string $productLink): string
     {
         return preg_replace('/\?.*$/', '', $productLink) . '.js';
     }
@@ -357,23 +399,19 @@ class VendorCartLinkService
     }
 
     /**
-     * Find the exact variant a line refers to within its fetched product.json, so
+     * Find the exact variant a line refers to within its fetched product data, so
      * the caller can check both its id and its live `available` (in-stock) status.
      * A variant id already present in the stored product link is trusted first
      * (whoever entered it presumably chose that specific option); a SKU on file is
      * used to disambiguate otherwise; a single-variant product needs no
      * disambiguation at all.
      *
+     * @param array<int, array<string, mixed>> $variants
      * @return array<string, mixed>|null
      */
-    private function findShopifyVariant(mixed $response, ?string $vendorSku, ?int $urlVariantId): ?array
+    private function findShopifyVariant(array $variants, ?string $vendorSku, ?int $urlVariantId): ?array
     {
-        if (!$response instanceof Response || !$response->successful()) {
-            return null;
-        }
-
-        $variants = $response->json('variants');
-        if (!is_array($variants) || empty($variants)) {
+        if (empty($variants)) {
             return null;
         }
 

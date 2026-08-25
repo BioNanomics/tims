@@ -580,7 +580,7 @@ class ShoppingListCartLinkTest extends TestCase
         $response->assertJson(['platform' => 'shopify', 'cart_url' => null, 'resolved_count' => 0]);
     }
 
-    public function test_shopify_variant_lookup_failure_is_reported_missing(): void
+    public function test_shopify_fetch_failure_is_reported_missing_with_a_distinct_reason(): void
     {
         $location = Location::factory()->create();
         $user = $this->memberFor($location);
@@ -612,9 +612,12 @@ class ShoppingListCartLinkTest extends TestCase
 
         $response->assertOk();
         $response->assertJson(['platform' => 'shopify', 'cart_url' => null, 'resolved_count' => 0]);
+        // Distinct from the "no matching SKU" reason — this is a fetch failure, not
+        // a data problem, so the user's next step should be different (retry, not
+        // fix a SKU).
         $response->assertJsonPath(
             'missing_items.0.reason',
-            "Couldn't determine which product option to order (no matching SKU on file)."
+            "Couldn't reach the vendor's site to verify this item right now."
         );
     }
 
@@ -748,5 +751,73 @@ class ShoppingListCartLinkTest extends TestCase
             'resolved_count' => 0,
             'resolved_item_ids' => [],
         ]);
+    }
+
+    public function test_vendor_website_pointed_at_a_private_ip_is_rejected(): void
+    {
+        $location = Location::factory()->create();
+        $user = $this->memberFor($location);
+        // A literal cloud-metadata-style internal address, not a real hostname.
+        $vendor = Vendor::factory()->create(['website' => 'http://169.254.169.254/latest/meta-data/']);
+
+        $item = Item::factory()->create(['location_id' => $location->id]);
+        $item->vendors()->attach($vendor->id, ['vendor_sku' => 'ANY-SKU']);
+
+        ShoppingListItem::factory()->create([
+            'location_id' => $location->id,
+            'item_id' => $item->id,
+            'item_name' => $item->name,
+            'quantity' => 1,
+            'vendor_id' => $vendor->id,
+        ]);
+
+        Http::fake(); // any outbound request at all is a bug here — fail the test
+
+        $response = $this->actingAs($user)->postJson(
+            route('locations.shopping-list.cart-link', $location),
+            ['vendor_id' => $vendor->id]
+        );
+
+        $response->assertOk();
+        $response->assertJson(['platform' => 'unsupported', 'resolved_count' => 0]);
+        Http::assertNothingSent();
+    }
+
+    public function test_item_product_link_pointed_at_a_private_ip_is_ignored(): void
+    {
+        $location = Location::factory()->create();
+        $user = $this->memberFor($location);
+        $vendor = Vendor::factory()->create(['website' => 'https://widgets.example.com']);
+
+        $item = Item::factory()->create(['location_id' => $location->id]);
+        $item->vendors()->attach($vendor->id, [
+            'vendor_sku' => 'SKU-1',
+            // A literal internal address instead of a real product page.
+            'product_link' => 'http://127.0.0.1:9000/internal-admin',
+        ]);
+
+        ShoppingListItem::factory()->create([
+            'location_id' => $location->id,
+            'item_id' => $item->id,
+            'item_name' => $item->name,
+            'quantity' => 1,
+            'vendor_id' => $vendor->id,
+        ]);
+
+        Http::fake([
+            'widgets.example.com/products.json' => Http::response(['products' => []], 200),
+            // If the service ever requests the private link, fail loudly.
+            '127.0.0.1:9000/*' => Http::response('should never be requested', 500),
+        ]);
+
+        $response = $this->actingAs($user)->postJson(
+            route('locations.shopping-list.cart-link', $location),
+            ['vendor_id' => $vendor->id]
+        );
+
+        $response->assertOk();
+        $response->assertJson(['platform' => 'shopify', 'cart_url' => null, 'resolved_count' => 0]);
+        $response->assertJsonPath('missing_items.0.reason', 'No product link on file for this vendor.');
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '127.0.0.1'));
     }
 }
