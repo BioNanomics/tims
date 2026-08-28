@@ -29,7 +29,7 @@ class ShoppingListCartLinkTest extends TestCase
         $user = $this->memberFor($location);
         $vendor = Vendor::factory()->create(['website' => 'https://widgets.example.com']);
 
-        $item = Item::factory()->create(['location_id' => $location->id]);
+        $item = Item::factory()->create(['location_id' => $location->id, 'sku' => null]);
         $item->vendors()->attach($vendor->id, [
             'vendor_sku' => 'SKU-1',
             'product_link' => 'https://widgets.example.com/products/widget',
@@ -74,7 +74,7 @@ class ShoppingListCartLinkTest extends TestCase
         $user = $this->memberFor($location);
         $vendor = Vendor::factory()->create(['website' => 'https://widgets.example.com']);
 
-        $item = Item::factory()->create(['location_id' => $location->id]);
+        $item = Item::factory()->create(['location_id' => $location->id, 'sku' => null]);
         $item->vendors()->attach($vendor->id, [
             'vendor_sku' => 'SKU-1',
             'product_link' => 'https://widgets.example.com/products/widget',
@@ -118,7 +118,7 @@ class ShoppingListCartLinkTest extends TestCase
         $user = $this->memberFor($location);
         $vendor = Vendor::factory()->create(['website' => 'https://store.example.com']);
 
-        $item = Item::factory()->create(['location_id' => $location->id]);
+        $item = Item::factory()->create(['location_id' => $location->id, 'sku' => null]);
         $item->vendors()->attach($vendor->id, [
             'vendor_sku' => 'BC-SKU-1',
             'product_link' => 'https://store.example.com/widget/',
@@ -162,7 +162,7 @@ class ShoppingListCartLinkTest extends TestCase
         $user = $this->memberFor($location);
         $vendor = Vendor::factory()->create(['website' => 'https://store.example.com']);
 
-        $item = Item::factory()->create(['location_id' => $location->id]);
+        $item = Item::factory()->create(['location_id' => $location->id, 'sku' => null]);
         $item->vendors()->attach($vendor->id, [
             'vendor_sku' => 'BC-SKU-1',
             'product_link' => 'https://store.example.com/widget/',
@@ -203,7 +203,7 @@ class ShoppingListCartLinkTest extends TestCase
         $user = $this->memberFor($location);
         $vendor = Vendor::factory()->create(['website' => 'https://store.example.com']);
 
-        $item = Item::factory()->create(['location_id' => $location->id]);
+        $item = Item::factory()->create(['location_id' => $location->id, 'sku' => null]);
         $item->vendors()->attach($vendor->id, ['vendor_sku' => 'BC-SKU-1']);
 
         $shoppingListItem = ShoppingListItem::factory()->create([
@@ -248,7 +248,7 @@ class ShoppingListCartLinkTest extends TestCase
         $user = $this->memberFor($location);
         $vendor = Vendor::factory()->create(['website' => 'https://store.example.com']);
 
-        $item = Item::factory()->create(['location_id' => $location->id]);
+        $item = Item::factory()->create(['location_id' => $location->id, 'sku' => null]);
         // Real SKU is in item_number here, not vendor_sku.
         $item->vendors()->attach($vendor->id, ['item_number' => 'BC-SKU-1']);
 
@@ -285,13 +285,56 @@ class ShoppingListCartLinkTest extends TestCase
         ]);
     }
 
+    public function test_bigcommerce_falls_back_to_item_sku_when_vendor_sku_and_item_number_are_blank(): void
+    {
+        $location = Location::factory()->create();
+        $user = $this->memberFor($location);
+        $vendor = Vendor::factory()->create(['website' => 'https://store.example.com']);
+
+        // Real SKU is on the item's own "sku" field, not either pivot field.
+        $item = Item::factory()->create(['location_id' => $location->id, 'sku' => 'BC-SKU-1']);
+        $item->vendors()->attach($vendor->id);
+
+        $shoppingListItem = ShoppingListItem::factory()->create([
+            'location_id' => $location->id,
+            'item_id' => $item->id,
+            'item_name' => $item->name,
+            'quantity' => 5,
+            'vendor_id' => $vendor->id,
+        ]);
+
+        Http::fake([
+            'store.example.com/products.json' => Http::response('not found', 404),
+            'store.example.com' => Http::response('<html>var BCData = {"foo":"bar"};</html>', 200),
+        ]);
+
+        $response = $this->actingAs($user)->postJson(
+            route('locations.shopping-list.cart-link', $location),
+            ['vendor_id' => $vendor->id]
+        );
+
+        $response->assertOk();
+        $response->assertJson([
+            'platform' => 'bigcommerce',
+            'cart_lines' => [
+                [
+                    'id' => $shoppingListItem->id,
+                    'item_name' => $item->name,
+                    'quantity' => 5,
+                    'url' => 'https://store.example.com/cart.php?action=add&sku=BC-SKU-1&qty=5',
+                ],
+            ],
+            'resolved_item_ids' => [$shoppingListItem->id],
+        ]);
+    }
+
     public function test_bigcommerce_item_without_sku_is_reported_missing(): void
     {
         $location = Location::factory()->create();
         $user = $this->memberFor($location);
         $vendor = Vendor::factory()->create(['website' => 'https://store.example.com']);
 
-        $item = Item::factory()->create(['location_id' => $location->id]);
+        $item = Item::factory()->create(['location_id' => $location->id, 'sku' => null]);
         $item->vendors()->attach($vendor->id); // no vendor_sku
 
         ShoppingListItem::factory()->create([
@@ -324,7 +367,7 @@ class ShoppingListCartLinkTest extends TestCase
         $user = $this->memberFor($location);
         $vendor = Vendor::factory()->create(['website' => 'https://plainsite.example.com']);
 
-        $item = Item::factory()->create(['location_id' => $location->id]);
+        $item = Item::factory()->create(['location_id' => $location->id, 'sku' => null]);
         $item->vendors()->attach($vendor->id, ['vendor_sku' => 'ANY-SKU']);
 
         ShoppingListItem::factory()->create([
@@ -401,7 +444,7 @@ class ShoppingListCartLinkTest extends TestCase
         $user = $this->memberFor($location);
         $vendor = Vendor::factory()->create(['website' => null]);
 
-        $item = Item::factory()->create(['location_id' => $location->id]);
+        $item = Item::factory()->create(['location_id' => $location->id, 'sku' => null]);
         $item->vendors()->attach($vendor->id, ['vendor_sku' => 'ANY-SKU']); // no product_link either
 
         ShoppingListItem::factory()->create([
@@ -428,7 +471,7 @@ class ShoppingListCartLinkTest extends TestCase
         $user = $this->memberFor($location);
         $vendor = Vendor::factory()->create(['website' => null]);
 
-        $item = Item::factory()->create(['location_id' => $location->id]);
+        $item = Item::factory()->create(['location_id' => $location->id, 'sku' => null]);
         $item->vendors()->attach($vendor->id, [
             'vendor_sku' => 'SKU-1',
             'product_link' => 'https://widgets.example.com/products/widget',
@@ -468,7 +511,7 @@ class ShoppingListCartLinkTest extends TestCase
         $user = $this->memberFor($location);
         $vendor = Vendor::factory()->create(['website' => 'https://widgets.example.com']);
 
-        $item = Item::factory()->create(['location_id' => $location->id]);
+        $item = Item::factory()->create(['location_id' => $location->id, 'sku' => null]);
         $item->vendors()->attach($vendor->id, [
             // No vendor_sku on file at all — the link's own ?variant= is what resolves it.
             'product_link' => 'https://widgets.example.com/products/widget?variant=333',
@@ -511,7 +554,7 @@ class ShoppingListCartLinkTest extends TestCase
         $user = $this->memberFor($location);
         $vendor = Vendor::factory()->create(['website' => 'https://widgets.example.com']);
 
-        $item = Item::factory()->create(['location_id' => $location->id]);
+        $item = Item::factory()->create(['location_id' => $location->id, 'sku' => null]);
         $item->vendors()->attach($vendor->id, [
             'vendor_sku' => 'SKU-DOES-NOT-EXIST',
             'product_link' => 'https://widgets.example.com/products/widget',
@@ -551,7 +594,7 @@ class ShoppingListCartLinkTest extends TestCase
         $user = $this->memberFor($location);
         $vendor = Vendor::factory()->create(['website' => 'https://widgets.example.com']);
 
-        $item = Item::factory()->create(['location_id' => $location->id]);
+        $item = Item::factory()->create(['location_id' => $location->id, 'sku' => null]);
         $item->vendors()->attach($vendor->id, [
             // Vendor SKU and item number are two separate, similarly-labeled fields;
             // the real SKU can end up in either depending on who entered it. Here
@@ -591,13 +634,57 @@ class ShoppingListCartLinkTest extends TestCase
         ]);
     }
 
+    public function test_shopify_falls_back_to_item_sku_when_vendor_sku_and_item_number_do_not_match(): void
+    {
+        $location = Location::factory()->create();
+        $user = $this->memberFor($location);
+        $vendor = Vendor::factory()->create(['website' => 'https://widgets.example.com']);
+
+        // The real SKU is on the item's own "sku" field this time, not either of
+        // the item/vendor pivot's two fields.
+        $item = Item::factory()->create(['location_id' => $location->id, 'sku' => 'SKU-1']);
+        $item->vendors()->attach($vendor->id, [
+            'product_link' => 'https://widgets.example.com/products/widget',
+        ]);
+
+        $shoppingListItem = ShoppingListItem::factory()->create([
+            'location_id' => $location->id,
+            'item_id' => $item->id,
+            'item_name' => $item->name,
+            'quantity' => 6,
+            'vendor_id' => $vendor->id,
+        ]);
+
+        Http::fake([
+            'widgets.example.com/products.json' => Http::response(['products' => []], 200),
+            'widgets.example.com/products/widget.js' => Http::response([
+                'variants' => [
+                    ['id' => 111, 'sku' => 'SKU-1', 'available' => true],
+                    ['id' => 222, 'sku' => 'SKU-2', 'available' => true],
+                ],
+            ], 200),
+        ]);
+
+        $response = $this->actingAs($user)->postJson(
+            route('locations.shopping-list.cart-link', $location),
+            ['vendor_id' => $vendor->id]
+        );
+
+        $response->assertOk();
+        $response->assertJson([
+            'platform' => 'shopify',
+            'cart_url' => 'https://widgets.example.com/cart/111:6',
+            'resolved_item_ids' => [$shoppingListItem->id],
+        ]);
+    }
+
     public function test_shopify_single_variant_product_resolves_without_a_sku_on_file(): void
     {
         $location = Location::factory()->create();
         $user = $this->memberFor($location);
         $vendor = Vendor::factory()->create(['website' => 'https://widgets.example.com']);
 
-        $item = Item::factory()->create(['location_id' => $location->id]);
+        $item = Item::factory()->create(['location_id' => $location->id, 'sku' => null]);
         $item->vendors()->attach($vendor->id, [
             // No vendor_sku, no ?variant= — only safe because there's exactly one variant.
             'product_link' => 'https://widgets.example.com/products/widget',
@@ -637,7 +724,7 @@ class ShoppingListCartLinkTest extends TestCase
         $user = $this->memberFor($location);
         $vendor = Vendor::factory()->create(['website' => 'https://widgets.example.com']);
 
-        $item = Item::factory()->create(['location_id' => $location->id]);
+        $item = Item::factory()->create(['location_id' => $location->id, 'sku' => null]);
         $item->vendors()->attach($vendor->id, [
             'product_link' => 'https://widgets.example.com/products/widget',
         ]);
@@ -675,7 +762,7 @@ class ShoppingListCartLinkTest extends TestCase
         $user = $this->memberFor($location);
         $vendor = Vendor::factory()->create(['website' => 'https://widgets.example.com']);
 
-        $item = Item::factory()->create(['location_id' => $location->id]);
+        $item = Item::factory()->create(['location_id' => $location->id, 'sku' => null]);
         $item->vendors()->attach($vendor->id, [
             'vendor_sku' => 'SKU-1',
             'product_link' => 'https://widgets.example.com/products/widget',
@@ -716,7 +803,7 @@ class ShoppingListCartLinkTest extends TestCase
         $user = $this->memberFor($location);
         $vendor = Vendor::factory()->create(['website' => 'https://store.example.com']);
 
-        $item = Item::factory()->create(['location_id' => $location->id]);
+        $item = Item::factory()->create(['location_id' => $location->id, 'sku' => null]);
         $item->vendors()->attach($vendor->id, [
             'vendor_sku' => 'BC-SKU-1',
             'product_link' => 'https://store.example.com/widget/',
@@ -762,7 +849,7 @@ class ShoppingListCartLinkTest extends TestCase
         $vendor = Vendor::factory()->create(['website' => 'https://store.example.com']);
 
         // Item A: no product_link on file — included without a stock check.
-        $itemA = Item::factory()->create(['location_id' => $location->id]);
+        $itemA = Item::factory()->create(['location_id' => $location->id, 'sku' => null]);
         $itemA->vendors()->attach($vendor->id, ['vendor_sku' => 'SKU-A']);
         $listItemA = ShoppingListItem::factory()->create([
             'location_id' => $location->id,
@@ -773,7 +860,7 @@ class ShoppingListCartLinkTest extends TestCase
         ]);
 
         // Item B: has a product_link, confirmed in stock via BCData.
-        $itemB = Item::factory()->create(['location_id' => $location->id]);
+        $itemB = Item::factory()->create(['location_id' => $location->id, 'sku' => null]);
         $itemB->vendors()->attach($vendor->id, [
             'vendor_sku' => 'SKU-B',
             'product_link' => 'https://store.example.com/item-b/',
@@ -787,7 +874,7 @@ class ShoppingListCartLinkTest extends TestCase
         ]);
 
         // Item C: no product_link on file — included without a stock check.
-        $itemC = Item::factory()->create(['location_id' => $location->id]);
+        $itemC = Item::factory()->create(['location_id' => $location->id, 'sku' => null]);
         $itemC->vendors()->attach($vendor->id, ['vendor_sku' => 'SKU-C']);
         $listItemC = ShoppingListItem::factory()->create([
             'location_id' => $location->id,
@@ -849,7 +936,7 @@ class ShoppingListCartLinkTest extends TestCase
         // A literal cloud-metadata-style internal address, not a real hostname.
         $vendor = Vendor::factory()->create(['website' => 'http://169.254.169.254/latest/meta-data/']);
 
-        $item = Item::factory()->create(['location_id' => $location->id]);
+        $item = Item::factory()->create(['location_id' => $location->id, 'sku' => null]);
         $item->vendors()->attach($vendor->id, ['vendor_sku' => 'ANY-SKU']);
 
         ShoppingListItem::factory()->create([
@@ -878,7 +965,7 @@ class ShoppingListCartLinkTest extends TestCase
         $user = $this->memberFor($location);
         $vendor = Vendor::factory()->create(['website' => 'https://widgets.example.com']);
 
-        $item = Item::factory()->create(['location_id' => $location->id]);
+        $item = Item::factory()->create(['location_id' => $location->id, 'sku' => null]);
         $item->vendors()->attach($vendor->id, [
             'vendor_sku' => 'SKU-1',
             // A literal internal address instead of a real product page.

@@ -37,11 +37,13 @@ class VendorCartLinkService
                     // Stored, user-editable data fetched server-side — never dispatch a
                     // request to a link pointed at internal infrastructure.
                     'product_link' => $productLink && $this->isSafeUrl($productLink) ? $productLink : null,
-                    // Vendor SKU and item number are two separate, similarly-labeled
-                    // fields on the item/vendor form with no enforced convention — in
-                    // practice, whichever one actually holds the vendor's real SKU
-                    // varies by who entered it. Check both rather than assume.
+                    // Vendor SKU, item SKU, and item number are three separate,
+                    // similarly-purposed fields spread across the item and item/vendor
+                    // forms with no enforced convention — in practice, whichever one
+                    // actually holds the vendor's real SKU varies by who entered it.
+                    // Check all three rather than assume.
                     'vendor_sku' => $pivot?->vendor_sku,
+                    'item_sku' => $listItem->item?->sku,
                     'item_number' => $pivot?->item_number,
                 ];
             })
@@ -71,7 +73,7 @@ class VendorCartLinkService
     }
 
     /**
-     * @param array<int, array{list_item: mixed, product_link: string|null, vendor_sku: string|null, item_number: string|null}> $lines
+     * @param array<int, array{list_item: mixed, product_link: string|null, vendor_sku: string|null, item_sku: string|null, item_number: string|null}> $lines
      */
     private function resolveBaseUrl(Vendor $vendor, array $lines): ?string
     {
@@ -161,7 +163,7 @@ class VendorCartLinkService
     }
 
     /**
-     * @param array<int, array{list_item: mixed, product_link: string|null, vendor_sku: string|null, item_number: string|null}> $lines
+     * @param array<int, array{list_item: mixed, product_link: string|null, vendor_sku: string|null, item_sku: string|null, item_number: string|null}> $lines
      */
     private function buildShopifyCart(string $baseUrl, array $lines): array
     {
@@ -261,7 +263,7 @@ class VendorCartLinkService
     }
 
     /**
-     * @param array<int, array{list_item: mixed, product_link: string|null, vendor_sku: string|null, item_number: string|null}> $lines
+     * @param array<int, array{list_item: mixed, product_link: string|null, vendor_sku: string|null, item_sku: string|null, item_number: string|null}> $lines
      */
     private function buildBigCommerceCart(string $baseUrl, array $lines): array
     {
@@ -337,7 +339,7 @@ class VendorCartLinkService
     }
 
     /**
-     * @param array{list_item: mixed, product_link: string|null, vendor_sku: string|null, item_number: string|null} $line
+     * @param array{list_item: mixed, product_link: string|null, vendor_sku: string|null, item_sku: string|null, item_number: string|null} $line
      * @return array{id: int, item_name: string, quantity: int, url: string}
      */
     private function buildBigCommerceCartLine(string $baseUrl, array $line): array
@@ -408,9 +410,9 @@ class VendorCartLinkService
      * Find the exact variant a line refers to within its fetched product data, so
      * the caller can check both its id and its live `available` (in-stock) status.
      * A variant id already present in the stored product link is trusted first
-     * (whoever entered it presumably chose that specific option); a SKU/item number
-     * on file is used to disambiguate otherwise; a single-variant product needs no
-     * disambiguation at all.
+     * (whoever entered it presumably chose that specific option); the item's known
+     * SKU candidates (see skuCandidates()) are tried next to disambiguate; a
+     * single-variant product needs no disambiguation at all.
      *
      * @param array<int, array<string, mixed>> $variants
      * @param string[] $skuCandidates
@@ -439,7 +441,7 @@ class VendorCartLinkService
                 }
             }
 
-            // A SKU/item number is on file but didn't match any scraped variant —
+            // A candidate SKU is on file but didn't match any scraped variant —
             // don't guess which one was meant.
             return null;
         }
@@ -450,21 +452,26 @@ class VendorCartLinkService
     }
 
     /**
-     * The vendor SKU and item number fields are similarly labeled on the
-     * item/vendor form with no enforced convention, so either one might actually
-     * hold the vendor's real SKU depending on who entered it. Returns whichever
-     * are actually set, vendor SKU first.
+     * Vendor SKU (item/vendor pivot), item SKU (the item's own record), and item
+     * number (item/vendor pivot) are three separate, similarly-purposed fields
+     * spread across the item and item/vendor forms, with no enforced convention
+     * for which one holds the vendor's real SKU — it varies by who entered it.
+     * Returns whichever are actually set, in that preference order.
      *
-     * @param array{vendor_sku: string|null, item_number: string|null} $line
+     * @param array{vendor_sku: string|null, item_sku: string|null, item_number: string|null} $line
      * @return string[]
      */
     private function skuCandidates(array $line): array
     {
-        return array_values(array_unique(array_filter([$line['vendor_sku'], $line['item_number']])));
+        return array_values(array_unique(array_filter([
+            $line['vendor_sku'],
+            $line['item_sku'],
+            $line['item_number'],
+        ])));
     }
 
     /**
-     * @param array<int, array{list_item: mixed, product_link: string|null, vendor_sku: string|null, item_number: string|null}> $lines
+     * @param array<int, array{list_item: mixed, product_link: string|null, vendor_sku: string|null, item_sku: string|null, item_number: string|null}> $lines
      */
     private function allMissing(array $lines, string $reason): array
     {
