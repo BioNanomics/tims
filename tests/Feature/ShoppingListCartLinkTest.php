@@ -242,6 +242,49 @@ class ShoppingListCartLinkTest extends TestCase
         ]);
     }
 
+    public function test_bigcommerce_falls_back_to_item_number_when_vendor_sku_is_blank(): void
+    {
+        $location = Location::factory()->create();
+        $user = $this->memberFor($location);
+        $vendor = Vendor::factory()->create(['website' => 'https://store.example.com']);
+
+        $item = Item::factory()->create(['location_id' => $location->id]);
+        // Real SKU is in item_number here, not vendor_sku.
+        $item->vendors()->attach($vendor->id, ['item_number' => 'BC-SKU-1']);
+
+        $shoppingListItem = ShoppingListItem::factory()->create([
+            'location_id' => $location->id,
+            'item_id' => $item->id,
+            'item_name' => $item->name,
+            'quantity' => 3,
+            'vendor_id' => $vendor->id,
+        ]);
+
+        Http::fake([
+            'store.example.com/products.json' => Http::response('not found', 404),
+            'store.example.com' => Http::response('<html>var BCData = {"foo":"bar"};</html>', 200),
+        ]);
+
+        $response = $this->actingAs($user)->postJson(
+            route('locations.shopping-list.cart-link', $location),
+            ['vendor_id' => $vendor->id]
+        );
+
+        $response->assertOk();
+        $response->assertJson([
+            'platform' => 'bigcommerce',
+            'cart_lines' => [
+                [
+                    'id' => $shoppingListItem->id,
+                    'item_name' => $item->name,
+                    'quantity' => 3,
+                    'url' => 'https://store.example.com/cart.php?action=add&sku=BC-SKU-1&qty=3',
+                ],
+            ],
+            'resolved_item_ids' => [$shoppingListItem->id],
+        ]);
+    }
+
     public function test_bigcommerce_item_without_sku_is_reported_missing(): void
     {
         $location = Location::factory()->create();
@@ -271,7 +314,7 @@ class ShoppingListCartLinkTest extends TestCase
 
         $response->assertOk();
         $response->assertJsonCount(1, 'missing_items');
-        $response->assertJsonPath('missing_items.0.reason', 'No SKU on file for this vendor.');
+        $response->assertJsonPath('missing_items.0.reason', 'No SKU or item number on file for this vendor.');
         $response->assertJsonPath('resolved_count', 0);
     }
 
@@ -498,8 +541,54 @@ class ShoppingListCartLinkTest extends TestCase
         $response->assertJson(['platform' => 'shopify', 'cart_url' => null, 'resolved_count' => 0]);
         $response->assertJsonPath(
             'missing_items.0.reason',
-            "Couldn't determine which product option to order (no matching SKU on file)."
+            "Couldn't determine which product option to order (no matching SKU or item number on file)."
         );
+    }
+
+    public function test_shopify_falls_back_to_item_number_when_vendor_sku_does_not_match(): void
+    {
+        $location = Location::factory()->create();
+        $user = $this->memberFor($location);
+        $vendor = Vendor::factory()->create(['website' => 'https://widgets.example.com']);
+
+        $item = Item::factory()->create(['location_id' => $location->id]);
+        $item->vendors()->attach($vendor->id, [
+            // Vendor SKU and item number are two separate, similarly-labeled fields;
+            // the real SKU can end up in either depending on who entered it. Here
+            // it's in item_number, with vendor_sku empty.
+            'item_number' => 'SKU-1',
+            'product_link' => 'https://widgets.example.com/products/widget',
+        ]);
+
+        $shoppingListItem = ShoppingListItem::factory()->create([
+            'location_id' => $location->id,
+            'item_id' => $item->id,
+            'item_name' => $item->name,
+            'quantity' => 4,
+            'vendor_id' => $vendor->id,
+        ]);
+
+        Http::fake([
+            'widgets.example.com/products.json' => Http::response(['products' => []], 200),
+            'widgets.example.com/products/widget.js' => Http::response([
+                'variants' => [
+                    ['id' => 111, 'sku' => 'SKU-1', 'available' => true],
+                    ['id' => 222, 'sku' => 'SKU-2', 'available' => true],
+                ],
+            ], 200),
+        ]);
+
+        $response = $this->actingAs($user)->postJson(
+            route('locations.shopping-list.cart-link', $location),
+            ['vendor_id' => $vendor->id]
+        );
+
+        $response->assertOk();
+        $response->assertJson([
+            'platform' => 'shopify',
+            'cart_url' => 'https://widgets.example.com/cart/111:4',
+            'resolved_item_ids' => [$shoppingListItem->id],
+        ]);
     }
 
     public function test_shopify_single_variant_product_resolves_without_a_sku_on_file(): void
