@@ -338,11 +338,60 @@ class VendorController extends Controller
             Gate::authorize('manageInventory', $vendor->location);
         }
 
-        // Use validation rules from Vendor model (excluding is_global and location_id for updates)
+        $isSystemAdmin = Auth::user()->isAdmin();
+
+        // Use validation rules from Vendor model (location_id is not directly editable here)
         $rules = Vendor::validationRules();
-        unset($rules['is_global'], $rules['location_id']);
+        unset($rules['location_id']);
 
         $validated = $request->validate($rules);
+
+        $requestsGlobalStatus = $validated['is_global'] ?? false;
+        $isPromotionRequest = $requestsGlobalStatus && !$vendor->is_global;
+
+        if ($isPromotionRequest) {
+            // Check for duplicate global vendor (case-insensitive)
+            $existingGlobalVendor = Vendor::global()
+                ->whereRaw('LOWER(name) = ?', [strtolower($validated['name'])])
+                ->first();
+
+            if ($existingGlobalVendor) {
+                return back()
+                    ->withInput()
+                    ->withErrors([
+                        'name' => "A global vendor named \"{$existingGlobalVendor->name}\" already exists. Please use the existing global vendor instead of creating a duplicate.",
+                    ]);
+            }
+
+            if ($isSystemAdmin) {
+                // System admins can promote a vendor to global directly, no approval needed
+                $validated['location_id'] = null;
+            } else {
+                // Non-admins submit a request for review; the vendor stays local until an admin approves it
+                unset($validated['is_global']);
+
+                $vendor->update(array_merge($validated, [
+                    'global_approval_status' => 'pending',
+                    'global_approval_requested_at' => now(),
+                ]));
+
+                $systemAdmins = User::where('is_admin', true)->get();
+                foreach ($systemAdmins as $admin) {
+                    $admin->notify(new GlobalVendorRequestNotification($vendor));
+                }
+
+                $redirectParams = ['vendor' => $vendor->id];
+                if ($request->query('location_id')) {
+                    $redirectParams['location_id'] = $request->query('location_id');
+                }
+
+                return redirect()->route('vendors.show', $redirectParams)
+                    ->with('success', 'Vendor updated. Your request for global vendor status has been submitted for review.');
+            }
+        } else {
+            // Not a promotion to global: is_global can't be changed through this form
+            unset($validated['is_global']);
+        }
 
         $vendor->update($validated);
 
