@@ -535,6 +535,11 @@ const createOrderFromSelected = () => {
                             </PrimaryButton>
                         </div>
 
+                        <p v-if="canSendToCart" class="-mt-4 mb-6 text-xs text-gray-500">
+                            Stock was only checked as available/unavailable, not against these quantities —
+                            double-check quantities in {{ selectedVendorName }}'s cart before ordering.
+                        </p>
+
                         <!-- Filters -->
                         <div v-if="shoppingListItems.length > 0" class="mb-6 space-y-4">
                             <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -1036,8 +1041,12 @@ const createOrderFromSelected = () => {
                     Add Items to {{ selectedVendorName }} Cart
                 </h2>
 
-                <p class="text-sm text-gray-600 mb-4">
+                <p class="text-sm text-gray-600 mb-2">
                     {{ selectedVendorName }} doesn't support adding several items with one link, so click each one below — every click opens a new tab that adds just that item to your cart there, and checks it off here so it's ready for "Create Order from Selected".
+                </p>
+
+                <p class="text-xs text-gray-500 mb-4">
+                    Stock was only checked as available/unavailable, not against these quantities — double-check quantities in the cart before ordering.
                 </p>
 
                 <ul class="divide-y divide-gray-200 border border-gray-200 rounded-md mb-4">

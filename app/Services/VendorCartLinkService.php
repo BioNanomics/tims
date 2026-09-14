@@ -37,7 +37,14 @@ class VendorCartLinkService
                     // Stored, user-editable data fetched server-side — never dispatch a
                     // request to a link pointed at internal infrastructure.
                     'product_link' => $productLink && $this->isSafeUrl($productLink) ? $productLink : null,
+                    // Vendor SKU, item SKU, and item number are three separate,
+                    // similarly-purposed fields spread across the item and item/vendor
+                    // forms with no enforced convention — in practice, whichever one
+                    // actually holds the vendor's real SKU varies by who entered it.
+                    // Check all three rather than assume.
                     'vendor_sku' => $pivot?->vendor_sku,
+                    'item_sku' => $listItem->item?->sku,
+                    'item_number' => $pivot?->item_number,
                 ];
             })
             ->all();
@@ -66,7 +73,7 @@ class VendorCartLinkService
     }
 
     /**
-     * @param array<int, array{list_item: mixed, product_link: string|null, vendor_sku: string|null}> $lines
+     * @param array<int, array{list_item: mixed, product_link: string|null, vendor_sku: string|null, item_sku: string|null, item_number: string|null}> $lines
      */
     private function resolveBaseUrl(Vendor $vendor, array $lines): ?string
     {
@@ -156,7 +163,7 @@ class VendorCartLinkService
     }
 
     /**
-     * @param array<int, array{list_item: mixed, product_link: string|null, vendor_sku: string|null}> $lines
+     * @param array<int, array{list_item: mixed, product_link: string|null, vendor_sku: string|null, item_sku: string|null, item_number: string|null}> $lines
      */
     private function buildShopifyCart(string $baseUrl, array $lines): array
     {
@@ -221,13 +228,13 @@ class VendorCartLinkService
             $variants = $response->json('variants');
 
             $variant = is_array($variants)
-                ? $this->findShopifyVariant($variants, $line['vendor_sku'], $this->variantIdFromUrl($line['product_link']))
+                ? $this->findShopifyVariant($variants, $this->skuCandidates($line), $this->variantIdFromUrl($line['product_link']))
                 : null;
 
             if (!$variant) {
                 $missing[] = [
                     'item_name' => $line['list_item']->item_name,
-                    'reason' => "Couldn't determine which product option to order (no matching SKU on file).",
+                    'reason' => "Couldn't determine which product option to order (no matching SKU or item number on file).",
                 ];
                 continue;
             }
@@ -256,7 +263,7 @@ class VendorCartLinkService
     }
 
     /**
-     * @param array<int, array{list_item: mixed, product_link: string|null, vendor_sku: string|null}> $lines
+     * @param array<int, array{list_item: mixed, product_link: string|null, vendor_sku: string|null, item_sku: string|null, item_number: string|null}> $lines
      */
     private function buildBigCommerceCart(string $baseUrl, array $lines): array
     {
@@ -265,10 +272,10 @@ class VendorCartLinkService
         $needsStockCheck = [];
 
         foreach ($lines as $index => $line) {
-            if (!$line['vendor_sku']) {
+            if (empty($this->skuCandidates($line))) {
                 $missing[] = [
                     'item_name' => $line['list_item']->item_name,
-                    'reason' => 'No SKU on file for this vendor.',
+                    'reason' => 'No SKU or item number on file for this vendor.',
                 ];
                 continue;
             }
@@ -332,18 +339,19 @@ class VendorCartLinkService
     }
 
     /**
-     * @param array{list_item: mixed, product_link: string|null, vendor_sku: string|null} $line
+     * @param array{list_item: mixed, product_link: string|null, vendor_sku: string|null, item_sku: string|null, item_number: string|null} $line
      * @return array{id: int, item_name: string, quantity: int, url: string}
      */
     private function buildBigCommerceCartLine(string $baseUrl, array $line): array
     {
         $quantity = $line['list_item']->quantity;
+        $sku = $this->skuCandidates($line)[0];
 
         return [
             'id' => $line['list_item']->id,
             'item_name' => $line['list_item']->item_name,
             'quantity' => $quantity,
-            'url' => "{$baseUrl}/cart.php?action=add&sku=" . urlencode($line['vendor_sku']) . "&qty={$quantity}",
+            'url' => "{$baseUrl}/cart.php?action=add&sku=" . urlencode($sku) . "&qty={$quantity}",
         ];
     }
 
@@ -402,14 +410,15 @@ class VendorCartLinkService
      * Find the exact variant a line refers to within its fetched product data, so
      * the caller can check both its id and its live `available` (in-stock) status.
      * A variant id already present in the stored product link is trusted first
-     * (whoever entered it presumably chose that specific option); a SKU on file is
-     * used to disambiguate otherwise; a single-variant product needs no
-     * disambiguation at all.
+     * (whoever entered it presumably chose that specific option); the item's known
+     * SKU candidates (see skuCandidates()) are tried next to disambiguate; a
+     * single-variant product needs no disambiguation at all.
      *
      * @param array<int, array<string, mixed>> $variants
+     * @param string[] $skuCandidates
      * @return array<string, mixed>|null
      */
-    private function findShopifyVariant(array $variants, ?string $vendorSku, ?int $urlVariantId): ?array
+    private function findShopifyVariant(array $variants, array $skuCandidates, ?int $urlVariantId): ?array
     {
         if (empty($variants)) {
             return null;
@@ -423,23 +432,46 @@ class VendorCartLinkService
             }
         }
 
-        if ($vendorSku) {
-            foreach ($variants as $variant) {
-                if (isset($variant['sku']) && strcasecmp(trim((string) $variant['sku']), trim($vendorSku)) === 0) {
-                    return $variant;
+        if (!empty($skuCandidates)) {
+            foreach ($skuCandidates as $sku) {
+                foreach ($variants as $variant) {
+                    if (isset($variant['sku']) && strcasecmp(trim((string) $variant['sku']), trim($sku)) === 0) {
+                        return $variant;
+                    }
                 }
             }
 
-            // A SKU is on file but didn't match any scraped variant — don't guess.
+            // A candidate SKU is on file but didn't match any scraped variant —
+            // don't guess which one was meant.
             return null;
         }
 
-        // No SKU on file to disambiguate; only safe to auto-pick when there's exactly one variant.
+        // Nothing on file to disambiguate; only safe to auto-pick when there's
+        // exactly one variant.
         return count($variants) === 1 ? $variants[0] : null;
     }
 
     /**
-     * @param array<int, array{list_item: mixed, product_link: string|null, vendor_sku: string|null}> $lines
+     * Vendor SKU (item/vendor pivot), item SKU (the item's own record), and item
+     * number (item/vendor pivot) are three separate, similarly-purposed fields
+     * spread across the item and item/vendor forms, with no enforced convention
+     * for which one holds the vendor's real SKU — it varies by who entered it.
+     * Returns whichever are actually set, in that preference order.
+     *
+     * @param array{vendor_sku: string|null, item_sku: string|null, item_number: string|null} $line
+     * @return string[]
+     */
+    private function skuCandidates(array $line): array
+    {
+        return array_values(array_unique(array_filter([
+            $line['vendor_sku'],
+            $line['item_sku'],
+            $line['item_number'],
+        ])));
+    }
+
+    /**
+     * @param array<int, array{list_item: mixed, product_link: string|null, vendor_sku: string|null, item_sku: string|null, item_number: string|null}> $lines
      */
     private function allMissing(array $lines, string $reason): array
     {
