@@ -106,11 +106,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('/locations/{location}/invitations/{invitation}', [LocationMemberInvitationController::class, 'destroy'])
         ->name('locations.invitations.destroy');
 
-    // Join location via token (public-ish, but requires auth)
+    // Join location via token (public-ish, but requires auth).
+    // Not gated by 'verified' — a freshly-registered user's email isn't verified yet,
+    // and joining only creates a pending request that a location admin must approve anyway.
     Route::get('/locations/join/{token}', [LocationJoinController::class, 'show'])
-        ->name('locations.join.show');
+        ->name('locations.join.show')
+        ->withoutMiddleware('verified');
     Route::post('/locations/join/{token}', [LocationJoinController::class, 'join'])
-        ->name('locations.join');
+        ->name('locations.join')
+        ->withoutMiddleware('verified');
 
     // Accept invitation via token
     Route::get('/locations/invitations/{token}', [LocationMemberInvitationController::class, 'show'])
