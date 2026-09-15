@@ -110,7 +110,7 @@ const toggleMultiSelectOption = (option: string) => {
                 @blur="handleNumberBlur"
                 type="text"
                 inputmode="decimal"
-                class="block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                class="block w-full border-gray-300 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
                 :class="{ 'border-red-300': numberInputError }"
                 :required="field.required"
                 placeholder="e.g., 1.25 or 1-1/4"
@@ -146,7 +146,7 @@ const toggleMultiSelectOption = (option: string) => {
             :id="fieldId"
             :value="modelValue || ''"
             @change="updateValue(($event.target as HTMLSelectElement).value)"
-            class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+            class="mt-1 block w-full border-gray-300 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
             :required="field.required"
         >
             <option value="">Select an option...</option>
@@ -166,7 +166,7 @@ const toggleMultiSelectOption = (option: string) => {
                     type="checkbox"
                     :checked="Array.isArray(modelValue) && modelValue.includes(option)"
                     @change="toggleMultiSelectOption(option)"
-                    class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
+                    class="rounded border-gray-300 text-brand-600 shadow-sm focus:ring-brand-500"
                 />
                 <span class="ml-2 text-sm text-gray-600">{{ option }}</span>
             </label>

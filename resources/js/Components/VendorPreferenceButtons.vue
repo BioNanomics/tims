@@ -21,7 +21,7 @@ const togglePreference = (value: 'preferred' | 'discouraged') => {
         <button
             type="button"
             @click="togglePreference('preferred')"
-            class="inline-flex items-center justify-center p-2 text-sm font-medium border rounded-l-md transition-colors focus:z-10 focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+            class="inline-flex items-center justify-center p-2 text-sm font-medium border rounded-l-md transition-colors focus:z-10 focus:ring-2 focus:ring-brand-500 focus:outline-none"
             :class="modelValue === 'preferred'
                 ? 'bg-amber-100 border-amber-400 hover:bg-amber-200'
                 : 'bg-surface border-gray-300 hover:bg-gray-50'"
@@ -39,7 +39,7 @@ const togglePreference = (value: 'preferred' | 'discouraged') => {
         <button
             type="button"
             @click="togglePreference('discouraged')"
-            class="inline-flex items-center justify-center p-2 text-sm font-medium border rounded-r-md transition-colors focus:z-10 focus:ring-2 focus:ring-indigo-500 focus:outline-none -ml-px"
+            class="inline-flex items-center justify-center p-2 text-sm font-medium border rounded-r-md transition-colors focus:z-10 focus:ring-2 focus:ring-brand-500 focus:outline-none -ml-px"
             :class="modelValue === 'discouraged'
                 ? 'bg-red-100 border-red-400 hover:bg-red-200'
                 : 'bg-surface border-gray-300 hover:bg-gray-50'"

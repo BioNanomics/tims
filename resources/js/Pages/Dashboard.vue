@@ -163,7 +163,7 @@ function isFavorite(location: Location): boolean {
                 <Link
                     v-if="unreadNotifications > 0"
                     :href="route('notifications.index')"
-                    class="inline-flex items-center gap-2 rounded-lg bg-indigo-50 px-3 py-1.5 text-sm font-medium text-indigo-700 hover:bg-indigo-100"
+                    class="inline-flex items-center gap-2 rounded-lg bg-brand-50 px-3 py-1.5 text-sm font-medium text-brand-700 hover:bg-brand-100"
                 >
                     <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" />
@@ -197,7 +197,7 @@ function isFavorite(location: Location): boolean {
                     </div>
                     <div class="rounded-lg bg-surface p-6 shadow-sm ring-1 ring-gray-200">
                         <div class="text-sm font-medium text-gray-500">Pending Transfers</div>
-                        <div class="mt-2 text-3xl font-bold" :class="stats.pending_transfers > 0 ? 'text-indigo-600' : 'text-gray-900'">
+                        <div class="mt-2 text-3xl font-bold" :class="stats.pending_transfers > 0 ? 'text-brand-600' : 'text-gray-900'">
                             {{ stats.pending_transfers }}
                         </div>
                     </div>
@@ -211,14 +211,14 @@ function isFavorite(location: Location): boolean {
                             <div class="border-b border-gray-200 px-6 py-4">
                                 <div class="flex items-center justify-between">
                                     <h3 class="text-lg font-semibold text-gray-900">Your Locations</h3>
-                                    <Link :href="route('locations.create')" class="text-sm font-medium text-indigo-600 hover:text-indigo-500">
+                                    <Link :href="route('locations.create')" class="text-sm font-medium text-brand-600 hover:text-brand-500">
                                         + Add Location
                                     </Link>
                                 </div>
                             </div>
                             <div v-if="dashboardLocations.length === 0" class="p-6 text-center text-gray-500">
                                 <p>You don't have any locations yet.</p>
-                                <Link :href="route('locations.create')" class="mt-2 inline-block text-indigo-600 hover:text-indigo-500">
+                                <Link :href="route('locations.create')" class="mt-2 inline-block text-brand-600 hover:text-brand-500">
                                     Create your first location
                                 </Link>
                             </div>
@@ -254,7 +254,7 @@ function isFavorite(location: Location): boolean {
                                         </Link>
                                         <span class="flex-shrink-0 inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium capitalize"
                                             :class="{
-                                                'bg-indigo-100 text-indigo-800': location.pivot.role === 'system_admin',
+                                                'bg-brand-100 text-brand-800': location.pivot.role === 'system_admin',
                                                 'bg-green-100 text-green-800': location.pivot.role === 'admin',
                                                 'bg-yellow-100 text-yellow-800': location.pivot.role === 'inventory_manager',
                                                 'bg-gray-100 text-gray-800': location.pivot.role === 'member',

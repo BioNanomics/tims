@@ -264,31 +264,31 @@ const hasVendorInformation = computed(() => {
                             <div v-if="vendor.customer_service_email">
                                 <dt class="text-sm font-medium text-gray-500">Customer Service Email</dt>
                                 <dd class="mt-1 text-sm">
-                                    <a :href="`mailto:${vendor.customer_service_email}`" class="text-indigo-600 hover:text-indigo-900">{{ vendor.customer_service_email }}</a>
+                                    <a :href="`mailto:${vendor.customer_service_email}`" class="text-brand-600 hover:text-brand-900">{{ vendor.customer_service_email }}</a>
                                 </dd>
                             </div>
                             <div v-if="vendor.customer_service_phone">
                                 <dt class="text-sm font-medium text-gray-500">Customer Service Phone</dt>
                                 <dd class="mt-1 text-sm">
-                                    <a :href="`tel:${formatPhoneForTel(vendor.customer_service_phone)}`" class="text-indigo-600 hover:text-indigo-900">{{ formatPhoneForDisplay(vendor.customer_service_phone) }}</a>
+                                    <a :href="`tel:${formatPhoneForTel(vendor.customer_service_phone)}`" class="text-brand-600 hover:text-brand-900">{{ formatPhoneForDisplay(vendor.customer_service_phone) }}</a>
                                 </dd>
                             </div>
                             <div v-if="vendor.sales_email">
                                 <dt class="text-sm font-medium text-gray-500">Sales Email</dt>
                                 <dd class="mt-1 text-sm">
-                                    <a :href="`mailto:${vendor.sales_email}`" class="text-indigo-600 hover:text-indigo-900">{{ vendor.sales_email }}</a>
+                                    <a :href="`mailto:${vendor.sales_email}`" class="text-brand-600 hover:text-brand-900">{{ vendor.sales_email }}</a>
                                 </dd>
                             </div>
                             <div v-if="vendor.sales_phone">
                                 <dt class="text-sm font-medium text-gray-500">Sales Phone</dt>
                                 <dd class="mt-1 text-sm">
-                                    <a :href="`tel:${formatPhoneForTel(vendor.sales_phone)}`" class="text-indigo-600 hover:text-indigo-900">{{ formatPhoneForDisplay(vendor.sales_phone) }}</a>
+                                    <a :href="`tel:${formatPhoneForTel(vendor.sales_phone)}`" class="text-brand-600 hover:text-brand-900">{{ formatPhoneForDisplay(vendor.sales_phone) }}</a>
                                 </dd>
                             </div>
                             <div v-if="vendor.website">
                                 <dt class="text-sm font-medium text-gray-500">Website</dt>
                                 <dd class="mt-1 text-sm">
-                                    <a :href="vendor.website" target="_blank" class="text-indigo-600 hover:text-indigo-900">{{ vendor.website }}</a>
+                                    <a :href="vendor.website" target="_blank" class="text-brand-600 hover:text-brand-900">{{ vendor.website }}</a>
                                 </dd>
                             </div>
                         </dl>
@@ -325,7 +325,7 @@ const hasVendorInformation = computed(() => {
                             <textarea
                                 v-model="notesForm.notes"
                                 rows="4"
-                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                 placeholder="Enter notes about this vendor for your location..."
                             ></textarea>
                             <div class="mt-4 flex gap-2">
@@ -420,7 +420,7 @@ const hasVendorInformation = computed(() => {
                                         id="contact_notes"
                                         v-model="contactForm.notes"
                                         rows="3"
-                                        class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                        class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                         placeholder="Additional notes about this contact..."
                                     ></textarea>
                                 </div>
@@ -442,7 +442,7 @@ const hasVendorInformation = computed(() => {
                         </div>
 
                         <div v-else class="space-y-4">
-                            <div v-for="contact in locationContacts" :key="contact.id" class="border-l-4 border-indigo-500 pl-4 py-2 bg-gray-50 rounded">
+                            <div v-for="contact in locationContacts" :key="contact.id" class="border-l-4 border-brand-500 pl-4 py-2 bg-gray-50 rounded">
                                 <div class="flex items-start justify-between">
                                     <div class="flex-1">
                                         <div class="font-medium text-gray-900">
@@ -450,10 +450,10 @@ const hasVendorInformation = computed(() => {
                                             <span v-if="contact.contact_role" class="ml-2 text-sm font-normal text-gray-500">({{ contact.contact_role }})</span>
                                         </div>
                                         <div v-if="contact.contact_email" class="text-sm text-gray-600 mt-1">
-                                            <a :href="`mailto:${contact.contact_email}`" class="text-indigo-600 hover:text-indigo-900">{{ contact.contact_email }}</a>
+                                            <a :href="`mailto:${contact.contact_email}`" class="text-brand-600 hover:text-brand-900">{{ contact.contact_email }}</a>
                                         </div>
                                         <div v-if="contact.contact_phone" class="text-sm text-gray-600 mt-1">
-                                            <a :href="`tel:${formatPhoneForTel(contact.contact_phone)}`" class="text-indigo-600 hover:text-indigo-900">{{ formatPhoneForDisplay(contact.contact_phone) }}</a>
+                                            <a :href="`tel:${formatPhoneForTel(contact.contact_phone)}`" class="text-brand-600 hover:text-brand-900">{{ formatPhoneForDisplay(contact.contact_phone) }}</a>
                                         </div>
                                         <div v-if="contact.notes" class="text-sm text-gray-500 mt-2 italic">
                                             {{ contact.notes }}
@@ -499,13 +499,13 @@ const hasVendorInformation = computed(() => {
                                 <tbody class="bg-surface divide-y divide-gray-200">
                                     <tr v-for="item in items" :key="item.id">
                                         <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                                            <Link :href="route('locations.items.show', [item.location.id, item.id])" class="text-indigo-600 hover:text-indigo-900">
+                                            <Link :href="route('locations.items.show', [item.location.id, item.id])" class="text-brand-600 hover:text-brand-900">
                                                 {{ item.name }}
                                             </Link>
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ item.pivot?.item_number || '—' }}</td>
                                         <td class="hidden md:table-cell px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                            <Link :href="route('locations.show', item.location.id)" class="text-indigo-600 hover:text-indigo-900">
+                                            <Link :href="route('locations.show', item.location.id)" class="text-brand-600 hover:text-brand-900">
                                                 {{ item.location.name }}
                                             </Link>
                                         </td>

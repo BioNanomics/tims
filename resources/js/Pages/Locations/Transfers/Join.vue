@@ -257,8 +257,8 @@ onMounted(() => {
                     <div class="p-6">
                         <!-- Loading state while looking up token -->
                         <div v-if="lookingUp && !transferInfo" class="text-center py-8">
-                            <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-indigo-100">
-                                <svg class="animate-spin h-8 w-8 text-indigo-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-brand-100">
+                                <svg class="animate-spin h-8 w-8 text-brand-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                                     <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                                 </svg>
@@ -277,7 +277,7 @@ onMounted(() => {
                             <p class="text-sm text-gray-600 mb-4">
                                 This page is accessed via a transfer join link. Please use the link provided to you.
                             </p>
-                            <Link :href="route('locations.transfers.index', props.location.id)" class="text-indigo-600 hover:text-indigo-500">
+                            <Link :href="route('locations.transfers.index', props.location.id)" class="text-brand-600 hover:text-brand-500">
                                 ← Back to Transfers
                             </Link>
                         </div>
@@ -290,7 +290,7 @@ onMounted(() => {
                                 </svg>
                             </div>
                             <p class="text-sm text-red-600 mb-4">{{ lookupError }}</p>
-                            <Link :href="route('locations.transfers.index', props.location.id)" class="text-indigo-600 hover:text-indigo-500">
+                            <Link :href="route('locations.transfers.index', props.location.id)" class="text-brand-600 hover:text-brand-500">
                                 ← Back to Transfers
                             </Link>
                         </div>
@@ -371,7 +371,7 @@ onMounted(() => {
                                                 <label class="text-sm text-gray-500">Qty:</label>
                                                 <input type="number" v-model.number="selected.quantity" min="1"
                                                        :max="selected.item.available_quantity ?? selected.item.quantity_on_hand"
-                                                       class="w-20 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm" />
+                                                       class="w-20 rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 text-sm" />
                                             </div>
                                             <button type="button" @click="removeItem(index)"
                                                     class="text-red-500 hover:text-red-700 p-1">
@@ -402,7 +402,7 @@ onMounted(() => {
                                                     <input type="number" v-model.number="currentQuantity" min="1"
                                                            :max="maxAvailableQuantity ?? undefined"
                                                            placeholder="Qty"
-                                                           class="block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                                                           class="block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                                            :class="{ 'border-red-300': quantityError }" />
                                                 </div>
                                             </div>
@@ -411,7 +411,7 @@ onMounted(() => {
                                                 <div class="flex-1">
                                                     <label class="block text-xs text-gray-500 mb-1">Transfer Type</label>
                                                     <select v-model="currentTransferType"
-                                                            class="block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm">
+                                                            class="block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 text-sm">
                                                         <option value="permanent">Permanent</option>
                                                         <option value="loan">Loan (Temporary)</option>
                                                     </select>
@@ -420,11 +420,11 @@ onMounted(() => {
                                                     <label class="block text-xs text-gray-500 mb-1">Expected Return Date *</label>
                                                     <input type="date" v-model="currentExpectedReturnAt"
                                                            :min="new Date().toISOString().split('T')[0]"
-                                                           class="block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm" />
+                                                           class="block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 text-sm" />
                                                 </div>
                                                 <button type="button" @click="addItem"
                                                         :disabled="!currentItemId || !currentQuantity || !!quantityError || (currentTransferType === 'loan' && !currentExpectedReturnAt)"
-                                                        class="inline-flex items-center justify-center px-4 py-2 bg-indigo-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-indigo-700 focus:bg-indigo-700 active:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 transition ease-in-out duration-150 disabled:opacity-50 disabled:cursor-not-allowed min-h-[44px] w-full sm:w-auto">
+                                                        class="inline-flex items-center justify-center px-4 py-2 bg-brand-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-brand-700 focus:bg-brand-700 active:bg-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 transition ease-in-out duration-150 disabled:opacity-50 disabled:cursor-not-allowed min-h-[44px] w-full sm:w-auto">
                                                     <svg class="h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
                                                     </svg>

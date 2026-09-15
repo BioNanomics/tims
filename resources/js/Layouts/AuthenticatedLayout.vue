@@ -84,7 +84,7 @@ const currentRoute = computed(() => route().current() || '');
                             <button
                                 type="button"
                                 @click="showingHelpPanel = true"
-                                class="min-h-[44px] min-w-[44px] flex items-center justify-center text-gray-500 hover:text-gray-700 rounded-full hover:bg-gray-100 transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                                class="min-h-[44px] min-w-[44px] flex items-center justify-center text-gray-500 hover:text-gray-700 rounded-full hover:bg-gray-100 transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2"
                                 :class="{ 'bg-gray-100 text-gray-700': showingHelpPanel }"
                                 aria-label="Open help panel"
                                 title="Help"
@@ -168,7 +168,7 @@ const currentRoute = computed(() => route().current() || '');
                             <button
                                 type="button"
                                 @click="showingHelpPanel = true"
-                                class="min-h-[44px] min-w-[44px] flex items-center justify-center text-gray-500 hover:text-gray-700 rounded-full hover:bg-gray-100 transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                class="min-h-[44px] min-w-[44px] flex items-center justify-center text-gray-500 hover:text-gray-700 rounded-full hover:bg-gray-100 transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-brand-500"
                                 :class="{ 'bg-gray-100 text-gray-700': showingHelpPanel }"
                                 aria-label="Open help panel"
                             >

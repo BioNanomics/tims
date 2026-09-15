@@ -197,8 +197,8 @@ const allItemsConfigured = computed(() => {
         <div class="mb-8">
           <div class="flex items-center justify-center px-4">
             <div class="flex items-center flex-wrap justify-center gap-2 sm:gap-0">
-              <div class="flex items-center text-indigo-600">
-                <div class="flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-full bg-indigo-600 text-white font-semibold text-sm sm:text-base">
+              <div class="flex items-center text-brand-600">
+                <div class="flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-full bg-brand-600 text-white font-semibold text-sm sm:text-base">
                   1
                 </div>
                 <span class="ml-2 sm:ml-3 text-xs sm:text-sm font-medium">Review</span>
@@ -206,8 +206,8 @@ const allItemsConfigured = computed(() => {
               <svg class="mx-2 sm:mx-4 h-4 w-4 sm:h-5 sm:w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
               </svg>
-              <div class="flex items-center text-indigo-600">
-                <div class="flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-full bg-indigo-600 text-white font-semibold text-sm sm:text-base">
+              <div class="flex items-center text-brand-600">
+                <div class="flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-full bg-brand-600 text-white font-semibold text-sm sm:text-base">
                   2
                 </div>
                 <span class="ml-2 sm:ml-3 text-xs sm:text-sm font-medium">Configure</span>
@@ -227,11 +227,11 @@ const allItemsConfigured = computed(() => {
 
         <!-- Main Content Card -->
         <div class="overflow-hidden bg-surface shadow-lg sm:rounded-lg border border-gray-200">
-          <div class="bg-gradient-to-r from-indigo-500 to-indigo-600 px-6 py-8 text-white">
+          <div class="bg-gradient-to-r from-brand-500 to-brand-600 px-6 py-8 text-white">
             <h3 class="text-2xl font-bold">
               How would you like to receive {{ itemCount > 1 ? `these ${itemCount} items` : 'this item' }}?
             </h3>
-            <p class="mt-2 text-indigo-100">
+            <p class="mt-2 text-brand-100">
               Choose whether to merge with existing items or create new ones at <strong>{{ location.name }}</strong>.
               You can change this later before the transfer completes.
             </p>
@@ -243,7 +243,7 @@ const allItemsConfigured = computed(() => {
               <div v-for="(itemForm, index) in itemForms" :key="itemForm.transfer_item_id" class="space-y-4">
                 <!-- Item Header -->
                 <div class="flex items-center gap-3 pb-2" :class="{ 'border-t pt-6': index > 0 }">
-                  <div class="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-100 text-indigo-700 font-semibold text-sm">
+                  <div class="flex h-8 w-8 items-center justify-center rounded-full bg-brand-100 text-brand-700 font-semibold text-sm">
                     {{ index + 1 }}
                   </div>
                   <div class="flex-1">
@@ -276,14 +276,14 @@ const allItemsConfigured = computed(() => {
                   <div v-if="transferItems?.[index]?.suggested_match"
                        class="border-2 rounded-lg p-4 cursor-pointer transition-all hover:shadow-sm"
                        :class="itemForm.completion_option === 'merge_suggested'
-                           ? 'border-indigo-500 bg-indigo-50'
-                           : 'border-gray-200 hover:border-indigo-300 bg-surface'"
+                           ? 'border-brand-500 bg-brand-50'
+                           : 'border-gray-200 hover:border-brand-300 bg-surface'"
                        @click="handleItemOptionChange(index, 'merge_suggested')">
                     <div class="flex items-start gap-3">
                       <input type="radio" :id="`merge_suggested_${index}`" value="merge_suggested"
                              v-model="itemForm.completion_option"
                              @change="handleItemOptionChange(index, 'merge_suggested')"
-                             class="mt-1 h-4 w-4 text-indigo-600 focus:ring-indigo-500" />
+                             class="mt-1 h-4 w-4 text-brand-600 focus:ring-brand-500" />
                       <div class="flex-1">
                         <div class="flex items-center gap-2">
                           <label :for="`merge_suggested_${index}`" class="font-medium text-gray-900 cursor-pointer">
@@ -304,14 +304,14 @@ const allItemsConfigured = computed(() => {
                   <!-- Option 2: Manual Merge -->
                   <div class="border-2 rounded-lg p-4 cursor-pointer transition-all hover:shadow-sm"
                        :class="itemForm.completion_option === 'merge_manual'
-                           ? 'border-indigo-500 bg-indigo-50'
-                           : 'border-gray-200 hover:border-indigo-300 bg-surface'"
+                           ? 'border-brand-500 bg-brand-50'
+                           : 'border-gray-200 hover:border-brand-300 bg-surface'"
                        @click="handleItemOptionChange(index, 'merge_manual')">
                     <div class="flex items-start gap-3">
                       <input type="radio" :id="`merge_manual_${index}`" value="merge_manual"
                              v-model="itemForm.completion_option"
                              @change="handleItemOptionChange(index, 'merge_manual')"
-                             class="mt-1 h-4 w-4 text-indigo-600 focus:ring-indigo-500" />
+                             class="mt-1 h-4 w-4 text-brand-600 focus:ring-brand-500" />
                       <div class="flex-1">
                         <label :for="`merge_manual_${index}`" class="font-medium text-gray-900 cursor-pointer">
                           Merge with Existing Item
@@ -331,14 +331,14 @@ const allItemsConfigured = computed(() => {
                   <!-- Option 3: Create New Item -->
                   <div class="border-2 rounded-lg p-4 cursor-pointer transition-all hover:shadow-sm"
                        :class="itemForm.completion_option === 'create_new'
-                           ? 'border-indigo-500 bg-indigo-50'
-                           : 'border-gray-200 hover:border-indigo-300 bg-surface'"
+                           ? 'border-brand-500 bg-brand-50'
+                           : 'border-gray-200 hover:border-brand-300 bg-surface'"
                        @click="handleItemOptionChange(index, 'create_new')">
                     <div class="flex items-start gap-3">
                       <input type="radio" :id="`create_new_${index}`" value="create_new"
                              v-model="itemForm.completion_option"
                              @change="handleItemOptionChange(index, 'create_new')"
-                             class="mt-1 h-4 w-4 text-indigo-600 focus:ring-indigo-500" />
+                             class="mt-1 h-4 w-4 text-brand-600 focus:ring-brand-500" />
                       <div class="flex-1">
                         <label :for="`create_new_${index}`" class="font-medium text-gray-900 cursor-pointer">
                           Create New Item

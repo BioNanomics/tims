@@ -64,7 +64,7 @@ function vendorIdError(index: number): string | undefined {
                         :location-id="locationId"
                         :can-create-vendor="canCreateVendor"
                         :required="true"
-                        select-class="mt-1 block w-full text-sm border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                        select-class="mt-1 block w-full text-sm border-gray-300 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
                         @vendor-created="v => emit('vendor-created', v)"
                     />
                     <InputError :message="vendorIdError(index)" class="mt-1 text-xs" />
@@ -102,7 +102,7 @@ function vendorIdError(index: number): string | undefined {
                         <InputLabel :for="`product_link_${index}`" value="Link" class="text-xs" />
                         <svg
                             v-if="scrapingProduct"
-                            class="animate-spin h-3 w-3 text-indigo-600"
+                            class="animate-spin h-3 w-3 text-brand-600"
                             xmlns="http://www.w3.org/2000/svg"
                             fill="none"
                             viewBox="0 0 24 24"

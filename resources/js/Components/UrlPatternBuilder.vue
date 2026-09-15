@@ -71,7 +71,7 @@ watch(() => props.vendorWebsite, (website) => {
             <InputLabel value="URL Pattern Template" class="text-sm" />
             <select
                 v-model="selectedTemplate"
-                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm min-h-[44px]"
+                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 text-sm min-h-[44px]"
             >
                 <option v-for="template in templates" :key="template.value" :value="template.value">
                     {{ template.label }}

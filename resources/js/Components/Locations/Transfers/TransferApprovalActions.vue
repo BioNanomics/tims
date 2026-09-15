@@ -217,7 +217,7 @@ defineProps<{
 </div>
 
 <!-- Receipt configuration CTA for ad-hoc destination -->
-<div v-if="needsReceiptConfig" class="overflow-hidden bg-gradient-to-r from-indigo-500 to-indigo-600 shadow-xl sm:rounded-xl border-2 border-indigo-400">
+<div v-if="needsReceiptConfig" class="overflow-hidden bg-gradient-to-r from-brand-500 to-brand-600 shadow-xl sm:rounded-xl border-2 border-brand-400">
     <div class="p-8">
         <div class="flex items-start justify-between gap-6">
             <div class="flex-1">
@@ -231,7 +231,7 @@ defineProps<{
                         {{ willAutoCompleteOnConfig ? 'Final Step: Configure & Complete Transfer' : 'Action Required: Configure Receipt Settings' }}
                     </h3>
                 </div>
-                <p class="text-lg text-indigo-100 leading-relaxed">
+                <p class="text-lg text-brand-100 leading-relaxed">
                     <template v-if="willAutoCompleteOnConfig">
                         The sender has approved this transfer. Configure how to receive these items and the transfer will complete automatically. Choose whether to merge with an existing item or create a new one.
                     </template>
@@ -239,7 +239,7 @@ defineProps<{
                         Before you can approve this transfer, you need to decide how to receive these items. Choose whether to merge with an existing item in your inventory or create a new one.
                     </template>
                 </p>
-                <div class="mt-4 flex items-center gap-2 text-indigo-100">
+                <div class="mt-4 flex items-center gap-2 text-brand-100">
                     <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                     </svg>
@@ -250,7 +250,7 @@ defineProps<{
             </div>
             <div class="flex flex-col gap-3">
                 <Link :href="route('locations.transfers.configure-receipt', [location.id, transfer.id])">
-                    <button class="inline-flex items-center px-8 py-4 bg-surface border border-transparent rounded-lg font-bold text-indigo-600 hover:bg-indigo-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white transition-all shadow-lg hover:shadow-xl transform hover:scale-105">
+                    <button class="inline-flex items-center px-8 py-4 bg-surface border border-transparent rounded-lg font-bold text-brand-600 hover:bg-brand-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white transition-all shadow-lg hover:shadow-xl transform hover:scale-105">
                         <svg class="h-6 w-6 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6" />
                         </svg>

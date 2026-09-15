@@ -1,5 +1,5 @@
 // Generates CSS-variable-backed color tokens for Tailwind so that existing
-// utility classes (e.g. `text-gray-900`, `bg-indigo-600`) automatically adapt
+// utility classes (e.g. `text-gray-900`, `bg-brand-600`) automatically adapt
 // when `.dark` is applied to <html>, without touching every template.
 //
 // Each shade of each palette below is exposed as a CSS custom property
@@ -9,7 +9,12 @@
 // and `.dark` overrides them — see buildRootVars/buildDarkVars below.
 import colors from 'tailwindcss/colors';
 
-// Palettes actually used across resources/js and resources/views.
+// Palettes actually used across resources/js and resources/views. Each name
+// maps to the identically-named tailwindcss/colors palette UNLESS overridden
+// in PALETTE_SOURCES below — e.g. `brand` currently pulls its hex values
+// from `blue`. This keeps the generated token name (used in class names
+// like `bg-brand-600`) decoupled from which literal hue backs it today, so
+// a future rebrand is a one-line change here instead of another codemod.
 export const PALETTES = [
     'gray',
     'red',
@@ -21,11 +26,21 @@ export const PALETTES = [
     'teal',
     'cyan',
     'blue',
-    'indigo',
+    'brand',
     'violet',
     'purple',
     'rose',
 ];
+
+// Palette name -> tailwindcss/colors source palette, when it differs from
+// the palette's own name.
+const PALETTE_SOURCES = {
+    brand: 'blue',
+};
+
+function sourceColors(name) {
+    return colors[PALETTE_SOURCES[name] ?? name];
+}
 
 const SHADES = ['50', '100', '200', '300', '400', '500', '600', '700', '800', '900', '950'];
 
@@ -48,7 +63,7 @@ export function buildTailwindColors() {
     for (const name of PALETTES) {
         out[name] = {};
         for (const shade of SHADES) {
-            if (!colors[name]?.[shade]) continue;
+            if (!sourceColors(name)?.[shade]) continue;
             out[name][shade] = `rgb(var(${varName(name, shade)}) / <alpha-value>)`;
         }
     }
@@ -120,7 +135,7 @@ export function buildRootVars() {
     const vars = {};
     for (const name of PALETTES) {
         for (const shade of SHADES) {
-            const hex = colors[name]?.[shade];
+            const hex = sourceColors(name)?.[shade];
             if (!hex) continue;
             vars[varName(name, shade)] = hexToRgbTriplet(hex);
         }
@@ -137,7 +152,7 @@ export function buildDarkVars() {
         const map = name === 'gray' ? GRAY_DARK_MAP : COLOR_DARK_MAP;
         for (const shade of SHADES) {
             const sourceShade = map[shade] ?? shade;
-            const hex = colors[name]?.[sourceShade];
+            const hex = sourceColors(name)?.[sourceShade];
             if (!hex) continue;
             vars[varName(name, shade)] = hexToRgbTriplet(hex);
         }

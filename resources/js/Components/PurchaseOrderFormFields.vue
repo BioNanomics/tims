@@ -110,7 +110,7 @@ const canCreate = props.canCreateVendor ?? true;
             <textarea
                 id="notes"
                 v-model="form.notes"
-                class="mt-1 block w-full min-h-[88px] border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                class="mt-1 block w-full min-h-[88px] border-gray-300 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
                 rows="3"
             ></textarea>
             <InputError :message="formError('notes')" class="mt-2" />
@@ -130,8 +130,8 @@ const canCreate = props.canCreateVendor ?? true;
                     file:mr-4 file:py-2 file:px-4
                     file:rounded-md file:border-0
                     file:text-sm file:font-semibold
-                    file:bg-indigo-50 file:text-indigo-700
-                    hover:file:bg-indigo-100
+                    file:bg-brand-50 file:text-brand-700
+                    hover:file:bg-brand-100
                     file:min-h-[44px]"
             />
             <p class="mt-1 text-sm text-gray-500">

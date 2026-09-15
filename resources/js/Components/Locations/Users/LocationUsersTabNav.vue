@@ -21,7 +21,7 @@ const activeTab = defineModel<TabId>('activeTab', { required: true });
         <select
             id="tab-select"
             v-model="activeTab"
-            class="block w-full rounded-md border-gray-300 py-3 pl-3 pr-10 text-base focus:border-indigo-500 focus:outline-none focus:ring-indigo-500 min-h-[44px]"
+            class="block w-full rounded-md border-gray-300 py-3 pl-3 pr-10 text-base focus:border-brand-500 focus:outline-none focus:ring-brand-500 min-h-[44px]"
         >
             <option value="members">Members ({{ usersLength }})</option>
             <option v-if="can.inviteMembers" value="pending-joins">
@@ -43,7 +43,7 @@ const activeTab = defineModel<TabId>('activeTab', { required: true });
                 @click="activeTab = 'members'"
                 :class="[
                     activeTab === 'members'
-                        ? 'border-indigo-500 text-indigo-600'
+                        ? 'border-brand-500 text-brand-600'
                         : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700',
                     'whitespace-nowrap border-b-2 py-4 px-1 text-sm font-medium',
                 ]"
@@ -56,7 +56,7 @@ const activeTab = defineModel<TabId>('activeTab', { required: true });
                 @click="activeTab = 'pending-joins'"
                 :class="[
                     activeTab === 'pending-joins'
-                        ? 'border-indigo-500 text-indigo-600'
+                        ? 'border-brand-500 text-brand-600'
                         : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700',
                     'whitespace-nowrap border-b-2 py-4 px-1 text-sm font-medium',
                 ]"
@@ -69,7 +69,7 @@ const activeTab = defineModel<TabId>('activeTab', { required: true });
                 @click="activeTab = 'join-links'"
                 :class="[
                     activeTab === 'join-links'
-                        ? 'border-indigo-500 text-indigo-600'
+                        ? 'border-brand-500 text-brand-600'
                         : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700',
                     'whitespace-nowrap border-b-2 py-4 px-1 text-sm font-medium',
                 ]"
@@ -82,7 +82,7 @@ const activeTab = defineModel<TabId>('activeTab', { required: true });
                 @click="activeTab = 'audit-log'"
                 :class="[
                     activeTab === 'audit-log'
-                        ? 'border-indigo-500 text-indigo-600'
+                        ? 'border-brand-500 text-brand-600'
                         : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700',
                     'whitespace-nowrap border-b-2 py-4 px-1 text-sm font-medium',
                 ]"

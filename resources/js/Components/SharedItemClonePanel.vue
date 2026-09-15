@@ -102,7 +102,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-    <div class="rounded-lg border border-indigo-100 bg-indigo-50/50 p-4 space-y-3">
+    <div class="rounded-lg border border-brand-100 bg-brand-50/50 p-4 space-y-3">
         <div>
             <h3 class="text-sm font-semibold text-gray-900">Autofill from existing inventory</h3>
         </div>

@@ -53,8 +53,8 @@ const formatDateDisplay = (dateString: string) => formatDate(dateString, 'long')
                 <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <div class="text-center">
-                            <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-indigo-100">
-                                <svg class="h-6 w-6 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-brand-100">
+                                <svg class="h-6 w-6 text-brand-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
                                 </svg>
                             </div>
@@ -64,7 +64,7 @@ const formatDateDisplay = (dateString: string) => formatDate(dateString, 'long')
                             <p class="mt-2 text-sm text-gray-600">
                                 <span class="font-medium">{{ invitation.invited_by }}</span> has invited you to join
                             </p>
-                            <p class="text-lg font-semibold text-indigo-600">
+                            <p class="text-lg font-semibold text-brand-600">
                                 {{ location.name }}
                             </p>
                             <p v-if="location.description" class="mt-2 text-sm text-gray-500">
@@ -84,7 +84,7 @@ const formatDateDisplay = (dateString: string) => formatDate(dateString, 'long')
                         <div class="mt-6 text-center">
                             <p class="text-sm text-gray-600">
                                 You'll join as a
-                                <span class="font-medium text-indigo-600">{{ roleLabels[invitation.role] }}</span>
+                                <span class="font-medium text-brand-600">{{ roleLabels[invitation.role] }}</span>
                             </p>
                             <p class="mt-1 text-xs text-gray-400">
                                 This invitation expires on {{ formatDateDisplay(invitation.expires_at) }}

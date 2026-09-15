@@ -307,13 +307,13 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                 <div v-if="partnerLocation.contact_email">
                                     <dt class="text-sm font-medium text-gray-500">Contact Email</dt>
                                     <dd class="mt-1 text-sm">
-                                        <a :href="`mailto:${partnerLocation.contact_email}`" class="text-indigo-600 hover:text-indigo-900">{{ partnerLocation.contact_email }}</a>
+                                        <a :href="`mailto:${partnerLocation.contact_email}`" class="text-brand-600 hover:text-brand-900">{{ partnerLocation.contact_email }}</a>
                                     </dd>
                                 </div>
                                 <div v-if="partnerLocation.contact_phone">
                                     <dt class="text-sm font-medium text-gray-500">Contact Phone</dt>
                                     <dd class="mt-1 text-sm">
-                                        <a :href="`tel:${formatPhoneForTel(partnerLocation.contact_phone)}`" class="text-indigo-600 hover:text-indigo-900">{{ formatPhoneForDisplay(partnerLocation.contact_phone) }}</a>
+                                        <a :href="`tel:${formatPhoneForTel(partnerLocation.contact_phone)}`" class="text-brand-600 hover:text-brand-900">{{ formatPhoneForDisplay(partnerLocation.contact_phone) }}</a>
                                     </dd>
                                 </div>
                             </dl>
@@ -326,7 +326,7 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                 </h4>
 
                                 <div class="space-y-4">
-                                    <div v-for="contact in partnerContacts" :key="contact.id" class="border-l-4 border-indigo-500 pl-4 py-2 bg-gray-50 rounded">
+                                    <div v-for="contact in partnerContacts" :key="contact.id" class="border-l-4 border-brand-500 pl-4 py-2 bg-gray-50 rounded">
                                         <div class="flex items-start justify-between">
                                             <div class="flex-1">
                                                 <div class="font-medium text-gray-900">
@@ -334,10 +334,10 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                                     <span v-if="contact.role" class="ml-2 text-sm font-normal text-gray-500">({{ contact.role }})</span>
                                                 </div>
                                                 <div v-if="contact.email" class="text-sm text-gray-600 mt-1">
-                                                    <a :href="`mailto:${contact.email}`" class="text-indigo-600 hover:text-indigo-900">{{ contact.email }}</a>
+                                                    <a :href="`mailto:${contact.email}`" class="text-brand-600 hover:text-brand-900">{{ contact.email }}</a>
                                                 </div>
                                                 <div v-if="contact.phone" class="text-sm text-gray-600 mt-1">
-                                                    <a :href="`tel:${formatPhoneForTel(contact.phone)}`" class="text-indigo-600 hover:text-indigo-900">{{ formatPhoneForDisplay(contact.phone) }}</a>
+                                                    <a :href="`tel:${formatPhoneForTel(contact.phone)}`" class="text-brand-600 hover:text-brand-900">{{ formatPhoneForDisplay(contact.phone) }}</a>
                                                 </div>
                                                 <div v-if="contact.notes" class="text-sm text-gray-500 mt-2 italic">
                                                     {{ contact.notes }}
@@ -374,7 +374,7 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                 <div v-if="can.manageTrustRelationshipSettings">
                                     <button
                                         @click="showSettingsForm = true"
-                                        class="rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 min-h-[44px]"
+                                        class="rounded-md bg-brand-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-500 min-h-[44px]"
                                     >
                                         Edit Settings
                                     </button>
@@ -388,7 +388,7 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                     <select
                                         id="charge_setting"
                                         v-model="settingsForm.charge_setting"
-                                        class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                        class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                     >
                                         <option value="always">Always charge</option>
                                         <option value="ask">Ask each time</option>
@@ -403,7 +403,7 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                         id="notes"
                                         v-model="settingsForm.notes"
                                         rows="3"
-                                        class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                        class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                         placeholder="Optional notes about this trust relationship"
                                     ></textarea>
                                     <InputError :message="settingsForm.errors.notes" class="mt-2" />
@@ -414,7 +414,7 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                         id="allow_inventory_browsing"
                                         v-model="settingsForm.allow_inventory_browsing"
                                         type="checkbox"
-                                        class="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                        class="h-4 w-4 rounded border-gray-300 text-brand-600 focus:ring-brand-500"
                                     />
                                     <div>
                                         <InputLabel for="allow_inventory_browsing" value="Allow Inventory Browsing" />
@@ -485,7 +485,7 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                             type="number"
                                             step="0.01"
                                             min="0.01"
-                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                             required
                                         />
                                         <InputError :message="creditForm.errors.amount" class="mt-2" />
@@ -497,7 +497,7 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                             id="credit_description"
                                             v-model="creditForm.description"
                                             rows="3"
-                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                             placeholder="Explain why you're requesting this credit adjustment"
                                             required
                                         ></textarea>
@@ -555,7 +555,7 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                             type="number"
                                             step="0.01"
                                             min="0.01"
-                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                             required
                                         />
                                         <InputError :message="debitForm.errors.amount" class="mt-2" />
@@ -567,7 +567,7 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                             id="debit_description"
                                             v-model="debitForm.description"
                                             rows="3"
-                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                             placeholder="Explain why you're requesting this debit adjustment"
                                             required
                                         ></textarea>
@@ -692,7 +692,7 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                             <h3 class="text-lg font-medium text-gray-900">Transaction History</h3>
                             <a
                                 :href="route('locations.trust-relationships.export-csv', { location: props.location.id, trustRelationship: props.trustRelationship.id })"
-                                class="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500"
+                                class="inline-flex items-center gap-1.5 rounded-md bg-brand-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-500"
                             >
                                 <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />

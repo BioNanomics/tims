@@ -876,8 +876,8 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                                     <div v-if="suggestedMatch"
                                          class="border rounded-lg p-4 cursor-pointer transition-all bg-surface"
                                          :class="receiverApprovalForm.completion_option === 'merge_suggested'
-                                             ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500'
-                                             : 'border-gray-300 hover:border-indigo-300'"
+                                             ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-500'
+                                             : 'border-gray-300 hover:border-brand-300'"
                                          @click="handleReceiverApprovalOptionChange('merge_suggested')">
                                         <div class="flex items-start gap-3">
                                             <input
@@ -886,7 +886,7 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                                                 :value="'merge_suggested'"
                                                 v-model="receiverApprovalForm.completion_option"
                                                 @change="handleReceiverApprovalOptionChange('merge_suggested')"
-                                                class="mt-1 text-indigo-600 focus:ring-indigo-500"
+                                                class="mt-1 text-brand-600 focus:ring-brand-500"
                                             />
                                             <div class="flex-1">
                                                 <label for="receiver_merge_suggested" class="block font-medium text-gray-900 cursor-pointer">
@@ -907,8 +907,8 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                                     <div v-if="destinationItems.length > 0"
                                          class="border rounded-lg p-4 transition-all bg-surface"
                                          :class="receiverApprovalForm.completion_option === 'merge_manual'
-                                             ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500'
-                                             : 'border-gray-300 hover:border-indigo-300'">
+                                             ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-500'
+                                             : 'border-gray-300 hover:border-brand-300'">
                                         <div class="flex items-start gap-3">
                                             <input
                                                 type="radio"
@@ -916,7 +916,7 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                                                 :value="'merge_manual'"
                                                 v-model="receiverApprovalForm.completion_option"
                                                 @change="handleReceiverApprovalOptionChange('merge_manual')"
-                                                class="mt-1 text-indigo-600 focus:ring-indigo-500"
+                                                class="mt-1 text-brand-600 focus:ring-brand-500"
                                             />
                                             <div class="flex-1">
                                                 <label for="receiver_merge_manual" class="block font-medium text-gray-900 cursor-pointer" @click="handleReceiverApprovalOptionChange('merge_manual')">
@@ -943,8 +943,8 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                                     <!-- Option 3: Create New Item -->
                                     <div class="border rounded-lg p-4 transition-all bg-surface"
                                          :class="receiverApprovalForm.completion_option === 'create_new'
-                                             ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500'
-                                             : 'border-gray-300 hover:border-indigo-300'">
+                                             ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-500'
+                                             : 'border-gray-300 hover:border-brand-300'">
                                         <div class="flex items-start gap-3">
                                             <input
                                                 type="radio"
@@ -952,7 +952,7 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                                                 :value="'create_new'"
                                                 v-model="receiverApprovalForm.completion_option"
                                                 @change="handleReceiverApprovalOptionChange('create_new')"
-                                                class="mt-1 text-indigo-600 focus:ring-indigo-500"
+                                                class="mt-1 text-brand-600 focus:ring-brand-500"
                                             />
                                             <div class="flex-1">
                                                 <label for="receiver_create_new" class="block font-medium text-gray-900 cursor-pointer" @click="handleReceiverApprovalOptionChange('create_new')">
@@ -1005,7 +1005,7 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                                                         <textarea
                                                             id="receiver_new_item_notes"
                                                             v-model="receiverApprovalForm.new_item_notes"
-                                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                                             rows="2"
                                                         ></textarea>
                                                         <InputError :message="receiverApprovalForm.errors.new_item_notes" class="mt-2" />
@@ -1116,7 +1116,7 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">
                             Approve Transfer
-                            <span v-if="isGlobalAdmin && !isSource" class="text-sm font-normal text-indigo-600">(Admin Override)</span>
+                            <span v-if="isGlobalAdmin && !isSource" class="text-sm font-normal text-brand-600">(Admin Override)</span>
                         </h3>
                         <form @submit.prevent="approve" class="space-y-4">
                             <div>

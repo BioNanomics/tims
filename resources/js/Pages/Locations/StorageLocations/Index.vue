@@ -209,7 +209,7 @@ const onChildDragEnd = async (parentId: number) => {
                     <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
                         <select
                             v-model="modeForm.storage_location_mode"
-                            class="border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm min-h-[44px] flex-1"
+                            class="border-gray-300 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm min-h-[44px] flex-1"
                         >
                             <option value="freeform">Freeform Text Only</option>
                             <option value="hierarchy">Hierarchical Selection Only</option>
@@ -245,7 +245,7 @@ const onChildDragEnd = async (parentId: number) => {
                             <select
                                 id="add-parent"
                                 v-model="addForm.parent_id"
-                                class="mt-1 block w-full max-w-md border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm min-h-[44px]"
+                                class="mt-1 block w-full max-w-md border-gray-300 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm min-h-[44px]"
                             >
                                 <option :value="null">-- None (Root Level) --</option>
                                 <option v-for="loc in allLocations" :key="loc.id" :value="loc.id">
@@ -321,7 +321,7 @@ const onChildDragEnd = async (parentId: number) => {
                                         <div v-if="editingId !== loc.id" class="hidden md:flex items-center gap-2">
                                             <button
                                                 @click="startAdd(loc.id)"
-                                                class="text-sm text-indigo-600 hover:text-indigo-800"
+                                                class="text-sm text-brand-600 hover:text-brand-800"
                                                 title="Add child location"
                                             >
                                                 + Add Child
@@ -344,7 +344,7 @@ const onChildDragEnd = async (parentId: number) => {
                                     <div v-if="editingId !== loc.id" class="md:hidden mt-3 grid grid-cols-3 gap-2">
                                         <button
                                             @click="startAdd(loc.id)"
-                                            class="text-sm text-indigo-600 hover:text-indigo-800 border border-indigo-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
+                                            class="text-sm text-brand-600 hover:text-brand-800 border border-brand-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
                                             title="Add child location"
                                         >
                                             + Add Child
@@ -400,7 +400,7 @@ const onChildDragEnd = async (parentId: number) => {
                                                         <div v-if="editingId !== child.id" class="hidden md:flex items-center gap-2">
                                                             <button
                                                                 @click="startAdd(child.id)"
-                                                                class="text-sm text-indigo-600 hover:text-indigo-800"
+                                                                class="text-sm text-brand-600 hover:text-brand-800"
                                                                 title="Add child location"
                                                             >
                                                                 + Add Child
@@ -423,7 +423,7 @@ const onChildDragEnd = async (parentId: number) => {
                                                     <div v-if="editingId !== child.id" class="md:hidden mt-3 grid grid-cols-3 gap-2">
                                                         <button
                                                             @click="startAdd(child.id)"
-                                                            class="text-sm text-indigo-600 hover:text-indigo-800 border border-indigo-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
+                                                            class="text-sm text-brand-600 hover:text-brand-800 border border-brand-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
                                                             title="Add child location"
                                                         >
                                                             + Add Child

@@ -243,7 +243,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                                                 <div class="flex gap-2">
                                                     <button
                                                         @click="showExistingLinkQR(token)"
-                                                        class="text-indigo-600 hover:text-indigo-900"
+                                                        class="text-brand-600 hover:text-brand-900"
                                                     >
                                                         View Link/QR
                                                     </button>
@@ -290,7 +290,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                                     <div class="flex flex-col gap-2">
                                         <button
                                             @click="showExistingLinkQR(token)"
-                                            class="w-full min-h-[44px] px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 active:bg-indigo-700 font-medium"
+                                            class="w-full min-h-[44px] px-4 py-2 bg-brand-600 text-white rounded-md hover:bg-brand-700 active:bg-brand-700 font-medium"
                                         >
                                             View Link/QR
                                         </button>
@@ -546,7 +546,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                                     v-model="invitationLinkForm.expires_in_days"
                                     min="1"
                                     max="90"
-                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                 />
                                 <InputError :message="invitationLinkForm.errors.expires_in_days" class="mt-2" />
                             </div>
@@ -557,7 +557,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                                     type="number"
                                     v-model="invitationLinkForm.max_uses"
                                     min="0"
-                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                 />
                                 <InputError :message="invitationLinkForm.errors.max_uses" class="mt-2" />
                                 <p class="mt-1 text-xs text-gray-500">Set to 0 for unlimited uses, or 1 for single-use.</p>
@@ -605,7 +605,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                                 </div>
                                 <button
                                     @click="copyGeneratedLink"
-                                    class="w-full inline-flex items-center justify-center gap-2 rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500"
+                                    class="w-full inline-flex items-center justify-center gap-2 rounded-md bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-500"
                                 >
                                     <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
@@ -630,7 +630,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                                 </div>
                                 <button
                                     @click="copyQRCode"
-                                    class="w-full inline-flex items-center justify-center gap-2 rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500"
+                                    class="w-full inline-flex items-center justify-center gap-2 rounded-md bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-500"
                                 >
                                     <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
@@ -671,7 +671,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                                         type="radio"
                                         v-model="approvalForm.charge_setting"
                                         value="always"
-                                        class="mr-2 text-indigo-600 focus:ring-indigo-500"
+                                        class="mr-2 text-brand-600 focus:ring-brand-500"
                                     />
                                     <span class="text-sm text-gray-700">Always charge</span>
                                 </label>
@@ -680,7 +680,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                                         type="radio"
                                         v-model="approvalForm.charge_setting"
                                         value="ask"
-                                        class="mr-2 text-indigo-600 focus:ring-indigo-500"
+                                        class="mr-2 text-brand-600 focus:ring-brand-500"
                                     />
                                     <span class="text-sm text-gray-700">Ask each time</span>
                                 </label>
@@ -689,7 +689,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                                         type="radio"
                                         v-model="approvalForm.charge_setting"
                                         value="never"
-                                        class="mr-2 text-indigo-600 focus:ring-indigo-500"
+                                        class="mr-2 text-brand-600 focus:ring-brand-500"
                                     />
                                     <span class="text-sm text-gray-700">Never charge</span>
                                 </label>
@@ -703,7 +703,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                                 <input
                                     type="checkbox"
                                     v-model="approvalForm.allow_inventory_browsing"
-                                    class="mt-1 mr-3 rounded text-indigo-600 focus:ring-indigo-500"
+                                    class="mt-1 mr-3 rounded text-brand-600 focus:ring-brand-500"
                                 />
                                 <div>
                                     <span class="text-sm font-medium text-gray-700">Allow Inventory Browsing</span>

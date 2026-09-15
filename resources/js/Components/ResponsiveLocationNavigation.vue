@@ -170,7 +170,7 @@ const getSettingsMenuItems = (location: Location) => {
             <div
                 class="w-full flex items-center justify-between transition-colors min-w-0"
                 :class="currentLocationId === location.id
-                    ? 'bg-indigo-50 border-l-4 border-indigo-400 text-indigo-700'
+                    ? 'bg-brand-50 border-l-4 border-brand-400 text-brand-700'
                     : 'border-l-4 border-transparent text-gray-600 hover:bg-gray-50 hover:text-gray-800 hover:border-gray-300'"
             >
                 <!-- Favorite star button - only show for members -->
@@ -179,7 +179,7 @@ const getSettingsMenuItems = (location: Location) => {
                     @click="(e) => toggleFavorite(location, e)"
                     type="button"
                     class="flex-shrink-0 px-3 py-2 hover:bg-gray-100 transition-colors"
-                    :class="currentLocationId === location.id ? 'hover:bg-indigo-100' : ''"
+                    :class="currentLocationId === location.id ? 'hover:bg-brand-100' : ''"
                     :aria-label="isFavorite(location) ? 'Remove from favorites' : 'Add to favorites'"
                     :title="isFavorite(location) ? 'Remove from favorites' : 'Add to favorites'"
                 >
@@ -238,7 +238,7 @@ const getSettingsMenuItems = (location: Location) => {
                         :href="route(item.route, location.id)"
                         class="block pl-12 pr-4 py-2 text-base transition-colors"
                         :class="currentLocationId === location.id && currentSection === item.key
-                            ? 'bg-indigo-100 text-indigo-800 font-medium'
+                            ? 'bg-brand-100 text-brand-800 font-medium'
                             : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'"
                     >
                         {{ item.label }}
@@ -251,7 +251,7 @@ const getSettingsMenuItems = (location: Location) => {
                         @click.stop="toggleSettings(location.id)"
                         class="w-full flex items-center justify-between pl-12 pr-4 py-2 text-base text-left transition-colors"
                         :class="currentLocationId === location.id && isInSettingsSection
-                            ? 'bg-indigo-50 text-indigo-700 font-medium'
+                            ? 'bg-brand-50 text-brand-700 font-medium'
                             : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'"
                     >
                         <span class="flex items-center">
@@ -287,7 +287,7 @@ const getSettingsMenuItems = (location: Location) => {
                                 :href="route(item.route, location.id)"
                                 class="block pl-16 pr-4 py-2 text-base transition-colors"
                                 :class="currentLocationId === location.id && currentSection === item.key
-                                    ? 'bg-indigo-100 text-indigo-800 font-medium'
+                                    ? 'bg-brand-100 text-brand-800 font-medium'
                                     : 'text-gray-500 hover:bg-gray-200 hover:text-gray-900'"
                             >
                                 {{ item.label }}
@@ -308,7 +308,7 @@ const getSettingsMenuItems = (location: Location) => {
             :href="route('locations.index')"
             class="block px-4 py-2 text-base border-l-4 transition-colors"
             :class="route().current('locations.index')
-                ? 'bg-indigo-50 border-indigo-400 text-indigo-700 font-medium'
+                ? 'bg-brand-50 border-brand-400 text-brand-700 font-medium'
                 : 'border-transparent text-gray-600 hover:bg-gray-50 hover:text-gray-800 hover:border-gray-300'"
         >
             <span class="flex items-center">

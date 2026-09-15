@@ -25,6 +25,6 @@ const proxyChecked = computed({
         :value="value"
         v-model="proxyChecked"
         v-bind="$attrs"
-        class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
+        class="rounded border-gray-300 text-brand-600 shadow-sm focus:ring-brand-500"
     />
 </template>

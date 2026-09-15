@@ -10,14 +10,14 @@ defineProps<{
 
 <template>
     <Head title="Team Inventory Management System" />
-    <div class="min-h-screen bg-gradient-to-br from-indigo-50 via-surface to-cyan-50">
+    <div class="min-h-screen bg-gradient-to-br from-brand-50 via-surface to-cyan-50">
         <!-- Header -->
         <header class="relative">
             <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
                 <div class="flex h-20 items-center justify-between">
                     <!-- Logo -->
                     <div class="flex items-center">
-                        <ApplicationLogo class="h-10 w-10 text-indigo-600" :show-text="true" />
+                        <ApplicationLogo class="h-10 w-10 text-brand-600" :show-text="true" />
                     </div>
 
                     <!-- Navigation -->
@@ -25,7 +25,7 @@ defineProps<{
                         <Link
                             v-if="$page.props.auth.user"
                             :href="route('dashboard')"
-                            class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2"
+                            class="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-600 focus:ring-offset-2"
                         >
                             Go to Dashboard
                         </Link>
@@ -33,14 +33,14 @@ defineProps<{
                         <template v-else>
                             <Link
                                 :href="route('login')"
-                                class="text-sm font-semibold text-gray-700 hover:text-indigo-600"
+                                class="text-sm font-semibold text-gray-700 hover:text-brand-600"
                             >
                                 Log in
                             </Link>
                             <Link
                                 v-if="canRegister"
                                 :href="route('register')"
-                                class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2"
+                                class="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-600 focus:ring-offset-2"
                             >
                                 Get Started
                             </Link>
@@ -55,7 +55,7 @@ defineProps<{
             <div class="pt-16 pb-20 text-center lg:pt-24">
                 <h1 class="text-4xl font-bold tracking-tight text-gray-900 sm:text-5xl md:text-6xl">
                     <span class="block">Team Inventory</span>
-                    <span class="block text-indigo-600">Management System</span>
+                    <span class="block text-brand-600">Management System</span>
                 </h1>
                 <p class="mx-auto mt-6 max-w-2xl text-lg text-gray-600">
                     Organize, track, and manage your team's inventory across multiple locations.
@@ -65,7 +65,7 @@ defineProps<{
                     <Link
                         v-if="canRegister && !$page.props.auth.user"
                         :href="route('register')"
-                        class="rounded-lg bg-indigo-600 px-6 py-3 text-base font-semibold text-white shadow-sm hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2"
+                        class="rounded-lg bg-brand-600 px-6 py-3 text-base font-semibold text-white shadow-sm hover:bg-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-600 focus:ring-offset-2"
                     >
                         Get Started
                     </Link>
@@ -85,8 +85,8 @@ defineProps<{
                 <div class="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
                     <!-- Locations -->
                     <div class="rounded-2xl bg-surface p-8 shadow-sm ring-1 ring-gray-200">
-                        <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-100">
-                            <svg class="h-6 w-6 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                        <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-100">
+                            <svg class="h-6 w-6 text-brand-600" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" />
                             </svg>
@@ -162,22 +162,22 @@ defineProps<{
 
                 <div class="grid gap-8 md:grid-cols-4">
                     <div class="text-center">
-                        <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-indigo-600 text-2xl font-bold text-white">1</div>
+                        <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand-600 text-2xl font-bold text-white">1</div>
                         <h3 class="mt-6 text-lg font-semibold text-gray-900">Create a Location</h3>
                         <p class="mt-2 text-sm text-gray-600">Set up your first inventory location - a lab, warehouse, or office.</p>
                     </div>
                     <div class="text-center">
-                        <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-indigo-600 text-2xl font-bold text-white">2</div>
+                        <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand-600 text-2xl font-bold text-white">2</div>
                         <h3 class="mt-6 text-lg font-semibold text-gray-900">Add Your Team</h3>
                         <p class="mt-2 text-sm text-gray-600">Invite team members and assign roles like Admin, Manager, or Member.</p>
                     </div>
                     <div class="text-center">
-                        <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-indigo-600 text-2xl font-bold text-white">3</div>
+                        <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand-600 text-2xl font-bold text-white">3</div>
                         <h3 class="mt-6 text-lg font-semibold text-gray-900">Add Items</h3>
                         <p class="mt-2 text-sm text-gray-600">Create items with details like SKU, quantity, categories, and vendors.</p>
                     </div>
                     <div class="text-center">
-                        <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-indigo-600 text-2xl font-bold text-white">4</div>
+                        <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand-600 text-2xl font-bold text-white">4</div>
                         <h3 class="mt-6 text-lg font-semibold text-gray-900">Track Everything</h3>
                         <p class="mt-2 text-sm text-gray-600">Monitor checkouts, transfers, and stock levels in real-time.</p>
                     </div>
@@ -186,21 +186,21 @@ defineProps<{
 
             <!-- CTA Section -->
             <section class="py-20">
-                <div class="rounded-3xl bg-indigo-600 px-8 py-16 text-center">
+                <div class="rounded-3xl bg-brand-600 px-8 py-16 text-center">
                     <h2 class="text-3xl font-bold text-white">Ready to Get Organized?</h2>
-                    <p class="mt-4 text-lg text-indigo-100">Start managing your team's inventory today.</p>
+                    <p class="mt-4 text-lg text-brand-100">Start managing your team's inventory today.</p>
                     <div class="mt-8">
                         <Link
                             v-if="canRegister && !$page.props.auth.user"
                             :href="route('register')"
-                            class="rounded-lg bg-surface px-6 py-3 text-base font-semibold text-indigo-600 shadow-sm hover:bg-indigo-50"
+                            class="rounded-lg bg-surface px-6 py-3 text-base font-semibold text-brand-600 shadow-sm hover:bg-brand-50"
                         >
                             Create Your Account
                         </Link>
                         <Link
                             v-else-if="$page.props.auth.user"
                             :href="route('dashboard')"
-                            class="rounded-lg bg-surface px-6 py-3 text-base font-semibold text-indigo-600 shadow-sm hover:bg-indigo-50"
+                            class="rounded-lg bg-surface px-6 py-3 text-base font-semibold text-brand-600 shadow-sm hover:bg-brand-50"
                         >
                             Go to Dashboard
                         </Link>

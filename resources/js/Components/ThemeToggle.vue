@@ -34,11 +34,11 @@ const options: { value: Theme; label: string }[] = [
             :aria-checked="preference === option.value"
             :aria-label="option.label"
             :title="option.label"
-            class="flex items-center justify-center rounded-full transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+            class="flex items-center justify-center rounded-full transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2"
             :class="[
                 compact ? 'h-9 w-9' : 'min-h-[44px] min-w-[44px]',
                 preference === option.value
-                    ? 'bg-surface text-indigo-600 shadow-sm'
+                    ? 'bg-surface text-brand-600 shadow-sm'
                     : 'text-gray-500 hover:text-gray-700',
             ]"
             @click="setTheme(option.value)"

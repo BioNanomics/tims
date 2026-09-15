@@ -58,17 +58,17 @@ defineProps<{
                                     <tbody class="bg-surface divide-y divide-gray-200">
                                         <tr v-for="vendor in vendors" :key="vendor.id">
                                             <td class="px-6 py-4 whitespace-nowrap">
-                                                <Link :href="route('vendors.show', vendor.id)" class="text-sm font-medium text-indigo-600 hover:text-indigo-900">{{ vendor.name }}</Link>
+                                                <Link :href="route('vendors.show', vendor.id)" class="text-sm font-medium text-brand-600 hover:text-brand-900">{{ vendor.name }}</Link>
                                                 <div v-if="vendor.website" class="text-sm text-gray-500">
-                                                    <a :href="vendor.website" target="_blank" class="text-indigo-600 hover:text-indigo-900">{{ vendor.website }}</a>
+                                                    <a :href="vendor.website" target="_blank" class="text-brand-600 hover:text-brand-900">{{ vendor.website }}</a>
                                                 </div>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ vendor.contact_name || '-' }}</td>
                                             <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ vendor.email || '-' }}</td>
                                             <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ vendor.phone ? formatPhoneForDisplay(vendor.phone) : '-' }}</td>
                                             <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                                                <Link :href="route('vendors.show', vendor.id)" class="text-indigo-600 hover:text-indigo-900 mr-3">View</Link>
-                                                <Link :href="route('vendors.edit', vendor.id)" class="text-indigo-600 hover:text-indigo-900 mr-3">Edit</Link>
+                                                <Link :href="route('vendors.show', vendor.id)" class="text-brand-600 hover:text-brand-900 mr-3">View</Link>
+                                                <Link :href="route('vendors.edit', vendor.id)" class="text-brand-600 hover:text-brand-900 mr-3">Edit</Link>
                                             </td>
                                         </tr>
                                     </tbody>
@@ -84,11 +84,11 @@ defineProps<{
                                 >
                                     <!-- Header with Vendor Name -->
                                     <div class="mb-3">
-                                        <Link :href="route('vendors.show', vendor.id)" class="text-sm font-semibold text-indigo-600 hover:text-indigo-900">
+                                        <Link :href="route('vendors.show', vendor.id)" class="text-sm font-semibold text-brand-600 hover:text-brand-900">
                                             {{ vendor.name }}
                                         </Link>
                                         <p v-if="vendor.website" class="mt-1">
-                                            <a :href="vendor.website" target="_blank" class="text-xs text-indigo-600 hover:text-indigo-900">
+                                            <a :href="vendor.website" target="_blank" class="text-xs text-brand-600 hover:text-brand-900">
                                                 {{ vendor.website }} →
                                             </a>
                                         </p>
@@ -103,7 +103,7 @@ defineProps<{
                                         <div v-if="vendor.email">
                                             <span class="text-gray-500 text-xs">Email</span>
                                             <p class="font-medium text-gray-900">
-                                                <a :href="`mailto:${vendor.email}`" class="text-indigo-600 hover:text-indigo-900">
+                                                <a :href="`mailto:${vendor.email}`" class="text-brand-600 hover:text-brand-900">
                                                     {{ vendor.email }}
                                                 </a>
                                             </p>
@@ -111,7 +111,7 @@ defineProps<{
                                         <div v-if="vendor.phone">
                                             <span class="text-gray-500 text-xs">Phone</span>
                                             <p class="font-medium text-gray-900">
-                                                <a :href="`tel:${vendor.phone}`" class="text-indigo-600 hover:text-indigo-900">
+                                                <a :href="`tel:${vendor.phone}`" class="text-brand-600 hover:text-brand-900">
                                                     {{ formatPhoneForDisplay(vendor.phone) }}
                                                 </a>
                                             </p>
@@ -121,7 +121,7 @@ defineProps<{
                                     <!-- Action Buttons -->
                                     <div class="flex gap-2">
                                         <Link :href="route('vendors.show', vendor.id)" class="flex-1">
-                                            <button class="w-full min-h-[44px] px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 active:bg-indigo-700 font-medium">
+                                            <button class="w-full min-h-[44px] px-4 py-2 bg-brand-600 text-white rounded-md hover:bg-brand-700 active:bg-brand-700 font-medium">
                                                 View
                                             </button>
                                         </Link>

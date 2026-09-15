@@ -137,7 +137,7 @@ defineProps<{
                                 v-if="link.url"
                                 :href="link.url"
                                 class="px-3 py-1 text-sm border rounded"
-                                :class="link.active ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-surface text-gray-700 border-gray-300 hover:bg-gray-50'"
+                                :class="link.active ? 'bg-brand-600 text-white border-brand-600' : 'bg-surface text-gray-700 border-gray-300 hover:bg-gray-50'"
                                 v-html="link.label"
                                 preserve-scroll
                             />

@@ -28,7 +28,7 @@ const roleColors: Record<string, string> = {
     admin: 'bg-green-100 text-green-800',
     inventory_manager: 'bg-yellow-100 text-yellow-800',
     member: 'bg-gray-100 text-gray-800',
-    system_admin: 'bg-indigo-100 text-indigo-800',
+    system_admin: 'bg-brand-100 text-brand-800',
 };
 </script>
 

@@ -99,7 +99,7 @@ const applyFilters = () => {
                                         id="status"
                                         v-model="statusFilter"
                                         @change="applyFilters"
-                                        class="w-full min-h-[44px] rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                        class="w-full min-h-[44px] rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                     >
                                         <option value="">All Statuses</option>
                                         <option value="draft">Draft</option>
@@ -157,7 +157,7 @@ const applyFilters = () => {
                                         <td class="px-6 py-4 whitespace-nowrap">
                                             <Link
                                                 :href="route('locations.purchase-orders.show', [location.id, order.id])"
-                                                class="text-indigo-600 hover:text-indigo-900"
+                                                class="text-brand-600 hover:text-brand-900"
                                             >
                                                 {{ order.order_number }}
                                             </Link>
@@ -185,7 +185,7 @@ const applyFilters = () => {
                                         <td class="px-6 py-4 whitespace-nowrap text-sm">
                                             <Link
                                                 :href="route('locations.purchase-orders.show', [location.id, order.id])"
-                                                class="text-indigo-600 hover:text-indigo-900 mr-3"
+                                                class="text-brand-600 hover:text-brand-900 mr-3"
                                             >
                                                 View
                                             </Link>
@@ -213,7 +213,7 @@ const applyFilters = () => {
                                 <div class="mb-3">
                                     <Link
                                         :href="route('locations.purchase-orders.show', [location.id, order.id])"
-                                        class="text-base font-semibold text-indigo-600 hover:text-indigo-900"
+                                        class="text-base font-semibold text-brand-600 hover:text-brand-900"
                                     >
                                         {{ order.order_number }}
                                     </Link>

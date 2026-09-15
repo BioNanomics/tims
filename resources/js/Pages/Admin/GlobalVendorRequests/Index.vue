@@ -155,7 +155,7 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                                 <tbody class="bg-surface divide-y divide-gray-200">
                                     <tr v-for="vendor in pendingRequests" :key="vendor.id">
                                         <td class="px-6 py-4 whitespace-nowrap">
-                                            <Link :href="route('vendors.show', vendor.id)" class="text-indigo-600 hover:text-indigo-900 font-medium">
+                                            <Link :href="route('vendors.show', vendor.id)" class="text-brand-600 hover:text-brand-900 font-medium">
                                                 {{ vendor.name }}
                                             </Link>
                                             <div v-if="vendor.website" class="text-sm text-gray-500">{{ vendor.website }}</div>
@@ -188,7 +188,7 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                             >
                                 <!-- Vendor Name -->
                                 <div class="mb-3">
-                                    <Link :href="route('vendors.show', vendor.id)" class="text-lg font-semibold text-indigo-600 hover:text-indigo-900">
+                                    <Link :href="route('vendors.show', vendor.id)" class="text-lg font-semibold text-brand-600 hover:text-brand-900">
                                         {{ vendor.name }}
                                     </Link>
                                     <div v-if="vendor.website" class="text-sm text-gray-500 mt-1">{{ vendor.website }}</div>
@@ -251,12 +251,12 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                                 <tbody class="bg-surface divide-y divide-gray-200">
                                     <tr v-for="vendor in globalVendors" :key="vendor.id">
                                         <td class="px-6 py-4 whitespace-nowrap">
-                                            <Link :href="route('vendors.show', vendor.id)" class="text-indigo-600 hover:text-indigo-900 font-medium">
+                                            <Link :href="route('vendors.show', vendor.id)" class="text-brand-600 hover:text-brand-900 font-medium">
                                                 {{ vendor.name }}
                                             </Link>
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                            <a v-if="vendor.website" :href="vendor.website" target="_blank" class="text-indigo-600 hover:text-indigo-900">
+                                            <a v-if="vendor.website" :href="vendor.website" target="_blank" class="text-brand-600 hover:text-brand-900">
                                                 {{ vendor.website }}
                                             </a>
                                             <span v-else class="text-gray-400">—</span>
@@ -278,7 +278,7 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                             >
                                 <!-- Vendor Name -->
                                 <div class="mb-3">
-                                    <Link :href="route('vendors.show', vendor.id)" class="text-lg font-semibold text-indigo-600 hover:text-indigo-900">
+                                    <Link :href="route('vendors.show', vendor.id)" class="text-lg font-semibold text-brand-600 hover:text-brand-900">
                                         {{ vendor.name }}
                                     </Link>
                                 </div>
@@ -287,7 +287,7 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                                 <div class="mb-4 text-sm">
                                     <span class="text-gray-500 text-xs">Website</span>
                                     <p v-if="vendor.website" class="text-gray-900">
-                                        <a :href="vendor.website" target="_blank" class="text-indigo-600 hover:text-indigo-900">
+                                        <a :href="vendor.website" target="_blank" class="text-brand-600 hover:text-brand-900">
                                             {{ vendor.website }}
                                         </a>
                                     </p>
@@ -321,7 +321,7 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                         <textarea
                             v-model="approveForm.notes"
                             rows="3"
-                            class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                            class="w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                             placeholder="Add any notes for the requester..."
                         ></textarea>
                     </div>
@@ -347,7 +347,7 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                         <textarea
                             v-model="rejectForm.notes"
                             rows="3"
-                            class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                            class="w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                             placeholder="Explain why this request is being rejected..."
                         ></textarea>
                     </div>
@@ -371,7 +371,7 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                             <input
                                 v-model="editForm.name"
                                 type="text"
-                                class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                                class="w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                 required
                             />
                             <div v-if="editForm.errors.name" class="text-sm text-red-600 mt-1">{{ editForm.errors.name }}</div>
@@ -381,7 +381,7 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                             <input
                                 v-model="editForm.website"
                                 type="url"
-                                class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                                class="w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                 placeholder="https://example.com"
                             />
                             <div v-if="editForm.errors.website" class="text-sm text-red-600 mt-1">{{ editForm.errors.website }}</div>
@@ -392,7 +392,7 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                                 <input
                                     v-model="editForm.customer_service_email"
                                     type="email"
-                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                 />
                                 <div v-if="editForm.errors.customer_service_email" class="text-sm text-red-600 mt-1">{{ editForm.errors.customer_service_email }}</div>
                             </div>
@@ -401,7 +401,7 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                                 <input
                                     v-model="editForm.customer_service_phone"
                                     type="tel"
-                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                 />
                                 <div v-if="editForm.errors.customer_service_phone" class="text-sm text-red-600 mt-1">{{ editForm.errors.customer_service_phone }}</div>
                             </div>
@@ -412,7 +412,7 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                                 <input
                                     v-model="editForm.sales_email"
                                     type="email"
-                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                 />
                                 <div v-if="editForm.errors.sales_email" class="text-sm text-red-600 mt-1">{{ editForm.errors.sales_email }}</div>
                             </div>
@@ -421,7 +421,7 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                                 <input
                                     v-model="editForm.sales_phone"
                                     type="tel"
-                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                 />
                                 <div v-if="editForm.errors.sales_phone" class="text-sm text-red-600 mt-1">{{ editForm.errors.sales_phone }}</div>
                             </div>

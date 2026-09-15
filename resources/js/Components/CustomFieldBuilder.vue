@@ -190,7 +190,7 @@ const moveFieldDown = (index: number) => {
             class="p-4 border rounded-lg bg-gray-50 space-y-4 transition-all duration-150"
             :class="{
                 'opacity-50': draggedIndex === index,
-                'border-indigo-400 border-2 bg-indigo-50': dragOverIndex === index && draggedIndex !== index,
+                'border-brand-400 border-2 bg-brand-50': dragOverIndex === index && draggedIndex !== index,
                 'cursor-grab': modelValue.length > 1
             }"
         >
@@ -257,7 +257,7 @@ const moveFieldDown = (index: number) => {
                         :id="`field_type_${index}`"
                         :value="field.type"
                         @change="updateField(index, 'type', ($event.target as HTMLSelectElement).value)"
-                        class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm min-h-[44px]"
+                        class="mt-1 block w-full border-gray-300 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm min-h-[44px]"
                     >
                         <option v-for="ft in fieldTypes" :key="ft.value" :value="ft.value">
                             {{ ft.label }}
@@ -278,10 +278,10 @@ const moveFieldDown = (index: number) => {
             </div>
 
             <!-- Options for select/multiselect fields -->
-            <div v-if="needsOptions(field.type)" class="mt-4 pl-4 border-l-2 border-indigo-200">
+            <div v-if="needsOptions(field.type)" class="mt-4 pl-4 border-l-2 border-brand-200">
                 <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 mb-2">
                     <InputLabel value="Options" class="text-sm" />
-                    <button type="button" @click="addOption(index)" class="text-sm text-indigo-600 hover:text-indigo-800 min-h-[44px] px-3 border border-indigo-300 rounded-md hover:bg-indigo-50">
+                    <button type="button" @click="addOption(index)" class="text-sm text-brand-600 hover:text-brand-800 min-h-[44px] px-3 border border-brand-300 rounded-md hover:bg-brand-50">
                         + Add Option
                     </button>
                 </div>

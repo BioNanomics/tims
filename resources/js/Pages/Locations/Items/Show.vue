@@ -574,7 +574,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                 <dd class="mt-1 text-sm text-gray-900">
                                     <Link
                                         :href="route('locations.shopping-list.index', location.id)"
-                                        class="text-indigo-600 hover:text-indigo-900 font-semibold"
+                                        class="text-brand-600 hover:text-brand-900 font-semibold"
                                     >
                                         {{ shoppingListQuantity }}
                                     </Link>
@@ -607,7 +607,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                         <span
                                             v-for="loc in item.storage_locations"
                                             :key="loc.id"
-                                            class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-indigo-100 text-indigo-800"
+                                            class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-brand-100 text-brand-800"
                                         >
                                             {{ loc.path }}
                                         </span>
@@ -695,7 +695,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                             {{ vendor.pivot?.vendor_sku || '—' }}
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm">
-                                            <a v-if="vendor.pivot?.product_link" :href="vendor.pivot.product_link" target="_blank" class="text-indigo-600 hover:text-indigo-900">
+                                            <a v-if="vendor.pivot?.product_link" :href="vendor.pivot.product_link" target="_blank" class="text-brand-600 hover:text-brand-900">
                                                 View Product
                                             </a>
                                             <span v-else class="text-gray-500">—</span>
@@ -749,7 +749,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                     <div v-if="vendor.pivot?.product_link">
                                         <span class="text-gray-500 text-xs">Product Link</span>
                                         <p>
-                                            <a :href="vendor.pivot.product_link" target="_blank" class="text-indigo-600 hover:text-indigo-900 text-sm">
+                                            <a :href="vendor.pivot.product_link" target="_blank" class="text-brand-600 hover:text-brand-900 text-sm">
                                                 View Product →
                                             </a>
                                         </p>
@@ -972,7 +972,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                             <select
                                 id="shopping_vendor"
                                 v-model="addToShoppingListForm.vendor_id"
-                                class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                                class="mt-1 block w-full border-gray-300 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
                                 required
                             >
                                 <option value="">Select a vendor...</option>
@@ -1024,7 +1024,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                             <textarea
                                 id="shopping_notes"
                                 v-model="addToShoppingListForm.notes"
-                                class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                                class="mt-1 block w-full border-gray-300 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
                                 rows="3"
                             ></textarea>
                             <InputError :message="addToShoppingListForm.errors.notes" class="mt-2" />

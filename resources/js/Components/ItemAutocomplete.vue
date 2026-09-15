@@ -182,7 +182,7 @@ onUnmounted(() => {
             @keydown="handleKeydown"
             :disabled="disabled"
             :placeholder="placeholder"
-            class="border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm w-full"
+            class="border-gray-300 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm w-full"
             :class="{ 'bg-gray-100 cursor-not-allowed': disabled }"
         />
 
@@ -216,7 +216,7 @@ onUnmounted(() => {
                 @mouseenter="selectedIndex = index"
                 :class="[
                     'px-4 py-2 cursor-pointer',
-                    index === selectedIndex ? 'bg-indigo-50 text-indigo-900' : 'text-gray-900 hover:bg-gray-50'
+                    index === selectedIndex ? 'bg-brand-50 text-brand-900' : 'text-gray-900 hover:bg-gray-50'
                 ]"
             >
                 <div class="flex items-center justify-between">

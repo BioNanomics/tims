@@ -126,7 +126,7 @@ onMounted(() => {
 
         <!-- Loading State -->
         <div v-if="isLoading" class="text-center py-12">
-            <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mx-auto"></div>
+            <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-brand-600 mx-auto"></div>
             <p class="mt-4 text-gray-600">Analyzing items...</p>
         </div>
 

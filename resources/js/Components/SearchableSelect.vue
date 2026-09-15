@@ -189,7 +189,7 @@ watch(filteredOptions, () => {
             type="button"
             @click="openDropdown"
             :disabled="disabled || options.length === 0"
-            class="relative w-full cursor-pointer rounded-md border border-gray-300 bg-surface py-2 pl-3 pr-10 text-left shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-500"
+            class="relative w-full cursor-pointer rounded-md border border-gray-300 bg-surface py-2 pl-3 pr-10 text-left shadow-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-500"
         >
             <span class="block truncate">{{ displayText }}</span>
             <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
@@ -241,7 +241,7 @@ watch(filteredOptions, () => {
                             v-model="searchQuery"
                             type="text"
                             placeholder="Search by name, SKU, or vendor item #..."
-                            class="block w-full rounded-md border-gray-300 pl-9 text-sm focus:border-indigo-500 focus:ring-indigo-500"
+                            class="block w-full rounded-md border-gray-300 pl-9 text-sm focus:border-brand-500 focus:ring-brand-500"
                             :class="{ 'pr-20': isMobileDevice && searchQuery, 'pr-12': isMobileDevice && !searchQuery, 'pr-8': !isMobileDevice }"
                             @keydown="handleKeydown"
                         />
@@ -283,7 +283,7 @@ watch(filteredOptions, () => {
                         @mouseenter="selectedIndex = index"
                         :class="[
                             'cursor-pointer select-none px-4 py-2 text-sm',
-                            index === selectedIndex ? 'bg-indigo-50 text-indigo-900' : 'text-gray-900 hover:bg-gray-50',
+                            index === selectedIndex ? 'bg-brand-50 text-brand-900' : 'text-gray-900 hover:bg-gray-50',
                             option.id === modelValue ? 'font-semibold' : ''
                         ]"
                     >

@@ -334,7 +334,7 @@ const handleRefresh = () => {
                                         v-if="can.manageUsers"
                                         :value="user.role"
                                         @change="updateRole(user.id, ($event.target as HTMLSelectElement).value)"
-                                        class="text-sm border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                        class="text-sm border-gray-300 rounded-md shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                     >
                                         <option v-for="(label, value) in availableRoles" :key="value" :value="value">
                                             {{ label }}
@@ -388,7 +388,7 @@ const handleRefresh = () => {
                                                 v-if="can.manageUsers"
                                                 :value="user.role"
                                                 @change="updateRole(user.id, ($event.target as HTMLSelectElement).value)"
-                                                class="w-full text-sm border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                                                class="w-full text-sm border-gray-300 rounded-md shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                             >
                                                 <option v-for="(label, value) in availableRoles" :key="value" :value="value">
                                                     {{ label }}
@@ -873,7 +873,7 @@ const handleRefresh = () => {
                                     type="number"
                                     min="1"
                                     max="365"
-                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                     required
                                 />
                                 <InputError :message="joinLinkForm.errors.expires_in_days" class="mt-2" />
@@ -885,7 +885,7 @@ const handleRefresh = () => {
                                     v-model.number="joinLinkForm.max_uses"
                                     type="number"
                                     min="1"
-                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                 />
                                 <InputError :message="joinLinkForm.errors.max_uses" class="mt-2" />
                             </div>
@@ -944,7 +944,7 @@ const handleRefresh = () => {
                                         type="text"
                                         :value="generatedLinkUrl"
                                         readonly
-                                        class="w-full text-sm bg-surface border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                                        class="w-full text-sm bg-surface border-gray-300 rounded-md shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                         @click="($event.target as HTMLInputElement).select()"
                                     />
                                     <PrimaryButton @click="copyGeneratedLink" class="w-full justify-center min-h-[44px]">

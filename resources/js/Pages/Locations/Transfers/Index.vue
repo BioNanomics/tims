@@ -252,7 +252,7 @@ const goToPage = (url: string | null) => {
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
                             </svg>
                             Filters
-                            <span v-if="hasActiveFilters" class="bg-indigo-100 text-indigo-800 text-xs font-medium px-2 py-0.5 rounded-full">
+                            <span v-if="hasActiveFilters" class="bg-brand-100 text-brand-800 text-xs font-medium px-2 py-0.5 rounded-full">
                                 Active
                             </span>
                         </button>
@@ -266,7 +266,7 @@ const goToPage = (url: string | null) => {
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Direction</label>
                                 <select
                                     v-model="directionFilter"
-                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                 >
                                     <option value="all">All Transfers</option>
                                     <option v-if="availableDirections.includes('incoming')" value="incoming">Incoming</option>
@@ -279,7 +279,7 @@ const goToPage = (url: string | null) => {
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Status</label>
                                 <select
                                     v-model="statusFilter"
-                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                 >
                                     <option value="all">All Statuses</option>
                                     <option v-if="canManageInventory" value="__action_required__">Action required</option>
@@ -296,7 +296,7 @@ const goToPage = (url: string | null) => {
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Partner Location</label>
                                 <select
                                     v-model="partnerLocationFilter"
-                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                 >
                                     <option value="all">All Locations</option>
                                     <option v-for="partnerLocation in partnerLocations" :key="partnerLocation.id" :value="partnerLocation.id">
@@ -528,7 +528,7 @@ const goToPage = (url: string | null) => {
                                                 :class="[
                                                     'relative inline-flex items-center px-4 py-2 text-sm font-semibold',
                                                     link.active
-                                                        ? 'z-10 bg-indigo-600 text-white focus:z-20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600'
+                                                        ? 'z-10 bg-brand-600 text-white focus:z-20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600'
                                                         : 'text-gray-900 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:z-20 focus:outline-offset-0'
                                                 ]"
                                                 v-html="link.label"

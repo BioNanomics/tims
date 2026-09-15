@@ -38,7 +38,7 @@ const emit = defineEmits<{
                         />
                         <button
                             type="button"
-                            class="px-4 py-2 bg-indigo-600 text-white text-sm rounded-md hover:bg-indigo-700"
+                            class="px-4 py-2 bg-brand-600 text-white text-sm rounded-md hover:bg-brand-700"
                             @click="emit('copyLink')"
                         >
                             Copy

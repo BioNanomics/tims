@@ -584,7 +584,7 @@ const saveInventory = () => {
                                     v-model="searchQuery"
                                     type="text"
                                     placeholder="Search by name, SKU, notes, or vendor item number..."
-                                    class="block w-full pl-10 pr-10 py-2 border border-gray-300 rounded-md leading-5 bg-surface placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                                    class="block w-full pl-10 pr-10 py-2 border border-gray-300 rounded-md leading-5 bg-surface placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-brand-500 focus:border-brand-500 sm:text-sm"
                                 />
                                 <button
                                     v-if="searchQuery"
@@ -607,7 +607,7 @@ const saveInventory = () => {
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
                                 </svg>
                                 Filters
-                                <span v-if="hasActiveFilters" class="bg-indigo-100 text-indigo-800 text-xs font-medium px-2 py-0.5 rounded-full">Active</span>
+                                <span v-if="hasActiveFilters" class="bg-brand-100 text-brand-800 text-xs font-medium px-2 py-0.5 rounded-full">Active</span>
                             </button>
 
                         </div>
@@ -622,7 +622,7 @@ const saveInventory = () => {
                         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Item Type</label>
-                                <select v-model="consumableFilter" class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                                <select v-model="consumableFilter" class="w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500">
                                     <option value="all">All Items</option>
                                     <option value="true">Consumable</option>
                                     <option value="false">Non-Consumable (Durable)</option>
@@ -632,15 +632,15 @@ const saveInventory = () => {
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Stock Status</label>
                                 <label class="flex items-center gap-2 mt-2 cursor-pointer">
-                                    <input v-model="lowStockOnly" type="checkbox" class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500" />
+                                    <input v-model="lowStockOnly" type="checkbox" class="rounded border-gray-300 text-brand-600 shadow-sm focus:ring-brand-500" />
                                     <span class="text-sm text-gray-700">Low Stock Only</span>
                                 </label>
                                 <label class="flex items-center gap-2 mt-2 cursor-pointer">
-                                    <input v-model="lowAvailableStockOnly" type="checkbox" class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500" />
+                                    <input v-model="lowAvailableStockOnly" type="checkbox" class="rounded border-gray-300 text-brand-600 shadow-sm focus:ring-brand-500" />
                                     <span class="text-sm text-gray-700">Low Available Stock Only</span>
                                 </label>
                                 <label class="flex items-center gap-2 mt-2 cursor-pointer">
-                                    <input v-model="hideNoAvailable" type="checkbox" class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500" />
+                                    <input v-model="hideNoAvailable" type="checkbox" class="rounded border-gray-300 text-brand-600 shadow-sm focus:ring-brand-500" />
                                     <span class="text-sm text-gray-700">Hide items with no available quantity</span>
                                 </label>
                             </div>
@@ -650,7 +650,7 @@ const saveInventory = () => {
                                 <select
                                     id="inventory_age_filter"
                                     v-model="inventoryAgeFilter"
-                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                 >
                                     <option value="">Any</option>
                                     <option v-for="option in inventoryAgeOptions" :key="option.value" :value="option.value">
@@ -674,7 +674,7 @@ const saveInventory = () => {
                                             type="checkbox"
                                             :checked="selectedVendorIds.includes(vendor.id)"
                                             @change="toggleVendor(vendor.id)"
-                                            class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                            class="rounded border-gray-300 text-brand-600 focus:ring-brand-500"
                                         />
                                         <span class="text-sm text-gray-700">{{ vendor.name }}</span>
                                     </label>
@@ -702,7 +702,7 @@ const saveInventory = () => {
                                                     type="checkbox"
                                                     :checked="isStorageLocationSelected(loc.id)"
                                                     @change="toggleStorageLocation(loc.id)"
-                                                    class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                                    class="rounded border-gray-300 text-brand-600 focus:ring-brand-500"
                                                 />
                                                 <span class="ml-2 text-sm text-gray-700">{{ loc.name }}</span>
                                                 <span v-if="hasStorageLocationChildren(loc)" class="ml-1 text-xs text-gray-400">({{ loc.children?.length }})</span>
@@ -727,7 +727,7 @@ const saveInventory = () => {
                                                             type="checkbox"
                                                             :checked="isStorageLocationSelected(child.id)"
                                                             @change="toggleStorageLocation(child.id)"
-                                                            class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                                            class="rounded border-gray-300 text-brand-600 focus:ring-brand-500"
                                                         />
                                                         <span class="ml-2 text-sm text-gray-600">{{ child.name }}</span>
                                                         <span v-if="hasStorageLocationChildren(child)" class="ml-1 text-xs text-gray-400">({{ child.children?.length }})</span>
@@ -752,7 +752,7 @@ const saveInventory = () => {
                                                                     type="checkbox"
                                                                     :checked="isStorageLocationSelected(grandchild.id)"
                                                                     @change="toggleStorageLocation(grandchild.id)"
-                                                                    class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                                                    class="rounded border-gray-300 text-brand-600 focus:ring-brand-500"
                                                                 />
                                                                 <span class="ml-2 text-sm text-gray-500">{{ grandchild.name }}</span>
                                                                 <span v-if="hasStorageLocationChildren(grandchild)" class="ml-1 text-xs text-gray-400">({{ grandchild.children?.length }})</span>
@@ -777,7 +777,7 @@ const saveInventory = () => {
                                                                             type="checkbox"
                                                                             :checked="isStorageLocationSelected(greatgrandchild.id)"
                                                                             @change="toggleStorageLocation(greatgrandchild.id)"
-                                                                            class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                                                            class="rounded border-gray-300 text-brand-600 focus:ring-brand-500"
                                                                         />
                                                                         <span class="ml-2 text-sm text-gray-400">{{ greatgrandchild.name }}</span>
                                                                         <span v-if="hasStorageLocationChildren(greatgrandchild)" class="ml-1 text-xs text-gray-400">({{ greatgrandchild.children?.length }})</span>
@@ -792,7 +792,7 @@ const saveInventory = () => {
                                                                                     type="checkbox"
                                                                                     :checked="isStorageLocationSelected(ggrandchild.id)"
                                                                                     @change="toggleStorageLocation(ggrandchild.id)"
-                                                                                    class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                                                                    class="rounded border-gray-300 text-brand-600 focus:ring-brand-500"
                                                                                 />
                                                                                 <span class="ml-2 text-sm text-gray-300">{{ ggrandchild.name }}</span>
                                                                             </label>
@@ -827,7 +827,7 @@ const saveInventory = () => {
                                                 type="checkbox"
                                                 :checked="isNumberValueSelected(field.name, valueInfo)"
                                                 @change="toggleNumberValue(field.name, valueInfo)"
-                                                class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                                class="rounded border-gray-300 text-brand-600 focus:ring-brand-500"
                                             />
                                             <span class="text-sm text-gray-700">{{ valueInfo.display }}</span>
                                         </label>
@@ -839,14 +839,14 @@ const saveInventory = () => {
                                             :value="getRangeValue(field.name, 'min')"
                                             @input="setRangeValue(field.name, 'min', ($event.target as HTMLInputElement).value)"
                                             placeholder="Min"
-                                            class="w-1/2 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                            class="w-1/2 rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                         />
                                         <input
                                             type="number"
                                             :value="getRangeValue(field.name, 'max')"
                                             @input="setRangeValue(field.name, 'max', ($event.target as HTMLInputElement).value)"
                                             placeholder="Max"
-                                            class="w-1/2 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                            class="w-1/2 rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                         />
                                     </div>
 
@@ -855,13 +855,13 @@ const saveInventory = () => {
                                             type="date"
                                             :value="getRangeValue(field.name, 'min')"
                                             @input="setRangeValue(field.name, 'min', ($event.target as HTMLInputElement).value)"
-                                            class="w-1/2 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                            class="w-1/2 rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                         />
                                         <input
                                             type="date"
                                             :value="getRangeValue(field.name, 'max')"
                                             @input="setRangeValue(field.name, 'max', ($event.target as HTMLInputElement).value)"
-                                            class="w-1/2 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                            class="w-1/2 rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                         />
                                     </div>
 
@@ -869,7 +869,7 @@ const saveInventory = () => {
                                         v-else-if="field.type === 'boolean'"
                                         :value="getCustomFieldValue(field.name)"
                                         @change="setCustomFieldValue(field.name, ($event.target as HTMLSelectElement).value)"
-                                        class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                        class="w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                     >
                                         <option value="">Any</option>
                                         <option value="true">Yes</option>
@@ -880,7 +880,7 @@ const saveInventory = () => {
                                         v-else-if="field.type === 'select'"
                                         :value="getCustomFieldValue(field.name)"
                                         @change="setCustomFieldValue(field.name, ($event.target as HTMLSelectElement).value)"
-                                        class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                        class="w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                     >
                                         <option value="">Any</option>
                                         <option v-for="option in (field.filtered_options || field.options)" :key="option" :value="option">{{ option }}</option>
@@ -892,7 +892,7 @@ const saveInventory = () => {
                                                 type="checkbox"
                                                 :checked="getMultiselectValues(field.name).includes(option)"
                                                 @change="toggleMultiselectOption(field.name, option)"
-                                                class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                                class="rounded border-gray-300 text-brand-600 focus:ring-brand-500"
                                             />
                                             <span class="text-sm text-gray-700">{{ option }}</span>
                                         </label>
@@ -971,7 +971,7 @@ const saveInventory = () => {
                                                         min="0"
                                                         step="1"
                                                         inputmode="numeric"
-                                                        class="w-32 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                                        class="w-32 rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                                         :aria-label="`Counted Quantity for ${item.name}`"
                                                     />
                                                 </td>
@@ -1000,7 +1000,7 @@ const saveInventory = () => {
                                                     min="0"
                                                     step="1"
                                                     inputmode="numeric"
-                                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                                 />
                                             </div>
                                         </div>
@@ -1016,7 +1016,7 @@ const saveInventory = () => {
                                                 :class="[
                                                     'relative inline-flex items-center px-3 sm:px-4 py-2 min-h-[44px] border text-sm font-medium',
                                                     link.active
-                                                        ? 'z-10 bg-indigo-50 border-indigo-500 text-indigo-600'
+                                                        ? 'z-10 bg-brand-50 border-brand-500 text-brand-600'
                                                         : 'bg-surface border-gray-300 text-gray-500 hover:bg-gray-50 active:bg-gray-100',
                                                     index === 0 ? 'rounded-l-md' : '',
                                                     index === items.links.length - 1 ? 'rounded-r-md' : ''

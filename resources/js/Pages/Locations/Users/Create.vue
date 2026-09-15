@@ -72,7 +72,7 @@ const submit = () => {
                             <select
                                 id="role"
                                 v-model="form.role"
-                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                             >
                                 <option v-for="role in roles" :key="role" :value="role">
                                     {{ roleLabels[role] }}
@@ -86,7 +86,7 @@ const submit = () => {
                                 :href="route('locations.users.index', location.id)"
                                 class="w-full sm:w-auto"
                             >
-                                <button type="button" class="w-full sm:w-auto inline-flex items-center justify-center px-4 py-2 bg-surface border border-gray-300 rounded-md font-semibold text-xs text-gray-700 uppercase tracking-widest shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-25 transition ease-in-out duration-150 min-h-[44px]">
+                                <button type="button" class="w-full sm:w-auto inline-flex items-center justify-center px-4 py-2 bg-surface border border-gray-300 rounded-md font-semibold text-xs text-gray-700 uppercase tracking-widest shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 disabled:opacity-25 transition ease-in-out duration-150 min-h-[44px]">
                                     Cancel
                                 </button>
                             </Link>

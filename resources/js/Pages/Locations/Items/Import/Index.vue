@@ -180,9 +180,9 @@ const startNewImport = () => {
                             <!-- Completed step -->
                             <template v-if="isStepComplete(step.key)">
                                 <div class="absolute inset-0 flex items-center" aria-hidden="true" v-if="index !== steps.length - 1">
-                                    <div class="h-0.5 w-full bg-indigo-600"></div>
+                                    <div class="h-0.5 w-full bg-brand-600"></div>
                                 </div>
-                                <div class="relative flex h-8 w-8 items-center justify-center rounded-full bg-indigo-600">
+                                <div class="relative flex h-8 w-8 items-center justify-center rounded-full bg-brand-600">
                                     <svg class="h-5 w-5 text-white" viewBox="0 0 20 20" fill="currentColor">
                                         <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" />
                                     </svg>
@@ -193,8 +193,8 @@ const startNewImport = () => {
                                 <div class="absolute inset-0 flex items-center" aria-hidden="true" v-if="index !== steps.length - 1">
                                     <div class="h-0.5 w-full bg-gray-200"></div>
                                 </div>
-                                <div class="relative flex h-8 w-8 items-center justify-center rounded-full border-2 border-indigo-600 bg-surface">
-                                    <span class="h-2.5 w-2.5 rounded-full bg-indigo-600"></span>
+                                <div class="relative flex h-8 w-8 items-center justify-center rounded-full border-2 border-brand-600 bg-surface">
+                                    <span class="h-2.5 w-2.5 rounded-full bg-brand-600"></span>
                                 </div>
                             </template>
                             <!-- Upcoming step -->
@@ -207,7 +207,7 @@ const startNewImport = () => {
                                 </div>
                             </template>
                             <span class="absolute -bottom-6 left-1/2 -translate-x-1/2 whitespace-nowrap text-xs font-medium"
-                                  :class="isStepActive(step.key) || isStepComplete(step.key) ? 'text-indigo-600' : 'text-gray-500'">
+                                  :class="isStepActive(step.key) || isStepComplete(step.key) ? 'text-brand-600' : 'text-gray-500'">
                                 {{ step.label }}
                             </span>
                         </li>
