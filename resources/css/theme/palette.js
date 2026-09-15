@@ -55,31 +55,39 @@ export function buildTailwindColors() {
     return out;
 }
 
-// Dark-mode shade remap: full inversion for gray (used for page/text
-// contrast everywhere), so `text-gray-900` becomes near-white and
-// `border-gray-300` becomes a dark gray border.
+// Dark-mode shade remap: inverted for gray (used for page/text contrast
+// everywhere), so `text-gray-900` becomes near-white and `border-gray-300`
+// becomes a visible gray border. Shifted one shade lighter than a strict
+// inversion (50->900 rather than 50->950, 500->400 rather than 500->500,
+// etc.) — a pure inversion pulls backgrounds all the way to near-black and
+// leaves secondary text/borders at the same shade as light mode, which
+// reads as low-contrast/dim on a lot of screens. This keeps the same
+// light-on-dark direction but avoids the extreme ends.
 const GRAY_DARK_MAP = {
-    50: '950',
-    100: '900',
-    200: '800',
-    300: '700',
-    400: '600',
-    500: '500',
-    600: '400',
-    700: '300',
-    800: '200',
-    900: '100',
+    50: '900',
+    100: '800',
+    200: '700',
+    300: '600',
+    400: '500',
+    500: '400',
+    600: '300',
+    700: '200',
+    800: '100',
+    900: '50',
     950: '50',
 };
 
-// Other palettes only swap the tint/deep ends (50<->950, 100<->900,
-// 200<->800). Mid shades (300-700) stay put so accent buttons
-// (`bg-indigo-600 text-white`) and badges keep their contrast, while tinted
-// backgrounds (`bg-green-100 text-green-800`) become dark-tinted.
+// Other palettes only swap the tint end (50<->900, 100<->800, 200<->700).
+// Mid shades (300-700) stay put so accent buttons (`bg-indigo-600
+// text-white`) keep their contrast, and the deep end (800/900/950) used for
+// badge text stays as-is — already light and legible. Only the background
+// end is brightened, for the same reason as GRAY_DARK_MAP above: a tinted
+// badge background (e.g. `bg-green-100`) landing on near-black was too dark
+// to read as a distinct color next to the also-near-black page background.
 const COLOR_DARK_MAP = {
-    50: '950',
-    100: '900',
-    200: '800',
+    50: '900',
+    100: '800',
+    200: '700',
     300: '300',
     400: '400',
     500: '500',
@@ -90,14 +98,15 @@ const COLOR_DARK_MAP = {
     950: '50',
 };
 
-// Semantic tokens layered on top of the palettes above.
+// Semantic tokens layered on top of the palettes above. Lighter charcoal
+// rather than near-black, matching the brighter gray scale above.
 const SEMANTIC_LIGHT = {
     surface: '#ffffff',
     canvas: colors.gray['100'],
 };
 const SEMANTIC_DARK = {
-    surface: colors.gray['900'],
-    canvas: colors.gray['950'],
+    surface: colors.gray['800'],
+    canvas: colors.gray['900'],
 };
 
 export const SEMANTIC_NAMES = Object.keys(SEMANTIC_LIGHT);
