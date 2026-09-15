@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\Item;
 use App\Models\Location;
 use App\Models\ShoppingListItem;
+use App\Models\Vendor;
 use App\Services\BomImportService;
+use App\Services\VendorCartLinkService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -239,6 +241,25 @@ class ShoppingListController extends Controller
         return redirect()
             ->back()
             ->with('success', 'Item added to shopping list.');
+    }
+
+    /**
+     * Resolve a "send to cart" link (or set of links) for a vendor's shopping
+     * list items, detecting the vendor's storefront platform on the fly.
+     */
+    public function cartLink(Request $request, Location $location): JsonResponse
+    {
+        Gate::authorize('viewShoppingList', $location);
+
+        $validated = $request->validate([
+            'vendor_id' => 'required|exists:vendors,id',
+        ]);
+
+        $vendor = Vendor::findOrFail($validated['vendor_id']);
+
+        $result = app(VendorCartLinkService::class)->buildForLocationVendor($location, $vendor);
+
+        return response()->json($result);
     }
 
     /**

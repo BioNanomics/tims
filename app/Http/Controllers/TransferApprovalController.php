@@ -534,17 +534,18 @@ class TransferApprovalController extends Controller
     {
         Gate::authorize('manageInventory', $location);
 
-        // Source location can reject, or global admin can reject from either side
+        // Either party to a pending transfer can reject it, or global admin can reject from either side
         $isSource = $transfer->source_location_id === $location->id;
+        $isDestination = $transfer->destination_location_id === $location->id;
         $isGlobalAdmin = $request->user()->isAdmin();
 
-        if (!$isSource && !$isGlobalAdmin) {
-            return back()->withErrors(['error' => 'Only the source location can reject transfers.']);
+        if (!$isSource && !$isDestination && !$isGlobalAdmin) {
+            return back()->with('error', 'You are not authorized to reject this transfer.');
         }
 
         // Verify transfer is pending
         if ($transfer->status !== 'pending') {
-            return back()->withErrors(['error' => 'Transfer is not pending.']);
+            return back()->with('error', 'Transfer is not pending.');
         }
 
         $validated = $request->validate([
@@ -569,8 +570,8 @@ class TransferApprovalController extends Controller
                 ['transfer_id' => $transfer->id]
             );
 
-            // Send rejection notification to source location managers
-            $this->transferService->sendTransferRejectedNotification($transfer);
+            // Send rejection notification to the counterparty location's managers
+            $this->transferService->sendTransferRejectedNotification($transfer, $location);
 
             DB::commit();
 
@@ -579,7 +580,7 @@ class TransferApprovalController extends Controller
         } catch (\Exception $e) {
             DB::rollBack();
             \Log::error('Failed to reject transfer', ['exception' => $e, 'transfer_id' => $transfer->id]);
-            return back()->withErrors(['error' => 'Failed to reject transfer. Please try again.']);
+            return back()->with('error', 'Failed to reject transfer. Please try again.');
         }
     }
 
@@ -605,12 +606,12 @@ class TransferApprovalController extends Controller
         }
 
         if (!$canCancel) {
-            return back()->withErrors(['error' => 'You cannot cancel this transfer.']);
+            return back()->with('error', 'You cannot cancel this transfer.');
         }
 
         // Verify transfer is pending or approved
         if (!in_array($transfer->status, ['pending', 'approved'])) {
-            return back()->withErrors(['error' => 'Transfer cannot be cancelled.']);
+            return back()->with('error', 'Transfer cannot be cancelled.');
         }
 
         DB::beginTransaction();
@@ -637,7 +638,7 @@ class TransferApprovalController extends Controller
         } catch (\Exception $e) {
             DB::rollBack();
             \Log::error('Failed to cancel transfer', ['exception' => $e, 'transfer_id' => $transfer->id]);
-            return back()->withErrors(['error' => 'Failed to cancel transfer. Please try again.']);
+            return back()->with('error', 'Failed to cancel transfer. Please try again.');
         }
     }
 }

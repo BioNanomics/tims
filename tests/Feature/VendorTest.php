@@ -6,7 +6,9 @@ use App\Models\Location;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Models\VendorRelationship;
+use App\Notifications\GlobalVendorRequestNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 class VendorTest extends TestCase
@@ -146,6 +148,105 @@ class VendorTest extends TestCase
             'id' => $vendor->id,
             'name' => 'Test Vendor',
         ]);
+    }
+
+    public function test_system_admin_can_promote_local_vendor_to_global_via_update(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $location = Location::factory()->create();
+
+        $vendor = Vendor::create([
+            'name' => 'Local Vendor Inc',
+            'is_global' => false,
+            'location_id' => $location->id,
+            'created_by_user_id' => $admin->id,
+        ]);
+
+        $response = $this->actingAs($admin)->patch(route('vendors.update', $vendor), [
+            'name' => 'Local Vendor Inc',
+            'is_global' => true,
+        ]);
+
+        $response->assertRedirect(route('vendors.show', $vendor));
+        $response->assertSessionHas('success', 'Vendor updated successfully.');
+
+        $this->assertDatabaseHas('vendors', [
+            'id' => $vendor->id,
+            'is_global' => true,
+            'location_id' => null,
+        ]);
+    }
+
+    public function test_location_admin_promoting_vendor_via_update_creates_pending_approval(): void
+    {
+        Notification::fake();
+
+        $systemAdmin = User::factory()->create(['is_admin' => true]);
+        $locationAdmin = User::factory()->create(['is_admin' => false]);
+        $location = Location::factory()->create();
+        $location->addUser($locationAdmin, 'admin');
+
+        $vendor = Vendor::create([
+            'name' => 'Local Vendor Inc',
+            'is_global' => false,
+            'location_id' => $location->id,
+            'created_by_user_id' => $locationAdmin->id,
+        ]);
+
+        $response = $this->actingAs($locationAdmin)->patch(route('vendors.update', $vendor), [
+            'name' => 'Local Vendor Inc',
+            'is_global' => true,
+        ]);
+
+        $response->assertRedirect(route('vendors.show', $vendor));
+        $response->assertSessionHas('success', 'Vendor updated. Your request for global vendor status has been submitted for review.');
+
+        // Vendor stays local until an admin approves the request
+        $this->assertDatabaseHas('vendors', [
+            'id' => $vendor->id,
+            'is_global' => false,
+            'location_id' => $location->id,
+            'global_approval_status' => 'pending',
+        ]);
+        $this->assertNotNull($vendor->fresh()->global_approval_requested_at);
+
+        // System admin should be notified
+        Notification::assertSentTo($systemAdmin, GlobalVendorRequestNotification::class);
+    }
+
+    public function test_cannot_promote_vendor_to_global_via_update_with_duplicate_name(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $location = Location::factory()->create();
+
+        $existingGlobalVendor = Vendor::create([
+            'name' => 'Acme Corporation',
+            'is_global' => true,
+            'created_by_user_id' => $admin->id,
+        ]);
+
+        $vendor = Vendor::create([
+            'name' => 'Acme Corporation',
+            'is_global' => false,
+            'location_id' => $location->id,
+            'created_by_user_id' => $admin->id,
+        ]);
+
+        $response = $this->actingAs($admin)->patch(route('vendors.update', $vendor), [
+            'name' => 'Acme Corporation',
+            'is_global' => true,
+        ]);
+
+        $response->assertSessionHasErrors('name');
+
+        // Vendor is unchanged
+        $this->assertDatabaseHas('vendors', [
+            'id' => $vendor->id,
+            'is_global' => false,
+            'location_id' => $location->id,
+        ]);
+        $this->assertEquals(1, Vendor::global()->where('name', 'Acme Corporation')->count());
+        $this->assertEquals($existingGlobalVendor->id, Vendor::global()->where('name', 'Acme Corporation')->first()->id);
     }
 
     public function test_system_admin_can_delete_global_vendor(): void
