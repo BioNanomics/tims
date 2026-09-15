@@ -117,7 +117,7 @@ const formatFieldType = (type: string): string => {
                             <div v-if="category.parent">
                                 <dt class="text-sm font-medium text-gray-500">Parent Category</dt>
                                 <dd class="mt-1 text-sm text-gray-900">
-                                    <Link :href="route('locations.categories.show', [location.id, category.parent.id])" class="text-brand-600 hover:text-brand-900">
+                                    <Link :href="route('locations.categories.show', [location.id, category.parent.id])" class="text-link hover:text-brand-900">
                                         {{ category.parent.name }}
                                     </Link>
                                 </dd>
@@ -222,7 +222,7 @@ const formatFieldType = (type: string): string => {
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Subcategories ({{ category.children.length }})</h3>
                         <ul class="divide-y divide-gray-200">
                             <li v-for="child in category.children" :key="child.id" class="py-4">
-                                <Link :href="route('locations.categories.show', [location.id, child.id])" class="text-brand-600 hover:text-brand-900 font-medium block min-h-[44px] flex items-center">
+                                <Link :href="route('locations.categories.show', [location.id, child.id])" class="text-link hover:text-brand-900 font-medium block min-h-[44px] flex items-center">
                                     {{ child.name }}
                                 </Link>
                                 <p v-if="child.description" class="mt-1 text-sm text-gray-500">{{ child.description }}</p>

@@ -1317,7 +1317,7 @@ const handleValidationCancel = () => {
                                     <div v-if="shouldShowRunningTotal" class="mt-2 p-3 bg-brand-50 border border-brand-200 rounded-md">
                                         <div class="flex items-center justify-between">
                                             <div class="flex items-center gap-2">
-                                                <svg class="h-5 w-5 text-brand-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <svg class="h-5 w-5 text-link" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
                                                 </svg>
                                                 <span class="text-sm font-medium text-brand-900">Transfer Value:</span>
@@ -1450,7 +1450,7 @@ const handleValidationCancel = () => {
                                             </div>
                                             <button type="button" @click="addItem"
                                                     :disabled="!currentItemId || !currentQuantity || !!quantityError"
-                                                    class="inline-flex items-center justify-center px-4 py-2 bg-brand-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-brand-700 focus:bg-brand-700 active:bg-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 transition ease-in-out duration-150 disabled:opacity-50 disabled:cursor-not-allowed min-h-[44px] w-full sm:w-auto">
+                                                    class="inline-flex items-center justify-center px-4 py-2 bg-brand-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-brand-700 focus:bg-brand-700 active:bg-brand-700 dark:hover:bg-brand-600 dark:focus:bg-brand-600 dark:active:bg-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 transition ease-in-out duration-150 disabled:opacity-50 disabled:cursor-not-allowed min-h-[44px] w-full sm:w-auto">
                                                 <svg class="h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
                                                 </svg>
@@ -1693,7 +1693,7 @@ const handleValidationCancel = () => {
                         </div>
                         <div class="mt-3 pt-3 border-t border-gray-200 flex justify-between">
                             <span class="text-sm font-medium text-gray-700">Calculated Total:</span>
-                            <span class="text-lg font-bold text-brand-600">{{ formatCurrency(selectedItemsTotal) }}</span>
+                            <span class="text-lg font-bold text-link">{{ formatCurrency(selectedItemsTotal) }}</span>
                         </div>
                     </div>
 

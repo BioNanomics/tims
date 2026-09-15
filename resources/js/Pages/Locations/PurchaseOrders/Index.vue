@@ -157,7 +157,7 @@ const applyFilters = () => {
                                         <td class="px-6 py-4 whitespace-nowrap">
                                             <Link
                                                 :href="route('locations.purchase-orders.show', [location.id, order.id])"
-                                                class="text-brand-600 hover:text-brand-900"
+                                                class="text-link hover:text-brand-900"
                                             >
                                                 {{ order.order_number }}
                                             </Link>
@@ -185,7 +185,7 @@ const applyFilters = () => {
                                         <td class="px-6 py-4 whitespace-nowrap text-sm">
                                             <Link
                                                 :href="route('locations.purchase-orders.show', [location.id, order.id])"
-                                                class="text-brand-600 hover:text-brand-900 mr-3"
+                                                class="text-link hover:text-brand-900 mr-3"
                                             >
                                                 View
                                             </Link>
@@ -213,7 +213,7 @@ const applyFilters = () => {
                                 <div class="mb-3">
                                     <Link
                                         :href="route('locations.purchase-orders.show', [location.id, order.id])"
-                                        class="text-base font-semibold text-brand-600 hover:text-brand-900"
+                                        class="text-base font-semibold text-link hover:text-brand-900"
                                     >
                                         {{ order.order_number }}
                                     </Link>

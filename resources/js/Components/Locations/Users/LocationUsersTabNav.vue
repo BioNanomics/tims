@@ -43,7 +43,7 @@ const activeTab = defineModel<TabId>('activeTab', { required: true });
                 @click="activeTab = 'members'"
                 :class="[
                     activeTab === 'members'
-                        ? 'border-brand-500 text-brand-600'
+                        ? 'border-brand-500 text-link'
                         : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700',
                     'whitespace-nowrap border-b-2 py-4 px-1 text-sm font-medium',
                 ]"
@@ -56,7 +56,7 @@ const activeTab = defineModel<TabId>('activeTab', { required: true });
                 @click="activeTab = 'pending-joins'"
                 :class="[
                     activeTab === 'pending-joins'
-                        ? 'border-brand-500 text-brand-600'
+                        ? 'border-brand-500 text-link'
                         : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700',
                     'whitespace-nowrap border-b-2 py-4 px-1 text-sm font-medium',
                 ]"
@@ -69,7 +69,7 @@ const activeTab = defineModel<TabId>('activeTab', { required: true });
                 @click="activeTab = 'join-links'"
                 :class="[
                     activeTab === 'join-links'
-                        ? 'border-brand-500 text-brand-600'
+                        ? 'border-brand-500 text-link'
                         : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700',
                     'whitespace-nowrap border-b-2 py-4 px-1 text-sm font-medium',
                 ]"
@@ -82,7 +82,7 @@ const activeTab = defineModel<TabId>('activeTab', { required: true });
                 @click="activeTab = 'audit-log'"
                 :class="[
                     activeTab === 'audit-log'
-                        ? 'border-brand-500 text-brand-600'
+                        ? 'border-brand-500 text-link'
                         : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700',
                     'whitespace-nowrap border-b-2 py-4 px-1 text-sm font-medium',
                 ]"

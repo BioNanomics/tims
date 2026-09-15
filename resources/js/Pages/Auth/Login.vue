@@ -100,7 +100,7 @@ const submit = () => {
                 Don't have an account?
                 <Link
                     :href="route('register')"
-                    class="font-medium text-brand-600 hover:text-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2"
+                    class="font-medium text-link hover:text-brand-800 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2"
                 >
                     Create Account
                 </Link>

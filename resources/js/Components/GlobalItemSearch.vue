@@ -255,7 +255,7 @@ onUnmounted(() => {
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
         </svg>
         <span class="hidden md:inline">Search items...</span>
-        <kbd class="hidden sm:inline-flex items-center px-1.5 py-0.5 text-xs font-medium text-gray-400 bg-gray-200 rounded">
+        <kbd class="hidden sm:inline-flex items-center px-1.5 py-0.5 text-xs font-medium text-gray-600 bg-gray-200 rounded">
             {{ shortcutKey }}
         </kbd>
     </button>
@@ -265,7 +265,7 @@ onUnmounted(() => {
         v-else
         @click="openSearch"
         type="button"
-        class="inline-flex items-center justify-center rounded-md p-2 text-gray-400 transition duration-150 ease-in-out hover:bg-gray-100 hover:text-gray-500 focus:bg-gray-100 focus:text-gray-500 focus:outline-none"
+        class="inline-flex items-center justify-center rounded-md p-2 text-gray-500 transition duration-150 ease-in-out hover:bg-gray-100 hover:text-gray-700 focus:bg-gray-100 focus:text-gray-700 focus:outline-none"
         title="Search items"
     >
         <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -319,7 +319,7 @@ onUnmounted(() => {
                             <button
                                 v-if="searchQuery"
                                 @click="searchQuery = ''"
-                                class="p-1 text-gray-400 hover:text-gray-600"
+                                class="p-1 text-gray-500 hover:text-gray-700"
                             >
                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -330,7 +330,7 @@ onUnmounted(() => {
                                 v-if="isMobileDevice"
                                 @click="openBarcodeScanner"
                                 type="button"
-                                class="ml-2 p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-md"
+                                class="ml-2 p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-md"
                                 title="Scan barcode"
                             >
                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -343,7 +343,7 @@ onUnmounted(() => {
                         <div class="max-h-96 overflow-y-auto">
                             <!-- Loading -->
                             <div v-if="isLoading" class="px-4 py-8 text-center text-gray-500">
-                                <svg class="w-6 h-6 mx-auto animate-spin text-brand-600" fill="none" viewBox="0 0 24 24">
+                                <svg class="w-6 h-6 mx-auto animate-spin text-link" fill="none" viewBox="0 0 24 24">
                                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                                     <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                                 </svg>

@@ -512,7 +512,7 @@ const goToPage = (url: string | null) => {
                                         <button
                                             @click="goToPage(transfers.links[0]?.url)"
                                             :disabled="!transfers.links[0]?.url"
-                                            class="relative inline-flex items-center rounded-l-md px-2 py-2 text-gray-400 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:z-20 focus:outline-offset-0 disabled:opacity-50 disabled:cursor-not-allowed"
+                                            class="relative inline-flex items-center rounded-l-md px-2 py-2 text-gray-500 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:z-20 focus:outline-offset-0 disabled:opacity-50 disabled:cursor-not-allowed"
                                         >
                                             <span class="sr-only">Previous</span>
                                             <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
@@ -539,7 +539,7 @@ const goToPage = (url: string | null) => {
                                         <button
                                             @click="goToPage(transfers.links[transfers.links.length - 1]?.url)"
                                             :disabled="!transfers.links[transfers.links.length - 1]?.url"
-                                            class="relative inline-flex items-center rounded-r-md px-2 py-2 text-gray-400 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:z-20 focus:outline-offset-0 disabled:opacity-50 disabled:cursor-not-allowed"
+                                            class="relative inline-flex items-center rounded-r-md px-2 py-2 text-gray-500 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:z-20 focus:outline-offset-0 disabled:opacity-50 disabled:cursor-not-allowed"
                                         >
                                             <span class="sr-only">Next</span>
                                             <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">

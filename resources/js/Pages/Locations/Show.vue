@@ -336,13 +336,13 @@ function handleRowClick(entry: TransactionHistoryEntry, event: MouseEvent): void
                                 <div v-if="location.contact_email">
                                     <dt class="text-sm font-medium text-gray-500">Contact Email</dt>
                                     <dd class="mt-1 text-sm">
-                                        <a :href="`mailto:${location.contact_email}`" class="text-brand-600 hover:text-brand-900">{{ location.contact_email }}</a>
+                                        <a :href="`mailto:${location.contact_email}`" class="text-link hover:text-brand-900">{{ location.contact_email }}</a>
                                     </dd>
                                 </div>
                                 <div v-if="location.contact_phone">
                                     <dt class="text-sm font-medium text-gray-500">Contact Phone</dt>
                                     <dd class="mt-1 text-sm">
-                                        <a :href="`tel:${formatPhoneForTel(location.contact_phone)}`" class="text-brand-600 hover:text-brand-900">{{ formatPhoneForDisplay(location.contact_phone) }}</a>
+                                        <a :href="`tel:${formatPhoneForTel(location.contact_phone)}`" class="text-link hover:text-brand-900">{{ formatPhoneForDisplay(location.contact_phone) }}</a>
                                     </dd>
                                 </div>
                             </dl>
@@ -363,10 +363,10 @@ function handleRowClick(entry: TransactionHistoryEntry, event: MouseEvent): void
                                                     <span v-if="contact.role" class="ml-2 text-sm font-normal text-gray-500">({{ contact.role }})</span>
                                                 </div>
                                                 <div v-if="contact.email" class="text-sm text-gray-600 mt-1">
-                                                    <a :href="`mailto:${contact.email}`" class="text-brand-600 hover:text-brand-900">{{ contact.email }}</a>
+                                                    <a :href="`mailto:${contact.email}`" class="text-link hover:text-brand-900">{{ contact.email }}</a>
                                                 </div>
                                                 <div v-if="contact.phone" class="text-sm text-gray-600 mt-1">
-                                                    <a :href="`tel:${formatPhoneForTel(contact.phone)}`" class="text-brand-600 hover:text-brand-900">{{ formatPhoneForDisplay(contact.phone) }}</a>
+                                                    <a :href="`tel:${formatPhoneForTel(contact.phone)}`" class="text-link hover:text-brand-900">{{ formatPhoneForDisplay(contact.phone) }}</a>
                                                 </div>
                                                 <div v-if="contact.notes" class="text-sm text-gray-500 mt-2 italic">
                                                     {{ contact.notes }}
@@ -391,37 +391,37 @@ function handleRowClick(entry: TransactionHistoryEntry, event: MouseEvent): void
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Quick Actions</h3>
                         <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
                             <Link :href="route('locations.items.index', location.id)" class="flex flex-col items-center p-4 min-h-[100px] rounded-lg border border-gray-200 hover:border-brand-500 hover:bg-brand-50 active:bg-brand-100 transition-colors">
-                                <svg class="h-8 w-8 text-brand-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg class="h-8 w-8 text-link mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
                                 </svg>
                                 <span class="text-sm font-medium text-gray-900">Items</span>
                             </Link>
                             <Link v-if="can.viewTransfers" :href="route('locations.transfers.index', location.id)" class="flex flex-col items-center p-4 min-h-[100px] rounded-lg border border-gray-200 hover:border-brand-500 hover:bg-brand-50 active:bg-brand-100 transition-colors">
-                                <svg class="h-8 w-8 text-brand-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg class="h-8 w-8 text-link mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
                                 </svg>
                                 <span class="text-sm font-medium text-gray-900">Transfers</span>
                             </Link>
                             <Link :href="route('locations.checkouts.index', location.id)" class="flex flex-col items-center p-4 min-h-[100px] rounded-lg border border-gray-200 hover:border-brand-500 hover:bg-brand-50 active:bg-brand-100 transition-colors">
-                                <svg class="h-8 w-8 text-brand-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg class="h-8 w-8 text-link mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
                                 </svg>
                                 <span class="text-sm font-medium text-gray-900">Checkouts</span>
                             </Link>
                             <Link :href="route('locations.vendors.index', location.id)" class="flex flex-col items-center p-4 min-h-[100px] rounded-lg border border-gray-200 hover:border-brand-500 hover:bg-brand-50 active:bg-brand-100 transition-colors">
-                                <svg class="h-8 w-8 text-brand-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg class="h-8 w-8 text-link mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
                                 </svg>
                                 <span class="text-sm font-medium text-gray-900">Vendors</span>
                             </Link>
                             <Link v-if="can.viewShoppingList" :href="route('locations.shopping-list.index', location.id)" class="flex flex-col items-center p-4 min-h-[100px] rounded-lg border border-gray-200 hover:border-brand-500 hover:bg-brand-50 active:bg-brand-100 transition-colors">
-                                <svg class="h-8 w-8 text-brand-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg class="h-8 w-8 text-link mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
                                 </svg>
                                 <span class="text-sm font-medium text-gray-900">Shopping List</span>
                             </Link>
                             <Link v-if="can.viewPurchaseOrders" :href="route('locations.purchase-orders.index', location.id)" class="flex flex-col items-center p-4 min-h-[100px] rounded-lg border border-gray-200 hover:border-brand-500 hover:bg-brand-50 active:bg-brand-100 transition-colors">
-                                <svg class="h-8 w-8 text-brand-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg class="h-8 w-8 text-link mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                                 </svg>
                                 <span class="text-sm font-medium text-gray-900">Purchase Orders</span>
@@ -444,25 +444,25 @@ function handleRowClick(entry: TransactionHistoryEntry, event: MouseEvent): void
                         </h3>
                         <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
                             <Link v-if="can.manageUsers" :href="route('locations.users.index', location.id)" class="flex flex-col items-center p-4 rounded-lg border border-gray-200 hover:border-brand-500 hover:bg-brand-50 transition-colors">
-                                <svg class="h-8 w-8 text-brand-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg class="h-8 w-8 text-link mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
                                 </svg>
                                 <span class="text-sm font-medium text-gray-900">Members</span>
                             </Link>
                             <Link v-if="can.manageCategories" :href="route('locations.categories.index', location.id)" class="flex flex-col items-center p-4 rounded-lg border border-gray-200 hover:border-brand-500 hover:bg-brand-50 transition-colors">
-                                <svg class="h-8 w-8 text-brand-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg class="h-8 w-8 text-link mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
                                 </svg>
                                 <span class="text-sm font-medium text-gray-900">Categories</span>
                             </Link>
                             <Link v-if="can.viewTrustRelationships" :href="route('locations.trust-relationships.index', location.id)" class="flex flex-col items-center p-4 rounded-lg border border-gray-200 hover:border-brand-500 hover:bg-brand-50 transition-colors">
-                                <svg class="h-8 w-8 text-brand-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg class="h-8 w-8 text-link mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
                                 </svg>
                                 <span class="text-sm font-medium text-gray-900">Trust Relationships</span>
                             </Link>
                             <Link v-if="can.manageStorageLocations" :href="route('locations.storage-locations.index', location.id)" class="flex flex-col items-center p-4 rounded-lg border border-gray-200 hover:border-brand-500 hover:bg-brand-50 transition-colors">
-                                <svg class="h-8 w-8 text-brand-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg class="h-8 w-8 text-link mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
                                 </svg>
                                 <span class="text-sm font-medium text-gray-900">Storage Locations</span>
@@ -571,7 +571,7 @@ function handleRowClick(entry: TransactionHistoryEntry, event: MouseEvent): void
                                                 <Link
                                                     v-if="entry.item"
                                                     :href="route('locations.items.show', [location.id, entry.item.id])"
-                                                    class="text-brand-600 hover:text-brand-900"
+                                                    class="text-link hover:text-brand-900"
                                                 >
                                                     {{ entry.item.name }}
                                                 </Link>
@@ -652,7 +652,7 @@ function handleRowClick(entry: TransactionHistoryEntry, event: MouseEvent): void
                                         <Link
                                             v-if="entry.item"
                                             :href="route('locations.items.show', [location.id, entry.item.id])"
-                                            class="block text-sm font-medium text-brand-600 hover:text-brand-900"
+                                            class="block text-sm font-medium text-link hover:text-brand-900"
                                         >
                                             {{ entry.item.name }}
                                         </Link>
@@ -707,7 +707,7 @@ function handleRowClick(entry: TransactionHistoryEntry, event: MouseEvent): void
                                         />
                                         <span
                                             v-else
-                                            class="px-3 py-1 text-sm border rounded bg-gray-100 text-gray-400 border-gray-300"
+                                            class="px-3 py-1 text-sm border rounded bg-gray-100 text-gray-600 border-gray-300"
                                             v-html="link.label"
                                         />
                                     </template>

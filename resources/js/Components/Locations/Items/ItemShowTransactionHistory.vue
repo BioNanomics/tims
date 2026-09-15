@@ -143,7 +143,7 @@ defineProps<{
                             />
                             <span
                                 v-else
-                                class="px-3 py-1 text-sm border rounded bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed"
+                                class="px-3 py-1 text-sm border rounded bg-gray-100 text-gray-600 border-gray-200 cursor-not-allowed"
                                 v-html="link.label"
                             />
                         </template>

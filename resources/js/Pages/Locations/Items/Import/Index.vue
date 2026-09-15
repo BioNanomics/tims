@@ -207,7 +207,7 @@ const startNewImport = () => {
                                 </div>
                             </template>
                             <span class="absolute -bottom-6 left-1/2 -translate-x-1/2 whitespace-nowrap text-xs font-medium"
-                                  :class="isStepActive(step.key) || isStepComplete(step.key) ? 'text-brand-600' : 'text-gray-500'">
+                                  :class="isStepActive(step.key) || isStepComplete(step.key) ? 'text-link' : 'text-gray-500'">
                                 {{ step.label }}
                             </span>
                         </li>

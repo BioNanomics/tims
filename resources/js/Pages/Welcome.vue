@@ -17,7 +17,7 @@ defineProps<{
                 <div class="flex h-20 items-center justify-between">
                     <!-- Logo -->
                     <div class="flex items-center">
-                        <ApplicationLogo class="h-10 w-10 text-brand-600" :show-text="true" />
+                        <ApplicationLogo class="h-10 w-10 text-link" :show-text="true" />
                     </div>
 
                     <!-- Navigation -->
@@ -33,7 +33,7 @@ defineProps<{
                         <template v-else>
                             <Link
                                 :href="route('login')"
-                                class="text-sm font-semibold text-gray-700 hover:text-brand-600"
+                                class="text-sm font-semibold text-gray-700 hover:text-link"
                             >
                                 Log in
                             </Link>
@@ -55,7 +55,7 @@ defineProps<{
             <div class="pt-16 pb-20 text-center lg:pt-24">
                 <h1 class="text-4xl font-bold tracking-tight text-gray-900 sm:text-5xl md:text-6xl">
                     <span class="block">Team Inventory</span>
-                    <span class="block text-brand-600">Management System</span>
+                    <span class="block text-link">Management System</span>
                 </h1>
                 <p class="mx-auto mt-6 max-w-2xl text-lg text-gray-600">
                     Organize, track, and manage your team's inventory across multiple locations.
@@ -86,7 +86,7 @@ defineProps<{
                     <!-- Locations -->
                     <div class="rounded-2xl bg-surface p-8 shadow-sm ring-1 ring-gray-200">
                         <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-100">
-                            <svg class="h-6 w-6 text-brand-600" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                            <svg class="h-6 w-6 text-link" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" />
                             </svg>
@@ -193,14 +193,14 @@ defineProps<{
                         <Link
                             v-if="canRegister && !$page.props.auth.user"
                             :href="route('register')"
-                            class="rounded-lg bg-surface px-6 py-3 text-base font-semibold text-brand-600 shadow-sm hover:bg-brand-50"
+                            class="rounded-lg bg-surface px-6 py-3 text-base font-semibold text-link shadow-sm hover:bg-brand-50"
                         >
                             Create Your Account
                         </Link>
                         <Link
                             v-else-if="$page.props.auth.user"
                             :href="route('dashboard')"
-                            class="rounded-lg bg-surface px-6 py-3 text-base font-semibold text-brand-600 shadow-sm hover:bg-brand-50"
+                            class="rounded-lg bg-surface px-6 py-3 text-base font-semibold text-link shadow-sm hover:bg-brand-50"
                         >
                             Go to Dashboard
                         </Link>
@@ -217,7 +217,7 @@ defineProps<{
                         <ApplicationLogo class="h-8 w-8 text-gray-400" />
                         <span class="text-sm text-gray-500">Team Inventory Management System</span>
                     </div>
-                    <p class="text-sm text-gray-400">© {{ new Date().getFullYear() }} TIMS. All rights reserved.</p>
+                    <p class="text-sm text-gray-500">© {{ new Date().getFullYear() }} TIMS. All rights reserved.</p>
                 </div>
             </div>
         </footer>

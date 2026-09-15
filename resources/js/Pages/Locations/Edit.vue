@@ -185,7 +185,7 @@ const cancelContactEdit = () => {
                                     id="require_transfer_approval"
                                     v-model="form.require_transfer_approval"
                                     type="checkbox"
-                                    class="rounded border-gray-300 text-brand-600 shadow-sm focus:ring-brand-500"
+                                    class="rounded text-brand-600 shadow-sm focus:ring-brand-500"
                                 />
                                 <label for="require_transfer_approval" class="ml-2 text-sm text-gray-600">
                                     Require transfer approval from the other party
@@ -330,10 +330,10 @@ const cancelContactEdit = () => {
                                             <span v-if="contact.role" class="ml-2 text-sm font-normal text-gray-500">({{ contact.role }})</span>
                                         </div>
                                         <div v-if="contact.email" class="text-sm text-gray-600 mt-1">
-                                            <a :href="`mailto:${contact.email}`" class="text-brand-600 hover:text-brand-900">{{ contact.email }}</a>
+                                            <a :href="`mailto:${contact.email}`" class="text-link hover:text-brand-900">{{ contact.email }}</a>
                                         </div>
                                         <div v-if="contact.phone" class="text-sm text-gray-600 mt-1">
-                                            <a :href="`tel:${formatPhoneForTel(contact.phone)}`" class="text-brand-600 hover:text-brand-900">{{ formatPhoneForDisplay(contact.phone) }}</a>
+                                            <a :href="`tel:${formatPhoneForTel(contact.phone)}`" class="text-link hover:text-brand-900">{{ formatPhoneForDisplay(contact.phone) }}</a>
                                         </div>
                                         <div v-if="contact.notes" class="text-sm text-gray-500 mt-2 italic">
                                             {{ contact.notes }}

@@ -197,7 +197,7 @@ const allItemsConfigured = computed(() => {
         <div class="mb-8">
           <div class="flex items-center justify-center px-4">
             <div class="flex items-center flex-wrap justify-center gap-2 sm:gap-0">
-              <div class="flex items-center text-brand-600">
+              <div class="flex items-center text-link">
                 <div class="flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-full bg-brand-600 text-white font-semibold text-sm sm:text-base">
                   1
                 </div>
@@ -206,7 +206,7 @@ const allItemsConfigured = computed(() => {
               <svg class="mx-2 sm:mx-4 h-4 w-4 sm:h-5 sm:w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
               </svg>
-              <div class="flex items-center text-brand-600">
+              <div class="flex items-center text-link">
                 <div class="flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-full bg-brand-600 text-white font-semibold text-sm sm:text-base">
                   2
                 </div>
@@ -283,7 +283,7 @@ const allItemsConfigured = computed(() => {
                       <input type="radio" :id="`merge_suggested_${index}`" value="merge_suggested"
                              v-model="itemForm.completion_option"
                              @change="handleItemOptionChange(index, 'merge_suggested')"
-                             class="mt-1 h-4 w-4 text-brand-600 focus:ring-brand-500" />
+                             class="mt-1 h-4 w-4 text-link focus:ring-brand-500" />
                       <div class="flex-1">
                         <div class="flex items-center gap-2">
                           <label :for="`merge_suggested_${index}`" class="font-medium text-gray-900 cursor-pointer">
@@ -311,7 +311,7 @@ const allItemsConfigured = computed(() => {
                       <input type="radio" :id="`merge_manual_${index}`" value="merge_manual"
                              v-model="itemForm.completion_option"
                              @change="handleItemOptionChange(index, 'merge_manual')"
-                             class="mt-1 h-4 w-4 text-brand-600 focus:ring-brand-500" />
+                             class="mt-1 h-4 w-4 text-link focus:ring-brand-500" />
                       <div class="flex-1">
                         <label :for="`merge_manual_${index}`" class="font-medium text-gray-900 cursor-pointer">
                           Merge with Existing Item
@@ -338,7 +338,7 @@ const allItemsConfigured = computed(() => {
                       <input type="radio" :id="`create_new_${index}`" value="create_new"
                              v-model="itemForm.completion_option"
                              @change="handleItemOptionChange(index, 'create_new')"
-                             class="mt-1 h-4 w-4 text-brand-600 focus:ring-brand-500" />
+                             class="mt-1 h-4 w-4 text-link focus:ring-brand-500" />
                       <div class="flex-1">
                         <label :for="`create_new_${index}`" class="font-medium text-gray-900 cursor-pointer">
                           Create New Item
@@ -379,7 +379,7 @@ const allItemsConfigured = computed(() => {
                     Back to Transfer
                   </SecondaryButton>
                 </Link>
-                <PrimaryButton :disabled="form.processing || !allItemsConfigured" :class="[willAutoCompleteOnSave ? 'bg-green-600 hover:bg-green-700' : '', 'px-8 py-3 text-base min-h-[44px] w-full sm:w-auto justify-center']">
+                <PrimaryButton :disabled="form.processing || !allItemsConfigured" :class="[willAutoCompleteOnSave ? 'bg-green-600 hover:bg-green-700 dark:hover:bg-green-600' : '', 'px-8 py-3 text-base min-h-[44px] w-full sm:w-auto justify-center']">
                   <svg v-if="!form.processing" class="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
                   </svg>

@@ -178,7 +178,7 @@ watch(searchQuery, () => {
                             v-model="searchQuery"
                             type="text"
                             placeholder="Search by item, borrower, or notes..."
-                            class="block w-full pl-10 pr-10 py-2 border border-gray-300 rounded-md leading-5 bg-surface placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-brand-500 focus:border-brand-500 sm:text-sm"
+                            class="block w-full pl-10 pr-10 py-2 border border-gray-300 rounded-md leading-5 bg-surface placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-brand-500 focus:border-brand-500 sm:text-sm"
                         />
                         <!-- Clear button -->
                         <button
@@ -225,7 +225,7 @@ watch(searchQuery, () => {
                                     <tbody class="bg-surface divide-y divide-gray-200">
                                         <tr v-for="checkout in checkouts.data" :key="checkout.id">
                                             <td class="px-6 py-4 whitespace-nowrap">
-                                                <Link :href="route('locations.items.show', [location.id, checkout.item.id])" class="text-brand-600 hover:text-brand-900">
+                                                <Link :href="route('locations.items.show', [location.id, checkout.item.id])" class="text-link hover:text-brand-900">
                                                     {{ checkout.item.name }}
                                                 </Link>
                                                 <div class="text-sm text-gray-500">{{ checkout.item.item_number }}</div>
@@ -240,7 +240,7 @@ watch(searchQuery, () => {
                                                         <Link
                                                             v-if="checkout.transfer_item?.transfer"
                                                             :href="route('locations.transfers.show', [location.id, checkout.transfer_item.transfer.id])"
-                                                            class="text-brand-600 hover:text-brand-900"
+                                                            class="text-link hover:text-brand-900"
                                                         >
                                                             Transfer #{{ checkout.transfer_item.transfer.id }}
                                                         </Link>
@@ -271,7 +271,7 @@ watch(searchQuery, () => {
                                                 <template v-if="checkout.is_loan_transfer && checkout.transfer_item?.transfer">
                                                     <Link
                                                         :href="route('locations.transfers.show', [location.id, checkout.transfer_item.transfer.id])"
-                                                        class="text-brand-600 hover:text-brand-900"
+                                                        class="text-link hover:text-brand-900"
                                                     >
                                                         View Transfer
                                                     </Link>
@@ -281,7 +281,7 @@ watch(searchQuery, () => {
                                                     <button
                                                         v-if="checkout.can_checkin"
                                                         @click="checkin(checkout.item.id, checkout.id)"
-                                                        class="text-brand-600 hover:text-brand-900"
+                                                        class="text-link hover:text-brand-900"
                                                     >
                                                         Check In
                                                     </button>
@@ -304,7 +304,7 @@ watch(searchQuery, () => {
                                 >
                                     <!-- Header with Item Name -->
                                     <div class="mb-3">
-                                        <Link :href="route('locations.items.show', [location.id, checkout.item.id])" class="text-sm font-semibold text-brand-600 hover:text-brand-900">
+                                        <Link :href="route('locations.items.show', [location.id, checkout.item.id])" class="text-sm font-semibold text-link hover:text-brand-900">
                                             {{ checkout.item.name }}
                                         </Link>
                                         <p v-if="checkout.item.item_number" class="text-xs text-gray-500 mt-1">
@@ -323,7 +323,7 @@ watch(searchQuery, () => {
                                         <Link
                                             v-if="checkout.transfer_item?.transfer"
                                             :href="route('locations.transfers.show', [location.id, checkout.transfer_item.transfer.id])"
-                                            class="text-xs text-brand-600 hover:text-brand-900 mt-1 inline-block"
+                                            class="text-xs text-link hover:text-brand-900 mt-1 inline-block"
                                         >
                                             Transfer #{{ checkout.transfer_item.transfer.id }}
                                         </Link>
@@ -366,7 +366,7 @@ watch(searchQuery, () => {
                                     <template v-if="checkout.is_loan_transfer && checkout.transfer_item?.transfer">
                                         <Link
                                             :href="route('locations.transfers.show', [location.id, checkout.transfer_item.transfer.id])"
-                                            class="w-full min-h-[44px] px-4 py-2 bg-brand-600 text-white rounded-md hover:bg-brand-700 active:bg-brand-700 font-medium flex items-center justify-center"
+                                            class="w-full min-h-[44px] px-4 py-2 bg-brand-600 text-white rounded-md hover:bg-brand-700 active:bg-brand-700 dark:hover:bg-brand-600 dark:active:bg-brand-600 font-medium flex items-center justify-center"
                                         >
                                             View Transfer
                                         </Link>
@@ -375,7 +375,7 @@ watch(searchQuery, () => {
                                         <button
                                             v-if="checkout.can_checkin"
                                             @click="checkin(checkout.item.id, checkout.id)"
-                                            class="w-full min-h-[44px] px-4 py-2 bg-brand-600 text-white rounded-md hover:bg-brand-700 active:bg-brand-700 font-medium"
+                                            class="w-full min-h-[44px] px-4 py-2 bg-brand-600 text-white rounded-md hover:bg-brand-700 active:bg-brand-700 dark:hover:bg-brand-600 dark:active:bg-brand-600 font-medium"
                                         >
                                             Check In
                                         </button>

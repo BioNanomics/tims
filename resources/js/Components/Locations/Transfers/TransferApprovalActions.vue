@@ -250,7 +250,7 @@ defineProps<{
             </div>
             <div class="flex flex-col gap-3">
                 <Link :href="route('locations.transfers.configure-receipt', [location.id, transfer.id])">
-                    <button class="inline-flex items-center px-8 py-4 bg-surface border border-transparent rounded-lg font-bold text-brand-600 hover:bg-brand-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white transition-all shadow-lg hover:shadow-xl transform hover:scale-105">
+                    <button class="inline-flex items-center px-8 py-4 bg-surface border border-transparent rounded-lg font-bold text-link hover:bg-brand-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white transition-all shadow-lg hover:shadow-xl transform hover:scale-105">
                         <svg class="h-6 w-6 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6" />
                         </svg>

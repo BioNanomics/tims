@@ -321,7 +321,7 @@ const onChildDragEnd = async (parentId: number) => {
                                         <div v-if="editingId !== loc.id" class="hidden md:flex items-center gap-2">
                                             <button
                                                 @click="startAdd(loc.id)"
-                                                class="text-sm text-brand-600 hover:text-brand-800"
+                                                class="text-sm text-link hover:text-brand-800"
                                                 title="Add child location"
                                             >
                                                 + Add Child
@@ -344,7 +344,7 @@ const onChildDragEnd = async (parentId: number) => {
                                     <div v-if="editingId !== loc.id" class="md:hidden mt-3 grid grid-cols-3 gap-2">
                                         <button
                                             @click="startAdd(loc.id)"
-                                            class="text-sm text-brand-600 hover:text-brand-800 border border-brand-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
+                                            class="text-sm text-link hover:text-brand-800 border border-brand-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
                                             title="Add child location"
                                         >
                                             + Add Child
@@ -400,7 +400,7 @@ const onChildDragEnd = async (parentId: number) => {
                                                         <div v-if="editingId !== child.id" class="hidden md:flex items-center gap-2">
                                                             <button
                                                                 @click="startAdd(child.id)"
-                                                                class="text-sm text-brand-600 hover:text-brand-800"
+                                                                class="text-sm text-link hover:text-brand-800"
                                                                 title="Add child location"
                                                             >
                                                                 + Add Child
@@ -423,7 +423,7 @@ const onChildDragEnd = async (parentId: number) => {
                                                     <div v-if="editingId !== child.id" class="md:hidden mt-3 grid grid-cols-3 gap-2">
                                                         <button
                                                             @click="startAdd(child.id)"
-                                                            class="text-sm text-brand-600 hover:text-brand-800 border border-brand-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
+                                                            class="text-sm text-link hover:text-brand-800 border border-brand-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
                                                             title="Add child location"
                                                         >
                                                             + Add Child

@@ -178,11 +178,11 @@ onUnmounted(() => {
                                         @click="close"
                                     >
                                         <div class="flex items-center justify-between">
-                                            <span class="text-sm font-medium text-gray-900 group-hover:text-brand-600">
+                                            <span class="text-sm font-medium text-gray-900 group-hover:text-link">
                                                 {{ link.label }}
                                             </span>
                                             <svg
-                                                class="h-4 w-4 text-gray-400 group-hover:text-brand-600"
+                                                class="h-4 w-4 text-gray-400 group-hover:text-link"
                                                 fill="none"
                                                 viewBox="0 0 24 24"
                                                 stroke="currentColor"

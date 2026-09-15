@@ -243,7 +243,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                                                 <div class="flex gap-2">
                                                     <button
                                                         @click="showExistingLinkQR(token)"
-                                                        class="text-brand-600 hover:text-brand-900"
+                                                        class="text-link hover:text-brand-900"
                                                     >
                                                         View Link/QR
                                                     </button>
@@ -290,7 +290,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                                     <div class="flex flex-col gap-2">
                                         <button
                                             @click="showExistingLinkQR(token)"
-                                            class="w-full min-h-[44px] px-4 py-2 bg-brand-600 text-white rounded-md hover:bg-brand-700 active:bg-brand-700 font-medium"
+                                            class="w-full min-h-[44px] px-4 py-2 bg-brand-600 text-white rounded-md hover:bg-brand-700 active:bg-brand-700 dark:hover:bg-brand-600 dark:active:bg-brand-600 font-medium"
                                         >
                                             View Link/QR
                                         </button>
@@ -671,7 +671,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                                         type="radio"
                                         v-model="approvalForm.charge_setting"
                                         value="always"
-                                        class="mr-2 text-brand-600 focus:ring-brand-500"
+                                        class="mr-2 text-link focus:ring-brand-500"
                                     />
                                     <span class="text-sm text-gray-700">Always charge</span>
                                 </label>
@@ -680,7 +680,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                                         type="radio"
                                         v-model="approvalForm.charge_setting"
                                         value="ask"
-                                        class="mr-2 text-brand-600 focus:ring-brand-500"
+                                        class="mr-2 text-link focus:ring-brand-500"
                                     />
                                     <span class="text-sm text-gray-700">Ask each time</span>
                                 </label>
@@ -689,7 +689,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                                         type="radio"
                                         v-model="approvalForm.charge_setting"
                                         value="never"
-                                        class="mr-2 text-brand-600 focus:ring-brand-500"
+                                        class="mr-2 text-link focus:ring-brand-500"
                                     />
                                     <span class="text-sm text-gray-700">Never charge</span>
                                 </label>
@@ -703,7 +703,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                                 <input
                                     type="checkbox"
                                     v-model="approvalForm.allow_inventory_browsing"
-                                    class="mt-1 mr-3 rounded text-brand-600 focus:ring-brand-500"
+                                    class="mt-1 mr-3 rounded text-link focus:ring-brand-500"
                                 />
                                 <div>
                                     <span class="text-sm font-medium text-gray-700">Allow Inventory Browsing</span>

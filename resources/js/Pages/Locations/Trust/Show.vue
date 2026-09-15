@@ -307,13 +307,13 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                 <div v-if="partnerLocation.contact_email">
                                     <dt class="text-sm font-medium text-gray-500">Contact Email</dt>
                                     <dd class="mt-1 text-sm">
-                                        <a :href="`mailto:${partnerLocation.contact_email}`" class="text-brand-600 hover:text-brand-900">{{ partnerLocation.contact_email }}</a>
+                                        <a :href="`mailto:${partnerLocation.contact_email}`" class="text-link hover:text-brand-900">{{ partnerLocation.contact_email }}</a>
                                     </dd>
                                 </div>
                                 <div v-if="partnerLocation.contact_phone">
                                     <dt class="text-sm font-medium text-gray-500">Contact Phone</dt>
                                     <dd class="mt-1 text-sm">
-                                        <a :href="`tel:${formatPhoneForTel(partnerLocation.contact_phone)}`" class="text-brand-600 hover:text-brand-900">{{ formatPhoneForDisplay(partnerLocation.contact_phone) }}</a>
+                                        <a :href="`tel:${formatPhoneForTel(partnerLocation.contact_phone)}`" class="text-link hover:text-brand-900">{{ formatPhoneForDisplay(partnerLocation.contact_phone) }}</a>
                                     </dd>
                                 </div>
                             </dl>
@@ -334,10 +334,10 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                                     <span v-if="contact.role" class="ml-2 text-sm font-normal text-gray-500">({{ contact.role }})</span>
                                                 </div>
                                                 <div v-if="contact.email" class="text-sm text-gray-600 mt-1">
-                                                    <a :href="`mailto:${contact.email}`" class="text-brand-600 hover:text-brand-900">{{ contact.email }}</a>
+                                                    <a :href="`mailto:${contact.email}`" class="text-link hover:text-brand-900">{{ contact.email }}</a>
                                                 </div>
                                                 <div v-if="contact.phone" class="text-sm text-gray-600 mt-1">
-                                                    <a :href="`tel:${formatPhoneForTel(contact.phone)}`" class="text-brand-600 hover:text-brand-900">{{ formatPhoneForDisplay(contact.phone) }}</a>
+                                                    <a :href="`tel:${formatPhoneForTel(contact.phone)}`" class="text-link hover:text-brand-900">{{ formatPhoneForDisplay(contact.phone) }}</a>
                                                 </div>
                                                 <div v-if="contact.notes" class="text-sm text-gray-500 mt-2 italic">
                                                     {{ contact.notes }}
@@ -414,7 +414,7 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                         id="allow_inventory_browsing"
                                         v-model="settingsForm.allow_inventory_browsing"
                                         type="checkbox"
-                                        class="h-4 w-4 rounded border-gray-300 text-brand-600 focus:ring-brand-500"
+                                        class="h-4 w-4 rounded text-brand-600 focus:ring-brand-500"
                                     />
                                     <div>
                                         <InputLabel for="allow_inventory_browsing" value="Allow Inventory Browsing" />

@@ -88,7 +88,7 @@ const getRoleDescription = (role: string | null | undefined): string => {
                             The transfer link may have expired or is invalid.
                         </p>
                         <div class="mt-6">
-                            <Link :href="route('dashboard')" class="text-brand-600 hover:text-brand-500">
+                            <Link :href="route('dashboard')" class="text-link hover:text-brand-800">
                                 Go to Dashboard
                             </Link>
                         </div>
@@ -151,7 +151,7 @@ const getRoleDescription = (role: string | null | undefined): string => {
                             <p class="text-sm text-gray-600 mb-4">
                                 You need to be logged in to join this transfer.
                             </p>
-                            <Link :href="route('login')" class="inline-flex items-center px-4 py-2 bg-brand-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-brand-700">
+                            <Link :href="route('login')" class="inline-flex items-center px-4 py-2 bg-brand-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-brand-700 dark:hover:bg-brand-600">
                                 Log In
                             </Link>
                         </div>
@@ -228,7 +228,7 @@ const getRoleDescription = (role: string | null | undefined): string => {
                                                 {{ getRoleDescription(location.role) }}
                                             </p>
                                         </div>
-                                        <svg class="h-5 w-5 text-gray-400 group-hover:text-brand-600 flex-shrink-0 ml-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <svg class="h-5 w-5 text-gray-400 group-hover:text-link flex-shrink-0 ml-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                                         </svg>
                                     </div>

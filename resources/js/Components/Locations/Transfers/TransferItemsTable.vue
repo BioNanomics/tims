@@ -84,7 +84,7 @@ defineProps<{
                                     Return: {{ formatDateDisplay(item.expected_return_at) }}
                                 </div>
                             </td>
-                            <td class="px-6 py-4 whitespace-nowrap text-sm" :class="willChargeBeApplied === false ? 'text-gray-400' : 'text-gray-900'">
+                            <td class="px-6 py-4 whitespace-nowrap text-sm" :class="willChargeBeApplied === false ? 'text-gray-500' : 'text-gray-900'">
                                 <template v-if="willChargeBeApplied === false">
                                     <span class="italic">—</span>
                                 </template>
@@ -92,7 +92,7 @@ defineProps<{
                                     {{ formatCurrency(item.source_item?.price || null) }}
                                 </template>
                             </td>
-                            <td class="px-6 py-4 whitespace-nowrap text-sm" :class="willChargeBeApplied === false || item.transfer_type === 'loan' ? 'text-gray-400' : 'text-gray-900'">
+                            <td class="px-6 py-4 whitespace-nowrap text-sm" :class="willChargeBeApplied === false || item.transfer_type === 'loan' ? 'text-gray-500' : 'text-gray-900'">
                                 <template v-if="willChargeBeApplied === false">
                                     <span class="italic">Not charged</span>
                                 </template>
@@ -161,7 +161,7 @@ defineProps<{
                         </div>
                         <div>
                             <span class="text-gray-500 text-xs">Unit Price</span>
-                            <p class="font-medium" :class="willChargeBeApplied === false ? 'text-gray-400 italic' : 'text-gray-900'">
+                            <p class="font-medium" :class="willChargeBeApplied === false ? 'text-gray-500 italic' : 'text-gray-900'">
                                 <template v-if="willChargeBeApplied === false">
                                     —
                                 </template>
@@ -172,7 +172,7 @@ defineProps<{
                         </div>
                         <div>
                             <span class="text-gray-500 text-xs">Total</span>
-                            <p class="font-medium" :class="willChargeBeApplied === false || item.transfer_type === 'loan' ? 'text-gray-400 italic' : 'text-gray-900'">
+                            <p class="font-medium" :class="willChargeBeApplied === false || item.transfer_type === 'loan' ? 'text-gray-500 italic' : 'text-gray-900'">
                                 <template v-if="willChargeBeApplied === false">
                                     Not charged
                                 </template>

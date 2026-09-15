@@ -169,7 +169,7 @@ onMounted(() => {
                     <h4 class="font-medium text-gray-900">Errors Found</h4>
                     <button
                         @click="downloadErrorReport"
-                        class="text-sm text-brand-600 hover:text-brand-800 flex items-center"
+                        class="text-sm text-link hover:text-brand-800 flex items-center"
                     >
                         <svg class="h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
@@ -202,7 +202,7 @@ onMounted(() => {
                 <div v-if="hasMoreErrors && !showAllErrors" class="mt-2 text-center">
                     <button
                         @click="showAllErrors = true"
-                        class="text-sm text-brand-600 hover:text-brand-800"
+                        class="text-sm text-link hover:text-brand-800"
                     >
                         Show all {{ validationResults.invalid_rows.length }} errors
                     </button>

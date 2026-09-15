@@ -14,7 +14,7 @@ import { Link } from '@inertiajs/vue3';
 
         <div>
             <Link href="/" class="flex items-center gap-2">
-                <ApplicationLogo class="h-12 w-12 text-brand-600" :show-text="true" />
+                <ApplicationLogo class="h-12 w-12 text-link" :show-text="true" />
             </Link>
         </div>
 

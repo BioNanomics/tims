@@ -102,7 +102,7 @@ function vendorIdError(index: number): string | undefined {
                         <InputLabel :for="`product_link_${index}`" value="Link" class="text-xs" />
                         <svg
                             v-if="scrapingProduct"
-                            class="animate-spin h-3 w-3 text-brand-600"
+                            class="animate-spin h-3 w-3 text-link"
                             xmlns="http://www.w3.org/2000/svg"
                             fill="none"
                             viewBox="0 0 24 24"

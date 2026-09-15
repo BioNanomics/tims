@@ -38,7 +38,7 @@ const options: { value: Theme; label: string }[] = [
             :class="[
                 compact ? 'h-9 w-9' : 'min-h-[44px] min-w-[44px]',
                 preference === option.value
-                    ? 'bg-surface text-brand-600 shadow-sm'
+                    ? 'bg-surface text-link shadow-sm'
                     : 'text-gray-500 hover:text-gray-700',
             ]"
             @click="setTheme(option.value)"

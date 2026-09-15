@@ -886,7 +886,7 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                                                 :value="'merge_suggested'"
                                                 v-model="receiverApprovalForm.completion_option"
                                                 @change="handleReceiverApprovalOptionChange('merge_suggested')"
-                                                class="mt-1 text-brand-600 focus:ring-brand-500"
+                                                class="mt-1 text-link focus:ring-brand-500"
                                             />
                                             <div class="flex-1">
                                                 <label for="receiver_merge_suggested" class="block font-medium text-gray-900 cursor-pointer">
@@ -916,7 +916,7 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                                                 :value="'merge_manual'"
                                                 v-model="receiverApprovalForm.completion_option"
                                                 @change="handleReceiverApprovalOptionChange('merge_manual')"
-                                                class="mt-1 text-brand-600 focus:ring-brand-500"
+                                                class="mt-1 text-link focus:ring-brand-500"
                                             />
                                             <div class="flex-1">
                                                 <label for="receiver_merge_manual" class="block font-medium text-gray-900 cursor-pointer" @click="handleReceiverApprovalOptionChange('merge_manual')">
@@ -952,7 +952,7 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                                                 :value="'create_new'"
                                                 v-model="receiverApprovalForm.completion_option"
                                                 @change="handleReceiverApprovalOptionChange('create_new')"
-                                                class="mt-1 text-brand-600 focus:ring-brand-500"
+                                                class="mt-1 text-link focus:ring-brand-500"
                                             />
                                             <div class="flex-1">
                                                 <label for="receiver_create_new" class="block font-medium text-gray-900 cursor-pointer" @click="handleReceiverApprovalOptionChange('create_new')">
@@ -1116,7 +1116,7 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">
                             Approve Transfer
-                            <span v-if="isGlobalAdmin && !isSource" class="text-sm font-normal text-brand-600">(Admin Override)</span>
+                            <span v-if="isGlobalAdmin && !isSource" class="text-sm font-normal text-link">(Admin Override)</span>
                         </h3>
                         <form @submit.prevent="approve" class="space-y-4">
                             <div>

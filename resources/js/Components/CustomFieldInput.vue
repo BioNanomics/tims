@@ -166,7 +166,7 @@ const toggleMultiSelectOption = (option: string) => {
                     type="checkbox"
                     :checked="Array.isArray(modelValue) && modelValue.includes(option)"
                     @change="toggleMultiSelectOption(option)"
-                    class="rounded border-gray-300 text-brand-600 shadow-sm focus:ring-brand-500"
+                    class="rounded text-brand-600 shadow-sm focus:ring-brand-500"
                 />
                 <span class="ml-2 text-sm text-gray-600">{{ option }}</span>
             </label>

@@ -185,7 +185,7 @@ const updateFreeform = (value: string | number | null) => {
                                     type="checkbox"
                                     :checked="isSelected(loc.id)"
                                     @change="toggleLocation(loc.id)"
-                                    class="rounded border-gray-300 text-brand-600 shadow-sm focus:ring-brand-500"
+                                    class="rounded text-brand-600 shadow-sm focus:ring-brand-500"
                                 />
                                 <span class="ml-2 text-sm text-gray-700 font-medium">{{ loc.name }}</span>
                                 <span v-if="hasChildren(loc)" class="ml-1 text-xs text-gray-400">
@@ -214,7 +214,7 @@ const updateFreeform = (value: string | number | null) => {
                                             type="checkbox"
                                             :checked="isSelected(child.id)"
                                             @change="toggleLocation(child.id)"
-                                            class="rounded border-gray-300 text-brand-600 shadow-sm focus:ring-brand-500"
+                                            class="rounded text-brand-600 shadow-sm focus:ring-brand-500"
                                         />
                                         <span class="ml-2 text-sm text-gray-600">{{ child.name }}</span>
                                         <span v-if="hasChildren(child)" class="ml-1 text-xs text-gray-400">
@@ -243,7 +243,7 @@ const updateFreeform = (value: string | number | null) => {
                                                     type="checkbox"
                                                     :checked="isSelected(grandchild.id)"
                                                     @change="toggleLocation(grandchild.id)"
-                                                    class="rounded border-gray-300 text-brand-600 shadow-sm focus:ring-brand-500"
+                                                    class="rounded text-brand-600 shadow-sm focus:ring-brand-500"
                                                 />
                                                 <span class="ml-2 text-sm text-gray-500">{{ grandchild.name }}</span>
                                                 <span v-if="hasChildren(grandchild)" class="ml-1 text-xs text-gray-400">
@@ -272,7 +272,7 @@ const updateFreeform = (value: string | number | null) => {
                                                             type="checkbox"
                                                             :checked="isSelected(ggc.id)"
                                                             @change="toggleLocation(ggc.id)"
-                                                            class="rounded border-gray-300 text-brand-600 shadow-sm focus:ring-brand-500"
+                                                            class="rounded text-brand-600 shadow-sm focus:ring-brand-500"
                                                         />
                                                         <span class="ml-2 text-sm text-gray-400">{{ ggc.name }}</span>
                                                         <span v-if="hasChildren(ggc)" class="ml-1 text-xs text-gray-400">
@@ -290,9 +290,9 @@ const updateFreeform = (value: string | number | null) => {
                                                                 type="checkbox"
                                                                 :checked="isSelected(gggc.id)"
                                                                 @change="toggleLocation(gggc.id)"
-                                                                class="rounded border-gray-300 text-brand-600 shadow-sm focus:ring-brand-500"
+                                                                class="rounded text-brand-600 shadow-sm focus:ring-brand-500"
                                                             />
-                                                            <span class="ml-2 text-sm text-gray-300">{{ gggc.name }}</span>
+                                                            <span class="ml-2 text-sm text-gray-500">{{ gggc.name }}</span>
                                                         </label>
                                                     </div>
                                                 </div>
@@ -317,7 +317,7 @@ const updateFreeform = (value: string | number | null) => {
                     <button
                         type="button"
                         @click="toggleLocation(locId)"
-                        class="ml-1 text-brand-600 hover:text-brand-900"
+                        class="ml-1 text-link hover:text-brand-900"
                     >
                         ×
                     </button>

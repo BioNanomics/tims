@@ -197,7 +197,7 @@ function isFavorite(location: Location): boolean {
                     </div>
                     <div class="rounded-lg bg-surface p-6 shadow-sm ring-1 ring-gray-200">
                         <div class="text-sm font-medium text-gray-500">Pending Transfers</div>
-                        <div class="mt-2 text-3xl font-bold" :class="stats.pending_transfers > 0 ? 'text-brand-600' : 'text-gray-900'">
+                        <div class="mt-2 text-3xl font-bold" :class="stats.pending_transfers > 0 ? 'text-link' : 'text-gray-900'">
                             {{ stats.pending_transfers }}
                         </div>
                     </div>
@@ -211,14 +211,14 @@ function isFavorite(location: Location): boolean {
                             <div class="border-b border-gray-200 px-6 py-4">
                                 <div class="flex items-center justify-between">
                                     <h3 class="text-lg font-semibold text-gray-900">Your Locations</h3>
-                                    <Link :href="route('locations.create')" class="text-sm font-medium text-brand-600 hover:text-brand-500">
+                                    <Link :href="route('locations.create')" class="text-sm font-medium text-link hover:text-brand-800">
                                         + Add Location
                                     </Link>
                                 </div>
                             </div>
                             <div v-if="dashboardLocations.length === 0" class="p-6 text-center text-gray-500">
                                 <p>You don't have any locations yet.</p>
-                                <Link :href="route('locations.create')" class="mt-2 inline-block text-brand-600 hover:text-brand-500">
+                                <Link :href="route('locations.create')" class="mt-2 inline-block text-link hover:text-brand-800">
                                     Create your first location
                                 </Link>
                             </div>
@@ -319,7 +319,7 @@ function isFavorite(location: Location): boolean {
                                     </div>
                                     <div class="text-right">
                                         <div class="text-sm font-semibold text-red-600">{{ checkout.days_overdue }} days overdue</div>
-                                        <div class="text-xs text-gray-400">Due {{ formatShortDate(checkout.expected_return_at) }}</div>
+                                        <div class="text-xs text-gray-500">Due {{ formatShortDate(checkout.expected_return_at) }}</div>
                                     </div>
                                 </Link>
                             </li>
@@ -345,7 +345,7 @@ function isFavorite(location: Location): boolean {
                                     </div>
                                     <div class="text-right">
                                         <div class="text-sm font-semibold text-amber-600">{{ checkout.days_overdue }} days overdue</div>
-                                        <div class="text-xs text-gray-400">Due {{ formatShortDate(checkout.expected_return_at) }}</div>
+                                        <div class="text-xs text-gray-500">Due {{ formatShortDate(checkout.expected_return_at) }}</div>
                                     </div>
                                 </Link>
                             </li>
@@ -374,7 +374,7 @@ function isFavorite(location: Location): boolean {
                                         <div class="text-sm text-gray-500">
                                             {{ transfer.quantity }} units · {{ transfer.source_location }} → {{ transfer.destination_location }}
                                         </div>
-                                        <div class="text-xs text-gray-400 mt-1">
+                                        <div class="text-xs text-gray-500 mt-1">
                                             Requested by {{ transfer.requested_by }} · {{ formatDateWithTime(transfer.created_at) }}
                                         </div>
                                     </div>
@@ -403,7 +403,7 @@ function isFavorite(location: Location): boolean {
                                     </div>
                                     <div class="text-right">
                                         <div class="text-lg font-semibold text-amber-600">{{ item.quantity_on_hand }}</div>
-                                        <div class="text-xs text-gray-400">Reorder at {{ item.reorder_point }}</div>
+                                        <div class="text-xs text-gray-500">Reorder at {{ item.reorder_point }}</div>
                                     </div>
                                 </Link>
                             </li>

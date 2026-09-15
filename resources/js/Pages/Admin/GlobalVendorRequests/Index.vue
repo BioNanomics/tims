@@ -155,7 +155,7 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                                 <tbody class="bg-surface divide-y divide-gray-200">
                                     <tr v-for="vendor in pendingRequests" :key="vendor.id">
                                         <td class="px-6 py-4 whitespace-nowrap">
-                                            <Link :href="route('vendors.show', vendor.id)" class="text-brand-600 hover:text-brand-900 font-medium">
+                                            <Link :href="route('vendors.show', vendor.id)" class="text-link hover:text-brand-900 font-medium">
                                                 {{ vendor.name }}
                                             </Link>
                                             <div v-if="vendor.website" class="text-sm text-gray-500">{{ vendor.website }}</div>
@@ -188,7 +188,7 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                             >
                                 <!-- Vendor Name -->
                                 <div class="mb-3">
-                                    <Link :href="route('vendors.show', vendor.id)" class="text-lg font-semibold text-brand-600 hover:text-brand-900">
+                                    <Link :href="route('vendors.show', vendor.id)" class="text-lg font-semibold text-link hover:text-brand-900">
                                         {{ vendor.name }}
                                     </Link>
                                     <div v-if="vendor.website" class="text-sm text-gray-500 mt-1">{{ vendor.website }}</div>
@@ -251,12 +251,12 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                                 <tbody class="bg-surface divide-y divide-gray-200">
                                     <tr v-for="vendor in globalVendors" :key="vendor.id">
                                         <td class="px-6 py-4 whitespace-nowrap">
-                                            <Link :href="route('vendors.show', vendor.id)" class="text-brand-600 hover:text-brand-900 font-medium">
+                                            <Link :href="route('vendors.show', vendor.id)" class="text-link hover:text-brand-900 font-medium">
                                                 {{ vendor.name }}
                                             </Link>
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                            <a v-if="vendor.website" :href="vendor.website" target="_blank" class="text-brand-600 hover:text-brand-900">
+                                            <a v-if="vendor.website" :href="vendor.website" target="_blank" class="text-link hover:text-brand-900">
                                                 {{ vendor.website }}
                                             </a>
                                             <span v-else class="text-gray-400">—</span>
@@ -278,7 +278,7 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                             >
                                 <!-- Vendor Name -->
                                 <div class="mb-3">
-                                    <Link :href="route('vendors.show', vendor.id)" class="text-lg font-semibold text-brand-600 hover:text-brand-900">
+                                    <Link :href="route('vendors.show', vendor.id)" class="text-lg font-semibold text-link hover:text-brand-900">
                                         {{ vendor.name }}
                                     </Link>
                                 </div>
@@ -287,7 +287,7 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                                 <div class="mb-4 text-sm">
                                     <span class="text-gray-500 text-xs">Website</span>
                                     <p v-if="vendor.website" class="text-gray-900">
-                                        <a :href="vendor.website" target="_blank" class="text-brand-600 hover:text-brand-900">
+                                        <a :href="vendor.website" target="_blank" class="text-link hover:text-brand-900">
                                             {{ vendor.website }}
                                         </a>
                                     </p>

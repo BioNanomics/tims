@@ -574,7 +574,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                 <dd class="mt-1 text-sm text-gray-900">
                                     <Link
                                         :href="route('locations.shopping-list.index', location.id)"
-                                        class="text-brand-600 hover:text-brand-900 font-semibold"
+                                        class="text-link hover:text-brand-900 font-semibold"
                                     >
                                         {{ shoppingListQuantity }}
                                     </Link>
@@ -695,7 +695,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                             {{ vendor.pivot?.vendor_sku || '—' }}
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm">
-                                            <a v-if="vendor.pivot?.product_link" :href="vendor.pivot.product_link" target="_blank" class="text-brand-600 hover:text-brand-900">
+                                            <a v-if="vendor.pivot?.product_link" :href="vendor.pivot.product_link" target="_blank" class="text-link hover:text-brand-900">
                                                 View Product
                                             </a>
                                             <span v-else class="text-gray-500">—</span>
@@ -749,7 +749,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                     <div v-if="vendor.pivot?.product_link">
                                         <span class="text-gray-500 text-xs">Product Link</span>
                                         <p>
-                                            <a :href="vendor.pivot.product_link" target="_blank" class="text-brand-600 hover:text-brand-900 text-sm">
+                                            <a :href="vendor.pivot.product_link" target="_blank" class="text-link hover:text-brand-900 text-sm">
                                                 View Product →
                                             </a>
                                         </p>

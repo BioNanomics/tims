@@ -506,7 +506,7 @@ const handleSearchBlur = () => {
                                             <!-- "Import without match" button -->
                                             <button
                                                 @click="markAsUnmatched(key as string)"
-                                                class="text-xs text-brand-600 hover:text-brand-800 font-medium flex items-center"
+                                                class="text-xs text-link hover:text-brand-800 font-medium flex items-center"
                                             >
                                                 <svg class="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path>
@@ -550,7 +550,7 @@ const handleSearchBlur = () => {
                         <div class="text-3xl font-bold text-blue-900 mt-1">{{ searchingCount }}</div>
                     </div>
                     <div class="p-4 bg-brand-50 rounded-lg border border-brand-200">
-                        <div class="text-xs text-brand-600 font-semibold uppercase tracking-wide">Total</div>
+                        <div class="text-xs text-link font-semibold uppercase tracking-wide">Total</div>
                         <div class="text-3xl font-bold text-brand-900 mt-1">{{ readyToImportCount }}</div>
                     </div>
                 </div>

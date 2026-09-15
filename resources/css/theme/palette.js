@@ -92,13 +92,24 @@ const GRAY_DARK_MAP = {
     950: '50',
 };
 
-// Other palettes only swap the tint end (50<->900, 100<->800, 200<->700).
-// Mid shades (300-700) stay put so accent buttons (`bg-indigo-600
+// Other palettes only swap the tint end (50<->900, 100<->800, 200<->700) and
+// brighten 700. Mid shades (300-600) stay put so accent buttons (`bg-brand-600
 // text-white`) keep their contrast, and the deep end (800/900/950) used for
-// badge text stays as-is — already light and legible. Only the background
-// end is brightened, for the same reason as GRAY_DARK_MAP above: a tinted
-// badge background (e.g. `bg-green-100`) landing on near-black was too dark
-// to read as a distinct color next to the also-near-black page background.
+// badge text stays as-is — already light and legible. The background end is
+// brightened for the same reason as GRAY_DARK_MAP above: a tinted badge
+// background (e.g. `bg-green-100`) landing on near-black was too dark to
+// read as a distinct color next to the also-near-black page background.
+//
+// 700 is brightened too (WCAG AA fix): it's the standard shade for plain
+// colored text (alert copy, inline status text — e.g. `text-red-700`) and
+// for `bg-X-50 text-X-700` badges/pills. Left unchanged, that text/badge
+// pattern measures ~1.5-2.2:1 against our dark surface (fails badly; needs
+// 4.5:1) because a shade tuned to sit on a *white* background reads poorly
+// on a *dark* one. The only other real use of 700 is a handful of
+// `hover:`/`active:` button-press fills (which need 700 to stay dark, not
+// brighten) — those are pinned back to 600 explicitly with a `dark:` class
+// at each call site rather than kept stable here, since text/badge usage of
+// 700 vastly outnumbers button-fill usage.
 const COLOR_DARK_MAP = {
     50: '900',
     100: '800',
@@ -107,7 +118,7 @@ const COLOR_DARK_MAP = {
     400: '400',
     500: '500',
     600: '600',
-    700: '700',
+    700: '300',
     800: '200',
     900: '100',
     950: '50',
@@ -115,13 +126,27 @@ const COLOR_DARK_MAP = {
 
 // Semantic tokens layered on top of the palettes above. Lighter charcoal
 // rather than near-black, matching the brighter gray scale above.
+//
+// `link` exists for a specific WCAG AA problem: `brand-600` is the primary
+// button fill (`bg-brand-600 text-white`), which must stay unchanged in dark
+// mode or every button's white-text contrast breaks. But that same shade,
+// used as plain TEXT (a link, an icon-only action button) sits directly on
+// our dark surface and measures only ~2.8:1 there (needs 4.5:1) — a shade
+// tuned for a white background reads poorly on a dark one. `link` is that
+// same brand blue for text purposes: identical to brand-600 in light mode,
+// brighter (brand-400) in dark mode. Use `text-link` wherever brand-600 is
+// link/icon-action TEXT; leave `bg-brand-600`/`text-brand-600` as-is for
+// actual buttons, badges, and the checkbox/radio accent-color trick (which
+// needs the deeper shade to stay a solid checked-fill, not text contrast).
 const SEMANTIC_LIGHT = {
     surface: '#ffffff',
     canvas: colors.gray['100'],
+    link: sourceColors('brand')['600'],
 };
 const SEMANTIC_DARK = {
     surface: colors.gray['800'],
     canvas: colors.gray['900'],
+    link: sourceColors('brand')['400'],
 };
 
 export const SEMANTIC_NAMES = Object.keys(SEMANTIC_LIGHT);

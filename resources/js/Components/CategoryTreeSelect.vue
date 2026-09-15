@@ -194,7 +194,7 @@ const isSelected = (categoryId: number) => {
                                 type="checkbox"
                                 :checked="isSelected(category.id)"
                                 @change="toggleCategory(category.id)"
-                                class="rounded border-gray-300 text-brand-600 shadow-sm focus:ring-brand-500 h-6 w-6 md:h-4 md:w-4"
+                                class="rounded text-brand-600 shadow-sm focus:ring-brand-500 h-6 w-6 md:h-4 md:w-4"
                             />
                             <span class="ml-3 md:ml-2 text-base md:text-sm text-gray-700 font-medium">{{ category.name }}</span>
                             <span v-if="hasChildren(category)" class="ml-2 md:ml-1 text-sm md:text-xs text-gray-400">
@@ -224,7 +224,7 @@ const isSelected = (categoryId: number) => {
                                         type="checkbox"
                                         :checked="isSelected(child.id)"
                                         @change="toggleCategory(child.id)"
-                                        class="rounded border-gray-300 text-brand-600 shadow-sm focus:ring-brand-500 h-6 w-6 md:h-4 md:w-4"
+                                        class="rounded text-brand-600 shadow-sm focus:ring-brand-500 h-6 w-6 md:h-4 md:w-4"
                                     />
                                     <span class="ml-3 md:ml-2 text-base md:text-sm text-gray-600">{{ child.name }}</span>
                                     <span v-if="hasChildren(child)" class="ml-2 md:ml-1 text-sm md:text-xs text-gray-400">
@@ -254,7 +254,7 @@ const isSelected = (categoryId: number) => {
                                                 type="checkbox"
                                                 :checked="isSelected(grandchild.id)"
                                                 @change="toggleCategory(grandchild.id)"
-                                                class="rounded border-gray-300 text-brand-600 shadow-sm focus:ring-brand-500 h-6 w-6 md:h-4 md:w-4"
+                                                class="rounded text-brand-600 shadow-sm focus:ring-brand-500 h-6 w-6 md:h-4 md:w-4"
                                             />
                                             <span class="ml-3 md:ml-2 text-base md:text-sm text-gray-500">{{ grandchild.name }}</span>
                                             <span v-if="hasChildren(grandchild)" class="ml-2 md:ml-1 text-sm md:text-xs text-gray-400">
@@ -284,7 +284,7 @@ const isSelected = (categoryId: number) => {
                                                         type="checkbox"
                                                         :checked="isSelected(ggc.id)"
                                                         @change="toggleCategory(ggc.id)"
-                                                        class="rounded border-gray-300 text-brand-600 shadow-sm focus:ring-brand-500 h-6 w-6 md:h-4 md:w-4"
+                                                        class="rounded text-brand-600 shadow-sm focus:ring-brand-500 h-6 w-6 md:h-4 md:w-4"
                                                     />
                                                     <span class="ml-3 md:ml-2 text-base md:text-sm text-gray-400">{{ ggc.name }}</span>
                                                     <span v-if="hasChildren(ggc)" class="ml-2 md:ml-1 text-sm md:text-xs text-gray-400">
@@ -302,9 +302,9 @@ const isSelected = (categoryId: number) => {
                                                             type="checkbox"
                                                             :checked="isSelected(gggc.id)"
                                                             @change="toggleCategory(gggc.id)"
-                                                            class="rounded border-gray-300 text-brand-600 shadow-sm focus:ring-brand-500 h-6 w-6 md:h-4 md:w-4"
+                                                            class="rounded text-brand-600 shadow-sm focus:ring-brand-500 h-6 w-6 md:h-4 md:w-4"
                                                         />
-                                                        <span class="ml-3 md:ml-2 text-base md:text-sm text-gray-300">{{ gggc.name }}</span>
+                                                        <span class="ml-3 md:ml-2 text-base md:text-sm text-gray-500">{{ gggc.name }}</span>
                                                     </label>
                                                 </div>
                                             </div>
@@ -329,7 +329,7 @@ const isSelected = (categoryId: number) => {
                 <button
                     type="button"
                     @click="toggleCategory(catId)"
-                    class="ml-2 md:ml-1 text-brand-600 hover:text-brand-900 min-h-[24px] min-w-[24px] flex items-center justify-center"
+                    class="ml-2 md:ml-1 text-link hover:text-brand-900 min-h-[24px] min-w-[24px] flex items-center justify-center"
                     :aria-label="`Remove ${categories.find(c => c.id === catId)?.full_path || 'category'}`"
                 >
                     <span class="text-lg md:text-base">×</span>
