@@ -50,7 +50,7 @@ const formatDateDisplay = (dateString: string) => formatDate(dateString, 'long')
     <AuthenticatedLayout>
         <div class="py-12">
             <div class="mx-auto max-w-lg sm:px-6 lg:px-8">
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <div class="text-center">
                             <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-indigo-100">

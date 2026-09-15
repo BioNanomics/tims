@@ -257,7 +257,7 @@ const hasVendorInformation = computed(() => {
                 </div>
 
                 <!-- Vendor Details -->
-                <div v-if="hasVendorInformation" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="hasVendorInformation" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Global Vendor Information</h3>
                         <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -296,7 +296,7 @@ const hasVendorInformation = computed(() => {
                 </div>
 
                 <!-- Location-Specific Notes (only shown when viewing from location context with proper authorization) -->
-                <div v-if="locationId && can?.viewPrivateData" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="locationId && can?.viewPrivateData" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <div class="flex items-center justify-between mb-4">
                             <h3 class="text-lg font-medium text-gray-900">Location Notes (Private)</h3>
@@ -341,7 +341,7 @@ const hasVendorInformation = computed(() => {
                 </div>
 
                 <!-- Location-Specific Contacts (only shown when viewing from location context with proper authorization) -->
-                <div v-if="locationId && can?.viewPrivateData" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="locationId && can?.viewPrivateData" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <div class="flex items-center justify-between mb-4">
                             <div>
@@ -474,7 +474,7 @@ const hasVendorInformation = computed(() => {
                 </div>
 
                 <!-- Items from this Vendor -->
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">
                             Items from {{ vendor.name }}
@@ -496,7 +496,7 @@ const hasVendorInformation = computed(() => {
                                         <th class="hidden md:table-cell px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Qty</th>
                                     </tr>
                                 </thead>
-                                <tbody class="bg-white divide-y divide-gray-200">
+                                <tbody class="bg-surface divide-y divide-gray-200">
                                     <tr v-for="item in items" :key="item.id">
                                         <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                                             <Link :href="route('locations.items.show', [item.location.id, item.id])" class="text-indigo-600 hover:text-indigo-900">

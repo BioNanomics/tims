@@ -676,7 +676,7 @@ const navigateToCreate = (): void => {
                                 v-model="searchQuery"
                                 type="text"
                                 placeholder="Search by name, SKU, notes, or vendor item number..."
-                                class="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-md leading-5 bg-white placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                                class="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-md leading-5 bg-surface placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
                                 :class="{ 'pr-20': isMobileDevice && searchQuery }"
                             />
                             <!-- Clear button -->
@@ -709,7 +709,7 @@ const navigateToCreate = (): void => {
                         <!-- Filter Button -->
                         <button
                             @click="showFilters = !showFilters"
-                            class="inline-flex items-center justify-center gap-2 px-4 py-2 min-h-[44px] border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 active:bg-gray-100 whitespace-nowrap"
+                            class="inline-flex items-center justify-center gap-2 px-4 py-2 min-h-[44px] border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-surface hover:bg-gray-50 active:bg-gray-100 whitespace-nowrap"
                         >
                             <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
@@ -749,7 +749,7 @@ const navigateToCreate = (): void => {
                 </div>
 
                 <!-- Filter Panel -->
-                <div v-if="showFilters" class="mb-6 bg-white rounded-lg shadow-sm border border-gray-200 p-4">
+                <div v-if="showFilters" class="mb-6 bg-surface rounded-lg shadow-sm border border-gray-200 p-4">
                     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                         <!-- Item Type Filter -->
                         <div>
@@ -818,7 +818,7 @@ const navigateToCreate = (): void => {
                         <!-- Vendors Filter -->
                         <div v-if="vendors.length > 0">
                             <label class="block text-sm font-medium text-gray-700 mb-1">Vendors</label>
-                            <div class="max-h-40 overflow-y-auto border border-gray-300 rounded-md p-2 bg-white">
+                            <div class="max-h-40 overflow-y-auto border border-gray-300 rounded-md p-2 bg-surface">
                                 <label
                                     v-for="vendor in vendors"
                                     :key="vendor.id"
@@ -838,7 +838,7 @@ const navigateToCreate = (): void => {
                         <!-- Storage Locations Filter -->
                         <div v-if="storageLocations && storageLocations.length > 0 && storageLocationMode !== 'freeform'">
                             <label class="block text-sm font-medium text-gray-700 mb-1">Storage Locations</label>
-                            <div class="max-h-48 overflow-y-auto border border-gray-300 rounded-md p-2 bg-white">
+                            <div class="max-h-48 overflow-y-auto border border-gray-300 rounded-md p-2 bg-surface">
                                 <!-- Level 1: Root storage locations -->
                                 <div v-for="loc in storageLocations" :key="loc.id">
                                     <div class="flex items-center py-1 hover:bg-gray-50 rounded px-1">
@@ -984,7 +984,7 @@ const navigateToCreate = (): void => {
                                 />
 
                                 <!-- Number field with value list (few unique values) -->
-                                <div v-else-if="field.type === 'number' && hasNumberValueList(field)" class="max-h-40 overflow-y-auto border border-gray-300 rounded-md p-2 bg-white">
+                                <div v-else-if="field.type === 'number' && hasNumberValueList(field)" class="max-h-40 overflow-y-auto border border-gray-300 rounded-md p-2 bg-surface">
                                     <label
                                         v-for="valueInfo in field.unique_values"
                                         :key="valueInfo.decimal"
@@ -1060,7 +1060,7 @@ const navigateToCreate = (): void => {
                                 </select>
 
                                 <!-- Multiselect field -->
-                                <div v-else-if="field.type === 'multiselect'" class="max-h-32 overflow-y-auto border border-gray-300 rounded-md p-2 bg-white">
+                                <div v-else-if="field.type === 'multiselect'" class="max-h-32 overflow-y-auto border border-gray-300 rounded-md p-2 bg-surface">
                                     <label
                                         v-for="option in (field.filtered_options || field.options)"
                                         :key="option"
@@ -1136,7 +1136,7 @@ const navigateToCreate = (): void => {
                     </button>
                 </div>
 
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <div v-if="items.data.length === 0" class="text-center py-12">
                             <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1173,7 +1173,7 @@ const navigateToCreate = (): void => {
                                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Type</th>
                                         </tr>
                                     </thead>
-                                    <tbody class="bg-white divide-y divide-gray-200">
+                                    <tbody class="bg-surface divide-y divide-gray-200">
                                         <tr
                                             v-for="item in items.data"
                                             :key="item.id"
@@ -1223,7 +1223,7 @@ const navigateToCreate = (): void => {
                                     v-for="item in items.data"
                                     :key="item.id"
                                     @click="navigateToItem(item)"
-                                    class="bg-white border border-gray-200 rounded-lg p-4 cursor-pointer hover:shadow-md transition-shadow active:bg-gray-50 relative"
+                                    class="bg-surface border border-gray-200 rounded-lg p-4 cursor-pointer hover:shadow-md transition-shadow active:bg-gray-50 relative"
                                 >
                                     <!-- Header with Item Name and Navigation Arrow -->
                                     <div class="flex items-start justify-between mb-3">
@@ -1297,7 +1297,7 @@ const navigateToCreate = (): void => {
                                                 'relative inline-flex items-center px-3 sm:px-4 py-2 min-h-[44px] border text-sm font-medium',
                                                 link.active
                                                     ? 'z-10 bg-indigo-50 border-indigo-500 text-indigo-600'
-                                                    : 'bg-white border-gray-300 text-gray-500 hover:bg-gray-50 active:bg-gray-100',
+                                                    : 'bg-surface border-gray-300 text-gray-500 hover:bg-gray-50 active:bg-gray-100',
                                                 index === 0 ? 'rounded-l-md' : '',
                                                 index === items.links.length - 1 ? 'rounded-r-md' : ''
                                             ]"
@@ -1307,7 +1307,7 @@ const navigateToCreate = (): void => {
                                         <span
                                             v-else
                                             :class="[
-                                                'relative inline-flex items-center px-3 sm:px-4 py-2 min-h-[44px] border border-gray-300 bg-white text-sm font-medium text-gray-400',
+                                                'relative inline-flex items-center px-3 sm:px-4 py-2 min-h-[44px] border border-gray-300 bg-surface text-sm font-medium text-gray-400',
                                                 index === 0 ? 'rounded-l-md' : '',
                                                 index === items.links.length - 1 ? 'rounded-r-md' : ''
                                             ]"

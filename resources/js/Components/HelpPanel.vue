@@ -100,7 +100,7 @@ onUnmounted(() => {
             aria-labelledby="help-panel-title"
         >
             <div class="w-screen max-w-md sm:max-w-lg">
-                <div class="flex h-full flex-col bg-white shadow-xl">
+                <div class="flex h-full flex-col bg-surface shadow-xl">
                     <!-- Header -->
                     <div class="bg-indigo-600 px-4 py-6 sm:px-6">
                         <div class="flex items-center justify-between">

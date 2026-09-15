@@ -123,7 +123,7 @@ onUnmounted(() => {
             </PrimaryButton>
         </div>
         <p v-if="searchError" class="text-sm text-red-600">{{ searchError }}</p>
-        <ul v-if="results.length > 0" class="divide-y divide-gray-200 rounded-md border border-gray-200 bg-white max-h-64 overflow-y-auto">
+        <ul v-if="results.length > 0" class="divide-y divide-gray-200 rounded-md border border-gray-200 bg-surface max-h-64 overflow-y-auto">
             <li v-for="row in results" :key="row.id" class="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between">
                 <div class="flex gap-3 min-w-0">
                     <div v-if="row.photo_url" class="h-12 w-12 shrink-0 overflow-hidden rounded border border-gray-200 bg-gray-50">

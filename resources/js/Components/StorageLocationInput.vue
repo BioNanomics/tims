@@ -164,7 +164,7 @@ const updateFreeform = (value: string | number | null) => {
                 Select from predefined locations:
             </label>
 
-            <div class="border border-gray-200 rounded-lg p-3 max-h-64 overflow-y-auto bg-white">
+            <div class="border border-gray-200 rounded-lg p-3 max-h-64 overflow-y-auto bg-surface">
                 <template v-for="loc in props.storageLocations" :key="loc.id">
                     <div class="storage-node">
                         <!-- Root location -->

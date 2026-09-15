@@ -196,7 +196,7 @@ const getSettingsMenuItems = (location: Location) => {
 <template>
     <div class="relative">
         <!-- Split Button: Location Name (Link) + Dropdown Toggle (Chevron) -->
-        <div class="inline-flex items-center rounded-md bg-white border border-transparent">
+        <div class="inline-flex items-center rounded-md bg-surface border border-transparent">
             <!-- Location Name Link (navigates to location page) -->
             <Link
                 v-if="currentLocation"
@@ -252,7 +252,7 @@ const getSettingsMenuItems = (location: Location) => {
         >
             <div
                 v-show="open"
-                class="absolute left-0 z-50 mt-2 w-64 origin-top-left rounded-md bg-white shadow-lg ring-1 ring-black ring-opacity-5"
+                class="absolute left-0 z-50 mt-2 w-64 origin-top-left rounded-md bg-surface shadow-lg ring-1 ring-black ring-opacity-5"
             >
                 <div class="py-1">
                     <!-- Location list with expandable sub-menus -->

@@ -70,7 +70,7 @@ const formatDate = (dateString: string) => formatDateUtil(dateString, 'longWithT
 
         <div class="py-12">
             <div class="mx-auto max-w-2xl sm:px-6 lg:px-8">
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <!-- Error State -->
                         <div v-if="error" class="text-center py-8">
@@ -163,7 +163,7 @@ const formatDate = (dateString: string) => formatDateUtil(dateString, 'longWithT
         <div v-if="showSettingsModal" class="fixed inset-0 z-50 overflow-y-auto">
             <div class="flex min-h-screen items-center justify-center p-4">
                 <div class="fixed inset-0 bg-gray-500 bg-opacity-75" @click="showSettingsModal = false"></div>
-                <div class="relative bg-white rounded-lg shadow-xl max-w-md w-full p-6">
+                <div class="relative bg-surface rounded-lg shadow-xl max-w-md w-full p-6">
                     <h3 class="text-lg font-medium text-gray-900 mb-4">Configure Trust Relationship Settings</h3>
                     <p class="text-sm text-gray-500 mb-6">
                         Configure how your location will handle transfers with {{ invitingLocation.name }}.

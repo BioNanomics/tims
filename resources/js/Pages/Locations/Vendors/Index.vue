@@ -54,7 +54,7 @@ const navigateToVendor = (vendorId: number, locationId: number) => {
                     </Link>
                 </div>
 
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <!-- Empty State -->
                         <div v-if="vendors.length === 0" class="text-center py-12">
@@ -81,7 +81,7 @@ const navigateToVendor = (vendorId: number, locationId: number) => {
                                         <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Items</th>
                                     </tr>
                                 </thead>
-                                <tbody class="divide-y divide-gray-200 bg-white">
+                                <tbody class="divide-y divide-gray-200 bg-surface">
                                     <tr
                                         v-for="vendor in vendors"
                                         :key="vendor.id"
@@ -122,7 +122,7 @@ const navigateToVendor = (vendorId: number, locationId: number) => {
                                 v-for="vendor in vendors"
                                 :key="vendor.id"
                                 @click="navigateToVendor(vendor.id, location.id)"
-                                class="bg-white border border-gray-200 rounded-lg p-4 cursor-pointer hover:shadow-md transition-shadow active:bg-gray-50 relative"
+                                class="bg-surface border border-gray-200 rounded-lg p-4 cursor-pointer hover:shadow-md transition-shadow active:bg-gray-50 relative"
                             >
                                 <!-- Header with Vendor Name and Navigation Arrow -->
                                 <div class="flex items-start justify-between mb-3">

@@ -1,8 +1,17 @@
 import defaultTheme from 'tailwindcss/defaultTheme';
 import forms from '@tailwindcss/forms';
+import plugin from 'tailwindcss/plugin';
+import {
+    buildTailwindColors,
+    buildRootVars,
+    buildDarkVars,
+    semanticVarName,
+    SEMANTIC_NAMES,
+} from './resources/css/theme/palette.js';
 
 /** @type {import('tailwindcss').Config} */
 export default {
+    darkMode: 'class',
     content: [
         './vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php',
         './storage/framework/views/*.php',
@@ -15,8 +24,36 @@ export default {
             fontFamily: {
                 sans: ['Figtree', ...defaultTheme.fontFamily.sans],
             },
+            colors: {
+                ...buildTailwindColors(),
+                // Semantic tokens: `surface` replaces literal `bg-white` for
+                // panels/cards, `canvas` replaces the page background.
+                ...Object.fromEntries(
+                    SEMANTIC_NAMES.map((name) => [
+                        name,
+                        `rgb(var(${semanticVarName(name)}) / <alpha-value>)`,
+                    ]),
+                ),
+            },
+            ringOffsetColor: {
+                DEFAULT: `rgb(var(${semanticVarName('surface')}) / <alpha-value>)`,
+            },
         },
     },
 
-    plugins: [forms],
+    plugins: [
+        forms,
+        plugin(({ addBase }) => {
+            const toDeclarations = (vars) =>
+                Object.fromEntries(Object.entries(vars).map(([key, value]) => [key, value]));
+
+            addBase({
+                ':root': toDeclarations(buildRootVars()),
+                '.dark': {
+                    'color-scheme': 'dark',
+                    ...toDeclarations(buildDarkVars()),
+                },
+            });
+        }),
+    ],
 };

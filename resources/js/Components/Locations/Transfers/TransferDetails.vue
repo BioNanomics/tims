@@ -8,7 +8,7 @@ defineProps<{
 </script>
 
 <template>
-    <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+    <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
         <div class="p-6">
             <h3 class="text-lg font-medium text-gray-900 mb-4">Transfer Details</h3>
             <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4">

@@ -108,7 +108,7 @@ function itemNameDisabled(item: LineItem): boolean {
                         </th>
                     </tr>
                 </thead>
-                <tbody class="bg-white divide-y divide-gray-200">
+                <tbody class="bg-surface divide-y divide-gray-200">
                     <tr v-for="(item, index) in form.items" :key="index">
                         <td class="px-6 py-4">
                             <ItemAutocomplete

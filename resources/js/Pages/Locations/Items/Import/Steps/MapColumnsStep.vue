@@ -164,7 +164,7 @@ onMounted(() => {
                         <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Map To Field</th>
                     </tr>
                 </thead>
-                <tbody class="bg-white divide-y divide-gray-200">
+                <tbody class="bg-surface divide-y divide-gray-200">
                     <tr v-for="header in headers" :key="header">
                         <td class="px-4 py-3 whitespace-nowrap">
                             <span class="font-medium text-gray-900">{{ header }}</span>

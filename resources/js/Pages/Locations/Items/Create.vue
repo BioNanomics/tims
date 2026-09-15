@@ -269,7 +269,7 @@ const applyPrefillFromItem = (item: CloneSearchItem) => {
 
         <div class="py-12">
             <div class="mx-auto max-w-2xl sm:px-6 lg:px-8">
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6 border-b border-gray-200">
                         <SharedItemClonePanel :location-id="location.id" @prefill-selected="applyPrefillFromItem" />
                     </div>
@@ -311,7 +311,7 @@ const applyPrefillFromItem = (item: CloneSearchItem) => {
                     We found potential duplicates in this location based on exact name + SKU or name + vendor item number.
                 </p>
 
-                <ul class="divide-y divide-gray-200 rounded-md border border-gray-200 bg-white">
+                <ul class="divide-y divide-gray-200 rounded-md border border-gray-200 bg-surface">
                     <li v-for="candidate in duplicateCandidates" :key="candidate.id" class="p-3">
                         <p class="text-sm font-medium text-gray-900">{{ candidate.name }}</p>
                         <p class="text-xs text-gray-500">

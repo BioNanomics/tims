@@ -468,7 +468,7 @@ const createOrderFromSelected = () => {
 
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-4 md:p-6">
                         <!-- Actions -->
                         <!-- Desktop Actions (horizontal layout) -->
@@ -676,7 +676,7 @@ const createOrderFromSelected = () => {
                                         </th>
                                     </tr>
                                 </thead>
-                                <tbody class="bg-white divide-y divide-gray-200">
+                                <tbody class="bg-surface divide-y divide-gray-200">
                                     <tr v-if="filteredAndSortedItems.length === 0">
                                         <td :colspan="(can.managePurchaseOrders ? 1 : 0) + (can.deleteShoppingListItems ? 1 : 0) + 7" class="px-6 py-12 text-center text-gray-500">
                                             No items match your filters. <button @click="clearFilters" class="text-indigo-600 hover:text-indigo-900 underline">Clear filters</button>
@@ -706,7 +706,7 @@ const createOrderFromSelected = () => {
                                                 <button
                                                     @click="decrementQuantity(item)"
                                                     :disabled="updatingItems.has(item.id)"
-                                                    class="inline-flex items-center justify-center w-11 h-11 rounded-md border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                                                    class="inline-flex items-center justify-center w-11 h-11 rounded-md border border-gray-300 bg-surface text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
                                                     aria-label="Decrease quantity"
                                                 >
                                                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -727,7 +727,7 @@ const createOrderFromSelected = () => {
                                                 <button
                                                     @click="incrementQuantity(item)"
                                                     :disabled="updatingItems.has(item.id)"
-                                                    class="inline-flex items-center justify-center w-11 h-11 rounded-md border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                                                    class="inline-flex items-center justify-center w-11 h-11 rounded-md border border-gray-300 bg-surface text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
                                                     aria-label="Increase quantity"
                                                 >
                                                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -784,7 +784,7 @@ const createOrderFromSelected = () => {
                             <div
                                 v-for="item in filteredAndSortedItems"
                                 :key="item.id"
-                                class="bg-white border border-gray-200 rounded-lg p-4"
+                                class="bg-surface border border-gray-200 rounded-lg p-4"
                             >
                                 <!-- Checkbox and Item Name Header -->
                                 <div class="mb-3 flex items-start gap-3">
@@ -822,7 +822,7 @@ const createOrderFromSelected = () => {
                                             <button
                                                 @click="decrementQuantity(item)"
                                                 :disabled="updatingItems.has(item.id)"
-                                                class="inline-flex items-center justify-center w-11 h-11 rounded-md border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                                                class="inline-flex items-center justify-center w-11 h-11 rounded-md border border-gray-300 bg-surface text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
                                                 aria-label="Decrease quantity"
                                             >
                                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -843,7 +843,7 @@ const createOrderFromSelected = () => {
                                             <button
                                                 @click="incrementQuantity(item)"
                                                 :disabled="updatingItems.has(item.id)"
-                                                class="inline-flex items-center justify-center w-11 h-11 rounded-md border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                                                class="inline-flex items-center justify-center w-11 h-11 rounded-md border border-gray-300 bg-surface text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
                                                 aria-label="Increase quantity"
                                             >
                                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

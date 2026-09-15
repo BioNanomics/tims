@@ -286,7 +286,7 @@ onUnmounted(() => {
 
                 <!-- Modal Content -->
                 <div class="flex min-h-full items-start justify-center p-4 pt-16 sm:pt-24">
-                    <div class="relative w-full max-w-xl bg-white rounded-xl shadow-2xl overflow-hidden">
+                    <div class="relative w-full max-w-xl bg-surface rounded-xl shadow-2xl overflow-hidden">
                         <!-- Barcode Error Banner -->
                         <div
                             v-if="barcodeError"
@@ -414,17 +414,17 @@ onUnmounted(() => {
                         <div class="flex items-center justify-between px-4 py-2 text-xs text-gray-500 border-t border-gray-200 bg-gray-50">
                             <div class="flex items-center gap-3">
                                 <span class="flex items-center gap-1">
-                                    <kbd class="px-1.5 py-0.5 bg-white rounded border border-gray-300">↑</kbd>
-                                    <kbd class="px-1.5 py-0.5 bg-white rounded border border-gray-300">↓</kbd>
+                                    <kbd class="px-1.5 py-0.5 bg-surface rounded border border-gray-300">↑</kbd>
+                                    <kbd class="px-1.5 py-0.5 bg-surface rounded border border-gray-300">↓</kbd>
                                     to navigate
                                 </span>
                                 <span class="flex items-center gap-1">
-                                    <kbd class="px-1.5 py-0.5 bg-white rounded border border-gray-300">Enter</kbd>
+                                    <kbd class="px-1.5 py-0.5 bg-surface rounded border border-gray-300">Enter</kbd>
                                     to select
                                 </span>
                             </div>
                             <span class="flex items-center gap-1">
-                                <kbd class="px-1.5 py-0.5 bg-white rounded border border-gray-300">Esc</kbd>
+                                <kbd class="px-1.5 py-0.5 bg-surface rounded border border-gray-300">Esc</kbd>
                                 to close
                             </span>
                         </div>

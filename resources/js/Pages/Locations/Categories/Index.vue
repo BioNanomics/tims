@@ -142,7 +142,7 @@ const onChildDragEnd = async (parentId: number) => {
                 </div>
 
                 <!-- Categories Tree -->
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-4 sm:p-6">
                         <div class="flex items-center justify-between mb-4">
                             <h3 class="text-lg font-medium text-gray-900">Category Hierarchy</h3>

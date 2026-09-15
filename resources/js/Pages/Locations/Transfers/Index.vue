@@ -246,7 +246,7 @@ const goToPage = (url: string | null) => {
                         <!-- Filter Button -->
                         <button
                             @click="showFilters = !showFilters"
-                            class="inline-flex items-center justify-center gap-2 px-4 py-2 min-h-[44px] border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 active:bg-gray-100 whitespace-nowrap"
+                            class="inline-flex items-center justify-center gap-2 px-4 py-2 min-h-[44px] border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-surface hover:bg-gray-50 active:bg-gray-100 whitespace-nowrap"
                         >
                             <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
@@ -259,7 +259,7 @@ const goToPage = (url: string | null) => {
                     </div>
 
                     <!-- Filter Panel -->
-                    <div v-if="showFilters" class="mt-4 bg-white rounded-lg shadow-sm border border-gray-200 p-4">
+                    <div v-if="showFilters" class="mt-4 bg-surface rounded-lg shadow-sm border border-gray-200 p-4">
                         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                             <!-- Direction Filter -->
                             <div v-if="availableDirections.length > 0">
@@ -310,7 +310,7 @@ const goToPage = (url: string | null) => {
                         <div v-if="hasActiveFilters" class="mt-4 flex justify-end">
                             <button
                                 @click="clearFilters"
-                                class="inline-flex items-center gap-2 px-4 py-2 min-h-[44px] text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 active:bg-gray-100"
+                                class="inline-flex items-center gap-2 px-4 py-2 min-h-[44px] text-sm font-medium text-gray-700 bg-surface border border-gray-300 rounded-md hover:bg-gray-50 active:bg-gray-100"
                             >
                                 <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -334,7 +334,7 @@ const goToPage = (url: string | null) => {
                     </span>
                 </div>
 
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <div v-if="transfers.data.length === 0" class="text-center py-12">
                             <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -361,7 +361,7 @@ const goToPage = (url: string | null) => {
                                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
                                     </tr>
                                 </thead>
-                                <tbody class="bg-white divide-y divide-gray-200">
+                                <tbody class="bg-surface divide-y divide-gray-200">
                                     <tr
                                         v-for="transfer in transfers.data"
                                         :key="transfer.id"
@@ -411,7 +411,7 @@ const goToPage = (url: string | null) => {
                                 v-for="transfer in transfers.data"
                                 :key="transfer.id"
                                 @click="navigateToTransfer(transfer)"
-                                class="bg-white border border-gray-200 rounded-lg p-4 cursor-pointer hover:shadow-md transition-shadow active:bg-gray-50"
+                                class="bg-surface border border-gray-200 rounded-lg p-4 cursor-pointer hover:shadow-md transition-shadow active:bg-gray-50"
                             >
                                 <!-- Header with Transfer ID and Status -->
                                 <div class="flex items-start justify-between mb-3">
@@ -480,14 +480,14 @@ const goToPage = (url: string | null) => {
                                 <button
                                     @click="goToPage(transfers.links[0]?.url)"
                                     :disabled="!transfers.links[0]?.url"
-                                    class="relative inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 min-h-[44px] text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                                    class="relative inline-flex items-center rounded-md border border-gray-300 bg-surface px-4 py-2 min-h-[44px] text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
                                     Previous
                                 </button>
                                 <button
                                     @click="goToPage(transfers.links[transfers.links.length - 1]?.url)"
                                     :disabled="!transfers.links[transfers.links.length - 1]?.url"
-                                    class="relative ml-3 inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 min-h-[44px] text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                                    class="relative ml-3 inline-flex items-center rounded-md border border-gray-300 bg-surface px-4 py-2 min-h-[44px] text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
                                     Next
                                 </button>

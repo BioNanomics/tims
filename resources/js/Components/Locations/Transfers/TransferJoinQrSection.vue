@@ -12,13 +12,13 @@ const emit = defineEmits<{
 </script>
 
 <template>
-    <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+    <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
         <div class="p-6">
             <h3 class="text-lg font-medium text-gray-900 mb-4">Share Transfer</h3>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div class="flex flex-col items-center">
                     <p class="text-sm text-gray-600 mb-4 text-center">Scan this QR code to join the transfer:</p>
-                    <div class="bg-white p-4 rounded-lg border-2 border-gray-200">
+                    <div class="theme-static-light bg-surface p-4 rounded-lg border-2 border-gray-200">
                         <QrcodeVue
                             v-if="transfer.join_url"
                             :value="transfer.join_url"

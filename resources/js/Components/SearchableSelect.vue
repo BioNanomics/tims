@@ -189,7 +189,7 @@ watch(filteredOptions, () => {
             type="button"
             @click="openDropdown"
             :disabled="disabled || options.length === 0"
-            class="relative w-full cursor-pointer rounded-md border border-gray-300 bg-white py-2 pl-3 pr-10 text-left shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-500"
+            class="relative w-full cursor-pointer rounded-md border border-gray-300 bg-surface py-2 pl-3 pr-10 text-left shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-500"
         >
             <span class="block truncate">{{ displayText }}</span>
             <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
@@ -210,7 +210,7 @@ watch(filteredOptions, () => {
         >
             <div
                 v-show="isOpen"
-                class="absolute z-50 mt-1 w-full rounded-md bg-white shadow-lg ring-1 ring-black ring-opacity-5"
+                class="absolute z-50 mt-1 w-full rounded-md bg-surface shadow-lg ring-1 ring-black ring-opacity-5"
             >
                 <!-- Barcode Error Banner -->
                 <div

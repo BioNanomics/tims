@@ -58,7 +58,7 @@ const reject = (requestId: number) => {
 
         <div class="py-12">
             <div class="mx-auto max-w-4xl sm:px-6 lg:px-8">
-                <div v-if="requests.length === 0" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="requests.length === 0" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6 text-center text-gray-500">
                         No pending access requests.
                     </div>
@@ -68,7 +68,7 @@ const reject = (requestId: number) => {
                     <div
                         v-for="request in requests"
                         :key="request.id"
-                        class="overflow-hidden bg-white shadow-sm sm:rounded-lg"
+                        class="overflow-hidden bg-surface shadow-sm sm:rounded-lg"
                     >
                         <div class="p-4 sm:p-6">
                             <!-- Desktop Layout (hidden on mobile) -->

@@ -52,7 +52,7 @@ const emit = defineEmits<{ complete: [] }>();
 <!-- Approved Actions (Destination can complete/receive items) -->
 <!-- Also shown for pending transfers where receiver has approved (to configure merge settings) -->
 <!-- Only show if canComplete AND (user is at destination OR is global admin at destination) -->
-<div v-if="canComplete && (isDestination || (isGlobalAdmin && !isSource))" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+<div v-if="canComplete && (isDestination || (isGlobalAdmin && !isSource))" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
     <div class="p-6">
         <h3 class="text-lg font-medium text-gray-900 mb-4">
             {{ transfer.status === 'approved' ? 'Receive Items' : 'Configure Receipt Settings' }}

@@ -215,7 +215,7 @@ const toggleSubscription = () => {
 
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-4 md:p-6">
                         <!-- Order Details -->
                         <div class="mb-6">
@@ -315,7 +315,7 @@ const toggleSubscription = () => {
                                             </th>
                                         </tr>
                                     </thead>
-                                    <tbody class="bg-white divide-y divide-gray-200">
+                                    <tbody class="bg-surface divide-y divide-gray-200">
                                         <tr v-for="item in order.items" :key="item.id">
                                             <td class="px-6 py-4 whitespace-nowrap">
                                                 {{ item.item_name }}
@@ -347,7 +347,7 @@ const toggleSubscription = () => {
                                 <div
                                     v-for="item in order.items"
                                     :key="item.id"
-                                    class="bg-white border border-gray-200 rounded-lg p-4"
+                                    class="bg-surface border border-gray-200 rounded-lg p-4"
                                 >
                                     <div class="space-y-3">
                                         <!-- Item Name -->

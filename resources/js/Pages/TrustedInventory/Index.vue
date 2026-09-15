@@ -843,7 +843,7 @@ const sortedVendors = computed(() => {
                     <button
                         v-if="canInitiateTransfer && currentUserLocations?.length"
                         @click="showCartModal = true"
-                        class="hidden md:inline-flex relative items-center px-3 py-2 min-h-[44px] min-w-[44px] border border-gray-300 rounded-md text-gray-700 bg-white hover:bg-gray-50 active:bg-gray-100"
+                        class="hidden md:inline-flex relative items-center px-3 py-2 min-h-[44px] min-w-[44px] border border-gray-300 rounded-md text-gray-700 bg-surface hover:bg-gray-50 active:bg-gray-100"
                         title="View cart"
                     >
                         <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -878,7 +878,7 @@ const sortedVendors = computed(() => {
                                 v-model="searchQuery"
                                 type="text"
                                 placeholder="Search by name, SKU, notes, or vendor item number..."
-                                class="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-md leading-5 bg-white placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                                class="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-md leading-5 bg-surface placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
                                 :class="{ 'pr-20': isMobileDevice && searchQuery }"
                             />
                             <!-- Clear button -->
@@ -911,7 +911,7 @@ const sortedVendors = computed(() => {
                         <!-- Filter Button -->
                         <button
                             @click="showFilters = !showFilters"
-                            class="inline-flex items-center justify-center gap-2 px-4 py-2 min-h-[44px] border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 active:bg-gray-100 whitespace-nowrap"
+                            class="inline-flex items-center justify-center gap-2 px-4 py-2 min-h-[44px] border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-surface hover:bg-gray-50 active:bg-gray-100 whitespace-nowrap"
                         >
                             <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
@@ -951,7 +951,7 @@ const sortedVendors = computed(() => {
                 </div>
 
                 <!-- Filter Panel -->
-                <div v-if="showFilters" class="mb-6 bg-white rounded-lg shadow-sm border border-gray-200 p-4">
+                <div v-if="showFilters" class="mb-6 bg-surface rounded-lg shadow-sm border border-gray-200 p-4">
                     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                         <!-- Item Type Filter -->
                         <div>
@@ -997,7 +997,7 @@ const sortedVendors = computed(() => {
                         <!-- Vendors Filter -->
                         <div v-if="vendors.length > 0">
                             <label class="block text-sm font-medium text-gray-700 mb-1">Vendors</label>
-                            <div class="max-h-40 overflow-y-auto border border-gray-300 rounded-md p-2 bg-white">
+                            <div class="max-h-40 overflow-y-auto border border-gray-300 rounded-md p-2 bg-surface">
                                 <label
                                     v-for="vendor in vendors"
                                     :key="vendor.id"
@@ -1017,7 +1017,7 @@ const sortedVendors = computed(() => {
                         <!-- Storage Locations Filter -->
                         <div v-if="storageLocations && storageLocations.length > 0 && storageLocationMode !== 'freeform'">
                             <label class="block text-sm font-medium text-gray-700 mb-1">Storage Locations</label>
-                            <div class="max-h-48 overflow-y-auto border border-gray-300 rounded-md p-2 bg-white">
+                            <div class="max-h-48 overflow-y-auto border border-gray-300 rounded-md p-2 bg-surface">
                                 <div v-for="loc in storageLocations" :key="loc.id">
                                     <div class="flex items-center py-1 hover:bg-gray-50 rounded px-1">
                                         <button
@@ -1104,7 +1104,7 @@ const sortedVendors = computed(() => {
                                 />
 
                                 <!-- Number field with value list -->
-                                <div v-else-if="field.type === 'number' && hasNumberValueList(field)" class="max-h-40 overflow-y-auto border border-gray-300 rounded-md p-2 bg-white">
+                                <div v-else-if="field.type === 'number' && hasNumberValueList(field)" class="max-h-40 overflow-y-auto border border-gray-300 rounded-md p-2 bg-surface">
                                     <label
                                         v-for="valueInfo in field.unique_values"
                                         :key="valueInfo.decimal"
@@ -1180,7 +1180,7 @@ const sortedVendors = computed(() => {
                                 </select>
 
                                 <!-- Multiselect field -->
-                                <div v-else-if="field.type === 'multiselect'" class="max-h-32 overflow-y-auto border border-gray-300 rounded-md p-2 bg-white">
+                                <div v-else-if="field.type === 'multiselect'" class="max-h-32 overflow-y-auto border border-gray-300 rounded-md p-2 bg-surface">
                                     <label
                                         v-for="option in (field.filtered_options || field.options)"
                                         :key="option"
@@ -1252,7 +1252,7 @@ const sortedVendors = computed(() => {
                 </div>
 
                 <!-- Items Table/Cards -->
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <div v-if="items.data.length === 0" class="text-center py-12">
                             <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1281,7 +1281,7 @@ const sortedVendors = computed(() => {
                                             <th v-if="canInitiateTransfer" class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Cart</th>
                                         </tr>
                                     </thead>
-                                    <tbody class="bg-white divide-y divide-gray-200">
+                                    <tbody class="bg-surface divide-y divide-gray-200">
                                         <tr
                                             v-for="item in items.data"
                                             :key="item.id"
@@ -1384,7 +1384,7 @@ const sortedVendors = computed(() => {
                                     v-for="item in items.data"
                                     :key="item.id"
                                     @click="openItemModal(item)"
-                                    class="bg-white border border-gray-200 rounded-lg p-4 cursor-pointer active:bg-gray-50"
+                                    class="bg-surface border border-gray-200 rounded-lg p-4 cursor-pointer active:bg-gray-50"
                                 >
                                     <!-- Header with Item Name -->
                                     <div class="mb-3">
@@ -1451,7 +1451,7 @@ const sortedVendors = computed(() => {
                                             v-if="!isInCart(item.id)"
                                             @click="increaseCartQuantity(item.id)"
                                             :disabled="item.available_quantity === 0"
-                                            class="w-full inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 rounded-md border border-gray-300 bg-white text-indigo-600 hover:bg-gray-50 active:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
+                                            class="w-full inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 rounded-md border border-gray-300 bg-surface text-indigo-600 hover:bg-gray-50 active:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
                                             :title="item.available_quantity === 0 ? 'No stock available' : 'Add to cart'"
                                         >
                                             <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1461,7 +1461,7 @@ const sortedVendors = computed(() => {
                                         </button>
 
                                         <!-- Inline quantity adjuster when item is in cart -->
-                                        <div v-else class="flex items-center justify-center gap-3 p-2 rounded-md border border-gray-300 bg-white">
+                                        <div v-else class="flex items-center justify-center gap-3 p-2 rounded-md border border-gray-300 bg-surface">
                                             <button
                                                 @click="decreaseCartQuantity(item.id)"
                                                 class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 text-indigo-600 hover:bg-gray-50 active:bg-gray-100 rounded-md"
@@ -1498,7 +1498,7 @@ const sortedVendors = computed(() => {
                                         v-if="link.url"
                                         @click="router.get(link.url)"
                                         class="px-3 sm:px-4 py-2 min-h-[44px] text-sm rounded-md transition-colors"
-                                        :class="link.active ? 'bg-indigo-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-100 active:bg-gray-200 border border-gray-300'"
+                                        :class="link.active ? 'bg-indigo-600 text-white' : 'bg-surface text-gray-700 hover:bg-gray-100 active:bg-gray-200 border border-gray-300'"
                                         v-html="link.label"
                                     />
                                     <span
@@ -1651,7 +1651,7 @@ const sortedVendors = computed(() => {
                                         <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Product Link</th>
                                     </tr>
                                 </thead>
-                                <tbody class="bg-white divide-y divide-gray-200">
+                                <tbody class="bg-surface divide-y divide-gray-200">
                                     <tr v-for="vendor in sortedVendors" :key="vendor.id">
                                         <td class="px-4 py-3 text-sm font-medium text-gray-900">
                                             {{ vendor.name }}
@@ -1826,7 +1826,7 @@ const sortedVendors = computed(() => {
         <button
             v-if="canInitiateTransfer && currentUserLocations?.length"
             @click="showCartModal = true"
-            class="md:hidden fixed bottom-4 right-4 z-40 inline-flex items-center justify-center w-14 h-14 rounded-full bg-indigo-600 text-white shadow-lg hover:bg-indigo-700 active:bg-indigo-800"
+            class="md:hidden fixed bottom-4 right-4 z-40 inline-flex items-center justify-center w-14 h-14 rounded-full bg-indigo-600 text-white shadow-lg hover:bg-indigo-700 active:bg-indigo-700"
             title="View cart"
         >
             <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">

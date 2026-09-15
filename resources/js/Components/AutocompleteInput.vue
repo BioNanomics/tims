@@ -123,7 +123,7 @@ onUnmounted(() => {
         <!-- Suggestions dropdown -->
         <div
             v-if="showSuggestions && hasSuggestions"
-            class="absolute z-10 mt-1 w-full bg-white border border-gray-300 rounded-md shadow-lg max-h-60 overflow-y-auto"
+            class="absolute z-10 mt-1 w-full bg-surface border border-gray-300 rounded-md shadow-lg max-h-60 overflow-y-auto"
         >
             <div
                 v-for="(suggestion, index) in filteredSuggestions"

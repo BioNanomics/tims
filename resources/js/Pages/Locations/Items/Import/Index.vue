@@ -193,7 +193,7 @@ const startNewImport = () => {
                                 <div class="absolute inset-0 flex items-center" aria-hidden="true" v-if="index !== steps.length - 1">
                                     <div class="h-0.5 w-full bg-gray-200"></div>
                                 </div>
-                                <div class="relative flex h-8 w-8 items-center justify-center rounded-full border-2 border-indigo-600 bg-white">
+                                <div class="relative flex h-8 w-8 items-center justify-center rounded-full border-2 border-indigo-600 bg-surface">
                                     <span class="h-2.5 w-2.5 rounded-full bg-indigo-600"></span>
                                 </div>
                             </template>
@@ -202,7 +202,7 @@ const startNewImport = () => {
                                 <div class="absolute inset-0 flex items-center" aria-hidden="true" v-if="index !== steps.length - 1">
                                     <div class="h-0.5 w-full bg-gray-200"></div>
                                 </div>
-                                <div class="relative flex h-8 w-8 items-center justify-center rounded-full border-2 border-gray-300 bg-white">
+                                <div class="relative flex h-8 w-8 items-center justify-center rounded-full border-2 border-gray-300 bg-surface">
                                     <span class="h-2.5 w-2.5 rounded-full bg-transparent"></span>
                                 </div>
                             </template>
@@ -239,7 +239,7 @@ const startNewImport = () => {
                 </div>
 
                 <!-- Main Content Card -->
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
+                <div class="bg-surface overflow-hidden shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <!-- Upload Step -->
                         <UploadStep

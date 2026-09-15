@@ -57,7 +57,7 @@ const reject = (trustRelationshipId: number) => {
 
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <div v-if="pendingRequests.length === 0" class="text-center text-gray-500">
                             No pending trust requests.

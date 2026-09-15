@@ -708,7 +708,7 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                 />
 
                 <!-- Approval Status (for pending transfers requiring approval, hidden when unified section is shown) -->
-                <div v-if="transfer.status === 'pending' && !needsUnifiedReceiverApproval" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="transfer.status === 'pending' && !needsUnifiedReceiverApproval" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Approval Status</h3>
 
@@ -874,7 +874,7 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                                 <div class="space-y-4">
                                     <!-- Option 1: Merge with Suggested Match (if available) -->
                                     <div v-if="suggestedMatch"
-                                         class="border rounded-lg p-4 cursor-pointer transition-all bg-white"
+                                         class="border rounded-lg p-4 cursor-pointer transition-all bg-surface"
                                          :class="receiverApprovalForm.completion_option === 'merge_suggested'
                                              ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500'
                                              : 'border-gray-300 hover:border-indigo-300'"
@@ -905,7 +905,7 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
 
                                     <!-- Option 2: Merge with Manual Selection -->
                                     <div v-if="destinationItems.length > 0"
-                                         class="border rounded-lg p-4 transition-all bg-white"
+                                         class="border rounded-lg p-4 transition-all bg-surface"
                                          :class="receiverApprovalForm.completion_option === 'merge_manual'
                                              ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500'
                                              : 'border-gray-300 hover:border-indigo-300'">
@@ -941,7 +941,7 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                                     </div>
 
                                     <!-- Option 3: Create New Item -->
-                                    <div class="border rounded-lg p-4 transition-all bg-white"
+                                    <div class="border rounded-lg p-4 transition-all bg-surface"
                                          :class="receiverApprovalForm.completion_option === 'create_new'
                                              ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500'
                                              : 'border-gray-300 hover:border-indigo-300'">
@@ -1020,7 +1020,7 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                                     <button
                                         type="button"
                                         @click="showReceiptConfigInApproval = false"
-                                        class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"
+                                        class="px-4 py-2 text-sm font-medium text-gray-700 bg-surface border border-gray-300 rounded-md hover:bg-gray-50"
                                     >
                                         Cancel
                                     </button>
@@ -1040,7 +1040,7 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                 </div>
 
                 <!-- Trust Account Balance (only for trusted transfers) -->
-                <div v-if="transfer.is_trusted_transfer" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="transfer.is_trusted_transfer" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <div class="flex items-center justify-between mb-4">
                             <h3 class="text-lg font-medium text-gray-900">Trust Account Balance</h3>
@@ -1112,7 +1112,7 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                 </div>
 
                 <!-- Pending Actions (Source can approve/reject, or global admin from either side) -->
-                <div v-if="canApprove" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="canApprove" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">
                             Approve Transfer
@@ -1140,7 +1140,7 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                 </div>
 
                 <!-- Pending - Requester can cancel their own request -->
-                <div v-if="canCancel && transfer.status === 'pending'" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="canCancel && transfer.status === 'pending'" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Cancel Request</h3>
                         <p class="text-sm text-gray-600 mb-4">You can cancel this transfer request if it's no longer needed.</p>
@@ -1148,7 +1148,7 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                     </div>
                 </div>
                 <!-- Source can cancel approved transfers -->
-                <div v-if="canCancel && transfer.status === 'approved'" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="canCancel && transfer.status === 'approved'" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Transfer Status</h3>
                         <p class="text-sm text-gray-600 mb-4">This transfer has been approved and is waiting to be completed by the destination.</p>
@@ -1157,7 +1157,7 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                 </div>
 
                 <!-- Loan Return Actions (Source can mark as returned) -->
-                <div v-if="transfer.status === 'completed' && transfer.effective_transfer_type === 'loan' && transfer.source_location_id === location.id" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="transfer.status === 'completed' && transfer.effective_transfer_type === 'loan' && transfer.source_location_id === location.id" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Loan Return</h3>
                         <p class="text-sm text-gray-600 mb-4">Mark this loan as returned when items are received back.</p>

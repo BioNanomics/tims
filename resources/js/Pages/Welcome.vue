@@ -10,7 +10,7 @@ defineProps<{
 
 <template>
     <Head title="Team Inventory Management System" />
-    <div class="min-h-screen bg-gradient-to-br from-indigo-50 via-white to-cyan-50">
+    <div class="min-h-screen bg-gradient-to-br from-indigo-50 via-surface to-cyan-50">
         <!-- Header -->
         <header class="relative">
             <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -69,7 +69,7 @@ defineProps<{
                     >
                         Get Started
                     </Link>
-                    <a href="#features" class="rounded-lg bg-white px-6 py-3 text-base font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50">
+                    <a href="#features" class="rounded-lg bg-surface px-6 py-3 text-base font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50">
                         Learn More
                     </a>
                 </div>
@@ -84,7 +84,7 @@ defineProps<{
 
                 <div class="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
                     <!-- Locations -->
-                    <div class="rounded-2xl bg-white p-8 shadow-sm ring-1 ring-gray-200">
+                    <div class="rounded-2xl bg-surface p-8 shadow-sm ring-1 ring-gray-200">
                         <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-100">
                             <svg class="h-6 w-6 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
@@ -96,7 +96,7 @@ defineProps<{
                     </div>
 
                     <!-- Trust Relationships -->
-                    <div class="rounded-2xl bg-white p-8 shadow-sm ring-1 ring-gray-200">
+                    <div class="rounded-2xl bg-surface p-8 shadow-sm ring-1 ring-gray-200">
                         <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-100">
                             <svg class="h-6 w-6 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" />
@@ -107,7 +107,7 @@ defineProps<{
                     </div>
 
                     <!-- Transfers -->
-                    <div class="rounded-2xl bg-white p-8 shadow-sm ring-1 ring-gray-200">
+                    <div class="rounded-2xl bg-surface p-8 shadow-sm ring-1 ring-gray-200">
                         <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-amber-100">
                             <svg class="h-6 w-6 text-amber-600" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 18.75a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m3 0h6m-9 0H3.375a1.125 1.125 0 01-1.125-1.125V14.25m17.25 4.5a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m3 0h1.125c.621 0 1.129-.504 1.09-1.124a17.902 17.902 0 00-3.213-9.193 2.056 2.056 0 00-1.58-.86H14.25M16.5 18.75h-2.25m0-11.177v-.958c0-.568-.422-1.048-.987-1.106a48.554 48.554 0 00-10.026 0 1.106 1.106 0 00-.987 1.106v7.635m12-6.677v6.677m0 4.5v-4.5m0 0h-12" />
@@ -118,7 +118,7 @@ defineProps<{
                     </div>
 
                     <!-- Categories -->
-                    <div class="rounded-2xl bg-white p-8 shadow-sm ring-1 ring-gray-200">
+                    <div class="rounded-2xl bg-surface p-8 shadow-sm ring-1 ring-gray-200">
                         <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-purple-100">
                             <svg class="h-6 w-6 text-purple-600" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M9.568 3H5.25A2.25 2.25 0 003 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581c.699.699 1.78.872 2.607.33a18.095 18.095 0 005.223-5.223c.542-.827.369-1.908-.33-2.607L11.16 3.66A2.25 2.25 0 009.568 3z" />
@@ -130,7 +130,7 @@ defineProps<{
                     </div>
 
                     <!-- Checkouts -->
-                    <div class="rounded-2xl bg-white p-8 shadow-sm ring-1 ring-gray-200">
+                    <div class="rounded-2xl bg-surface p-8 shadow-sm ring-1 ring-gray-200">
                         <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-rose-100">
                             <svg class="h-6 w-6 text-rose-600" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15m3 0l3-3m0 0l-3-3m3 3H9" />
@@ -141,7 +141,7 @@ defineProps<{
                     </div>
 
                     <!-- Notifications -->
-                    <div class="rounded-2xl bg-white p-8 shadow-sm ring-1 ring-gray-200">
+                    <div class="rounded-2xl bg-surface p-8 shadow-sm ring-1 ring-gray-200">
                         <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-cyan-100">
                             <svg class="h-6 w-6 text-cyan-600" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" />
@@ -193,14 +193,14 @@ defineProps<{
                         <Link
                             v-if="canRegister && !$page.props.auth.user"
                             :href="route('register')"
-                            class="rounded-lg bg-white px-6 py-3 text-base font-semibold text-indigo-600 shadow-sm hover:bg-indigo-50"
+                            class="rounded-lg bg-surface px-6 py-3 text-base font-semibold text-indigo-600 shadow-sm hover:bg-indigo-50"
                         >
                             Create Your Account
                         </Link>
                         <Link
                             v-else-if="$page.props.auth.user"
                             :href="route('dashboard')"
-                            class="rounded-lg bg-white px-6 py-3 text-base font-semibold text-indigo-600 shadow-sm hover:bg-indigo-50"
+                            class="rounded-lg bg-surface px-6 py-3 text-base font-semibold text-indigo-600 shadow-sm hover:bg-indigo-50"
                         >
                             Go to Dashboard
                         </Link>

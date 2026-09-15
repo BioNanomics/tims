@@ -198,7 +198,7 @@ const rejectTrustRequest = (relationshipId: number) => {
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8 space-y-8">
                 <!-- Invitation Links Section -->
-                <div v-if="can.manageTrustRelationshipLifecycle" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="can.manageTrustRelationshipLifecycle" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <div class="mb-4">
                             <h3 class="text-lg font-semibold text-gray-900">Invite Locations to Trust</h3>
@@ -227,7 +227,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                                             <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
                                         </tr>
                                     </thead>
-                                    <tbody class="bg-white divide-y divide-gray-200">
+                                    <tbody class="bg-surface divide-y divide-gray-200">
                                         <tr v-for="token in invitationTokens" :key="token.id">
                                             <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-500">
                                                 {{ formatDate(token.created_at, 'short') }}
@@ -265,7 +265,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                                 <div
                                     v-for="token in invitationTokens"
                                     :key="token.id"
-                                    class="bg-white border border-gray-200 rounded-lg p-4"
+                                    class="bg-surface border border-gray-200 rounded-lg p-4"
                                 >
                                     <!-- Details Grid -->
                                     <div class="grid grid-cols-2 gap-3 text-sm mb-4">
@@ -290,13 +290,13 @@ const rejectTrustRequest = (relationshipId: number) => {
                                     <div class="flex flex-col gap-2">
                                         <button
                                             @click="showExistingLinkQR(token)"
-                                            class="w-full min-h-[44px] px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 active:bg-indigo-800 font-medium"
+                                            class="w-full min-h-[44px] px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 active:bg-indigo-700 font-medium"
                                         >
                                             View Link/QR
                                         </button>
                                         <button
                                             @click="revokeInvitationLink(token.id)"
-                                            class="w-full min-h-[44px] px-4 py-2 bg-white border border-red-300 text-red-700 rounded-md hover:bg-red-50 active:bg-red-100 font-medium"
+                                            class="w-full min-h-[44px] px-4 py-2 bg-surface border border-red-300 text-red-700 rounded-md hover:bg-red-50 active:bg-red-100 font-medium"
                                         >
                                             Revoke
                                         </button>
@@ -308,7 +308,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                 </div>
 
                 <!-- Trust Relationships Table -->
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="mb-4 text-lg font-semibold text-gray-900">Trust Relationships</h3>
 
@@ -338,7 +338,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                                         </th>
                                     </tr>
                                 </thead>
-                                <tbody class="bg-white divide-y divide-gray-200">
+                                <tbody class="bg-surface divide-y divide-gray-200">
                                     <tr
                                         v-for="relationship in relationships"
                                         :key="relationship.id"
@@ -433,7 +433,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                             <div
                                 v-for="relationship in relationships"
                                 :key="relationship.id"
-                                class="bg-white border border-gray-200 rounded-lg p-4"
+                                class="bg-surface border border-gray-200 rounded-lg p-4"
                                 :class="relationship.status === 'approved' ? 'cursor-pointer active:bg-gray-50' : ''"
                                 @click="relationship.status === 'approved' ? router.visit(route('locations.trust-relationships.show', { location: location.id, trustRelationship: relationship.id })) : null"
                             >
@@ -534,7 +534,7 @@ const rejectTrustRequest = (relationshipId: number) => {
         <div v-if="showCreateLinkModal" class="fixed inset-0 z-50 overflow-y-auto">
             <div class="flex min-h-screen items-center justify-center p-4">
                 <div class="fixed inset-0 bg-gray-500 bg-opacity-75" @click="showCreateLinkModal = false"></div>
-                <div class="relative bg-white rounded-lg shadow-xl max-w-md w-full p-6">
+                <div class="relative bg-surface rounded-lg shadow-xl max-w-md w-full p-6">
                     <h3 class="text-lg font-medium text-gray-900 mb-4">Create Invitation Link</h3>
                     <form @submit.prevent="createInvitationLink">
                         <div class="space-y-4">
@@ -576,7 +576,7 @@ const rejectTrustRequest = (relationshipId: number) => {
         <div v-if="showGeneratedLinkModal" class="fixed inset-0 z-50 overflow-y-auto">
             <div class="flex min-h-screen items-center justify-center p-4">
                 <div class="fixed inset-0 bg-gray-500 bg-opacity-75" @click="showGeneratedLinkModal = false"></div>
-                <div class="relative bg-white rounded-lg shadow-xl max-w-3xl w-full p-6">
+                <div class="relative bg-surface rounded-lg shadow-xl max-w-3xl w-full p-6">
                     <div class="flex items-center justify-between mb-4">
                         <h3 class="text-lg font-medium text-gray-900">Trust Invitation Link</h3>
                         <button @click="showGeneratedLinkModal = false" class="text-gray-400 hover:text-gray-500">
@@ -600,7 +600,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                                         type="text"
                                         :value="generatedLinkUrl"
                                         readonly
-                                        class="flex-1 text-sm bg-white border border-gray-300 rounded-md px-3 py-2 focus:outline-none"
+                                        class="flex-1 text-sm bg-surface border border-gray-300 rounded-md px-3 py-2 focus:outline-none"
                                     />
                                 </div>
                                 <button
@@ -619,7 +619,7 @@ const rejectTrustRequest = (relationshipId: number) => {
                         <div class="bg-gray-50 rounded-lg p-4 border border-gray-200">
                             <label class="block text-xs font-medium text-gray-700 mb-2">QR Code</label>
                             <div class="space-y-3">
-                                <div class="flex justify-center bg-white p-4 rounded-lg border border-gray-200">
+                                <div class="theme-static-light flex justify-center bg-surface p-4 rounded-lg border border-gray-200">
                                     <QrcodeVue
                                         :value="generatedLinkUrl"
                                         :size="200"
@@ -652,7 +652,7 @@ const rejectTrustRequest = (relationshipId: number) => {
         <div v-if="showApprovalModal" class="fixed inset-0 z-50 overflow-y-auto">
             <div class="flex min-h-screen items-center justify-center p-4">
                 <div class="fixed inset-0 bg-gray-500 bg-opacity-75" @click="showApprovalModal = false"></div>
-                <div class="relative bg-white rounded-lg shadow-xl max-w-md w-full p-6">
+                <div class="relative bg-surface rounded-lg shadow-xl max-w-md w-full p-6">
                     <h3 class="text-lg font-medium text-gray-900 mb-4">Configure Trust Relationship Settings</h3>
                     <p class="text-sm text-gray-500 mb-6">
                         Configure how your location will handle transfers with {{ approvalPartnerName }}.

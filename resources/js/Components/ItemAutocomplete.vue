@@ -207,7 +207,7 @@ onUnmounted(() => {
                 width: dropdownStyle.width,
                 zIndex: 9999
             }"
-            class="bg-white border border-gray-300 rounded-md shadow-lg max-h-60 overflow-y-auto mt-1"
+            class="bg-surface border border-gray-300 rounded-md shadow-lg max-h-60 overflow-y-auto mt-1"
         >
             <div
                 v-for="(item, index) in suggestions"

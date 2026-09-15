@@ -313,7 +313,7 @@ const handleRefresh = () => {
                 <!-- Members Tab -->
                 <div v-if="activeTab === 'members'" class="space-y-6">
                     <!-- Active Members -->
-                    <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                         <div class="px-4 py-3 border-b border-gray-200 bg-gray-50">
                             <h3 class="text-sm font-medium text-gray-900">Active Members</h3>
                         </div>
@@ -423,7 +423,7 @@ const handleRefresh = () => {
                     </div>
 
                     <!-- Suspended Members -->
-                    <div v-if="suspendedUsers.length > 0" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div v-if="suspendedUsers.length > 0" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                         <div class="px-4 py-3 border-b border-gray-200 bg-red-50">
                             <h3 class="text-sm font-medium text-red-800">Suspended Members</h3>
                         </div>
@@ -509,7 +509,7 @@ const handleRefresh = () => {
                 <!-- Pending Joins Tab -->
                 <div v-if="activeTab === 'pending-joins'" class="space-y-6">
                     <!-- Pending Join Requests (from join links) -->
-                    <div v-if="pendingJoinRequests.length > 0" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div v-if="pendingJoinRequests.length > 0" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                         <div class="px-4 py-3 border-b border-gray-200 bg-gray-50">
                             <h3 class="text-sm font-medium text-gray-900">Pending Join Requests</h3>
                         </div>
@@ -589,7 +589,7 @@ const handleRefresh = () => {
                     </div>
 
                     <!-- Pending Email Invitations -->
-                    <div v-if="pendingInvitations.length > 0" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div v-if="pendingInvitations.length > 0" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                         <div class="px-4 py-3 border-b border-gray-200 bg-gray-50">
                             <h3 class="text-sm font-medium text-gray-900">Pending Email Invitations</h3>
                         </div>
@@ -651,7 +651,7 @@ const handleRefresh = () => {
                     </div>
 
                     <!-- Empty state -->
-                    <div v-if="pendingInvitations.length === 0 && pendingJoinRequests.length === 0" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div v-if="pendingInvitations.length === 0 && pendingJoinRequests.length === 0" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                         <div class="p-8 text-center text-gray-500">
                             No pending joins or invitations.
                         </div>
@@ -659,7 +659,7 @@ const handleRefresh = () => {
                 </div>
 
                 <!-- Join Links Tab -->
-                <div v-if="activeTab === 'join-links'" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="activeTab === 'join-links'" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <!-- Desktop List View (hidden on mobile) -->
                     <ul class="hidden md:block divide-y divide-gray-200">
                         <li v-for="link in joinLinks" :key="link.id" class="p-4">
@@ -743,7 +743,7 @@ const handleRefresh = () => {
                 </div>
 
                 <!-- Audit Log Tab -->
-                <div v-if="activeTab === 'audit-log'" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="activeTab === 'audit-log'" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <!-- Desktop List View (hidden on mobile) -->
                     <ul class="hidden md:block divide-y divide-gray-200">
                         <li v-for="log in auditLogs" :key="log.id" class="p-4">
@@ -809,7 +809,7 @@ const handleRefresh = () => {
                 <!-- Modal Content -->
                 <div class="fixed inset-0 z-10 overflow-y-auto">
                     <div class="flex min-h-screen items-center justify-center p-4">
-                        <div class="bg-white rounded-lg shadow-xl max-w-md w-full p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
+                        <div class="bg-surface rounded-lg shadow-xl max-w-md w-full p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Add Member</h3>
                         <p class="text-sm text-gray-600 mb-4">
                             Enter the email address of the person you want to add. If they have a TIMS account, they'll be added immediately. Otherwise, we'll send them an invitation.
@@ -861,7 +861,7 @@ const handleRefresh = () => {
                 <!-- Modal Content -->
                 <div class="fixed inset-0 z-10 overflow-y-auto">
                     <div class="flex min-h-screen items-center justify-center p-4">
-                        <div class="bg-white rounded-lg shadow-xl max-w-md w-full p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
+                        <div class="bg-surface rounded-lg shadow-xl max-w-md w-full p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
                     <h3 class="text-lg font-medium text-gray-900 mb-4">Create Join Link</h3>
                     <form @submit.prevent="createJoinLink">
                         <div class="space-y-4">
@@ -919,7 +919,7 @@ const handleRefresh = () => {
                 <!-- Modal Content -->
                 <div class="fixed inset-0 z-10 overflow-y-auto">
                     <div class="flex min-h-screen items-center justify-center p-4">
-                        <div class="bg-white rounded-lg shadow-xl max-w-3xl w-full p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
+                        <div class="bg-surface rounded-lg shadow-xl max-w-3xl w-full p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
                     <div class="flex items-center justify-between mb-4">
                         <h3 class="text-lg font-medium text-gray-900">Join Link Created!</h3>
                         <button @click="showGeneratedLinkModal = false" class="text-gray-400 hover:text-gray-500 min-h-[44px] min-w-[44px] flex items-center justify-center">
@@ -944,7 +944,7 @@ const handleRefresh = () => {
                                         type="text"
                                         :value="generatedLinkUrl"
                                         readonly
-                                        class="w-full text-sm bg-white border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                                        class="w-full text-sm bg-surface border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
                                         @click="($event.target as HTMLInputElement).select()"
                                     />
                                     <PrimaryButton @click="copyGeneratedLink" class="w-full justify-center min-h-[44px]">
@@ -963,7 +963,7 @@ const handleRefresh = () => {
                             <div class="bg-gray-50 rounded-lg p-4 border border-gray-200">
                                 <label class="block text-xs font-medium text-gray-700 mb-2">QR Code</label>
                                 <div class="space-y-3">
-                                    <div class="flex justify-center bg-white p-4 rounded-lg border border-gray-200">
+                                    <div class="theme-static-light flex justify-center bg-surface p-4 rounded-lg border border-gray-200">
                                         <QrcodeVue
                                             :value="generatedLinkUrl"
                                             :size="200"

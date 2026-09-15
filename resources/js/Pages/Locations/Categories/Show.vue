@@ -102,7 +102,7 @@ const formatFieldType = (type: string): string => {
                 </div>
 
                 <!-- Category Details -->
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Category Details</h3>
                         <dl class="grid grid-cols-1 gap-4">
@@ -127,7 +127,7 @@ const formatFieldType = (type: string): string => {
                 </div>
 
                 <!-- Custom Fields -->
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Custom Fields ({{ sortedCustomFields.length }})</h3>
 
@@ -147,7 +147,7 @@ const formatFieldType = (type: string): string => {
                                             <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Options</th>
                                         </tr>
                                     </thead>
-                                    <tbody class="bg-white divide-y divide-gray-200">
+                                    <tbody class="bg-surface divide-y divide-gray-200">
                                         <tr v-for="(field, index) in sortedCustomFields" :key="index">
                                             <td class="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900">
                                                 {{ field.name }}
@@ -217,7 +217,7 @@ const formatFieldType = (type: string): string => {
                 </div>
 
                 <!-- Subcategories -->
-                <div v-if="category.children && category.children.length > 0" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="category.children && category.children.length > 0" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Subcategories ({{ category.children.length }})</h3>
                         <ul class="divide-y divide-gray-200">

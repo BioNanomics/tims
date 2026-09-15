@@ -24,7 +24,7 @@ const togglePreference = (value: 'preferred' | 'discouraged') => {
             class="inline-flex items-center justify-center p-2 text-sm font-medium border rounded-l-md transition-colors focus:z-10 focus:ring-2 focus:ring-indigo-500 focus:outline-none"
             :class="modelValue === 'preferred'
                 ? 'bg-amber-100 border-amber-400 hover:bg-amber-200'
-                : 'bg-white border-gray-300 hover:bg-gray-50'"
+                : 'bg-surface border-gray-300 hover:bg-gray-50'"
             :aria-pressed="modelValue === 'preferred'"
             :aria-label="modelValue === 'preferred' ? 'Preferred (click to remove)' : 'Mark as preferred vendor'"
             title="Preferred vendor"
@@ -42,7 +42,7 @@ const togglePreference = (value: 'preferred' | 'discouraged') => {
             class="inline-flex items-center justify-center p-2 text-sm font-medium border rounded-r-md transition-colors focus:z-10 focus:ring-2 focus:ring-indigo-500 focus:outline-none -ml-px"
             :class="modelValue === 'discouraged'
                 ? 'bg-red-100 border-red-400 hover:bg-red-200'
-                : 'bg-white border-gray-300 hover:bg-gray-50'"
+                : 'bg-surface border-gray-300 hover:bg-gray-50'"
             :aria-pressed="modelValue === 'discouraged'"
             :aria-label="modelValue === 'discouraged' ? 'Discouraged (click to remove)' : 'Mark as discouraged vendor'"
             title="Discouraged vendor"

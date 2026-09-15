@@ -216,7 +216,7 @@ const allItemsConfigured = computed(() => {
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
               </svg>
               <div class="flex items-center text-gray-400">
-                <div class="flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-full border-2 border-gray-300 bg-white font-semibold text-sm sm:text-base">
+                <div class="flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-full border-2 border-gray-300 bg-surface font-semibold text-sm sm:text-base">
                   3
                 </div>
                 <span class="ml-2 sm:ml-3 text-xs sm:text-sm font-medium">Approve</span>
@@ -226,7 +226,7 @@ const allItemsConfigured = computed(() => {
         </div>
 
         <!-- Main Content Card -->
-        <div class="overflow-hidden bg-white shadow-lg sm:rounded-lg border border-gray-200">
+        <div class="overflow-hidden bg-surface shadow-lg sm:rounded-lg border border-gray-200">
           <div class="bg-gradient-to-r from-indigo-500 to-indigo-600 px-6 py-8 text-white">
             <h3 class="text-2xl font-bold">
               How would you like to receive {{ itemCount > 1 ? `these ${itemCount} items` : 'this item' }}?
@@ -277,7 +277,7 @@ const allItemsConfigured = computed(() => {
                        class="border-2 rounded-lg p-4 cursor-pointer transition-all hover:shadow-sm"
                        :class="itemForm.completion_option === 'merge_suggested'
                            ? 'border-indigo-500 bg-indigo-50'
-                           : 'border-gray-200 hover:border-indigo-300 bg-white'"
+                           : 'border-gray-200 hover:border-indigo-300 bg-surface'"
                        @click="handleItemOptionChange(index, 'merge_suggested')">
                     <div class="flex items-start gap-3">
                       <input type="radio" :id="`merge_suggested_${index}`" value="merge_suggested"
@@ -305,7 +305,7 @@ const allItemsConfigured = computed(() => {
                   <div class="border-2 rounded-lg p-4 cursor-pointer transition-all hover:shadow-sm"
                        :class="itemForm.completion_option === 'merge_manual'
                            ? 'border-indigo-500 bg-indigo-50'
-                           : 'border-gray-200 hover:border-indigo-300 bg-white'"
+                           : 'border-gray-200 hover:border-indigo-300 bg-surface'"
                        @click="handleItemOptionChange(index, 'merge_manual')">
                     <div class="flex items-start gap-3">
                       <input type="radio" :id="`merge_manual_${index}`" value="merge_manual"
@@ -332,7 +332,7 @@ const allItemsConfigured = computed(() => {
                   <div class="border-2 rounded-lg p-4 cursor-pointer transition-all hover:shadow-sm"
                        :class="itemForm.completion_option === 'create_new'
                            ? 'border-indigo-500 bg-indigo-50'
-                           : 'border-gray-200 hover:border-indigo-300 bg-white'"
+                           : 'border-gray-200 hover:border-indigo-300 bg-surface'"
                        @click="handleItemOptionChange(index, 'create_new')">
                     <div class="flex items-start gap-3">
                       <input type="radio" :id="`create_new_${index}`" value="create_new"

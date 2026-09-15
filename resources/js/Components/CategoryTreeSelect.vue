@@ -172,7 +172,7 @@ const isSelected = (categoryId: number) => {
             No categories available.
         </div>
         
-        <div v-else class="mt-2 border border-gray-200 rounded-lg p-3 md:p-4 max-h-64 overflow-y-auto bg-white">
+        <div v-else class="mt-2 border border-gray-200 rounded-lg p-3 md:p-4 max-h-64 overflow-y-auto bg-surface">
             <template v-for="category in categoryTree" :key="category.id">
                 <div class="category-node">
                     <!-- Root category -->

@@ -41,7 +41,7 @@ defineProps<{
                 <div class="flex flex-col sm:flex-row gap-3">
                     <button
                         @click="senderApprove"
-                        class="inline-flex items-center justify-center px-6 py-3 bg-white border border-transparent rounded-lg font-bold text-emerald-600 hover:bg-emerald-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white transition-all shadow-lg"
+                        class="inline-flex items-center justify-center px-6 py-3 bg-surface border border-transparent rounded-lg font-bold text-emerald-600 hover:bg-emerald-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white transition-all shadow-lg"
                     >
                         <svg class="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
@@ -154,7 +154,7 @@ defineProps<{
                 <div class="flex flex-col sm:flex-row gap-3">
                     <button
                         @click="approveTransferAndPriceOverride"
-                        class="inline-flex items-center justify-center px-6 py-3 bg-white border border-transparent rounded-lg font-bold text-violet-600 hover:bg-violet-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white transition-all shadow-lg"
+                        class="inline-flex items-center justify-center px-6 py-3 bg-surface border border-transparent rounded-lg font-bold text-violet-600 hover:bg-violet-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white transition-all shadow-lg"
                     >
                         <svg class="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
@@ -194,7 +194,7 @@ defineProps<{
                 <div class="flex flex-col sm:flex-row gap-3">
                     <button
                         @click="receiverApprove"
-                        class="inline-flex items-center justify-center px-6 py-3 bg-white border border-transparent rounded-lg font-bold text-emerald-600 hover:bg-emerald-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white transition-all shadow-lg"
+                        class="inline-flex items-center justify-center px-6 py-3 bg-surface border border-transparent rounded-lg font-bold text-emerald-600 hover:bg-emerald-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white transition-all shadow-lg"
                     >
                         <svg class="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
@@ -250,7 +250,7 @@ defineProps<{
             </div>
             <div class="flex flex-col gap-3">
                 <Link :href="route('locations.transfers.configure-receipt', [location.id, transfer.id])">
-                    <button class="inline-flex items-center px-8 py-4 bg-white border border-transparent rounded-lg font-bold text-indigo-600 hover:bg-indigo-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white transition-all shadow-lg hover:shadow-xl transform hover:scale-105">
+                    <button class="inline-flex items-center px-8 py-4 bg-surface border border-transparent rounded-lg font-bold text-indigo-600 hover:bg-indigo-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white transition-all shadow-lg hover:shadow-xl transform hover:scale-105">
                         <svg class="h-6 w-6 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6" />
                         </svg>

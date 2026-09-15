@@ -348,7 +348,7 @@ const handleSearchBlur = () => {
                     type="file"
                     @change="handleFileChange"
                     accept=".csv,.txt"
-                    class="mt-1 block w-full text-sm text-gray-900 border border-gray-300 rounded-md shadow-sm cursor-pointer bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 file:mr-4 file:py-2 file:px-4 file:rounded-l-md file:border-0 file:text-sm file:font-medium file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100"
+                    class="mt-1 block w-full text-sm text-gray-900 border border-gray-300 rounded-md shadow-sm cursor-pointer bg-surface hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 file:mr-4 file:py-2 file:px-4 file:rounded-l-md file:border-0 file:text-sm file:font-medium file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100"
                 >
                 <p class="mt-2 text-xs text-gray-500">
                     CSV with columns: Item, Quantity, Name, Description
@@ -391,7 +391,7 @@ const handleSearchBlur = () => {
                                     </th>
                                 </tr>
                             </thead>
-                            <tbody class="bg-white divide-y divide-gray-200">
+                            <tbody class="bg-surface divide-y divide-gray-200">
                                 <template v-for="(row, key) in parsedRows" :key="key">
                                     <tr v-if="!deletedRows.includes(key as string)" class="hover:bg-gray-50">
                                         <!-- Item -->
@@ -486,7 +486,7 @@ const handleSearchBlur = () => {
                                                 <!-- Search Results Dropdown -->
                                                 <div
                                                     v-if="activeSearchKey === key && searchResults[key as string]?.length > 0"
-                                                    class="absolute z-10 mt-1 w-full bg-white shadow-lg rounded-md border border-gray-200 max-h-60 overflow-auto"
+                                                    class="absolute z-10 mt-1 w-full bg-surface shadow-lg rounded-md border border-gray-200 max-h-60 overflow-auto"
                                                 >
                                                     <button
                                                         v-for="item in searchResults[key as string]"

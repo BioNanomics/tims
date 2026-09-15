@@ -10,7 +10,7 @@ defineProps<{
 </script>
 
 <template>
-    <div v-if="transfer.transfer_items && transfer.transfer_items.length > 0" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+    <div v-if="transfer.transfer_items && transfer.transfer_items.length > 0" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
         <div class="p-6">
             <h3 class="text-lg font-medium text-gray-900 mb-4">Items Being Transferred</h3>
 
@@ -38,7 +38,7 @@ defineProps<{
                             </th>
                         </tr>
                     </thead>
-                    <tbody class="bg-white divide-y divide-gray-200">
+                    <tbody class="bg-surface divide-y divide-gray-200">
                         <tr v-for="item in transfer.transfer_items" :key="item.id">
                             <td class="px-6 py-4 text-sm font-medium text-gray-900">
                                 <div>
@@ -112,7 +112,7 @@ defineProps<{
                 <div
                     v-for="item in transfer.transfer_items"
                     :key="item.id"
-                    class="bg-white border border-gray-200 rounded-lg p-4"
+                    class="bg-surface border border-gray-200 rounded-lg p-4"
                 >
                     <div class="mb-3">
                         <span class="text-gray-500 text-xs">Source Item</span>

@@ -131,7 +131,7 @@ const cancelContactEdit = () => {
 
         <div class="py-12">
             <div class="mx-auto max-w-2xl sm:px-6 lg:px-8">
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <form @submit.prevent="submit" class="p-6 space-y-6">
                         <div>
                             <InputLabel for="name" value="Name" />
@@ -211,7 +211,7 @@ const cancelContactEdit = () => {
                 </div>
 
                 <!-- Location Contacts Section -->
-                <div class="mt-6 overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="mt-6 overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <div class="flex items-center justify-between mb-4">
                             <h3 class="text-lg font-medium text-gray-900">

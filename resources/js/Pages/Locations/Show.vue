@@ -310,7 +310,7 @@ function handleRowClick(entry: TransactionHistoryEntry, event: MouseEvent): void
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8 space-y-6">
                 <!-- Location Details -->
-                <div v-if="hasLocationDetails" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="hasLocationDetails" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <div class="flex items-center justify-between cursor-pointer w-full" @click="isDetailsExpanded = !isDetailsExpanded">
                             <h3 class="text-lg font-medium text-gray-900">Location Details</h3>
@@ -386,7 +386,7 @@ function handleRowClick(entry: TransactionHistoryEntry, event: MouseEvent): void
                 </div>
 
                 <!-- Quick Actions -->
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Quick Actions</h3>
                         <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -431,7 +431,7 @@ function handleRowClick(entry: TransactionHistoryEntry, event: MouseEvent): void
                 </div>
 
                 <!-- Location Settings -->
-                <div v-if="hasSettingsAccess" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="hasSettingsAccess" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">
                             <span class="flex items-center">
@@ -472,7 +472,7 @@ function handleRowClick(entry: TransactionHistoryEntry, event: MouseEvent): void
                 </div>
 
                 <!-- Transaction History - Only visible to inventory_manager+ roles -->
-                <div v-if="can.viewTransactionHistory" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="can.viewTransactionHistory" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Recent Activity</h3>
 
@@ -522,7 +522,7 @@ function handleRowClick(entry: TransactionHistoryEntry, event: MouseEvent): void
                             <div class="flex items-end">
                                 <button
                                     @click="dateFrom = ''; dateTo = ''; transactionType = ''; itemSearch = ''; userId = '';"
-                                    class="w-full px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+                                    class="w-full px-4 py-2 text-sm font-medium text-gray-700 bg-surface border border-gray-300 rounded-md hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
                                 >
                                     Clear Filters
                                 </button>
@@ -547,7 +547,7 @@ function handleRowClick(entry: TransactionHistoryEntry, event: MouseEvent): void
                                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Details</th>
                                         </tr>
                                     </thead>
-                                    <tbody class="bg-white divide-y divide-gray-200">
+                                    <tbody class="bg-surface divide-y divide-gray-200">
                                         <tr
                                             v-for="entry in transactionHistory.data"
                                             :key="`${entry.source_type}-${entry.id}`"
@@ -617,7 +617,7 @@ function handleRowClick(entry: TransactionHistoryEntry, event: MouseEvent): void
                                     :key="`${entry.source_type}-${entry.id}`"
                                     @click="handleRowClick(entry, $event)"
                                     :class="[
-                                        'bg-white border border-gray-200 rounded-lg p-4',
+                                        'bg-surface border border-gray-200 rounded-lg p-4',
                                         isRowClickable(entry) ? 'cursor-pointer hover:bg-gray-50 hover:border-gray-300 transition-colors' : ''
                                     ]"
                                 >
@@ -701,7 +701,7 @@ function handleRowClick(entry: TransactionHistoryEntry, event: MouseEvent): void
                                             v-if="link.url"
                                             :href="link.url"
                                             class="px-3 py-1 text-sm border rounded"
-                                            :class="link.active ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'"
+                                            :class="link.active ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-surface text-gray-700 border-gray-300 hover:bg-gray-50'"
                                             v-html="link.label"
                                             preserve-scroll
                                         />

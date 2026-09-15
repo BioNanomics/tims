@@ -201,7 +201,7 @@ const onChildDragEnd = async (parentId: number) => {
                 </div>
 
                 <!-- Mode Selection -->
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-4 sm:p-6">
+                <div class="bg-surface overflow-hidden shadow-sm sm:rounded-lg p-4 sm:p-6">
                     <h3 class="text-lg font-medium text-gray-900 mb-4">Storage Location Mode</h3>
                     <p class="text-sm text-gray-600 mb-4">
                         Choose how users can specify storage locations for items in this location.
@@ -227,7 +227,7 @@ const onChildDragEnd = async (parentId: number) => {
                 </div>
 
                 <!-- Add Form -->
-                <div v-if="showAddForm" class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-4 sm:p-6">
+                <div v-if="showAddForm" class="bg-surface overflow-hidden shadow-sm sm:rounded-lg p-4 sm:p-6">
                     <h3 class="text-lg font-medium text-gray-900 mb-4">
                         Add New Storage Location
                         <span v-if="selectedParentId" class="text-sm font-normal text-gray-500">
@@ -262,7 +262,7 @@ const onChildDragEnd = async (parentId: number) => {
                 </div>
 
                 <!-- Storage Locations Tree -->
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-4 sm:p-6">
+                <div class="bg-surface overflow-hidden shadow-sm sm:rounded-lg p-4 sm:p-6">
                     <div class="flex items-center justify-between mb-4">
                         <h3 class="text-lg font-medium text-gray-900">Storage Location Hierarchy</h3>
                         <span v-if="isSaving" class="text-sm text-gray-500">

@@ -177,25 +177,25 @@ function isFavorite(location: Location): boolean {
             <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
                 <!-- Stats Cards -->
                 <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-                    <div class="rounded-lg bg-white p-6 shadow-sm ring-1 ring-gray-200">
+                    <div class="rounded-lg bg-surface p-6 shadow-sm ring-1 ring-gray-200">
                         <div class="text-sm font-medium text-gray-500">Locations</div>
                         <div class="mt-2 text-3xl font-bold text-gray-900">{{ stats.total_locations }}</div>
                     </div>
-                    <div class="rounded-lg bg-white p-6 shadow-sm ring-1 ring-gray-200">
+                    <div class="rounded-lg bg-surface p-6 shadow-sm ring-1 ring-gray-200">
                         <div class="text-sm font-medium text-gray-500">Total Items</div>
                         <div class="mt-2 text-3xl font-bold text-gray-900">{{ stats.total_items }}</div>
                     </div>
-                    <div class="rounded-lg bg-white p-6 shadow-sm ring-1 ring-gray-200">
+                    <div class="rounded-lg bg-surface p-6 shadow-sm ring-1 ring-gray-200">
                         <div class="text-sm font-medium text-gray-500">Low Stock</div>
                         <div class="mt-2 text-3xl font-bold" :class="stats.low_stock_items > 0 ? 'text-amber-600' : 'text-gray-900'">
                             {{ stats.low_stock_items }}
                         </div>
                     </div>
-                    <div class="rounded-lg bg-white p-6 shadow-sm ring-1 ring-gray-200">
+                    <div class="rounded-lg bg-surface p-6 shadow-sm ring-1 ring-gray-200">
                         <div class="text-sm font-medium text-gray-500">Active Checkouts</div>
                         <div class="mt-2 text-3xl font-bold text-gray-900">{{ stats.active_checkouts }}</div>
                     </div>
-                    <div class="rounded-lg bg-white p-6 shadow-sm ring-1 ring-gray-200">
+                    <div class="rounded-lg bg-surface p-6 shadow-sm ring-1 ring-gray-200">
                         <div class="text-sm font-medium text-gray-500">Pending Transfers</div>
                         <div class="mt-2 text-3xl font-bold" :class="stats.pending_transfers > 0 ? 'text-indigo-600' : 'text-gray-900'">
                             {{ stats.pending_transfers }}
@@ -207,7 +207,7 @@ function isFavorite(location: Location): boolean {
                 <div class="mt-8 grid gap-8 lg:grid-cols-3">
                     <!-- Your Locations -->
                     <div class="lg:col-span-2">
-                        <div class="rounded-lg bg-white shadow-sm ring-1 ring-gray-200">
+                        <div class="rounded-lg bg-surface shadow-sm ring-1 ring-gray-200">
                             <div class="border-b border-gray-200 px-6 py-4">
                                 <div class="flex items-center justify-between">
                                     <h3 class="text-lg font-semibold text-gray-900">Your Locations</h3>
@@ -269,7 +269,7 @@ function isFavorite(location: Location): boolean {
 
                     <!-- Quick Actions -->
                     <div>
-                        <div class="rounded-lg bg-white shadow-sm ring-1 ring-gray-200">
+                        <div class="rounded-lg bg-surface shadow-sm ring-1 ring-gray-200">
                             <div class="border-b border-gray-200 px-6 py-4">
                                 <h3 class="text-lg font-semibold text-gray-900">Quick Actions</h3>
                             </div>
@@ -301,7 +301,7 @@ function isFavorite(location: Location): boolean {
                 <!-- Overdue Checkouts (only visible to inventory managers and admins) -->
                 <div v-if="isManager && (myOverdueCheckouts.length > 0 || locationOverdueCheckouts.length > 0)" class="mt-8 grid gap-8 lg:grid-cols-2">
                     <!-- My Overdue Checkouts -->
-                    <div v-if="myOverdueCheckouts.length > 0" class="rounded-lg bg-white shadow-sm ring-1 ring-red-200">
+                    <div v-if="myOverdueCheckouts.length > 0" class="rounded-lg bg-surface shadow-sm ring-1 ring-red-200">
                         <div class="border-b border-red-200 bg-red-50 px-6 py-4 rounded-t-lg">
                             <div class="flex items-center gap-2">
                                 <svg class="h-5 w-5 text-red-600" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
@@ -327,7 +327,7 @@ function isFavorite(location: Location): boolean {
                     </div>
 
                     <!-- Overdue Items from Managed Locations -->
-                    <div v-if="locationOverdueCheckouts.length > 0" class="rounded-lg bg-white shadow-sm ring-1 ring-amber-200">
+                    <div v-if="locationOverdueCheckouts.length > 0" class="rounded-lg bg-surface shadow-sm ring-1 ring-amber-200">
                         <div class="border-b border-amber-200 bg-amber-50 px-6 py-4 rounded-t-lg">
                             <div class="flex items-center gap-2">
                                 <svg class="h-5 w-5 text-amber-600" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
@@ -356,7 +356,7 @@ function isFavorite(location: Location): boolean {
                 <!-- Pending Transfers & Low Stock -->
                 <div class="mt-8 grid gap-8 lg:grid-cols-2">
                     <!-- Pending Transfers -->
-                    <div class="rounded-lg bg-white shadow-sm ring-1 ring-gray-200">
+                    <div class="rounded-lg bg-surface shadow-sm ring-1 ring-gray-200">
                         <div class="border-b border-gray-200 px-6 py-4">
                             <h3 class="text-lg font-semibold text-gray-900">Pending Transfers</h3>
                         </div>
@@ -387,7 +387,7 @@ function isFavorite(location: Location): boolean {
                     </div>
 
                     <!-- Low Stock Items -->
-                    <div class="rounded-lg bg-white shadow-sm ring-1 ring-gray-200">
+                    <div class="rounded-lg bg-surface shadow-sm ring-1 ring-gray-200">
                         <div class="border-b border-gray-200 px-6 py-4">
                             <h3 class="text-lg font-semibold text-gray-900">Low Stock Items</h3>
                         </div>
@@ -413,7 +413,7 @@ function isFavorite(location: Location): boolean {
 
                 <!-- Recent Checkouts -->
                 <div class="mt-8">
-                    <div class="rounded-lg bg-white shadow-sm ring-1 ring-gray-200">
+                    <div class="rounded-lg bg-surface shadow-sm ring-1 ring-gray-200">
                         <div class="border-b border-gray-200 px-6 py-4">
                             <h3 class="text-lg font-semibold text-gray-900">Recent Checkouts</h3>
                         </div>
@@ -432,7 +432,7 @@ function isFavorite(location: Location): boolean {
                                         <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Status</th>
                                     </tr>
                                 </thead>
-                                <tbody class="divide-y divide-gray-200 bg-white">
+                                <tbody class="divide-y divide-gray-200 bg-surface">
                                     <tr
                                         v-for="checkout in recentCheckouts"
                                         :key="checkout.id"
@@ -465,7 +465,7 @@ function isFavorite(location: Location): boolean {
                                 v-for="checkout in recentCheckouts"
                                 :key="checkout.id"
                                 :href="route('locations.items.show', [checkout.location_id, checkout.item_id])"
-                                class="block bg-white border border-gray-200 rounded-lg p-4 hover:bg-gray-50 active:bg-gray-100"
+                                class="block bg-surface border border-gray-200 rounded-lg p-4 hover:bg-gray-50 active:bg-gray-100"
                             >
                                 <!-- Header with Item and Status -->
                                 <div class="flex items-start justify-between mb-3">

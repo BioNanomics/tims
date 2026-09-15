@@ -513,7 +513,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8 space-y-6">
                 <!-- Item Details -->
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Item Details</h3>
                         <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -638,7 +638,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                 </div>
 
                 <!-- Custom Fields Section -->
-                <div v-if="hasCustomFields" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="hasCustomFields" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Custom Fields</h3>
                         <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -651,7 +651,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                 </div>
 
                 <!-- Vendors Section -->
-                <div v-if="item.vendors && item.vendors.length > 0" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="item.vendors && item.vendors.length > 0" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Vendors</h3>
 
@@ -667,7 +667,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Product Link</th>
                                     </tr>
                                 </thead>
-                                <tbody class="bg-white divide-y divide-gray-200">
+                                <tbody class="bg-surface divide-y divide-gray-200">
                                     <tr v-for="vendor in sortedVendors" :key="vendor.id">
                                         <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                                             {{ vendor.name }}
@@ -710,7 +710,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                             <div
                                 v-for="vendor in sortedVendors"
                                 :key="vendor.id"
-                                class="bg-white border border-gray-200 rounded-lg p-4"
+                                class="bg-surface border border-gray-200 rounded-lg p-4"
                             >
                                 <!-- Vendor Name and Global Badge -->
                                 <div class="mb-3">
@@ -763,7 +763,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                 <!-- Quick Actions -->
                 <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
                     <!-- Checkout -->
-                    <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                         <div class="p-6">
                             <h3 class="text-lg font-medium text-gray-900 mb-4">Checkout Item</h3>
                             <p v-if="item.available_quantity > 0" class="text-sm text-gray-600 mb-4">
@@ -814,7 +814,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                     </div>
 
                     <!-- Adjust Quantity - Only visible to admin+ roles -->
-                    <div v-if="canAdjustStock" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div v-if="canAdjustStock" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                         <div class="p-6">
                             <h3 class="text-lg font-medium text-gray-900 mb-4">Adjust Quantity</h3>
                             <p class="text-sm text-gray-600 mb-4">
@@ -841,7 +841,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                 </div>
 
                 <!-- Active Checkouts -->
-                <div v-if="item.active_checkouts && item.active_checkouts.length > 0" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="item.active_checkouts && item.active_checkouts.length > 0" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Active Checkouts</h3>
 
@@ -858,7 +858,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                         <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
                                     </tr>
                                 </thead>
-                                <tbody class="bg-white divide-y divide-gray-200">
+                                <tbody class="bg-surface divide-y divide-gray-200">
                                     <tr v-for="checkout in item.active_checkouts" :key="checkout.id">
                                         <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                                             {{ checkout.user.name }}
@@ -895,7 +895,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                             <div
                                 v-for="checkout in item.active_checkouts"
                                 :key="checkout.id"
-                                class="bg-white border border-gray-200 rounded-lg p-4"
+                                class="bg-surface border border-gray-200 rounded-lg p-4"
                             >
                                 <!-- Header with User -->
                                 <div class="mb-3">

@@ -206,7 +206,7 @@ onMounted(() => {
                                 </span>
                             </div>
                             <div class="flex items-center gap-2">
-                                <span class="text-xs px-2 py-0.5 rounded-full bg-white"
+                                <span class="text-xs px-2 py-0.5 rounded-full bg-surface"
                                       :class="getConfidenceColor(update.match_confidence)">
                                     {{ getMatchTypeLabel(update.match_type) }}
                                     ({{ Math.round(update.match_confidence * 100) }}%)

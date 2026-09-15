@@ -136,7 +136,7 @@ watch(searchQuery, () => {
                             'px-4 py-2 text-sm font-medium min-h-[44px] transition-colors',
                             !overdueOnly
                                 ? 'bg-indigo-600 text-white'
-                                : 'bg-white text-gray-700 hover:bg-gray-50'
+                                : 'bg-surface text-gray-700 hover:bg-gray-50'
                         ]"
                     >
                         All Active
@@ -147,7 +147,7 @@ watch(searchQuery, () => {
                             'px-4 py-2 text-sm font-medium min-h-[44px] transition-colors flex items-center gap-2',
                             overdueOnly
                                 ? 'bg-red-600 text-white'
-                                : 'bg-white text-gray-700 hover:bg-gray-50'
+                                : 'bg-surface text-gray-700 hover:bg-gray-50'
                         ]"
                     >
                         Overdue Only
@@ -155,7 +155,7 @@ watch(searchQuery, () => {
                             v-if="overdueCount > 0"
                             :class="[
                                 'inline-flex items-center justify-center px-2 py-0.5 text-xs font-bold rounded-full',
-                                overdueOnly ? 'bg-white text-red-600' : 'bg-red-100 text-red-800'
+                                overdueOnly ? 'bg-surface text-red-600' : 'bg-red-100 text-red-800'
                             ]"
                         >
                             {{ overdueCount }}
@@ -178,7 +178,7 @@ watch(searchQuery, () => {
                             v-model="searchQuery"
                             type="text"
                             placeholder="Search by item, borrower, or notes..."
-                            class="block w-full pl-10 pr-10 py-2 border border-gray-300 rounded-md leading-5 bg-white placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                            class="block w-full pl-10 pr-10 py-2 border border-gray-300 rounded-md leading-5 bg-surface placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
                         />
                         <!-- Clear button -->
                         <button
@@ -195,7 +195,7 @@ watch(searchQuery, () => {
                     </div>
                 </div>
 
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <div v-if="checkouts.data.length === 0" class="text-center py-12">
                             <p class="text-gray-600">
@@ -222,7 +222,7 @@ watch(searchQuery, () => {
                                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
                                         </tr>
                                     </thead>
-                                    <tbody class="bg-white divide-y divide-gray-200">
+                                    <tbody class="bg-surface divide-y divide-gray-200">
                                         <tr v-for="checkout in checkouts.data" :key="checkout.id">
                                             <td class="px-6 py-4 whitespace-nowrap">
                                                 <Link :href="route('locations.items.show', [location.id, checkout.item.id])" class="text-indigo-600 hover:text-indigo-900">
@@ -300,7 +300,7 @@ watch(searchQuery, () => {
                                 <div
                                     v-for="checkout in checkouts.data"
                                     :key="checkout.id"
-                                    class="bg-white border border-gray-200 rounded-lg p-4"
+                                    class="bg-surface border border-gray-200 rounded-lg p-4"
                                 >
                                     <!-- Header with Item Name -->
                                     <div class="mb-3">
@@ -366,7 +366,7 @@ watch(searchQuery, () => {
                                     <template v-if="checkout.is_loan_transfer && checkout.transfer_item?.transfer">
                                         <Link
                                             :href="route('locations.transfers.show', [location.id, checkout.transfer_item.transfer.id])"
-                                            class="w-full min-h-[44px] px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 active:bg-indigo-800 font-medium flex items-center justify-center"
+                                            class="w-full min-h-[44px] px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 active:bg-indigo-700 font-medium flex items-center justify-center"
                                         >
                                             View Transfer
                                         </Link>
@@ -375,7 +375,7 @@ watch(searchQuery, () => {
                                         <button
                                             v-if="checkout.can_checkin"
                                             @click="checkin(checkout.item.id, checkout.id)"
-                                            class="w-full min-h-[44px] px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 active:bg-indigo-800 font-medium"
+                                            class="w-full min-h-[44px] px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 active:bg-indigo-700 font-medium"
                                         >
                                             Check In
                                         </button>

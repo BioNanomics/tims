@@ -584,7 +584,7 @@ const saveInventory = () => {
                                     v-model="searchQuery"
                                     type="text"
                                     placeholder="Search by name, SKU, notes, or vendor item number..."
-                                    class="block w-full pl-10 pr-10 py-2 border border-gray-300 rounded-md leading-5 bg-white placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                                    class="block w-full pl-10 pr-10 py-2 border border-gray-300 rounded-md leading-5 bg-surface placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
                                 />
                                 <button
                                     v-if="searchQuery"
@@ -601,7 +601,7 @@ const saveInventory = () => {
 
                             <button
                                 @click="showFilters = !showFilters"
-                                class="inline-flex items-center justify-center gap-2 px-4 py-2 min-h-[44px] border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 active:bg-gray-100 whitespace-nowrap"
+                                class="inline-flex items-center justify-center gap-2 px-4 py-2 min-h-[44px] border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-surface hover:bg-gray-50 active:bg-gray-100 whitespace-nowrap"
                             >
                                 <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
@@ -618,7 +618,7 @@ const saveInventory = () => {
                         <span v-else>{{ totalCount }} item{{ totalCount !== 1 ? 's' : '' }}</span>
                     </div>
 
-                    <div v-if="showFilters" class="mb-6 bg-white rounded-lg shadow-sm border border-gray-200 p-4">
+                    <div v-if="showFilters" class="mb-6 bg-surface rounded-lg shadow-sm border border-gray-200 p-4">
                         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Item Type</label>
@@ -668,7 +668,7 @@ const saveInventory = () => {
 
                             <div v-if="vendors.length > 0">
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Vendors</label>
-                                <div class="max-h-40 overflow-y-auto border border-gray-300 rounded-md p-2 bg-white">
+                                <div class="max-h-40 overflow-y-auto border border-gray-300 rounded-md p-2 bg-surface">
                                     <label v-for="vendor in vendors" :key="vendor.id" class="flex items-center gap-2 py-1 hover:bg-gray-50 cursor-pointer">
                                         <input
                                             type="checkbox"
@@ -683,7 +683,7 @@ const saveInventory = () => {
 
                             <div v-if="storageLocations && storageLocations.length > 0 && storageLocationMode !== 'freeform'">
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Storage Locations</label>
-                                <div class="max-h-48 overflow-y-auto border border-gray-300 rounded-md p-2 bg-white">
+                                <div class="max-h-48 overflow-y-auto border border-gray-300 rounded-md p-2 bg-surface">
                                     <div v-for="loc in storageLocations" :key="loc.id">
                                         <div class="flex items-center py-1 hover:bg-gray-50 rounded px-1">
                                             <button
@@ -821,7 +821,7 @@ const saveInventory = () => {
                                         :placeholder="`Search ${field.name}...`"
                                     />
 
-                                    <div v-else-if="field.type === 'number' && hasNumberValueList(field)" class="max-h-40 overflow-y-auto border border-gray-300 rounded-md p-2 bg-white">
+                                    <div v-else-if="field.type === 'number' && hasNumberValueList(field)" class="max-h-40 overflow-y-auto border border-gray-300 rounded-md p-2 bg-surface">
                                         <label v-for="valueInfo in field.unique_values" :key="valueInfo.decimal" class="flex items-center gap-2 py-1 hover:bg-gray-50 cursor-pointer">
                                             <input
                                                 type="checkbox"
@@ -886,7 +886,7 @@ const saveInventory = () => {
                                         <option v-for="option in (field.filtered_options || field.options)" :key="option" :value="option">{{ option }}</option>
                                     </select>
 
-                                    <div v-else-if="field.type === 'multiselect'" class="max-h-32 overflow-y-auto border border-gray-300 rounded-md p-2 bg-white">
+                                    <div v-else-if="field.type === 'multiselect'" class="max-h-32 overflow-y-auto border border-gray-300 rounded-md p-2 bg-surface">
                                         <label v-for="option in (field.filtered_options || field.options)" :key="option" class="flex items-center gap-2 py-1 hover:bg-gray-50 cursor-pointer">
                                             <input
                                                 type="checkbox"
@@ -936,7 +936,7 @@ const saveInventory = () => {
                         <button @click="clearAllFilters" class="text-sm text-gray-500 hover:text-gray-700 underline">Clear all</button>
                     </div>
 
-                    <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                         <div class="p-6">
                             <div v-if="items.data.length === 0" class="text-center py-12">
                                 <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -955,7 +955,7 @@ const saveInventory = () => {
                                                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Counted Quantity</th>
                                             </tr>
                                         </thead>
-                                        <tbody class="bg-white divide-y divide-gray-200">
+                                        <tbody class="bg-surface divide-y divide-gray-200">
                                             <tr v-for="item in items.data" :key="item.id" class="hover:bg-gray-50 transition-colors">
                                                 <td class="px-6 py-4 max-w-md">
                                                     <div class="text-sm font-medium text-gray-900">{{ item.name }}</div>
@@ -981,7 +981,7 @@ const saveInventory = () => {
                                 </div>
 
                                 <div class="md:hidden space-y-4">
-                                    <div v-for="item in items.data" :key="item.id" class="bg-white border border-gray-200 rounded-lg p-4">
+                                    <div v-for="item in items.data" :key="item.id" class="bg-surface border border-gray-200 rounded-lg p-4">
                                         <div class="mb-3">
                                             <h3 class="text-sm font-semibold text-gray-900">{{ item.name }}</h3>
                                             <p v-if="item.sku" class="text-xs text-gray-500 mt-1">SKU: {{ item.sku }}</p>
@@ -1017,7 +1017,7 @@ const saveInventory = () => {
                                                     'relative inline-flex items-center px-3 sm:px-4 py-2 min-h-[44px] border text-sm font-medium',
                                                     link.active
                                                         ? 'z-10 bg-indigo-50 border-indigo-500 text-indigo-600'
-                                                        : 'bg-white border-gray-300 text-gray-500 hover:bg-gray-50 active:bg-gray-100',
+                                                        : 'bg-surface border-gray-300 text-gray-500 hover:bg-gray-50 active:bg-gray-100',
                                                     index === 0 ? 'rounded-l-md' : '',
                                                     index === items.links.length - 1 ? 'rounded-r-md' : ''
                                                 ]"
@@ -1027,7 +1027,7 @@ const saveInventory = () => {
                                             <span
                                                 v-else
                                                 :class="[
-                                                    'relative inline-flex items-center px-3 sm:px-4 py-2 min-h-[44px] border border-gray-300 bg-white text-sm font-medium text-gray-400',
+                                                    'relative inline-flex items-center px-3 sm:px-4 py-2 min-h-[44px] border border-gray-300 bg-surface text-sm font-medium text-gray-400',
                                                     index === 0 ? 'rounded-l-md' : '',
                                                     index === items.links.length - 1 ? 'rounded-r-md' : ''
                                                 ]"
