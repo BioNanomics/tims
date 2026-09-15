@@ -29,6 +29,20 @@ class RegistrationTest extends TestCase
         $response->assertRedirect(route('dashboard', absolute: false));
     }
 
+    public function test_new_users_can_register_with_capital_letters_in_email(): void
+    {
+        $response = $this->post('/register', [
+            'name' => 'Test User',
+            'email' => 'John.Doe@Email.com',
+            'password' => 'Password123!',
+            'password_confirmation' => 'Password123!',
+        ]);
+
+        $this->assertAuthenticated();
+        $response->assertRedirect(route('dashboard', absolute: false));
+        $this->assertDatabaseHas('users', ['email' => 'john.doe@email.com']);
+    }
+
     public function test_registration_redirects_to_intended_url(): void
     {
         // Store an intended URL in the session
