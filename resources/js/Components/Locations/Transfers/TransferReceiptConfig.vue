@@ -247,7 +247,7 @@ const emit = defineEmits<{ complete: [] }>();
                                         <div>
                                             <InputLabel :for="`new_item_notes_${index}`" value="Notes" />
                                             <textarea :id="`new_item_notes_${index}`" v-model="itemForm.new_item_notes"
-                                                      rows="2" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:border-brand-500 focus:ring-brand-500"></textarea>
+                                                      rows="2" class="mt-1 block w-full border-gray-500 rounded-md shadow-sm focus:border-brand-500 focus:ring-brand-500"></textarea>
                                         </div>
                                     </div>
                                 </div>
@@ -401,7 +401,7 @@ const emit = defineEmits<{ complete: [] }>();
                                         id="new_item_notes"
                                         v-model="completeForm.new_item_notes"
                                         rows="2"
-                                        class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:border-brand-500 focus:ring-brand-500"
+                                        class="mt-1 block w-full border-gray-500 rounded-md shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                     ></textarea>
                                     <InputError :message="completeForm.errors.new_item_notes" class="mt-2" />
                                 </div>

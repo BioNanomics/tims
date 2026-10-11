@@ -7,6 +7,11 @@
 
         <title inertia>{{ config('app.name', 'Laravel') }}</title>
 
+        <!-- Icons -->
+        <link rel="icon" href="/favicon.ico" sizes="48x48">
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+
         <!-- Theme: applied before first paint to avoid a light/dark flash.
              Preference order: server-saved setting > localStorage > system. -->
         <script>

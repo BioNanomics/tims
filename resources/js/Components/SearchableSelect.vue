@@ -193,7 +193,7 @@ watch(filteredOptions, () => {
         >
             <span class="block truncate">{{ displayText }}</span>
             <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-                <svg class="h-5 w-5 text-gray-400" viewBox="0 0 20 20" fill="currentColor">
+                <svg class="h-5 w-5 text-gray-500" viewBox="0 0 20 20" fill="currentColor">
                     <path fill-rule="evenodd" d="M10 3a1 1 0 01.707.293l3 3a1 1 0 01-1.414 1.414L10 5.414 7.707 7.707a1 1 0 01-1.414-1.414l3-3A1 1 0 0110 3zm-3.707 9.293a1 1 0 011.414 0L10 14.586l2.293-2.293a1 1 0 011.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd" />
                 </svg>
             </span>
@@ -217,10 +217,10 @@ watch(filteredOptions, () => {
                     v-if="barcodeError"
                     class="px-3 py-2 bg-red-50 border-b border-red-200 flex items-center justify-between"
                 >
-                    <span class="text-xs text-red-600">{{ barcodeError }}</span>
-                    <button
+                    <span class="text-xs text-red-700">{{ barcodeError }}</span>
+                    <button aria-label="Dismiss error"
                         @click.stop="barcodeError = ''"
-                        class="text-red-400 hover:text-red-600"
+                        class="text-red-700 hover:text-red-800"
                     >
                         <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -232,7 +232,7 @@ watch(filteredOptions, () => {
                 <div class="p-2 border-b border-gray-200">
                     <div class="relative">
                         <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
-                            <svg class="h-4 w-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg class="h-4 w-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                             </svg>
                         </div>
@@ -241,15 +241,15 @@ watch(filteredOptions, () => {
                             v-model="searchQuery"
                             type="text"
                             placeholder="Search by name, SKU, or vendor item #..."
-                            class="block w-full rounded-md border-gray-300 pl-9 text-sm focus:border-brand-500 focus:ring-brand-500"
+                            class="block w-full rounded-md border-gray-500 pl-9 text-sm focus:border-brand-500 focus:ring-brand-500"
                             :class="{ 'pr-20': isMobileDevice && searchQuery, 'pr-12': isMobileDevice && !searchQuery, 'pr-8': !isMobileDevice }"
                             @keydown="handleKeydown"
                         />
                         <!-- Clear button -->
-                        <button
+                        <button aria-label="Clear search"
                             v-if="searchQuery"
                             @click.stop="searchQuery = ''"
-                            class="absolute inset-y-0 flex items-center text-gray-400 hover:text-gray-600"
+                            class="absolute inset-y-0 flex items-center text-gray-500 hover:text-gray-600"
                             :class="isMobileDevice ? 'right-10' : 'right-2'"
                         >
                             <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -261,7 +261,7 @@ watch(filteredOptions, () => {
                             v-if="isMobileDevice"
                             @click.stop="openBarcodeScanner"
                             type="button"
-                            class="absolute inset-y-0 right-0 flex items-center pr-2 text-gray-400 hover:text-gray-600 min-h-[44px] min-w-[44px] justify-center"
+                            class="absolute inset-y-0 right-0 flex items-center pr-2 text-gray-500 hover:text-gray-600 min-h-[44px] min-w-[44px] justify-center"
                             title="Scan barcode"
                         >
                             <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

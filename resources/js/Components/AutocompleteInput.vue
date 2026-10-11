@@ -117,7 +117,7 @@ onUnmounted(() => {
             @keydown="handleKeydown"
             :placeholder="placeholder"
             :disabled="disabled"
-            class="w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
+            class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
         />
         
         <!-- Suggestions dropdown -->

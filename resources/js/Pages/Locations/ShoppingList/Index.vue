@@ -561,7 +561,7 @@ const createOrderFromSelected = () => {
                                     <select
                                         id="vendor_filter"
                                         v-model="selectedVendorFilter"
-                                        class="mt-1 block w-full min-h-[44px] border-gray-300 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
+                                        class="mt-1 block w-full min-h-[44px] border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
                                     >
                                         <option value="">All Vendors</option>
                                         <option v-if="hasUnspecifiedVendorItems" value="unspecified">Unspecified</option>
@@ -610,7 +610,7 @@ const createOrderFromSelected = () => {
                                             <input
                                                 type="checkbox"
                                                 v-model="selectAll"
-                                                class="rounded border-gray-300"
+                                                class="rounded border-gray-500"
                                             />
                                         </th>
                                         <th
@@ -688,7 +688,7 @@ const createOrderFromSelected = () => {
                                                 type="checkbox"
                                                 :value="item.id"
                                                 v-model="selectedItems"
-                                                class="rounded border-gray-300"
+                                                class="rounded border-gray-500"
                                             />
                                         </td>
                                         <td class="px-4 py-4">
@@ -721,7 +721,7 @@ const createOrderFromSelected = () => {
                                                     @keydown="handleQuantityKeydown(item, $event)"
                                                     :disabled="updatingItems.has(item.id)"
                                                     min="1"
-                                                    class="w-16 h-11 text-center font-medium border-gray-300 rounded-md shadow-sm focus:border-brand-500 focus:ring-brand-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                                                    class="w-16 h-11 text-center font-medium border-gray-500 rounded-md shadow-sm focus:border-brand-500 focus:ring-brand-500 disabled:opacity-50 disabled:cursor-not-allowed"
                                                     aria-label="Quantity"
                                                 />
                                                 <button
@@ -749,7 +749,7 @@ const createOrderFromSelected = () => {
                                             <span v-else class="break-words">{{ item.vendor?.name || '-' }}</span>
                                         </td>
                                         <td class="px-4 py-4 whitespace-nowrap text-sm">
-                                            <span :class="{ 'text-red-600 font-semibold': isOverdue(item.needed_by) }">
+                                            <span :class="{ 'text-red-700 font-semibold': isOverdue(item.needed_by) }">
                                                 {{ formatDateDisplay(item.needed_by) }}
                                             </span>
                                         </td>
@@ -762,7 +762,7 @@ const createOrderFromSelected = () => {
                                         <td v-if="can.deleteShoppingListItems" class="px-4 py-4 whitespace-nowrap">
                                             <button
                                                 @click="removeItem(item.id)"
-                                                class="text-red-600 hover:text-red-800"
+                                                class="text-red-700 hover:text-red-800"
                                                 aria-label="Remove item from shopping list"
                                             >
                                                 Remove
@@ -793,7 +793,7 @@ const createOrderFromSelected = () => {
                                         type="checkbox"
                                         :value="item.id"
                                         v-model="selectedItems"
-                                        class="rounded border-gray-300 mt-1 w-5 h-5"
+                                        class="rounded border-gray-500 mt-1 w-5 h-5"
                                     />
                                     <div class="flex-1">
                                         <Link
@@ -837,7 +837,7 @@ const createOrderFromSelected = () => {
                                                 @keydown="handleQuantityKeydown(item, $event)"
                                                 :disabled="updatingItems.has(item.id)"
                                                 min="1"
-                                                class="w-16 h-11 text-center font-medium border-gray-300 rounded-md shadow-sm focus:border-brand-500 focus:ring-brand-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                                                class="w-16 h-11 text-center font-medium border-gray-500 rounded-md shadow-sm focus:border-brand-500 focus:ring-brand-500 disabled:opacity-50 disabled:cursor-not-allowed"
                                                 aria-label="Quantity"
                                             />
                                             <button
@@ -854,7 +854,7 @@ const createOrderFromSelected = () => {
                                     </div>
                                     <div>
                                         <span class="text-gray-500 text-xs">Needed By</span>
-                                        <p :class="['font-medium', isOverdue(item.needed_by) ? 'text-red-600' : 'text-gray-900']">
+                                        <p :class="['font-medium', isOverdue(item.needed_by) ? 'text-red-700' : 'text-gray-900']">
                                             {{ formatDateDisplay(item.needed_by) }}
                                         </p>
                                     </div>
@@ -978,7 +978,7 @@ const createOrderFromSelected = () => {
                             <textarea
                                 id="notes"
                                 v-model="addForm.notes"
-                                class="mt-1 block w-full min-h-[88px] border-gray-300 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
+                                class="mt-1 block w-full min-h-[88px] border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
                                 rows="3"
                             ></textarea>
                             <InputError :message="addForm.errors.notes" class="mt-2" />

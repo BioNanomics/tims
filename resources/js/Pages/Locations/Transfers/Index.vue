@@ -217,7 +217,7 @@ const goToPage = (url: string | null) => {
         <template #header>
             <div class="flex items-center justify-between">
                 <div class="flex items-center gap-4">
-                    <Link :href="route('locations.show', location.id)" class="text-gray-500 hover:text-gray-700">
+                    <Link aria-label="Back to location" :href="route('locations.show', location.id)" class="text-gray-500 hover:text-gray-700">
                         <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
                         </svg>
@@ -266,7 +266,7 @@ const goToPage = (url: string | null) => {
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Direction</label>
                                 <select
                                     v-model="directionFilter"
-                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
+                                    class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                 >
                                     <option value="all">All Transfers</option>
                                     <option v-if="availableDirections.includes('incoming')" value="incoming">Incoming</option>
@@ -279,7 +279,7 @@ const goToPage = (url: string | null) => {
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Status</label>
                                 <select
                                     v-model="statusFilter"
-                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
+                                    class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                 >
                                     <option value="all">All Statuses</option>
                                     <option v-if="canManageInventory" value="__action_required__">Action required</option>
@@ -296,7 +296,7 @@ const goToPage = (url: string | null) => {
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Partner Location</label>
                                 <select
                                     v-model="partnerLocationFilter"
-                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
+                                    class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                 >
                                     <option value="all">All Locations</option>
                                     <option v-for="partnerLocation in partnerLocations" :key="partnerLocation.id" :value="partnerLocation.id">
@@ -337,7 +337,7 @@ const goToPage = (url: string | null) => {
                 <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <div v-if="transfers.data.length === 0" class="text-center py-12">
-                            <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg class="mx-auto h-12 w-12 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
                             </svg>
                             <h3 class="mt-2 text-sm font-medium text-gray-900">No transfers</h3>
@@ -373,7 +373,7 @@ const goToPage = (url: string | null) => {
                                             {{ transfer.source_location?.name ?? 'Awaiting pairing' }} → {{ transfer.destination_location?.name ?? 'Awaiting pairing' }}
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-right text-gray-900">{{ getTotalQuantity(transfer) }}</td>
-                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-right" :class="transfer.source_location?.id === location.id ? 'text-green-600' : 'text-red-600'">
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-right" :class="transfer.source_location?.id === location.id ? 'text-green-700' : 'text-red-700'">
                                             <span v-if="transfer.source_location?.id === location.id">+</span>
                                             <span v-else>-</span>
                                             {{ formatCurrency(getTransferValue(transfer)) }}
@@ -452,7 +452,7 @@ const goToPage = (url: string | null) => {
                                     </div>
                                     <div>
                                         <span class="text-gray-500 text-xs">Value</span>
-                                        <p class="font-medium" :class="transfer.source_location?.id === location.id ? 'text-green-600' : 'text-red-600'">
+                                        <p class="font-medium" :class="transfer.source_location?.id === location.id ? 'text-green-700' : 'text-red-700'">
                                             <span v-if="transfer.source_location?.id === location.id">+</span>
                                             <span v-else>-</span>
                                             {{ formatCurrency(getTransferValue(transfer)) }}
@@ -466,7 +466,7 @@ const goToPage = (url: string | null) => {
 
                                 <!-- Chevron indicator -->
                                 <div class="flex justify-end mt-2">
-                                    <svg class="h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <svg class="h-5 w-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                                     </svg>
                                 </div>

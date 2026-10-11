@@ -133,13 +133,13 @@ onMounted(() => {
                     <div class="text-sm text-gray-600">Total Rows</div>
                 </div>
                 <div class="bg-green-50 rounded-lg p-4 text-center">
-                    <div class="text-2xl font-bold text-green-600">
+                    <div class="text-2xl font-bold text-green-700">
                         {{ validationResults.valid_count }}
                     </div>
                     <div class="text-sm text-green-700">Valid Rows</div>
                 </div>
                 <div class="rounded-lg p-4 text-center" :class="validationResults.invalid_count > 0 ? 'bg-red-50' : 'bg-gray-50'">
-                    <div class="text-2xl font-bold" :class="validationResults.invalid_count > 0 ? 'text-red-600' : 'text-gray-600'">
+                    <div class="text-2xl font-bold" :class="validationResults.invalid_count > 0 ? 'text-red-700' : 'text-gray-600'">
                         {{ validationResults.invalid_count }}
                     </div>
                     <div class="text-sm" :class="validationResults.invalid_count > 0 ? 'text-red-700' : 'text-gray-600'">
@@ -212,7 +212,7 @@ onMounted(() => {
             <!-- Success Message -->
             <div v-if="validationResults.invalid_count === 0" class="mb-6 p-4 bg-green-50 border border-green-200 rounded-lg">
                 <div class="flex items-center">
-                    <svg class="h-5 w-5 text-green-500 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg class="h-5 w-5 text-green-700 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                     </svg>
                     <span class="text-green-800 font-medium">All rows are valid!</span>

@@ -222,7 +222,7 @@ function formatQuantityChange(change: number | null): string {
 // Get color class for quantity change
 function getQuantityChangeClass(change: number | null): string {
     if (change === null || change === 0) return 'text-gray-500';
-    return change > 0 ? 'text-green-600' : 'text-red-600';
+    return change > 0 ? 'text-green-700' : 'text-red-700';
 }
 
 // Check if a transaction row is clickable
@@ -325,10 +325,10 @@ function handleRowClick(entry: TransactionHistoryEntry, event: MouseEvent): void
                         </div>
 
                         <!-- Description - Always visible -->
-                        <div v-if="location.description" class="mt-4">
+                        <dl v-if="location.description" class="mt-4">
                             <dt class="text-sm font-medium text-gray-500">Description</dt>
                             <dd class="mt-1 text-sm text-gray-900">{{ location.description }}</dd>
-                        </div>
+                        </dl>
 
                         <!-- Collapsible content: Contact Email, Contact Phone, and Location Contacts -->
                         <div v-show="isDetailsExpanded" class="mt-4">
@@ -484,7 +484,7 @@ function handleRowClick(entry: TransactionHistoryEntry, event: MouseEvent): void
                                     id="date_from"
                                     v-model="dateFrom"
                                     type="date"
-                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 sm:text-sm"
+                                    class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 sm:text-sm"
                                 />
                             </div>
                             <div>
@@ -493,7 +493,7 @@ function handleRowClick(entry: TransactionHistoryEntry, event: MouseEvent): void
                                     id="date_to"
                                     v-model="dateTo"
                                     type="date"
-                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 sm:text-sm"
+                                    class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 sm:text-sm"
                                 />
                             </div>
                             <div>
@@ -501,7 +501,7 @@ function handleRowClick(entry: TransactionHistoryEntry, event: MouseEvent): void
                                 <select
                                     id="transaction_type"
                                     v-model="transactionType"
-                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 sm:text-sm"
+                                    class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 sm:text-sm"
                                 >
                                     <option value="">All Types</option>
                                     <option value="stock_adjustments">Stock Adjustments</option>
@@ -516,7 +516,7 @@ function handleRowClick(entry: TransactionHistoryEntry, event: MouseEvent): void
                                     v-model="itemSearch"
                                     type="text"
                                     placeholder="Search items..."
-                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 sm:text-sm"
+                                    class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 sm:text-sm"
                                 />
                             </div>
                             <div class="flex items-end">

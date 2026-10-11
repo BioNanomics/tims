@@ -422,7 +422,7 @@ function formatQuantityChange(change: number | null): string {
 // Get color class for quantity change
 function getQuantityChangeClass(change: number | null): string {
     if (change === null || change === 0) return 'text-gray-500';
-    return change > 0 ? 'text-green-600' : 'text-red-600';
+    return change > 0 ? 'text-green-700' : 'text-red-700';
 }
 
 // Check if a history row is clickable (transfer-related)
@@ -525,21 +525,21 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                 <dt class="text-sm font-medium text-gray-500">Price</dt>
                                 <dd class="mt-1 text-sm text-gray-900">
                                     <template v-if="item.price !== null">{{ formatCurrency(item.price) }}</template>
-                                    <span v-else class="text-gray-400">—</span>
+                                    <span v-else class="text-gray-500">—</span>
                                 </dd>
-                                <p class="mt-0.5 text-xs text-gray-500">Transfer price to other locations</p>
+                                <dd class="mt-0.5 text-xs text-gray-500">Transfer price to other locations</dd>
                             </div>
                             <div>
                                 <dt class="text-sm font-medium text-gray-500">Cost</dt>
                                 <dd class="mt-1 text-sm text-gray-900">
                                     <template v-if="item.cost !== null">{{ formatCurrency(item.cost) }}</template>
-                                    <span v-else class="text-gray-400">—</span>
+                                    <span v-else class="text-gray-500">—</span>
                                 </dd>
-                                <p class="mt-0.5 text-xs text-gray-500">Purchase cost from vendors</p>
+                                <dd class="mt-0.5 text-xs text-gray-500">Purchase cost from vendors</dd>
                             </div>
                             <div>
                                 <dt class="text-sm font-medium text-gray-500">Quantity on Hand</dt>
-                                <dd :class="['mt-1 text-sm font-semibold', item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold ? 'text-red-600' : 'text-gray-900']">
+                                <dd :class="['mt-1 text-sm font-semibold', item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold ? 'text-red-700' : 'text-gray-900']">
                                     {{ item.quantity_on_hand }}
                                     <span v-if="item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold" class="text-xs">(Low Stock)</span>
                                 </dd>
@@ -548,7 +548,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                 <dt class="text-sm font-medium text-gray-500">Checked Out</dt>
                                 <dd class="mt-1 text-sm text-gray-900">
                                     <template v-if="item.checked_out_quantity > 0">
-                                        <span class="text-orange-600 font-semibold">{{ item.checked_out_quantity }}</span>
+                                        <span class="text-orange-700 font-semibold">{{ item.checked_out_quantity }}</span>
                                     </template>
                                     <template v-else>0</template>
                                 </dd>
@@ -557,15 +557,15 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                 <dt class="text-sm font-medium text-gray-500">Pending Transfers</dt>
                                 <dd class="mt-1 text-sm text-gray-900">
                                     <template v-if="item.pending_transfer_quantity > 0">
-                                        <span class="text-blue-600 font-semibold">{{ item.pending_transfer_quantity }}</span>
+                                        <span class="text-blue-700 font-semibold">{{ item.pending_transfer_quantity }}</span>
                                     </template>
                                     <template v-else>0</template>
                                 </dd>
-                                <p class="mt-0.5 text-xs text-gray-500">Committed to outgoing transfers</p>
+                                <dd class="mt-0.5 text-xs text-gray-500">Committed to outgoing transfers</dd>
                             </div>
                             <div>
                                 <dt class="text-sm font-medium text-gray-500">Available for Checkout</dt>
-                                <dd class="mt-1 text-sm font-semibold" :class="item.available_quantity > 0 ? 'text-green-600' : 'text-red-600'">
+                                <dd class="mt-1 text-sm font-semibold" :class="item.available_quantity > 0 ? 'text-green-700' : 'text-red-700'">
                                     {{ item.available_quantity }}
                                 </dd>
                             </div>
@@ -579,20 +579,20 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                         {{ shoppingListQuantity }}
                                     </Link>
                                 </dd>
-                                <p class="mt-0.5 text-xs text-gray-500">Needed for purchase</p>
+                                <dd class="mt-0.5 text-xs text-gray-500">Needed for purchase</dd>
                             </div>
                             <div v-if="onOrderQuantity > 0">
                                 <dt class="text-sm font-medium text-gray-500">On Order</dt>
                                 <dd class="mt-1 text-sm text-gray-900">
-                                    <span class="text-purple-600 font-semibold">{{ onOrderQuantity }}</span>
+                                    <span class="text-purple-700 font-semibold">{{ onOrderQuantity }}</span>
                                 </dd>
-                                <p class="mt-0.5 text-xs text-gray-500">From purchase orders and transfers</p>
+                                <dd class="mt-0.5 text-xs text-gray-500">From purchase orders and transfers</dd>
                             </div>
                             <div>
                                 <dt class="text-sm font-medium text-gray-500">Restock Threshold</dt>
                                 <dd class="mt-1 text-sm text-gray-900">
                                     <template v-if="item.restock_threshold !== null">{{ item.restock_threshold }}</template>
-                                    <span v-else class="text-gray-400">Not tracked</span>
+                                    <span v-else class="text-gray-500">Not tracked</span>
                                 </dd>
                             </div>
                             <div>
@@ -686,7 +686,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                                 </svg>
                                                 Discouraged
                                             </span>
-                                            <span v-else class="text-gray-400 text-xs">—</span>
+                                            <span v-else class="text-gray-500 text-xs">—</span>
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                                             {{ vendor.pivot?.item_number || '—' }}
@@ -769,14 +769,14 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                             <p v-if="item.available_quantity > 0" class="text-sm text-gray-600 mb-4">
                                 {{ item.available_quantity }} available for checkout
                             </p>
-                            <p v-else class="text-sm text-orange-600 mb-4">
+                            <p v-else class="text-sm text-orange-700 mb-4">
                                 No items currently available (all checked out)
                             </p>
 
                             <!-- Warning for overbooking -->
                             <div v-if="(checkoutForm.errors as any).overbook_warning" class="mb-4 p-4 bg-amber-50 border border-amber-300 rounded-lg">
                                 <div class="flex items-start">
-                                    <svg class="h-5 w-5 text-amber-600 mt-0.5 mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <svg class="h-5 w-5 text-amber-700 mt-0.5 mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                                     </svg>
                                     <div class="flex-1">
@@ -871,7 +871,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                         </td>
                                         <td class="px-6 py-4 text-sm text-gray-500">
                                             <span v-if="checkout.notes" class="block max-w-xs truncate" :title="checkout.notes">{{ checkout.notes }}</span>
-                                            <span v-else class="text-gray-400">—</span>
+                                            <span v-else class="text-gray-500">—</span>
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                                             <DangerButton
@@ -881,7 +881,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                             >
                                                 Return
                                             </DangerButton>
-                                            <span v-else class="text-gray-400 text-xs">
+                                            <span v-else class="text-gray-500 text-xs">
                                                 No permission
                                             </span>
                                         </td>
@@ -972,7 +972,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                             <select
                                 id="shopping_vendor"
                                 v-model="addToShoppingListForm.vendor_id"
-                                class="mt-1 block w-full border-gray-300 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
+                                class="mt-1 block w-full border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
                                 required
                             >
                                 <option value="">Select a vendor...</option>
@@ -1024,7 +1024,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                             <textarea
                                 id="shopping_notes"
                                 v-model="addToShoppingListForm.notes"
-                                class="mt-1 block w-full border-gray-300 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
+                                class="mt-1 block w-full border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
                                 rows="3"
                             ></textarea>
                             <InputError :message="addToShoppingListForm.errors.notes" class="mt-2" />
@@ -1048,7 +1048,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
             <div class="p-6">
                 <div class="flex items-start mb-4">
                     <div class="flex-shrink-0">
-                        <svg class="h-6 w-6 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg class="h-6 w-6 text-amber-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                         </svg>
                     </div>

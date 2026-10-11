@@ -212,7 +212,7 @@ const clearAll = () => {
                                             </div>
                                             <div>
                                                 <p class="text-xs text-gray-500">Received</p>
-                                                <p class="text-sm font-medium text-green-600">{{ item.quantity_received }}</p>
+                                                <p class="text-sm font-medium text-green-700">{{ item.quantity_received }}</p>
                                             </div>
                                         </div>
 

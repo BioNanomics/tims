@@ -123,6 +123,7 @@ function itemNameDisabled(item: LineItem): boolean {
                             <TextInput
                                 v-else
                                 v-model="item.item_name"
+                                :aria-label="`Item name, row ${index + 1}`"
                                 type="text"
                                 class="w-full min-h-[44px]"
                                 :disabled="itemNameDisabled(item)"
@@ -133,6 +134,7 @@ function itemNameDisabled(item: LineItem): boolean {
                         <td class="px-6 py-4">
                             <TextInput
                                 v-model="item.quantity_ordered"
+                                :aria-label="`Quantity, row ${index + 1}`"
                                 type="number"
                                 :min="mode === 'edit' ? (item.quantity_received ?? 0) : 1"
                                 class="w-24 min-h-[44px]"
@@ -146,6 +148,7 @@ function itemNameDisabled(item: LineItem): boolean {
                         <td class="px-6 py-4">
                             <TextInput
                                 v-model="item.unit_cost"
+                                :aria-label="`Unit cost, row ${index + 1}`"
                                 type="number"
                                 step="0.01"
                                 min="0"
@@ -154,7 +157,7 @@ function itemNameDisabled(item: LineItem): boolean {
                             <InputError :message="itemError(index, 'unit_cost')" class="mt-1" />
                         </td>
                         <td class="px-6 py-4">
-                            <TextInput v-model="item.notes" type="text" class="w-full min-h-[44px]" />
+                            <TextInput v-model="item.notes" :aria-label="`Notes, row ${index + 1}`" type="text" class="w-full min-h-[44px]" />
                         </td>
                         <td class="px-6 py-4">
                             <template v-if="mode === 'create'">

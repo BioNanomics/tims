@@ -158,7 +158,7 @@ const startNewImport = () => {
         <template #header>
             <div class="flex items-center justify-between">
                 <div class="flex items-center gap-4">
-                    <Link :href="route('locations.items.index', location.id)" class="text-gray-500 hover:text-gray-700">
+                    <Link aria-label="Back to items" :href="route('locations.items.index', location.id)" class="text-gray-500 hover:text-gray-700">
                         <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
                         </svg>

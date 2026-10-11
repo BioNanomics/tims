@@ -99,7 +99,7 @@ const applyFilters = () => {
                                         id="status"
                                         v-model="statusFilter"
                                         @change="applyFilters"
-                                        class="w-full min-h-[44px] rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
+                                        class="w-full min-h-[44px] rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                     >
                                         <option value="">All Statuses</option>
                                         <option value="draft">Draft</option>
@@ -192,7 +192,7 @@ const applyFilters = () => {
                                             <Link
                                                 v-if="order.status !== 'received' && order.status !== 'cancelled'"
                                                 :href="route('locations.purchase-orders.receive', [location.id, order.id])"
-                                                class="text-green-600 hover:text-green-900"
+                                                class="text-green-700 hover:text-green-900"
                                             >
                                                 Receive
                                             </Link>

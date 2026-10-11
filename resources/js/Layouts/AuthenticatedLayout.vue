@@ -23,6 +23,12 @@ const currentRoute = computed(() => route().current() || '');
 
 <template>
     <div>
+        <a
+            href="#main-content"
+            class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-link focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-brand-500"
+        >
+            Skip to main content
+        </a>
         <FlashMessages />
         <div class="min-h-screen bg-canvas">
             <nav
@@ -111,7 +117,7 @@ const currentRoute = computed(() => route().current() || '');
                                         <span class="inline-flex rounded-md">
                                             <button
                                                 type="button"
-                                                class="inline-flex items-center rounded-md border border-transparent bg-surface px-3 py-2 text-sm font-medium leading-4 text-gray-500 transition duration-150 ease-in-out hover:text-gray-700 focus:outline-none"
+                                                class="inline-flex items-center rounded-md border border-transparent bg-surface px-3 py-2 text-sm font-medium leading-4 text-gray-500 transition duration-150 ease-in-out hover:text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
                                             >
                                                 {{ $page.props.auth.user.name }}
 
@@ -189,6 +195,9 @@ const currentRoute = computed(() => route().current() || '');
 
                             <!-- Hamburger -->
                             <button
+                                type="button"
+                                aria-label="Toggle navigation menu"
+                                :aria-expanded="showingNavigationDropdown"
                                 @click="
                                     showingNavigationDropdown =
                                         !showingNavigationDropdown
@@ -320,7 +329,7 @@ const currentRoute = computed(() => route().current() || '');
             </header>
 
             <!-- Page Content -->
-            <main>
+            <main id="main-content" tabindex="-1" class="focus:outline-none">
                 <slot />
             </main>
         </div>

@@ -292,10 +292,10 @@ onUnmounted(() => {
                             v-if="barcodeError"
                             class="px-4 py-2 bg-red-50 border-b border-red-200 flex items-center justify-between"
                         >
-                            <span class="text-sm text-red-600">{{ barcodeError }}</span>
-                            <button
+                            <span class="text-sm text-red-700">{{ barcodeError }}</span>
+                            <button aria-label="Dismiss error"
                                 @click="barcodeError = ''"
-                                class="text-red-400 hover:text-red-600"
+                                class="text-red-700 hover:text-red-800"
                             >
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -305,7 +305,7 @@ onUnmounted(() => {
 
                         <!-- Search Input -->
                         <div class="flex items-center px-4 border-b border-gray-200">
-                            <svg class="w-5 h-5 text-gray-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg class="w-5 h-5 text-gray-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                             </svg>
                             <input
@@ -316,7 +316,7 @@ onUnmounted(() => {
                                 class="w-full px-4 py-4 text-gray-900 placeholder-gray-500 bg-transparent border-0 focus:outline-none focus:ring-0"
                                 @keydown="handleResultKeydown"
                             />
-                            <button
+                            <button aria-label="Clear search"
                                 v-if="searchQuery"
                                 @click="searchQuery = ''"
                                 class="p-1 text-gray-500 hover:text-gray-700"
@@ -395,7 +395,7 @@ onUnmounted(() => {
                                             <span>Qty: {{ result.quantity_on_hand }}</span>
                                         </div>
                                     </div>
-                                    <svg class="w-5 h-5 text-gray-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <svg class="w-5 h-5 text-gray-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                                     </svg>
                                 </li>

@@ -48,7 +48,7 @@ const reject = (trustRelationshipId: number) => {
                 </h2>
                 <Link
                     :href="route('locations.trust-relationships.index', location.id)"
-                    class="rounded-md bg-gray-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-gray-500"
+                    class="rounded-md border border-gray-300 bg-surface px-4 py-2 text-sm font-semibold text-gray-700 shadow-sm hover:bg-gray-50"
                 >
                     Back to Trust Relationships
                 </Link>
@@ -75,7 +75,7 @@ const reject = (trustRelationshipId: number) => {
                                     <p class="text-sm text-gray-500">
                                         {{ request.requester_location?.description }}
                                     </p>
-                                    <p class="mt-1 text-xs text-gray-400">
+                                    <p class="mt-1 text-xs text-gray-500">
                                         Requested: {{ formatDate(request.requested_at, 'short') }}
                                     </p>
                                 </div>
@@ -84,13 +84,13 @@ const reject = (trustRelationshipId: number) => {
                                 <div v-if="can.manageTrustRelationshipLifecycle" class="hidden md:flex gap-2">
                                     <button
                                         @click="approve(request.id)"
-                                        class="rounded-md bg-green-600 px-4 py-2 min-h-[44px] text-sm font-semibold text-white shadow-sm hover:bg-green-500 active:bg-green-600"
+                                        class="rounded-md bg-green-600 px-4 py-2 min-h-[44px] text-sm font-semibold text-white shadow-sm hover:bg-green-700 dark:hover:bg-green-600 active:bg-green-600"
                                     >
                                         Approve
                                     </button>
                                     <button
                                         @click="reject(request.id)"
-                                        class="rounded-md bg-red-600 px-4 py-2 min-h-[44px] text-sm font-semibold text-white shadow-sm hover:bg-red-500 active:bg-red-600"
+                                        class="rounded-md bg-red-600 px-4 py-2 min-h-[44px] text-sm font-semibold text-white shadow-sm hover:bg-red-700 dark:hover:bg-red-600 active:bg-red-600"
                                     >
                                         Reject
                                     </button>
@@ -100,13 +100,13 @@ const reject = (trustRelationshipId: number) => {
                                 <div v-if="can.manageTrustRelationshipLifecycle" class="md:hidden flex flex-col gap-2">
                                     <button
                                         @click="approve(request.id)"
-                                        class="w-full rounded-md bg-green-600 px-4 py-2 min-h-[44px] text-sm font-semibold text-white shadow-sm hover:bg-green-500 active:bg-green-600"
+                                        class="w-full rounded-md bg-green-600 px-4 py-2 min-h-[44px] text-sm font-semibold text-white shadow-sm hover:bg-green-700 dark:hover:bg-green-600 active:bg-green-600"
                                     >
                                         Approve
                                     </button>
                                     <button
                                         @click="reject(request.id)"
-                                        class="w-full rounded-md bg-red-600 px-4 py-2 min-h-[44px] text-sm font-semibold text-white shadow-sm hover:bg-red-500 active:bg-red-600"
+                                        class="w-full rounded-md bg-red-600 px-4 py-2 min-h-[44px] text-sm font-semibold text-white shadow-sm hover:bg-red-700 dark:hover:bg-red-600 active:bg-red-600"
                                     >
                                         Reject
                                     </button>

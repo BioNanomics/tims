@@ -112,7 +112,7 @@ onUnmounted(() => {
                             </h2>
                             <button
                                 type="button"
-                                class="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-md text-brand-200 hover:text-white focus:outline-none focus:ring-2 focus:ring-white transition-colors duration-150"
+                                class="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-md text-white hover:text-white focus:outline-none focus:ring-2 focus:ring-white transition-colors duration-150"
                                 @click="close"
                                 aria-label="Close help panel"
                             >
@@ -131,7 +131,7 @@ onUnmounted(() => {
                                 </svg>
                             </button>
                         </div>
-                        <p class="mt-2 text-sm text-brand-100">
+                        <p class="mt-2 text-sm text-white">
                             {{ helpContent.description }}
                         </p>
                     </div>
@@ -182,7 +182,7 @@ onUnmounted(() => {
                                                 {{ link.label }}
                                             </span>
                                             <svg
-                                                class="h-4 w-4 text-gray-400 group-hover:text-link"
+                                                class="h-4 w-4 text-gray-500 group-hover:text-link"
                                                 fill="none"
                                                 viewBox="0 0 24 24"
                                                 stroke="currentColor"

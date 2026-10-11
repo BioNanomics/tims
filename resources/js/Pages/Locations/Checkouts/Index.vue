@@ -155,7 +155,7 @@ watch(searchQuery, () => {
                             v-if="overdueCount > 0"
                             :class="[
                                 'inline-flex items-center justify-center px-2 py-0.5 text-xs font-bold rounded-full',
-                                overdueOnly ? 'bg-surface text-red-600' : 'bg-red-100 text-red-800'
+                                overdueOnly ? 'bg-surface text-red-700' : 'bg-red-100 text-red-800'
                             ]"
                         >
                             {{ overdueCount }}
@@ -170,7 +170,7 @@ watch(searchQuery, () => {
                 <div class="mb-4 px-4 sm:px-0">
                     <div class="relative">
                         <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                            <svg class="h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg class="h-5 w-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                             </svg>
                         </div>
@@ -178,14 +178,14 @@ watch(searchQuery, () => {
                             v-model="searchQuery"
                             type="text"
                             placeholder="Search by item, borrower, or notes..."
-                            class="block w-full pl-10 pr-10 py-2 border border-gray-300 rounded-md leading-5 bg-surface placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-brand-500 focus:border-brand-500 sm:text-sm"
+                            class="block w-full pl-10 pr-10 py-2 border border-gray-500 rounded-md leading-5 bg-surface placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-brand-500 focus:border-brand-500 sm:text-sm"
                         />
                         <!-- Clear button -->
                         <button
                             v-if="searchQuery"
                             @click="searchQuery = ''"
                             type="button"
-                            class="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600"
+                            class="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-500 hover:text-gray-600"
                             title="Clear search"
                         >
                             <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -258,13 +258,13 @@ watch(searchQuery, () => {
                                                 {{ formatDateDisplay(checkout.checked_out_at) }}
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-sm">
-                                                <span v-if="checkout.expected_return_at" :class="checkout.is_overdue ? 'text-red-600 font-medium' : 'text-gray-900'">
+                                                <span v-if="checkout.expected_return_at" :class="checkout.is_overdue ? 'text-red-700 font-medium' : 'text-gray-900'">
                                                     {{ formatDateDisplay(checkout.expected_return_at) }}
                                                     <span v-if="checkout.is_overdue" class="ml-2 inline-flex items-center rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800">
                                                         Overdue
                                                     </span>
                                                 </span>
-                                                <span v-else class="text-gray-400">-</span>
+                                                <span v-else class="text-gray-500">-</span>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-sm">
                                                 <!-- For loan transfers, link to transfer page for return -->
@@ -285,7 +285,7 @@ watch(searchQuery, () => {
                                                     >
                                                         Check In
                                                     </button>
-                                                    <span v-else class="text-gray-400 text-sm">
+                                                    <span v-else class="text-gray-500 text-sm">
                                                         No permission
                                                     </span>
                                                 </template>
@@ -315,7 +315,7 @@ watch(searchQuery, () => {
                                     <!-- Location Loan Badge -->
                                     <div v-if="checkout.is_location_loan && checkout.borrowing_location" class="mb-3">
                                         <div class="flex items-center gap-1.5 text-sm">
-                                            <svg class="w-4 h-4 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <svg class="w-4 h-4 text-blue-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
                                             </svg>
                                             <span class="font-medium text-blue-700">Loaned to {{ checkout.borrowing_location.name }}</span>
@@ -348,10 +348,10 @@ watch(searchQuery, () => {
                                         </div>
                                         <div>
                                             <span class="text-gray-500 text-xs">Expected Return</span>
-                                            <p v-if="checkout.expected_return_at" :class="['font-medium', checkout.is_overdue ? 'text-red-600' : 'text-gray-900']">
+                                            <p v-if="checkout.expected_return_at" :class="['font-medium', checkout.is_overdue ? 'text-red-700' : 'text-gray-900']">
                                                 {{ formatDateDisplay(checkout.expected_return_at) }}
                                             </p>
-                                            <p v-else class="text-gray-400">-</p>
+                                            <p v-else class="text-gray-500">-</p>
                                         </div>
                                     </div>
 

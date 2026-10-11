@@ -326,7 +326,7 @@ const handleSearchBlur = () => {
             <!-- Help Text -->
             <div class="mb-4 p-4 bg-blue-50 rounded-lg border border-blue-200">
                 <div class="flex items-start">
-                    <svg class="w-5 h-5 text-blue-600 mt-0.5 mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg class="w-5 h-5 text-blue-700 mt-0.5 mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
                     </svg>
                     <div class="flex-1">
@@ -348,7 +348,7 @@ const handleSearchBlur = () => {
                     type="file"
                     @change="handleFileChange"
                     accept=".csv,.txt"
-                    class="mt-1 block w-full text-sm text-gray-900 border border-gray-300 rounded-md shadow-sm cursor-pointer bg-surface hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 file:mr-4 file:py-2 file:px-4 file:rounded-l-md file:border-0 file:text-sm file:font-medium file:bg-brand-50 file:text-brand-700 hover:file:bg-brand-100"
+                    class="mt-1 block w-full text-sm text-gray-900 border border-gray-500 rounded-md shadow-sm cursor-pointer bg-surface hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 file:mr-4 file:py-2 file:px-4 file:rounded-l-md file:border-0 file:text-sm file:font-medium file:bg-brand-50 file:text-brand-700 hover:file:bg-brand-100"
                 >
                 <p class="mt-2 text-xs text-gray-500">
                     CSV with columns: Item, Quantity, Name, Description
@@ -420,7 +420,7 @@ const handleSearchBlur = () => {
                                                 :value="row.quantity"
                                                 @input="updateQuantity(key as string, parseInt(($event.target as HTMLInputElement).value))"
                                                 min="1"
-                                                class="w-20 px-3 py-2 text-sm border-gray-300 rounded-md shadow-sm focus:border-brand-500 focus:ring-brand-500"
+                                                class="w-20 px-3 py-2 text-sm border-gray-500 rounded-md shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                             >
                                         </td>
 
@@ -430,7 +430,7 @@ const handleSearchBlur = () => {
                                         <div v-if="matchedItems[key as string]" class="flex items-center justify-between">
                                             <div class="flex-1">
                                                 <div class="flex items-center text-sm">
-                                                    <svg class="w-4 h-4 text-green-500 mr-2 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <svg class="w-4 h-4 text-green-700 mr-2 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
                                                     </svg>
                                                     <span class="font-medium text-gray-900">
@@ -443,7 +443,7 @@ const handleSearchBlur = () => {
                                             </div>
                                             <button
                                                 @click="clearMatch(key as string)"
-                                                class="ml-2 text-gray-400 hover:text-gray-600"
+                                                class="ml-2 text-gray-500 hover:text-gray-600"
                                                 title="Clear match"
                                             >
                                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -455,7 +455,7 @@ const handleSearchBlur = () => {
                                         <!-- UNMATCHED STATE -->
                                         <div v-else-if="unmatchedItems[key as string]" class="flex items-center justify-between">
                                             <div class="flex items-center text-sm">
-                                                <svg class="w-4 h-4 text-amber-500 mr-2 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <svg class="w-4 h-4 text-amber-700 mr-2 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
                                                 </svg>
                                                 <span class="text-gray-700">
@@ -464,7 +464,7 @@ const handleSearchBlur = () => {
                                             </div>
                                             <button
                                                 @click="unmarkAsUnmatched(key as string)"
-                                                class="ml-2 text-xs text-blue-600 hover:underline"
+                                                class="ml-2 text-xs text-blue-700 hover:underline"
                                             >
                                                 Search again
                                             </button>
@@ -480,7 +480,7 @@ const handleSearchBlur = () => {
                                                     @focus="activeSearchKey = key as string"
                                                     @blur="handleSearchBlur"
                                                     placeholder="Search inventory items..."
-                                                    class="w-full px-3 py-2 text-sm border-gray-300 rounded-md shadow-sm focus:border-brand-500 focus:ring-brand-500"
+                                                    class="w-full px-3 py-2 text-sm border-gray-500 rounded-md shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                                 >
 
                                                 <!-- Search Results Dropdown -->
@@ -520,7 +520,7 @@ const handleSearchBlur = () => {
                                         <td class="px-4 py-4 whitespace-nowrap text-right text-sm">
                                             <button
                                                 @click="deleteRow(key as string)"
-                                                class="inline-flex items-center justify-center p-2 text-red-600 hover:text-red-900 hover:bg-red-50 rounded-md transition-colors"
+                                                class="inline-flex items-center justify-center p-2 text-red-700 hover:text-red-900 hover:bg-red-50 rounded-md transition-colors"
                                                 title="Remove from import"
                                             >
                                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -538,15 +538,15 @@ const handleSearchBlur = () => {
                 <!-- Summary Stats -->
                 <div class="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-4">
                     <div v-if="matchedCount > 0" class="p-4 bg-green-50 rounded-lg border border-green-200">
-                        <div class="text-xs text-green-600 font-semibold uppercase tracking-wide">Matched</div>
+                        <div class="text-xs text-green-700 font-semibold uppercase tracking-wide">Matched</div>
                         <div class="text-3xl font-bold text-green-900 mt-1">{{ matchedCount }}</div>
                     </div>
                     <div v-if="unmatchedCount > 0" class="p-4 bg-amber-50 rounded-lg border border-amber-200">
-                        <div class="text-xs text-amber-600 font-semibold uppercase tracking-wide">Unmatched</div>
+                        <div class="text-xs text-amber-700 font-semibold uppercase tracking-wide">Unmatched</div>
                         <div class="text-3xl font-bold text-amber-900 mt-1">{{ unmatchedCount }}</div>
                     </div>
                     <div v-if="searchingCount > 0" class="p-4 bg-blue-50 rounded-lg border border-blue-200">
-                        <div class="text-xs text-blue-600 font-semibold uppercase tracking-wide">Searching</div>
+                        <div class="text-xs text-blue-700 font-semibold uppercase tracking-wide">Searching</div>
                         <div class="text-3xl font-bold text-blue-900 mt-1">{{ searchingCount }}</div>
                     </div>
                     <div class="p-4 bg-brand-50 rounded-lg border border-brand-200">

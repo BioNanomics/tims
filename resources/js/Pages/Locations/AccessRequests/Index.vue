@@ -45,7 +45,7 @@ const reject = (requestId: number) => {
     <AuthenticatedLayout>
         <template #header>
             <div class="flex items-center gap-4">
-                <Link :href="route('locations.show', location.id)" class="text-gray-500 hover:text-gray-700">
+                <Link aria-label="Back to location" :href="route('locations.show', location.id)" class="text-gray-500 hover:text-gray-700">
                     <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
                     </svg>
@@ -79,7 +79,7 @@ const reject = (requestId: number) => {
                                         <div class="ml-4">
                                             <h3 class="text-lg font-medium text-gray-900">{{ request.user.name }}</h3>
                                             <p class="text-sm text-gray-500">{{ request.user.email }}</p>
-                                            <p class="mt-1 text-xs text-gray-400">
+                                            <p class="mt-1 text-xs text-gray-500">
                                                 Requested {{ new Date(request.created_at).toLocaleDateString() }}
                                             </p>
                                         </div>
@@ -106,7 +106,7 @@ const reject = (requestId: number) => {
                                     <div class="ml-3 flex-1">
                                         <h3 class="text-base font-semibold text-gray-900">{{ request.user.name }}</h3>
                                         <p class="text-sm text-gray-500">{{ request.user.email }}</p>
-                                        <p class="mt-1 text-xs text-gray-400">
+                                        <p class="mt-1 text-xs text-gray-500">
                                             Requested {{ new Date(request.created_at).toLocaleDateString() }}
                                         </p>
                                     </div>

@@ -72,7 +72,7 @@ const submit = () => {
                             <select
                                 id="role"
                                 v-model="form.role"
-                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
+                                class="mt-1 block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                             >
                                 <option v-for="role in roles" :key="role" :value="role">
                                     {{ roleLabels[role] }}

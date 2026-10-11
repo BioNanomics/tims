@@ -124,6 +124,24 @@ const COLOR_DARK_MAP = {
     950: '50',
 };
 
+// WCAG AA fill fix: shade 600 is the standard button fill (`bg-X-600
+// text-white`), but for these hues Tailwind's 600 only reaches ~2.9-3.8:1
+// against white text (needs 4.5:1). Shift them one shade deeper — 600 takes
+// the 700 hex (>=4.9:1 with white) in both themes, and in light mode 700
+// takes the 800 hex so `hover:bg-X-700` still reads as a press. Dark mode's
+// 700 keeps its COLOR_DARK_MAP brightening (it's the text shade there).
+const FILL_SHIFTED_PALETTES = ['green', 'emerald', 'teal', 'cyan', 'orange', 'amber', 'yellow'];
+const FILL_SHIFT_LIGHT = { 600: '700', 700: '800' };
+const FILL_SHIFT_DARK = { 600: '700' };
+
+// WCAG AA: Tailwind's gray-500 (#6b7280) is 4.83:1 on white but only
+// 4.39:1 on gray-100 (the canvas, hover rows, filter bars) and ~4.4:1 on
+// the 50-shade tinted panels. This slightly deeper gray clears 4.89:1 on
+// all of them while reading as the same secondary-text gray.
+const LIGHT_HEX_OVERRIDES = {
+    gray: { 500: '#636b78' },
+};
+
 // Semantic tokens layered on top of the palettes above. Lighter charcoal
 // rather than near-black, matching the brighter gray scale above.
 //
@@ -159,8 +177,9 @@ export function semanticVarName(name) {
 export function buildRootVars() {
     const vars = {};
     for (const name of PALETTES) {
+        const shift = FILL_SHIFTED_PALETTES.includes(name) ? FILL_SHIFT_LIGHT : {};
         for (const shade of SHADES) {
-            const hex = sourceColors(name)?.[shade];
+            const hex = LIGHT_HEX_OVERRIDES[name]?.[shade] ?? sourceColors(name)?.[shift[shade] ?? shade];
             if (!hex) continue;
             vars[varName(name, shade)] = hexToRgbTriplet(hex);
         }
@@ -175,8 +194,9 @@ export function buildDarkVars() {
     const vars = {};
     for (const name of PALETTES) {
         const map = name === 'gray' ? GRAY_DARK_MAP : COLOR_DARK_MAP;
+        const shift = FILL_SHIFTED_PALETTES.includes(name) ? FILL_SHIFT_DARK : {};
         for (const shade of SHADES) {
-            const sourceShade = map[shade] ?? shade;
+            const sourceShade = shift[shade] ?? map[shade] ?? shade;
             const hex = sourceColors(name)?.[sourceShade];
             if (!hex) continue;
             vars[varName(name, shade)] = hexToRgbTriplet(hex);

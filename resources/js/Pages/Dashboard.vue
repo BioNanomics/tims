@@ -187,7 +187,7 @@ function isFavorite(location: Location): boolean {
                     </div>
                     <div class="rounded-lg bg-surface p-6 shadow-sm ring-1 ring-gray-200">
                         <div class="text-sm font-medium text-gray-500">Low Stock</div>
-                        <div class="mt-2 text-3xl font-bold" :class="stats.low_stock_items > 0 ? 'text-amber-600' : 'text-gray-900'">
+                        <div class="mt-2 text-3xl font-bold" :class="stats.low_stock_items > 0 ? 'text-amber-700' : 'text-gray-900'">
                             {{ stats.low_stock_items }}
                         </div>
                     </div>
@@ -236,11 +236,11 @@ function isFavorite(location: Location): boolean {
                                                 :title="isFavorite(location) ? 'Remove from favorites' : 'Add to favorites'"
                                             >
                                                 <!-- Filled star for favorites -->
-                                                <svg v-if="isFavorite(location)" class="h-5 w-5 text-yellow-500" fill="currentColor" viewBox="0 0 24 24">
+                                                <svg v-if="isFavorite(location)" class="h-5 w-5 text-yellow-800" fill="currentColor" viewBox="0 0 24 24">
                                                     <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
                                                 </svg>
                                                 <!-- Outline star for non-favorites -->
-                                                <svg v-else class="h-5 w-5 text-gray-400 group-hover:text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <svg v-else class="h-5 w-5 text-gray-500 group-hover:text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
                                                 </svg>
                                             </button>
@@ -275,19 +275,19 @@ function isFavorite(location: Location): boolean {
                             </div>
                             <div class="p-4 space-y-2">
                                 <Link :href="route('locations.create')" class="flex items-center gap-3 rounded-lg px-4 py-3 min-h-[44px] text-gray-700 hover:bg-gray-50 active:bg-gray-100">
-                                    <svg class="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                    <svg class="h-5 w-5 text-gray-500" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
                                     </svg>
                                     Create New Location
                                 </Link>
                                 <Link :href="route('notifications.index')" class="flex items-center gap-3 rounded-lg px-4 py-3 min-h-[44px] text-gray-700 hover:bg-gray-50 active:bg-gray-100">
-                                    <svg class="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                    <svg class="h-5 w-5 text-gray-500" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" />
                                     </svg>
                                     View Notifications
                                 </Link>
                                 <Link :href="route('notification-preferences.index')" class="flex items-center gap-3 rounded-lg px-4 py-3 min-h-[44px] text-gray-700 hover:bg-gray-50 active:bg-gray-100">
-                                    <svg class="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                    <svg class="h-5 w-5 text-gray-500" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.24-.438.613-.431.992a6.759 6.759 0 010 .255c-.007.378.138.75.43.99l1.005.828c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.992a6.932 6.932 0 010-.255c.007-.378-.138-.75-.43-.99l-1.004-.828a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.281z" />
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                                     </svg>
@@ -304,7 +304,7 @@ function isFavorite(location: Location): boolean {
                     <div v-if="myOverdueCheckouts.length > 0" class="rounded-lg bg-surface shadow-sm ring-1 ring-red-200">
                         <div class="border-b border-red-200 bg-red-50 px-6 py-4 rounded-t-lg">
                             <div class="flex items-center gap-2">
-                                <svg class="h-5 w-5 text-red-600" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                <svg class="h-5 w-5 text-red-700" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
                                 </svg>
                                 <h3 class="text-lg font-semibold text-red-800">Items I've Borrowed (Overdue)</h3>
@@ -318,7 +318,7 @@ function isFavorite(location: Location): boolean {
                                         <div class="text-sm text-gray-500">{{ checkout.location_name }} · Qty: {{ checkout.quantity }}</div>
                                     </div>
                                     <div class="text-right">
-                                        <div class="text-sm font-semibold text-red-600">{{ checkout.days_overdue }} days overdue</div>
+                                        <div class="text-sm font-semibold text-red-700">{{ checkout.days_overdue }} days overdue</div>
                                         <div class="text-xs text-gray-500">Due {{ formatShortDate(checkout.expected_return_at) }}</div>
                                     </div>
                                 </Link>
@@ -330,7 +330,7 @@ function isFavorite(location: Location): boolean {
                     <div v-if="locationOverdueCheckouts.length > 0" class="rounded-lg bg-surface shadow-sm ring-1 ring-amber-200">
                         <div class="border-b border-amber-200 bg-amber-50 px-6 py-4 rounded-t-lg">
                             <div class="flex items-center gap-2">
-                                <svg class="h-5 w-5 text-amber-600" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                <svg class="h-5 w-5 text-amber-700" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
                                 </svg>
                                 <h3 class="text-lg font-semibold text-amber-800">Overdue Items from My Locations</h3>
@@ -344,7 +344,7 @@ function isFavorite(location: Location): boolean {
                                         <div class="text-sm text-gray-500">{{ checkout.user_name }} · {{ checkout.location_name }}</div>
                                     </div>
                                     <div class="text-right">
-                                        <div class="text-sm font-semibold text-amber-600">{{ checkout.days_overdue }} days overdue</div>
+                                        <div class="text-sm font-semibold text-amber-700">{{ checkout.days_overdue }} days overdue</div>
                                         <div class="text-xs text-gray-500">Due {{ formatShortDate(checkout.expected_return_at) }}</div>
                                     </div>
                                 </Link>
@@ -402,7 +402,7 @@ function isFavorite(location: Location): boolean {
                                         <div class="text-sm text-gray-500">{{ item.sku }} · {{ item.location_name }}</div>
                                     </div>
                                     <div class="text-right">
-                                        <div class="text-lg font-semibold text-amber-600">{{ item.quantity_on_hand }}</div>
+                                        <div class="text-lg font-semibold text-amber-700">{{ item.quantity_on_hand }}</div>
                                         <div class="text-xs text-gray-500">Reorder at {{ item.reorder_point }}</div>
                                     </div>
                                 </Link>

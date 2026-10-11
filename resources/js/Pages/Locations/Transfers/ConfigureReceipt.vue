@@ -203,7 +203,7 @@ const allItemsConfigured = computed(() => {
                 </div>
                 <span class="ml-2 sm:ml-3 text-xs sm:text-sm font-medium">Review</span>
               </div>
-              <svg class="mx-2 sm:mx-4 h-4 w-4 sm:h-5 sm:w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg class="mx-2 sm:mx-4 h-4 w-4 sm:h-5 sm:w-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
               </svg>
               <div class="flex items-center text-link">
@@ -212,10 +212,10 @@ const allItemsConfigured = computed(() => {
                 </div>
                 <span class="ml-2 sm:ml-3 text-xs sm:text-sm font-medium">Configure</span>
               </div>
-              <svg class="mx-2 sm:mx-4 h-4 w-4 sm:h-5 sm:w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg class="mx-2 sm:mx-4 h-4 w-4 sm:h-5 sm:w-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
               </svg>
-              <div class="flex items-center text-gray-400">
+              <div class="flex items-center text-gray-500">
                 <div class="flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-full border-2 border-gray-300 bg-surface font-semibold text-sm sm:text-base">
                   3
                 </div>
@@ -227,11 +227,11 @@ const allItemsConfigured = computed(() => {
 
         <!-- Main Content Card -->
         <div class="overflow-hidden bg-surface shadow-lg sm:rounded-lg border border-gray-200">
-          <div class="bg-gradient-to-r from-brand-500 to-brand-600 px-6 py-8 text-white">
+          <div class="bg-brand-600 px-6 py-8 text-white">
             <h3 class="text-2xl font-bold">
               How would you like to receive {{ itemCount > 1 ? `these ${itemCount} items` : 'this item' }}?
             </h3>
-            <p class="mt-2 text-brand-100">
+            <p class="mt-2 text-white">
               Choose whether to merge with existing items or create new ones at <strong>{{ location.name }}</strong>.
               You can change this later before the transfer completes.
             </p>
@@ -397,7 +397,7 @@ const allItemsConfigured = computed(() => {
         <!-- Help Text -->
         <div :class="[willAutoCompleteOnSave ? 'bg-green-50 border-green-200' : 'bg-blue-50 border-blue-200', 'mt-6 rounded-lg border p-4']">
           <div class="flex items-start gap-3">
-            <svg :class="[willAutoCompleteOnSave ? 'text-green-500' : 'text-blue-500', 'h-5 w-5 mt-0.5']" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg :class="[willAutoCompleteOnSave ? 'text-green-700' : 'text-blue-700', 'h-5 w-5 mt-0.5']" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
             <div :class="[willAutoCompleteOnSave ? 'text-green-800' : 'text-blue-800', 'text-sm']">

@@ -327,7 +327,7 @@ const toggleSubscription = () => {
                                                 {{ item.quantity_received }}
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap">
-                                                <span :class="item.remaining_quantity > 0 ? 'text-yellow-600' : 'text-green-600'">
+                                                <span :class="item.remaining_quantity > 0 ? 'text-yellow-800' : 'text-green-700'">
                                                     {{ item.remaining_quantity }}
                                                 </span>
                                             </td>
@@ -367,7 +367,7 @@ const toggleSubscription = () => {
                                             </div>
                                             <div>
                                                 <p class="text-xs text-gray-500">Remaining</p>
-                                                <p class="text-sm font-medium" :class="item.remaining_quantity > 0 ? 'text-yellow-600' : 'text-green-600'">
+                                                <p class="text-sm font-medium" :class="item.remaining_quantity > 0 ? 'text-yellow-800' : 'text-green-700'">
                                                     {{ item.remaining_quantity }}
                                                 </p>
                                             </div>

@@ -209,7 +209,8 @@ const onChildDragEnd = async (parentId: number) => {
                     <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
                         <select
                             v-model="modeForm.storage_location_mode"
-                            class="border-gray-300 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm min-h-[44px] flex-1"
+                            aria-label="Storage location mode"
+                            class="border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm min-h-[44px] flex-1"
                         >
                             <option value="freeform">Freeform Text Only</option>
                             <option value="hierarchy">Hierarchical Selection Only</option>
@@ -245,7 +246,7 @@ const onChildDragEnd = async (parentId: number) => {
                             <select
                                 id="add-parent"
                                 v-model="addForm.parent_id"
-                                class="mt-1 block w-full max-w-md border-gray-300 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm min-h-[44px]"
+                                class="mt-1 block w-full max-w-md border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm min-h-[44px]"
                             >
                                 <option :value="null">-- None (Root Level) --</option>
                                 <option v-for="loc in allLocations" :key="loc.id" :value="loc.id">
@@ -303,7 +304,7 @@ const onChildDragEnd = async (parentId: number) => {
                                 >
                                     <div class="md:flex md:items-center md:justify-between">
                                         <div class="flex items-center flex-1">
-                                            <span class="drag-handle cursor-grab mr-2 text-gray-400 hover:text-gray-600 min-h-[44px] min-w-[44px] flex items-center justify-center flex-shrink-0">
+                                            <span class="drag-handle cursor-grab mr-2 text-gray-500 hover:text-gray-600 min-h-[44px] min-w-[44px] flex items-center justify-center flex-shrink-0">
                                                 <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8h16M4 16h16" />
                                                 </svg>
@@ -334,7 +335,7 @@ const onChildDragEnd = async (parentId: number) => {
                                             </button>
                                             <button
                                                 @click="deleteLocation(loc.id)"
-                                                class="text-sm text-red-600 hover:text-red-800"
+                                                class="text-sm text-red-700 hover:text-red-800"
                                             >
                                                 Delete
                                             </button>
@@ -357,7 +358,7 @@ const onChildDragEnd = async (parentId: number) => {
                                         </button>
                                         <button
                                             @click="deleteLocation(loc.id)"
-                                            class="text-sm text-red-600 hover:text-red-800 border border-red-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
+                                            class="text-sm text-red-700 hover:text-red-800 border border-red-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
                                         >
                                             Delete
                                         </button>
@@ -381,7 +382,7 @@ const onChildDragEnd = async (parentId: number) => {
                                                 >
                                                     <div class="md:flex md:items-center md:justify-between">
                                                         <div class="flex items-center flex-1">
-                                                            <span class="drag-handle cursor-grab mr-2 text-gray-400 hover:text-gray-600 min-h-[44px] min-w-[44px] flex items-center justify-center flex-shrink-0">
+                                                            <span class="drag-handle cursor-grab mr-2 text-gray-500 hover:text-gray-600 min-h-[44px] min-w-[44px] flex items-center justify-center flex-shrink-0">
                                                                 <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8h16M4 16h16" />
                                                                 </svg>
@@ -413,7 +414,7 @@ const onChildDragEnd = async (parentId: number) => {
                                                             </button>
                                                             <button
                                                                 @click="deleteLocation(child.id)"
-                                                                class="text-sm text-red-600 hover:text-red-800"
+                                                                class="text-sm text-red-700 hover:text-red-800"
                                                             >
                                                                 Delete
                                                             </button>
@@ -436,7 +437,7 @@ const onChildDragEnd = async (parentId: number) => {
                                                         </button>
                                                         <button
                                                             @click="deleteLocation(child.id)"
-                                                            class="text-sm text-red-600 hover:text-red-800 border border-red-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
+                                                            class="text-sm text-red-700 hover:text-red-800 border border-red-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
                                                         >
                                                             Delete
                                                         </button>
@@ -459,7 +460,7 @@ const onChildDragEnd = async (parentId: number) => {
                                                             >
                                                                 <div class="md:flex md:items-center md:justify-between">
                                                                     <div class="flex items-center flex-1">
-                                                                        <span class="drag-handle cursor-grab mr-2 text-gray-400 hover:text-gray-600 min-h-[44px] min-w-[44px] flex items-center justify-center flex-shrink-0">
+                                                                        <span class="drag-handle cursor-grab mr-2 text-gray-500 hover:text-gray-600 min-h-[44px] min-w-[44px] flex items-center justify-center flex-shrink-0">
                                                                             <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8h16M4 16h16" />
                                                                             </svg>
@@ -484,7 +485,7 @@ const onChildDragEnd = async (parentId: number) => {
                                                                         </button>
                                                                         <button
                                                                             @click="deleteLocation(grandchild.id)"
-                                                                            class="text-sm text-red-600 hover:text-red-800"
+                                                                            class="text-sm text-red-700 hover:text-red-800"
                                                                         >
                                                                             Delete
                                                                         </button>
@@ -500,7 +501,7 @@ const onChildDragEnd = async (parentId: number) => {
                                                                     </button>
                                                                     <button
                                                                         @click="deleteLocation(grandchild.id)"
-                                                                        class="text-sm text-red-600 hover:text-red-800 border border-red-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
+                                                                        class="text-sm text-red-700 hover:text-red-800 border border-red-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
                                                                     >
                                                                         Delete
                                                                     </button>

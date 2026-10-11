@@ -21,7 +21,7 @@ const activeTab = defineModel<TabId>('activeTab', { required: true });
         <select
             id="tab-select"
             v-model="activeTab"
-            class="block w-full rounded-md border-gray-300 py-3 pl-3 pr-10 text-base focus:border-brand-500 focus:outline-none focus:ring-brand-500 min-h-[44px]"
+            class="block w-full rounded-md border-gray-500 py-3 pl-3 pr-10 text-base focus:border-brand-500 focus:outline-none focus:ring-brand-500 min-h-[44px]"
         >
             <option value="members">Members ({{ usersLength }})</option>
             <option v-if="can.inviteMembers" value="pending-joins">

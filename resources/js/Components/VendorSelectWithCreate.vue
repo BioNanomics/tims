@@ -74,7 +74,7 @@ const closeModal = () => {
             :id="id"
             :value="internalValue"
             @change="handleChange"
-            :class="selectClass || 'mt-1 block w-full border-gray-300 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm'"
+            :class="selectClass || 'mt-1 block w-full border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm'"
             :disabled="disabled"
             :required="required"
         >

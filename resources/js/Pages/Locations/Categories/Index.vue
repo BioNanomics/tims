@@ -176,8 +176,8 @@ const onChildDragEnd = async (parentId: number) => {
                             @end="onDragEnd"
                             class="space-y-2"
                         >
+                            <!-- Use recursive component for unlimited nesting (no comments inside #item: vuedraggable requires a single child) -->
                             <template #item="{ element: cat }">
-                                <!-- Use recursive component for unlimited nesting -->
                                 <CategoryTreeItem
                                     :category="cat"
                                     :location-id="location.id"

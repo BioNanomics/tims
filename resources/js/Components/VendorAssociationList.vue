@@ -64,7 +64,7 @@ function vendorIdError(index: number): string | undefined {
                         :location-id="locationId"
                         :can-create-vendor="canCreateVendor"
                         :required="true"
-                        select-class="mt-1 block w-full text-sm border-gray-300 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
+                        select-class="mt-1 block w-full text-sm border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
                         @vendor-created="v => emit('vendor-created', v)"
                     />
                     <InputError :message="vendorIdError(index)" class="mt-1 text-xs" />
@@ -147,7 +147,7 @@ function vendorIdError(index: number): string | undefined {
                 <div class="flex-shrink-0">
                     <button
                         type="button"
-                        class="p-2 text-red-600 hover:text-red-800 hover:bg-red-50 rounded-md transition-colors"
+                        class="p-2 text-red-700 hover:text-red-800 hover:bg-red-50 rounded-md transition-colors"
                         title="Remove vendor"
                         @click="emit('remove-vendor', index)"
                     >

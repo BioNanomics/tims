@@ -1117,10 +1117,10 @@ const handleValidationCancel = () => {
                                         <p class="mt-1 text-sm text-blue-700">Your previous work has been restored. You can continue where you left off or clear the form to start over.</p>
                                     </div>
                                 </div>
-                                <button
+                                <button aria-label="Dismiss"
                                     type="button"
                                     @click="showDraftNotification = false"
-                                    class="ml-4 text-blue-400 hover:text-blue-600"
+                                    class="ml-4 text-blue-700 hover:text-blue-800"
                                 >
                                     <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -1131,7 +1131,7 @@ const handleValidationCancel = () => {
 
                         <!-- Draft Save Indicator -->
                         <div v-if="showDraftSaveIndicator" class="mb-4 flex items-center gap-2 text-sm text-gray-600">
-                            <svg class="h-4 w-4 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg class="h-4 w-4 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
                             </svg>
                             <span>Draft saved</span>
@@ -1171,7 +1171,7 @@ const handleValidationCancel = () => {
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
                                         </svg>
                                         <span class="font-medium">Request Items</span>
-                                        <span class="text-sm text-gray-500">(from another location)</span>
+                                        <span class="text-sm text-gray-600">(from another location)</span>
                                     </button>
                                     <button
                                         type="button"
@@ -1212,7 +1212,7 @@ const handleValidationCancel = () => {
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
                                         </svg>
                                         <span class="font-medium">Trusted Location</span>
-                                        <span class="text-xs text-gray-500">Auto-approved transfer</span>
+                                        <span class="text-xs text-gray-600">Auto-approved transfer</span>
                                     </button>
                                     <button
                                         type="button"
@@ -1242,7 +1242,7 @@ const handleValidationCancel = () => {
                                 <select
                                     id="selected_location_id"
                                     v-model="selectedLocationId"
-                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
+                                    class="mt-1 block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                     required
                                 >
                                     <option :value="null">Select a location</option>
@@ -1275,7 +1275,7 @@ const handleValidationCancel = () => {
                                 <select
                                     id="other_location_id"
                                     v-model="form.other_location_id"
-                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
+                                    class="mt-1 block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                     required
                                 >
                                     <option value="">Select a trusted location</option>
@@ -1284,7 +1284,7 @@ const handleValidationCancel = () => {
                                     </option>
                                 </select>
                                 <InputError :message="form.errors.other_location_id" class="mt-2" />
-                                <p class="mt-1 text-sm text-green-600">
+                                <p class="mt-1 text-sm text-green-700">
                                     <svg class="inline-block h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                                     </svg>
@@ -1365,8 +1365,8 @@ const handleValidationCancel = () => {
                                                 <span class="font-medium text-gray-900">{{ selected.item.name }}</span>
                                                 <span v-if="selected.item.sku" class="text-gray-500 text-sm"> ({{ selected.item.sku }})</span>
                                             </div>
-                                            <button type="button" @click="removeItem(index)"
-                                                    class="text-red-500 hover:text-red-700 p-1 flex-shrink-0">
+                                            <button aria-label="Remove item" type="button" @click="removeItem(index)"
+                                                    class="text-red-700 hover:text-red-800 p-1 flex-shrink-0">
                                                 <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                                                 </svg>
@@ -1380,7 +1380,7 @@ const handleValidationCancel = () => {
                                                 <label class="block text-xs font-medium text-gray-700 mb-1">Quantity</label>
                                                 <input type="number" v-model.number="selected.quantity" min="1"
                                                        :max="selected.item.available_quantity ?? selected.item.quantity_on_hand"
-                                                       class="w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 text-sm"
+                                                       class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 text-sm"
                                                        @change="updateItemQuantity(index, selected.quantity)" />
                                             </div>
 
@@ -1389,7 +1389,7 @@ const handleValidationCancel = () => {
                                                 <label class="block text-xs font-medium text-gray-700 mb-1">Transfer Type</label>
                                                 <select v-model="selected.transfer_type"
                                                         @change="updateItemTransferType(index, selected.transfer_type)"
-                                                        class="w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 text-sm">
+                                                        class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 text-sm">
                                                     <option value="permanent">Permanent</option>
                                                     <option value="loan">Loan</option>
                                                 </select>
@@ -1400,7 +1400,7 @@ const handleValidationCancel = () => {
                                         <div v-if="selected.transfer_type === 'loan'" class="mt-3">
                                             <label class="block text-xs font-medium text-gray-700 mb-1">Expected Return Date</label>
                                             <input type="date" v-model="selected.expected_return_at"
-                                                   class="w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 text-sm" />
+                                                   class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 text-sm" />
                                         </div>
                                     </div>
                                     <p class="text-sm text-gray-600">
@@ -1428,7 +1428,7 @@ const handleValidationCancel = () => {
                                                 <input type="number" v-model.number="currentQuantity" min="1"
                                                        :max="maxAvailableQuantity ?? undefined"
                                                        placeholder="Qty"
-                                                       class="block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
+                                                       class="block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                                        :class="{ 'border-red-300': quantityError }" />
                                             </div>
                                         </div>
@@ -1437,7 +1437,7 @@ const handleValidationCancel = () => {
                                             <div class="flex-1">
                                                 <label class="block text-xs text-gray-500 mb-1">Transfer Type</label>
                                                 <select v-model="currentTransferType"
-                                                        class="block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 text-sm">
+                                                        class="block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 text-sm">
                                                     <option value="permanent">Permanent</option>
                                                     <option value="loan">Loan (Temporary)</option>
                                                 </select>
@@ -1446,7 +1446,7 @@ const handleValidationCancel = () => {
                                                 <label class="block text-xs text-gray-500 mb-1">Expected Return Date (optional)</label>
                                                 <input type="date" v-model="currentExpectedReturnAt"
                                                        :min="new Date().toISOString().split('T')[0]"
-                                                       class="block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 text-sm" />
+                                                       class="block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 text-sm" />
                                             </div>
                                             <button type="button" @click="addItem"
                                                     :disabled="!currentItemId || !currentQuantity || !!quantityError"
@@ -1486,7 +1486,7 @@ const handleValidationCancel = () => {
                                 <select
                                     id="transfer_type"
                                     v-model="form.transfer_type"
-                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
+                                    class="mt-1 block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                     required
                                 >
                                     <option value="permanent">Permanent</option>
@@ -1512,7 +1512,7 @@ const handleValidationCancel = () => {
                                 <textarea
                                     id="notes"
                                     v-model="form.notes"
-                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
+                                    class="mt-1 block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                     rows="3"
                                 ></textarea>
                                 <InputError :message="form.errors.notes" class="mt-2" />
@@ -1551,7 +1551,7 @@ const handleValidationCancel = () => {
             <div class="p-6">
                 <div class="flex items-start mb-4">
                     <div class="flex-shrink-0">
-                        <svg class="h-6 w-6 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg class="h-6 w-6 text-amber-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                         </svg>
                     </div>
@@ -1704,7 +1704,7 @@ const handleValidationCancel = () => {
                                 type="checkbox"
                                 id="enable-price-override"
                                 v-model="priceOverrideEnabled"
-                                class="mt-1 h-4 w-4 rounded border-gray-300 text-amber-600 focus:ring-amber-500"
+                                class="mt-1 h-4 w-4 rounded border-gray-500 text-amber-600 focus:ring-amber-500"
                             />
                             <div class="flex-1">
                                 <label for="enable-price-override" class="text-sm font-medium text-amber-800 cursor-pointer">
@@ -1731,10 +1731,10 @@ const handleValidationCancel = () => {
                                         />
                                     </div>
                                     <div v-if="priceOverrideValue && parseFloat(priceOverrideValue) !== selectedItemsTotal" class="mt-2 text-sm">
-                                        <span v-if="parseFloat(priceOverrideValue) > selectedItemsTotal" class="text-red-600">
+                                        <span v-if="parseFloat(priceOverrideValue) > selectedItemsTotal" class="text-red-700">
                                             +{{ formatCurrency(parseFloat(priceOverrideValue) - selectedItemsTotal) }} more than calculated
                                         </span>
-                                        <span v-else-if="parseFloat(priceOverrideValue) < selectedItemsTotal" class="text-green-600">
+                                        <span v-else-if="parseFloat(priceOverrideValue) < selectedItemsTotal" class="text-green-700">
                                             {{ formatCurrency(selectedItemsTotal - parseFloat(priceOverrideValue)) }} less than calculated
                                         </span>
                                     </div>

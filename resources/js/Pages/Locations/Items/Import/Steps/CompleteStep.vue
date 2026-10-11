@@ -38,14 +38,14 @@ const hasErrors = computed(() => {
     <div class="text-center">
         <!-- Success Icon -->
         <div v-if="!hasErrors" class="mx-auto flex items-center justify-center h-16 w-16 rounded-full bg-green-100 mb-6">
-            <svg class="h-10 w-10 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg class="h-10 w-10 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
             </svg>
         </div>
 
         <!-- Partial Success Icon -->
         <div v-else class="mx-auto flex items-center justify-center h-16 w-16 rounded-full bg-yellow-100 mb-6">
-            <svg class="h-10 w-10 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg class="h-10 w-10 text-yellow-800" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
             </svg>
         </div>
@@ -60,11 +60,11 @@ const hasErrors = computed(() => {
         <!-- Results Summary -->
         <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8 max-w-2xl mx-auto">
             <div class="bg-green-50 rounded-lg p-4">
-                <div class="text-2xl font-bold text-green-600">{{ results.created }}</div>
+                <div class="text-2xl font-bold text-green-700">{{ results.created }}</div>
                 <div class="text-sm text-green-700">Created</div>
             </div>
             <div class="bg-blue-50 rounded-lg p-4">
-                <div class="text-2xl font-bold text-blue-600">{{ results.updated }}</div>
+                <div class="text-2xl font-bold text-blue-700">{{ results.updated }}</div>
                 <div class="text-sm text-blue-700">Updated</div>
             </div>
             <div class="bg-gray-50 rounded-lg p-4">
@@ -72,7 +72,7 @@ const hasErrors = computed(() => {
                 <div class="text-sm text-gray-700">Skipped</div>
             </div>
             <div class="rounded-lg p-4" :class="results.failed > 0 ? 'bg-red-50' : 'bg-gray-50'">
-                <div class="text-2xl font-bold" :class="results.failed > 0 ? 'text-red-600' : 'text-gray-600'">
+                <div class="text-2xl font-bold" :class="results.failed > 0 ? 'text-red-700' : 'text-gray-600'">
                     {{ results.failed }}
                 </div>
                 <div class="text-sm" :class="results.failed > 0 ? 'text-red-700' : 'text-gray-700'">Failed</div>

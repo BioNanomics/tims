@@ -82,7 +82,7 @@ const submit = () => {
                             <select
                                 id="parent_id"
                                 v-model="form.parent_id"
-                                class="mt-1 block w-full border-gray-300 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm min-h-[44px]"
+                                class="mt-1 block w-full border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm min-h-[44px]"
                             >
                                 <option :value="null">None (Root Category)</option>
                                 <option v-for="category in categories" :key="category.id" :value="category.id">

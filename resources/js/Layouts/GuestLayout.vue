@@ -6,7 +6,7 @@ import { Link } from '@inertiajs/vue3';
 
 <template>
     <div
-        class="relative flex min-h-screen flex-col items-center bg-gradient-to-br from-brand-50 via-surface to-cyan-50 pt-6 sm:justify-center sm:pt-0"
+        class="relative flex min-h-screen flex-col items-center bg-gradient-to-br from-brand-50 via-surface to-cyan-50 dark:from-canvas dark:via-surface dark:to-canvas pt-6 sm:justify-center sm:pt-0"
     >
         <div class="absolute right-4 top-4">
             <ThemeToggle compact />
@@ -14,7 +14,7 @@ import { Link } from '@inertiajs/vue3';
 
         <div>
             <Link href="/" class="flex items-center gap-2">
-                <ApplicationLogo class="h-12 w-12 text-link" :show-text="true" />
+                <ApplicationLogo class="h-12 w-auto text-link" :show-text="true" />
             </Link>
         </div>
 

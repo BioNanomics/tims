@@ -151,7 +151,7 @@ const cancelContactEdit = () => {
                             <textarea
                                 id="description"
                                 v-model="form.description"
-                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
+                                class="mt-1 block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                 rows="3"
                             />
                             <InputError :message="form.errors.description" class="mt-2" />
@@ -238,7 +238,7 @@ const cancelContactEdit = () => {
                                         class="mt-1 block w-full"
                                         required
                                     />
-                                    <div v-if="contactForm.errors.name" class="text-sm text-red-600 mt-1">
+                                    <div v-if="contactForm.errors.name" class="text-sm text-red-700 mt-1">
                                         {{ contactForm.errors.name }}
                                     </div>
                                 </div>
@@ -262,7 +262,7 @@ const cancelContactEdit = () => {
                                         type="email"
                                         class="mt-1 block w-full"
                                     />
-                                    <div v-if="contactForm.errors.email" class="text-sm text-red-600 mt-1">
+                                    <div v-if="contactForm.errors.email" class="text-sm text-red-700 mt-1">
                                         {{ contactForm.errors.email }}
                                     </div>
                                 </div>
@@ -275,7 +275,7 @@ const cancelContactEdit = () => {
                                         type="text"
                                         class="mt-1 block w-full"
                                     />
-                                    <div v-if="contactForm.errors.phone" class="text-sm text-red-600 mt-1">
+                                    <div v-if="contactForm.errors.phone" class="text-sm text-red-700 mt-1">
                                         {{ contactForm.errors.phone }}
                                     </div>
                                     <p class="text-sm text-gray-500 mt-1">* Email or Phone is required</p>
@@ -287,7 +287,7 @@ const cancelContactEdit = () => {
                                         id="contact_notes"
                                         v-model="contactForm.notes"
                                         rows="3"
-                                        class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
+                                        class="mt-1 block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                         placeholder="Additional notes about this contact..."
                                     ></textarea>
                                 </div>

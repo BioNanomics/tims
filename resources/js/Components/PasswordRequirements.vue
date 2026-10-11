@@ -34,23 +34,23 @@ const shouldShow = computed(() => props.showRequirements);
             Password Requirements:
         </p>
         <ul class="space-y-1.5 text-sm">
-            <li :class="hasMinLength ? 'text-green-600' : 'text-red-600'" class="flex items-center gap-2">
+            <li :class="hasMinLength ? 'text-green-700' : 'text-red-700'" class="flex items-center gap-2">
                 <span class="font-bold">{{ hasMinLength ? '✓' : '✗' }}</span>
                 <span>At least 8 characters</span>
             </li>
-            <li :class="hasUppercase ? 'text-green-600' : 'text-red-600'" class="flex items-center gap-2">
+            <li :class="hasUppercase ? 'text-green-700' : 'text-red-700'" class="flex items-center gap-2">
                 <span class="font-bold">{{ hasUppercase ? '✓' : '✗' }}</span>
                 <span>At least one uppercase letter (A-Z)</span>
             </li>
-            <li :class="hasLowercase ? 'text-green-600' : 'text-red-600'" class="flex items-center gap-2">
+            <li :class="hasLowercase ? 'text-green-700' : 'text-red-700'" class="flex items-center gap-2">
                 <span class="font-bold">{{ hasLowercase ? '✓' : '✗' }}</span>
                 <span>At least one lowercase letter (a-z)</span>
             </li>
-            <li :class="hasNumber ? 'text-green-600' : 'text-red-600'" class="flex items-center gap-2">
+            <li :class="hasNumber ? 'text-green-700' : 'text-red-700'" class="flex items-center gap-2">
                 <span class="font-bold">{{ hasNumber ? '✓' : '✗' }}</span>
                 <span>At least one number (0-9)</span>
             </li>
-            <li :class="hasSpecialChar ? 'text-green-600' : 'text-red-600'" class="flex items-center gap-2">
+            <li :class="hasSpecialChar ? 'text-green-700' : 'text-red-700'" class="flex items-center gap-2">
                 <span class="font-bold">{{ hasSpecialChar ? '✓' : '✗' }}</span>
                 <span>At least one special character (!@#$%^&*...)</span>
             </li>

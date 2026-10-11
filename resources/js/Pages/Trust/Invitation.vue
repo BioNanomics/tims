@@ -75,7 +75,7 @@ const formatDate = (dateString: string) => formatDateUtil(dateString, 'longWithT
                         <!-- Error State -->
                         <div v-if="error" class="text-center py-8">
                             <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-100">
-                                <svg class="h-6 w-6 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <svg class="h-6 w-6 text-red-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                                 </svg>
                             </div>
@@ -134,7 +134,7 @@ const formatDate = (dateString: string) => formatDateUtil(dateString, 'longWithT
                                     <select
                                         id="requesting_location_id"
                                         v-model="form.requesting_location_id"
-                                        class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
+                                        class="mt-1 block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                     >
                                         <option value="">Choose a location...</option>
                                         <option v-for="loc in eligibleLocations" :key="loc.id" :value="loc.id">

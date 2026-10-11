@@ -20,37 +20,55 @@ const visible = ref({
     info: false,
 });
 
+type FlashType = keyof typeof visible.value;
+
+// Auto-hide delays. Hovering or focusing a message pauses them (WCAG 2.2.1),
+// so the timer restarts in full once the pointer/focus leaves.
+const DURATIONS: Record<FlashType, number> = { success: 5000, error: 8000, warning: 6000, info: 5000 };
+const timers: Partial<Record<FlashType, ReturnType<typeof setTimeout>>> = {};
+
+const scheduleHide = (type: FlashType) => {
+    clearTimeout(timers[type]);
+    timers[type] = setTimeout(() => (visible.value[type] = false), DURATIONS[type]);
+};
+
+const pauseAutoHide = () => Object.values(timers).forEach(clearTimeout);
+
+const resumeAutoHide = () => {
+    (Object.keys(visible.value) as FlashType[]).forEach((type) => {
+        if (visible.value[type]) scheduleHide(type);
+    });
+};
+
 // Auto-show and auto-hide flash messages
 watch(
     () => flash.value,
     (newFlash) => {
-        if (newFlash.success) {
-            visible.value.success = true;
-            setTimeout(() => (visible.value.success = false), 5000);
-        }
-        if (newFlash.error) {
-            visible.value.error = true;
-            setTimeout(() => (visible.value.error = false), 8000);
-        }
-        if (newFlash.warning) {
-            visible.value.warning = true;
-            setTimeout(() => (visible.value.warning = false), 6000);
-        }
-        if (newFlash.info) {
-            visible.value.info = true;
-            setTimeout(() => (visible.value.info = false), 5000);
-        }
+        (Object.keys(DURATIONS) as FlashType[]).forEach((type) => {
+            if (newFlash[type]) {
+                visible.value[type] = true;
+                scheduleHide(type);
+            }
+        });
     },
     { immediate: true }
 );
 
-const dismiss = (type: keyof typeof visible.value) => {
+const dismiss = (type: FlashType) => {
     visible.value[type] = false;
 };
 </script>
 
 <template>
-    <div class="fixed top-4 right-4 z-50 space-y-2 max-w-md">
+    <div
+        class="fixed top-4 right-4 z-50 space-y-2 max-w-md"
+        role="status"
+        aria-live="polite"
+        @mouseenter="pauseAutoHide"
+        @mouseleave="resumeAutoHide"
+        @focusin="pauseAutoHide"
+        @focusout="resumeAutoHide"
+    >
         <!-- Success Message -->
         <Transition
             enter-active-class="transition ease-out duration-300"
@@ -74,7 +92,7 @@ const dismiss = (type: keyof typeof visible.value) => {
                         <p class="text-sm font-medium text-green-800">{{ flash.success }}</p>
                     </div>
                     <div class="ml-auto pl-3">
-                        <button @click="dismiss('success')" class="inline-flex rounded-md bg-green-50 p-1.5 text-green-500 hover:bg-green-100">
+                        <button @click="dismiss('success')" class="inline-flex rounded-md bg-green-50 p-1.5 text-green-700 hover:bg-green-100">
                             <span class="sr-only">Dismiss</span>
                             <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
                                 <path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z" />
@@ -108,7 +126,7 @@ const dismiss = (type: keyof typeof visible.value) => {
                         <p class="text-sm font-medium text-red-800">{{ flash.error }}</p>
                     </div>
                     <div class="ml-auto pl-3">
-                        <button @click="dismiss('error')" class="inline-flex rounded-md bg-red-50 p-1.5 text-red-500 hover:bg-red-100">
+                        <button @click="dismiss('error')" class="inline-flex rounded-md bg-red-50 p-1.5 text-red-700 hover:bg-red-100">
                             <span class="sr-only">Dismiss</span>
                             <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
                                 <path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z" />

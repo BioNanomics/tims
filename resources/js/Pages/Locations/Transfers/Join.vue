@@ -243,7 +243,7 @@ onMounted(() => {
     <AuthenticatedLayout>
         <template #header>
             <div class="flex items-center gap-4">
-                <Link :href="route('locations.transfers.index', location.id)">
+                <Link aria-label="Back to transfers" :href="route('locations.transfers.index', location.id)">
                     <svg class="h-6 w-6 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
                     </svg>
@@ -269,7 +269,7 @@ onMounted(() => {
                         <!-- No token provided -->
                         <div v-else-if="!transferInfo && !tokenFromUrl && !tokenFromProps" class="text-center py-8">
                             <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-amber-100">
-                                <svg class="h-8 w-8 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg class="h-8 w-8 text-amber-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                                 </svg>
                             </div>
@@ -285,11 +285,11 @@ onMounted(() => {
                         <!-- Error state -->
                         <div v-else-if="lookupError && !transferInfo" class="text-center py-8">
                             <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-red-100">
-                                <svg class="h-8 w-8 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg class="h-8 w-8 text-red-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                                 </svg>
                             </div>
-                            <p class="text-sm text-red-600 mb-4">{{ lookupError }}</p>
+                            <p class="text-sm text-red-700 mb-4">{{ lookupError }}</p>
                             <Link :href="route('locations.transfers.index', props.location.id)" class="text-link hover:text-brand-800">
                                 ← Back to Transfers
                             </Link>
@@ -313,7 +313,7 @@ onMounted(() => {
                                         </div>
                                         <div v-else class="flex justify-between">
                                             <dt class="text-gray-500">From:</dt>
-                                            <dd class="text-amber-600">{{ location.name }} (you)</dd>
+                                            <dd class="text-amber-700">{{ location.name }} (you)</dd>
                                         </div>
                                         <div v-if="transferInfo.destination_location" class="flex justify-between">
                                             <dt class="text-gray-500">To:</dt>
@@ -321,7 +321,7 @@ onMounted(() => {
                                         </div>
                                         <div v-else class="flex justify-between">
                                             <dt class="text-gray-500">To:</dt>
-                                            <dd class="text-amber-600">{{ location.name }} (you)</dd>
+                                            <dd class="text-amber-700">{{ location.name }} (you)</dd>
                                         </div>
                                         <div v-if="transferInfo.items.length > 0">
                                             <dt class="text-gray-500">Items:</dt>
@@ -371,10 +371,10 @@ onMounted(() => {
                                                 <label class="text-sm text-gray-500">Qty:</label>
                                                 <input type="number" v-model.number="selected.quantity" min="1"
                                                        :max="selected.item.available_quantity ?? selected.item.quantity_on_hand"
-                                                       class="w-20 rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 text-sm" />
+                                                       class="w-20 rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 text-sm" />
                                             </div>
-                                            <button type="button" @click="removeItem(index)"
-                                                    class="text-red-500 hover:text-red-700 p-1">
+                                            <button aria-label="Remove item" type="button" @click="removeItem(index)"
+                                                    class="text-red-700 hover:text-red-800 p-1">
                                                 <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                                                 </svg>
@@ -402,7 +402,7 @@ onMounted(() => {
                                                     <input type="number" v-model.number="currentQuantity" min="1"
                                                            :max="maxAvailableQuantity ?? undefined"
                                                            placeholder="Qty"
-                                                           class="block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
+                                                           class="block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                                            :class="{ 'border-red-300': quantityError }" />
                                                 </div>
                                             </div>
@@ -411,7 +411,7 @@ onMounted(() => {
                                                 <div class="flex-1">
                                                     <label class="block text-xs text-gray-500 mb-1">Transfer Type</label>
                                                     <select v-model="currentTransferType"
-                                                            class="block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 text-sm">
+                                                            class="block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 text-sm">
                                                         <option value="permanent">Permanent</option>
                                                         <option value="loan">Loan (Temporary)</option>
                                                     </select>
@@ -420,7 +420,7 @@ onMounted(() => {
                                                     <label class="block text-xs text-gray-500 mb-1">Expected Return Date *</label>
                                                     <input type="date" v-model="currentExpectedReturnAt"
                                                            :min="new Date().toISOString().split('T')[0]"
-                                                           class="block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 text-sm" />
+                                                           class="block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 text-sm" />
                                                 </div>
                                                 <button type="button" @click="addItem"
                                                         :disabled="!currentItemId || !currentQuantity || !!quantityError || (currentTransferType === 'loan' && !currentExpectedReturnAt)"

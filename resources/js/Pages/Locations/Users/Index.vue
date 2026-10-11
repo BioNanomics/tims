@@ -268,7 +268,7 @@ const handleRefresh = () => {
         <template #header>
             <div class="flex items-center justify-between">
                 <div class="flex items-center gap-4">
-                    <Link :href="route('locations.show', location.id)" class="text-gray-500 hover:text-gray-700">
+                    <Link aria-label="Back to location" :href="route('locations.show', location.id)" class="text-gray-500 hover:text-gray-700">
                         <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
                         </svg>
@@ -333,8 +333,9 @@ const handleRefresh = () => {
                                     <select
                                         v-if="can.manageUsers"
                                         :value="user.role"
+                                        :aria-label="`Role for ${user.name}`"
                                         @change="updateRole(user.id, ($event.target as HTMLSelectElement).value)"
-                                        class="text-sm border-gray-300 rounded-md shadow-sm focus:border-brand-500 focus:ring-brand-500"
+                                        class="text-sm border-gray-500 rounded-md shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                     >
                                         <option v-for="(label, value) in availableRoles" :key="value" :value="value">
                                             {{ label }}
@@ -346,7 +347,7 @@ const handleRefresh = () => {
                                     <button
                                         v-if="can.suspendMembers"
                                         @click="suspendUser(user.id)"
-                                        class="text-yellow-600 hover:text-yellow-800 text-sm"
+                                        class="text-yellow-800 hover:text-yellow-800 text-sm"
                                     >
                                         Suspend
                                     </button>
@@ -387,8 +388,9 @@ const handleRefresh = () => {
                                             <select
                                                 v-if="can.manageUsers"
                                                 :value="user.role"
+                                                :aria-label="`Role for ${user.name}`"
                                                 @change="updateRole(user.id, ($event.target as HTMLSelectElement).value)"
-                                                class="w-full text-sm border-gray-300 rounded-md shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
+                                                class="w-full text-sm border-gray-500 rounded-md shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                             >
                                                 <option v-for="(label, value) in availableRoles" :key="value" :value="value">
                                                     {{ label }}
@@ -405,7 +407,7 @@ const handleRefresh = () => {
                                         <button
                                             v-if="can.suspendMembers"
                                             @click="suspendUser(user.id)"
-                                            class="w-full inline-flex items-center justify-center rounded-md bg-yellow-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-yellow-500 min-h-[44px]"
+                                            class="w-full inline-flex items-center justify-center rounded-md bg-yellow-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-yellow-700 dark:hover:bg-yellow-600 min-h-[44px]"
                                         >
                                             Suspend
                                         </button>
@@ -436,7 +438,7 @@ const handleRefresh = () => {
                                     <div class="ml-3">
                                         <p class="text-sm font-medium text-gray-900">{{ user.name }}</p>
                                         <p class="text-sm text-gray-500">{{ user.email }}</p>
-                                        <p class="text-xs text-red-600">Suspended {{ formatDate(user.suspended_at!) }}</p>
+                                        <p class="text-xs text-red-700">Suspended {{ formatDate(user.suspended_at!) }}</p>
                                     </div>
                                 </div>
                                 <div class="flex items-center gap-3">
@@ -446,7 +448,7 @@ const handleRefresh = () => {
                                     <button
                                         v-if="can.suspendMembers"
                                         @click="unsuspendUser(user.id)"
-                                        class="text-green-600 hover:text-green-800 text-sm"
+                                        class="text-green-700 hover:text-green-800 text-sm"
                                     >
                                         Unsuspend
                                     </button>
@@ -470,7 +472,7 @@ const handleRefresh = () => {
                                     <div class="ml-3 flex-1">
                                         <p class="text-sm font-semibold text-gray-900">{{ user.name }}</p>
                                         <p class="text-sm text-gray-500">{{ user.email }}</p>
-                                        <p class="text-xs text-red-600 mt-1">Suspended {{ formatDate(user.suspended_at!) }}</p>
+                                        <p class="text-xs text-red-700 mt-1">Suspended {{ formatDate(user.suspended_at!) }}</p>
                                     </div>
                                 </div>
 
@@ -489,7 +491,7 @@ const handleRefresh = () => {
                                     <button
                                         v-if="can.suspendMembers"
                                         @click="unsuspendUser(user.id)"
-                                        class="w-full inline-flex items-center justify-center rounded-md bg-green-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-green-500 min-h-[44px]"
+                                        class="w-full inline-flex items-center justify-center rounded-md bg-green-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-green-700 dark:hover:bg-green-600 min-h-[44px]"
                                     >
                                         Unsuspend
                                     </button>
@@ -523,7 +525,7 @@ const handleRefresh = () => {
                                         <div>
                                             <p class="text-sm font-medium text-gray-900">{{ request.user.name }}</p>
                                             <p class="text-sm text-gray-500">{{ request.user.email }}</p>
-                                            <p class="text-xs text-gray-400">
+                                            <p class="text-xs text-gray-500">
                                                 Requested {{ formatDate(request.created_at) }} · Expires {{ formatDate(request.expires_at) }}
                                             </p>
                                         </div>
@@ -682,7 +684,7 @@ const handleRefresh = () => {
                                     type="text"
                                     :value="link.url"
                                     readonly
-                                    class="flex-1 text-sm bg-gray-50 border-gray-300 rounded-md"
+                                    class="flex-1 text-sm bg-gray-50 border-gray-500 rounded-md"
                                 />
                                 <SecondaryButton @click="copyToClipboard(link.url, link.id)" class="text-xs">
                                     {{ copiedLinkId === link.id ? 'Copied!' : 'Copy' }}
@@ -723,7 +725,7 @@ const handleRefresh = () => {
                                         type="text"
                                         :value="link.url"
                                         readonly
-                                        class="w-full text-sm bg-gray-50 border-gray-300 rounded-md min-h-[44px]"
+                                        class="w-full text-sm bg-gray-50 border-gray-500 rounded-md min-h-[44px]"
                                         @click="($event.target as HTMLInputElement).select()"
                                     />
                                 </div>
@@ -758,7 +760,7 @@ const handleRefresh = () => {
                                         {{ roleLabels[log.old_value.role as string] }} → {{ roleLabels[log.new_value.role as string] }}
                                     </p>
                                 </div>
-                                <span class="text-xs text-gray-400">{{ formatDate(log.created_at) }}</span>
+                                <span class="text-xs text-gray-500">{{ formatDate(log.created_at) }}</span>
                             </div>
                         </li>
                         <li v-if="auditLogs.length === 0" class="p-8 text-center text-gray-500">
@@ -791,7 +793,7 @@ const handleRefresh = () => {
 
                                 <!-- Timestamp -->
                                 <div>
-                                    <p class="text-xs text-gray-400">{{ formatDate(log.created_at) }}</p>
+                                    <p class="text-xs text-gray-500">{{ formatDate(log.created_at) }}</p>
                                 </div>
                             </div>
                         </div>
@@ -823,7 +825,7 @@ const handleRefresh = () => {
                                 </div>
                                 <div>
                                     <InputLabel for="role" value="Role" />
-                                    <select id="role" v-model="addMemberForm.role" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm min-h-[44px]">
+                                    <select id="role" v-model="addMemberForm.role" class="mt-1 block w-full border-gray-500 rounded-md shadow-sm min-h-[44px]">
                                         <option value="admin">Admin</option>
                                         <option value="inventory_manager">Inventory Manager</option>
                                         <option value="member">Member</option>
@@ -837,7 +839,7 @@ const handleRefresh = () => {
                                         id="message"
                                         v-model="addMemberForm.custom_message"
                                         rows="3"
-                                        class="mt-1 block w-full border-gray-300 rounded-md shadow-sm min-h-[88px]"
+                                        class="mt-1 block w-full border-gray-500 rounded-md shadow-sm min-h-[88px]"
                                     ></textarea>
                                 </div>
                             </div>
@@ -873,7 +875,7 @@ const handleRefresh = () => {
                                     type="number"
                                     min="1"
                                     max="365"
-                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
+                                    class="mt-1 block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                     required
                                 />
                                 <InputError :message="joinLinkForm.errors.expires_in_days" class="mt-2" />
@@ -885,13 +887,13 @@ const handleRefresh = () => {
                                     v-model.number="joinLinkForm.max_uses"
                                     type="number"
                                     min="1"
-                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
+                                    class="mt-1 block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                 />
                                 <InputError :message="joinLinkForm.errors.max_uses" class="mt-2" />
                             </div>
                             <div>
                                 <InputLabel for="default_role" value="Default Role" />
-                                <select id="default_role" v-model="joinLinkForm.default_role" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm min-h-[44px]">
+                                <select id="default_role" v-model="joinLinkForm.default_role" class="mt-1 block w-full border-gray-500 rounded-md shadow-sm min-h-[44px]">
                                     <option value="admin">Admin</option>
                                     <option value="inventory_manager">Inventory Manager</option>
                                     <option value="member">Member</option>
@@ -922,7 +924,7 @@ const handleRefresh = () => {
                         <div class="bg-surface rounded-lg shadow-xl max-w-3xl w-full p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
                     <div class="flex items-center justify-between mb-4">
                         <h3 class="text-lg font-medium text-gray-900">Join Link Created!</h3>
-                        <button @click="showGeneratedLinkModal = false" class="text-gray-400 hover:text-gray-500 min-h-[44px] min-w-[44px] flex items-center justify-center">
+                        <button aria-label="Close" @click="showGeneratedLinkModal = false" class="text-gray-500 hover:text-gray-700 min-h-[44px] min-w-[44px] flex items-center justify-center">
                             <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                             </svg>
@@ -944,7 +946,7 @@ const handleRefresh = () => {
                                         type="text"
                                         :value="generatedLinkUrl"
                                         readonly
-                                        class="w-full text-sm bg-surface border-gray-300 rounded-md shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
+                                        class="w-full text-sm bg-surface border-gray-500 rounded-md shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                         @click="($event.target as HTMLInputElement).select()"
                                     />
                                     <PrimaryButton @click="copyGeneratedLink" class="w-full justify-center min-h-[44px]">

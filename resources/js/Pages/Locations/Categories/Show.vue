@@ -168,9 +168,9 @@ const formatFieldType = (type: string): string => {
                                                     <span v-if="field.options && field.options.length > 0" class="text-xs">
                                                         {{ field.options.join(', ') }}
                                                     </span>
-                                                    <span v-else class="text-gray-400 italic">No options defined</span>
+                                                    <span v-else class="text-gray-500 italic">No options defined</span>
                                                 </template>
-                                                <span v-else class="text-gray-400">—</span>
+                                                <span v-else class="text-gray-500">—</span>
                                             </td>
                                         </tr>
                                     </tbody>
@@ -206,7 +206,7 @@ const formatFieldType = (type: string): string => {
                                                 <span v-if="field.options && field.options.length > 0">
                                                     {{ field.options.join(', ') }}
                                                 </span>
-                                                <span v-else class="text-gray-400 italic">No options defined</span>
+                                                <span v-else class="text-gray-500 italic">No options defined</span>
                                             </dd>
                                         </div>
                                     </div>

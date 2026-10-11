@@ -34,7 +34,7 @@ const emit = defineEmits<{
                             type="text"
                             :value="transfer.join_url"
                             readonly
-                            class="flex-1 px-3 py-2 border border-gray-300 rounded-md text-sm bg-gray-50"
+                            class="flex-1 px-3 py-2 border border-gray-500 rounded-md text-sm bg-gray-50"
                         />
                         <button
                             type="button"
@@ -47,7 +47,7 @@ const emit = defineEmits<{
                     <p v-if="transfer.join_token_expires_at && new Date(transfer.join_token_expires_at) >= new Date()" class="text-xs text-gray-500">
                         Link expires: {{ new Date(transfer.join_token_expires_at).toLocaleString() }}
                     </p>
-                    <p v-else class="text-xs text-red-500">
+                    <p v-else class="text-xs text-red-700">
                         Link has expired
                     </p>
                 </div>

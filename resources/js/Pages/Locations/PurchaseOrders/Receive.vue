@@ -206,7 +206,7 @@ const setLineFullyReceived = (index: number, checked: boolean) => {
                                             </div>
                                             <div>
                                                 <p class="text-xs text-gray-500">Remaining</p>
-                                                <p class="text-sm font-medium text-yellow-600">{{ item.remaining_quantity }}</p>
+                                                <p class="text-sm font-medium text-yellow-800">{{ item.remaining_quantity }}</p>
                                             </div>
                                         </div>
 

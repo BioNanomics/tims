@@ -76,7 +76,7 @@ const formatDateDisplay = (dateString: string) => formatDate(dateString, 'long')
                             <p class="text-sm text-gray-500 italic">
                                 "{{ invitation.custom_message }}"
                             </p>
-                            <p class="mt-2 text-xs text-gray-400">
+                            <p class="mt-2 text-xs text-gray-500">
                                 — {{ invitation.invited_by }}
                             </p>
                         </div>
@@ -86,7 +86,7 @@ const formatDateDisplay = (dateString: string) => formatDate(dateString, 'long')
                                 You'll join as a
                                 <span class="font-medium text-link">{{ roleLabels[invitation.role] }}</span>
                             </p>
-                            <p class="mt-1 text-xs text-gray-400">
+                            <p class="mt-1 text-xs text-gray-500">
                                 This invitation expires on {{ formatDateDisplay(invitation.expires_at) }}
                             </p>
                         </div>

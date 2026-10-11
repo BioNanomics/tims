@@ -301,7 +301,7 @@ const hasVendorInformation = computed(() => {
                         <div class="flex items-center justify-between mb-4">
                             <h3 class="text-lg font-medium text-gray-900">Location Notes (Private)</h3>
                             <div class="flex gap-2">
-                                <SecondaryButton v-if="!editingNotes && locationNote?.notes" @click="deleteNotes" class="text-red-600">
+                                <SecondaryButton v-if="!editingNotes && locationNote?.notes" @click="deleteNotes" class="text-red-700">
                                     Delete
                                 </SecondaryButton>
                                 <PrimaryButton v-if="!editingNotes" @click="editingNotes = true; notesForm.notes = locationNote?.notes || ''">
@@ -325,7 +325,7 @@ const hasVendorInformation = computed(() => {
                             <textarea
                                 v-model="notesForm.notes"
                                 rows="4"
-                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
+                                class="mt-1 block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                 placeholder="Enter notes about this vendor for your location..."
                             ></textarea>
                             <div class="mt-4 flex gap-2">
@@ -371,7 +371,7 @@ const hasVendorInformation = computed(() => {
                                         class="mt-1 block w-full"
                                         required
                                     />
-                                    <div v-if="contactForm.errors.contact_name" class="text-sm text-red-600 mt-1">
+                                    <div v-if="contactForm.errors.contact_name" class="text-sm text-red-700 mt-1">
                                         {{ contactForm.errors.contact_name }}
                                     </div>
                                 </div>
@@ -395,7 +395,7 @@ const hasVendorInformation = computed(() => {
                                         type="email"
                                         class="mt-1 block w-full"
                                     />
-                                    <div v-if="contactForm.errors.contact_email" class="text-sm text-red-600 mt-1">
+                                    <div v-if="contactForm.errors.contact_email" class="text-sm text-red-700 mt-1">
                                         {{ contactForm.errors.contact_email }}
                                     </div>
                                 </div>
@@ -408,7 +408,7 @@ const hasVendorInformation = computed(() => {
                                         type="text"
                                         class="mt-1 block w-full"
                                     />
-                                    <div v-if="contactForm.errors.contact_phone" class="text-sm text-red-600 mt-1">
+                                    <div v-if="contactForm.errors.contact_phone" class="text-sm text-red-700 mt-1">
                                         {{ contactForm.errors.contact_phone }}
                                     </div>
                                     <p class="text-sm text-gray-500 mt-1">* Email or Phone is required</p>
@@ -420,7 +420,7 @@ const hasVendorInformation = computed(() => {
                                         id="contact_notes"
                                         v-model="contactForm.notes"
                                         rows="3"
-                                        class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
+                                        class="mt-1 block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                         placeholder="Additional notes about this contact..."
                                     ></textarea>
                                 </div>

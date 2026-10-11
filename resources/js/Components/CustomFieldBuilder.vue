@@ -257,7 +257,7 @@ const moveFieldDown = (index: number) => {
                         :id="`field_type_${index}`"
                         :value="field.type"
                         @change="updateField(index, 'type', ($event.target as HTMLSelectElement).value)"
-                        class="mt-1 block w-full border-gray-300 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm min-h-[44px]"
+                        class="mt-1 block w-full border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm min-h-[44px]"
                     >
                         <option v-for="ft in fieldTypes" :key="ft.value" :value="ft.value">
                             {{ ft.label }}
@@ -296,7 +296,7 @@ const moveFieldDown = (index: number) => {
                         class="block w-full min-h-[44px]"
                         :placeholder="`Option ${optIndex + 1}`"
                     />
-                    <button type="button" @click="removeOption(index, optIndex)" class="text-red-600 hover:text-red-800 min-h-[44px] min-w-[44px] flex items-center justify-center">
+                    <button aria-label="Remove option" type="button" @click="removeOption(index, optIndex)" class="text-red-700 hover:text-red-800 min-h-[44px] min-w-[44px] flex items-center justify-center">
                         <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                         </svg>

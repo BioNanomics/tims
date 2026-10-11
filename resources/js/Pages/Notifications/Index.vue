@@ -75,12 +75,12 @@ const handleNotificationClick = (notification: any) => {
                                     >
                                         <p class="font-medium text-gray-900">{{ notification.data.title || 'Notification' }}</p>
                                         <p class="text-sm text-gray-600 mt-1">{{ notification.data.message || JSON.stringify(notification.data) }}</p>
-                                        <p class="text-xs text-gray-400 mt-2">{{ new Date(notification.created_at).toLocaleString() }}</p>
+                                        <p class="text-xs text-gray-500 mt-2">{{ new Date(notification.created_at).toLocaleString() }}</p>
                                     </button>
                                     <div v-else class="flex-1 p-4">
                                         <p class="font-medium text-gray-900">{{ notification.data.title || 'Notification' }}</p>
                                         <p class="text-sm text-gray-600 mt-1">{{ notification.data.message || JSON.stringify(notification.data) }}</p>
-                                        <p class="text-xs text-gray-400 mt-2">{{ new Date(notification.created_at).toLocaleString() }}</p>
+                                        <p class="text-xs text-gray-500 mt-2">{{ new Date(notification.created_at).toLocaleString() }}</p>
                                     </div>
                                     <button
                                         v-if="!notification.read_at"
@@ -100,12 +100,12 @@ const handleNotificationClick = (notification: any) => {
                                     >
                                         <p class="font-medium text-gray-900">{{ notification.data.title || 'Notification' }}</p>
                                         <p class="text-sm text-gray-600 mt-1">{{ notification.data.message || JSON.stringify(notification.data) }}</p>
-                                        <p class="text-xs text-gray-400 mt-2">{{ new Date(notification.created_at).toLocaleString() }}</p>
+                                        <p class="text-xs text-gray-500 mt-2">{{ new Date(notification.created_at).toLocaleString() }}</p>
                                     </button>
                                     <div v-else class="p-4">
                                         <p class="font-medium text-gray-900">{{ notification.data.title || 'Notification' }}</p>
                                         <p class="text-sm text-gray-600 mt-1">{{ notification.data.message || JSON.stringify(notification.data) }}</p>
-                                        <p class="text-xs text-gray-400 mt-2">{{ new Date(notification.created_at).toLocaleString() }}</p>
+                                        <p class="text-xs text-gray-500 mt-2">{{ new Date(notification.created_at).toLocaleString() }}</p>
                                     </div>
                                     <div class="px-4 pb-4">
                                         <button

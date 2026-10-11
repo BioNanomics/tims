@@ -222,7 +222,7 @@ const close = () => {
                                 </template>
                                 <template v-else>
                                     Request this vendor to be available to all locations. A system administrator will review your request.
-                                    <span class="block mt-1 text-amber-600">
+                                    <span class="block mt-1 text-amber-700">
                                         The vendor will be created as a local vendor until approved.
                                     </span>
                                 </template>

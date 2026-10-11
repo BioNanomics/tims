@@ -179,7 +179,7 @@ onMounted(() => {
                                 >
                                     {{ value }}
                                 </span>
-                                <span v-if="getSampleValues(header).length === 0" class="text-gray-400 text-sm italic">
+                                <span v-if="getSampleValues(header).length === 0" class="text-gray-500 text-sm italic">
                                     (empty)
                                 </span>
                             </div>
@@ -187,7 +187,7 @@ onMounted(() => {
                         <td class="px-4 py-3">
                             <select
                                 v-model="mappings[header]"
-                                class="block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500 text-sm"
+                                class="block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 text-sm"
                                 :class="{ 'border-red-300': duplicateMappings.includes(mappings[header]) }"
                             >
                                 <option v-for="option in fieldOptions" :key="option.value" :value="option.value">

@@ -58,7 +58,7 @@ const navigateToVendor = (vendorId: number, locationId: number) => {
                     <div class="p-6">
                         <!-- Empty State -->
                         <div v-if="vendors.length === 0" class="text-center py-12">
-                            <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg class="mx-auto h-12 w-12 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
                             </svg>
                             <h3 class="mt-2 text-sm font-medium text-gray-900">No vendors</h3>
@@ -94,7 +94,7 @@ const navigateToVendor = (vendorId: number, locationId: number) => {
                                                 v-if="vendor.website"
                                                 :href="vendor.website"
                                                 target="_blank"
-                                                class="text-sm text-blue-600 hover:underline"
+                                                class="text-sm text-blue-700 hover:underline"
                                                 @click.stop
                                             >
                                                 {{ vendor.website }}
@@ -134,7 +134,7 @@ const navigateToVendor = (vendorId: number, locationId: number) => {
                                             v-if="vendor.website"
                                             :href="vendor.website"
                                             target="_blank"
-                                            class="text-xs text-blue-600 hover:underline mt-1 inline-block"
+                                            class="text-xs text-blue-700 hover:underline mt-1 inline-block"
                                             @click.stop
                                         >
                                             {{ vendor.website }}
@@ -142,7 +142,7 @@ const navigateToVendor = (vendorId: number, locationId: number) => {
                                     </div>
                                     <!-- Navigation Arrow (top-right) -->
                                     <div class="absolute top-4 right-4 flex-shrink-0">
-                                        <svg class="h-6 w-6 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <svg class="h-6 w-6 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                                         </svg>
                                     </div>
