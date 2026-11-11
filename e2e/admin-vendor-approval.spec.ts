@@ -190,10 +190,8 @@ test.describe('Admin Vendor Approval', () => {
             .filter({ hasText: 'AndyMark' });
         await andyMarkRow.getByRole('button', { name: 'Edit' }).click();
 
-        // Edit modal appears — scope to the open <dialog> (Modal.vue uses showModal())
-        const modal = page.getByRole('dialog').filter({
-            has: page.getByRole('heading', { name: 'Edit Global Vendor' }),
-        });
+        // Edit modal appears — scope to its role="dialog" panel
+        const modal = page.getByRole('dialog', { name: 'Edit Global Vendor' });
         await expect(
             modal.getByRole('heading', { name: 'Edit Global Vendor' }),
         ).toBeVisible();

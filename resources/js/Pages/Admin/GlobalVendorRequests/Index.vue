@@ -363,8 +363,13 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
         <div v-if="showEditModal" class="fixed inset-0 z-50 overflow-y-auto">
             <div class="flex min-h-screen items-end sm:items-center justify-center p-0 sm:p-4">
                 <div class="fixed inset-0 bg-gray-500 bg-opacity-75" @click="showEditModal = false"></div>
-                <div class="relative bg-surface rounded-t-lg sm:rounded-lg shadow-xl max-w-2xl w-full p-6 max-h-screen overflow-y-auto">
-                    <h3 class="text-lg font-medium text-gray-900 mb-4">Edit Global Vendor</h3>
+                <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="edit-global-vendor-title"
+                    class="relative bg-surface rounded-t-lg sm:rounded-lg shadow-xl max-w-2xl w-full p-6 max-h-screen overflow-y-auto"
+                >
+                    <h3 id="edit-global-vendor-title" class="text-lg font-medium text-gray-900 mb-4">Edit Global Vendor</h3>
                     <div class="space-y-4">
                         <div>
                             <label class="block text-sm font-medium text-gray-700 mb-1">Vendor Name *</label>
