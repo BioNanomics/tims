@@ -518,7 +518,7 @@ class PurchaseOrderController extends Controller
                     'quantity_received' => $item->quantity_received,
                     'remaining_quantity' => $item->remaining_quantity,
                     'unit_cost' => $item->unit_cost,
-                    'quantity_to_receive' => $item->remaining_quantity, // Default to remaining
+                    'quantity_to_receive' => 0, // Default to 0; user must confirm each line
                     // For items tracked per storage location: where received stock can go.
                     'storage_location_choices' => $item->item?->storageLocationChoices() ?? [],
                     'default_storage_location_id' => $item->item?->defaultReceivingStorageLocation()?->id,

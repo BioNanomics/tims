@@ -727,15 +727,20 @@ class TransferService
     }
 
     /**
-     * Send transfer rejected notification to source location managers.
+     * Send transfer rejected notification to the counterparty location's managers
+     * (i.e. whichever side did not perform the rejection).
      */
-    public function sendTransferRejectedNotification(Transfer $transfer): void
+    public function sendTransferRejectedNotification(Transfer $transfer, Location $rejectingLocation): void
     {
-        if (! $transfer->source_location_id) {
+        $counterpartyId = $rejectingLocation->id === $transfer->source_location_id
+            ? $transfer->destination_location_id
+            : $transfer->source_location_id;
+
+        if (! $counterpartyId) {
             return;
         }
 
-        $location = Location::find($transfer->source_location_id);
+        $location = Location::find($counterpartyId);
         if (! $location) {
             return;
         }

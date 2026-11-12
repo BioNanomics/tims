@@ -470,6 +470,62 @@ test.describe('Transfers – Reject', () => {
 });
 
 // ---------------------------------------------------------------------------
+// Tests — Reject Transfer (destination side)
+// ---------------------------------------------------------------------------
+// Regression coverage for issue #204: the destination location of a
+// sender-initiated ("push") transfer must be able to reject it. Previously
+// the backend only allowed the source location to reject, so a destination
+// user clicking "Reject Transfer" got a silent failure with no visible error.
+
+test.describe('Transfers – Reject (destination)', () => {
+    test.describe.configure({ mode: 'serial' });
+
+    let pushTransferId: number;
+
+    test.beforeAll(async ({ browser }) => {
+        test.setTimeout(120_000);
+        const page = await browser.newPage();
+
+        // Team Alpha sends items TO Central Supply (Alpha is source, Supply is destination)
+        await loginAs(page, ALPHA_ADMIN);
+        await page.goto(`/locations/${LOC_TEAM_ALPHA}/transfers/create`);
+
+        await page.getByRole('button', { name: /send items/i }).click();
+        await page.getByLabel(/send to/i).selectOption('Central Supply');
+        await page.waitForTimeout(1000);
+        await page.getByRole('button', { name: /select an item/i }).click();
+        // Must be an item Team Alpha (the sender) actually stocks, unlike "20 Tooth Gear"
+        // which belongs to Central Supply and is only usable for incoming/request transfers.
+        await page.getByPlaceholder(/search by name/i).fill('Aluminum Plate');
+        await page.getByText('Aluminum Plate 12x12x0.25"').click();
+        await page.getByPlaceholder('Qty').fill('1');
+        await page.getByRole('button', { name: /add/i }).click();
+        await page.getByLabel('Notes').fill('E2E destination reject test');
+        await page.getByRole('button', { name: /send transfer/i }).click();
+
+        await page.waitForURL(/\/transfers\/(\d+)/);
+        const match = page.url().match(/\/transfers\/(\d+)/);
+        pushTransferId = Number(match![1]);
+
+        await page.close();
+    });
+
+    test('destination admin can reject a pending incoming transfer', async ({ page }) => {
+        await loginAs(page, SUPPLY_ADMIN);
+        await page.goto(`/locations/${LOC_CENTRAL_SUPPLY}/transfers/${pushTransferId}`);
+
+        await expect(page.getByText('PENDING', { exact: true })).toBeVisible();
+
+        // Accept the confirm dialog
+        page.once('dialog', (dialog) => dialog.accept());
+        await page.getByRole('button', { name: 'Reject Transfer' }).first().click();
+
+        // Should redirect to index with a visible flash confirming the rejection
+        await expect(page.getByText(/transfer rejected/i)).toBeVisible();
+    });
+});
+
+// ---------------------------------------------------------------------------
 // Tests — Cancel Transfer
 // ---------------------------------------------------------------------------
 
