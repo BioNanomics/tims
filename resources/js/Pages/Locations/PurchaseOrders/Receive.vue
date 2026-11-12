@@ -26,6 +26,16 @@ interface OrderItem {
     remaining_quantity: number;
     unit_cost: number | null;
     quantity_to_receive: number;
+    // Set for items tracked per storage location: where received stock can go.
+    storage_location_choices: StorageLocationChoice[];
+    default_storage_location_id: number | null;
+}
+
+interface StorageLocationChoice {
+    id: number;
+    path: string;
+    type: 'bin' | 'robot';
+    quantity: number;
 }
 
 interface PurchaseOrder {
@@ -46,6 +56,10 @@ const form = useForm({
     items: props.order.items.map(item => ({
         id: item.id,
         quantity_to_receive: item.quantity_to_receive,
+        // Only chosen when there are 2+ locations; otherwise the server decides.
+        storage_location_id: (item.storage_location_choices.length > 1
+            ? item.default_storage_location_id ?? item.storage_location_choices[0]?.id ?? null
+            : null) as number | null,
     })),
 });
 
@@ -166,6 +180,19 @@ const clearAll = () => {
                                                     class="w-24 min-h-[44px]"
                                                 />
                                                 <InputError :message="form.errors[`items.${index}.quantity_to_receive`]" class="mt-1" />
+                                                <div v-if="item.storage_location_choices.length > 1" class="mt-2">
+                                                    <label :for="`receive_location_${index}`" class="block text-xs text-gray-500">Receive into</label>
+                                                    <select
+                                                        :id="`receive_location_${index}`"
+                                                        v-model="form.items[index].storage_location_id"
+                                                        class="mt-1 block w-56 min-h-[44px] border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm text-sm"
+                                                    >
+                                                        <option v-for="choice in item.storage_location_choices" :key="choice.id" :value="choice.id">
+                                                            {{ choice.type === 'robot' ? '🤖 ' : '' }}{{ choice.path }} ({{ choice.quantity }})
+                                                        </option>
+                                                    </select>
+                                                    <InputError :message="form.errors[`items.${index}.storage_location_id`]" class="mt-1" />
+                                                </div>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap">
                                                 {{ item.unit_cost ? `$${item.unit_cost}` : '-' }}
@@ -222,6 +249,21 @@ const clearAll = () => {
                                                 class="w-full mt-1 min-h-[44px]"
                                             />
                                             <InputError :message="form.errors[`items.${index}.quantity_to_receive`]" class="mt-1" />
+                                        </div>
+
+                                        <!-- Destination (items tracked per storage location) -->
+                                        <div v-if="item.storage_location_choices.length > 1">
+                                            <InputLabel :for="`receive_location_mobile_${index}`" value="Receive Into" />
+                                            <select
+                                                :id="`receive_location_mobile_${index}`"
+                                                v-model="form.items[index].storage_location_id"
+                                                class="mt-1 block w-full min-h-[44px] border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                                            >
+                                                <option v-for="choice in item.storage_location_choices" :key="choice.id" :value="choice.id">
+                                                    {{ choice.type === 'robot' ? '🤖 ' : '' }}{{ choice.path }} ({{ choice.quantity }})
+                                                </option>
+                                            </select>
+                                            <InputError :message="form.errors[`items.${index}.storage_location_id`]" class="mt-1" />
                                         </div>
                                     </div>
                                 </div>

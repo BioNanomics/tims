@@ -120,9 +120,12 @@ class WeeklyLowStockSummaryNotification extends Notification implements ShouldQu
             $sku = $item->sku ?? 'N/A';
 
             $html .= '<tr style="border-bottom: 1px solid #dee2e6;">';
-            $html .= '<td style="padding: 12px 8px; color: #212529;">' . htmlspecialchars($item->name) . '</td>';
+            $lowLocations = $this->describeLowLocations($item);
+            $html .= '<td style="padding: 12px 8px; color: #212529;">' . htmlspecialchars($item->name)
+                . ($lowLocations !== '' ? '<br><span style="color: #6c757d; font-size: 12px;">Low at: ' . htmlspecialchars($lowLocations) . '</span>' : '')
+                . '</td>';
             $html .= '<td style="padding: 12px 8px; color: #6c757d; font-family: monospace;">' . htmlspecialchars($sku) . '</td>';
-            $html .= '<td style="padding: 12px 8px; text-align: center; color: #dc3545; font-weight: 600;">' . $item->quantity_on_hand . '</td>';
+            $html .= '<td style="padding: 12px 8px; text-align: center; color: #dc3545; font-weight: 600;">' . $item->spare_quantity . '</td>';
             $html .= '<td style="padding: 12px 8px; text-align: center; color: #6c757d;">' . $item->restock_threshold . '</td>';
             $html .= '<td style="padding: 12px 8px; text-align: center; color: #6c757d;">' . htmlspecialchars($daysLow) . '</td>';
             $html .= '</tr>';
@@ -160,7 +163,14 @@ class WeeklyLowStockSummaryNotification extends Notification implements ShouldQu
                 'name' => $item->name,
                 'sku' => $item->sku,
                 'quantity_on_hand' => $item->quantity_on_hand,
+                'spare_quantity' => $item->spare_quantity,
                 'restock_threshold' => $item->restock_threshold,
+                'low_storage_locations' => $item->lowStockLocations()->map(fn ($storageLocation) => [
+                    'id' => $storageLocation->id,
+                    'path' => $storageLocation->path,
+                    'quantity' => $item->lowStockQuantityAt($storageLocation),
+                    'restock_threshold' => (int) $storageLocation->pivot->restock_threshold,
+                ])->values()->all(),
                 'days_low' => $this->calculateDaysLow($item),
                 'url' => url('/locations/' . $location->id . '/items/' . $item->id),
             ];
@@ -185,6 +195,16 @@ class WeeklyLowStockSummaryNotification extends Notification implements ShouldQu
     /**
      * Calculate how many days an item has been below threshold.
      */
+    /**
+     * "Pit (2/5), Backstock (0/10)" for the item's storage locations below their own thresholds.
+     */
+    private function describeLowLocations($item): string
+    {
+        return $item->lowStockLocations()
+            ->map(fn ($storageLocation) => "{$storageLocation->path} ({$item->lowStockQuantityAt($storageLocation)}/{$storageLocation->pivot->restock_threshold})")
+            ->implode(', ');
+    }
+
     private function calculateDaysLow($item): string
     {
         if ($item->last_low_stock_notification_sent_at) {

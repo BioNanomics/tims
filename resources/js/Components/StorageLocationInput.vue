@@ -9,6 +9,7 @@ export interface StorageLocationNode {
     name: string;
     path: string;
     depth: number;
+    type?: 'bin' | 'robot';
     children?: StorageLocationNode[];
 }
 
@@ -21,6 +22,14 @@ interface Props {
     hierarchyError?: string;
     label?: string;
     cascadeSelection?: boolean;
+    /** When true and 2+ locations are selected, show a quantity input per selected location. */
+    showQuantities?: boolean;
+    /** Quantity per storage location id, only used when showQuantities is true. */
+    quantities?: Record<number, number>;
+    quantitiesError?: string;
+    /** Restock threshold per storage location id (null/absent = not tracked), shown alongside quantities. */
+    thresholds?: Record<number, number | null>;
+    thresholdsError?: string;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -32,12 +41,29 @@ const props = withDefaults(defineProps<Props>(), {
     hierarchyError: '',
     label: 'Storage Location (Optional)',
     cascadeSelection: false,
+    showQuantities: false,
+    quantities: () => ({}),
+    quantitiesError: '',
+    thresholds: () => ({}),
+    thresholdsError: '',
 });
 
 const emit = defineEmits<{
     'update:freeformValue': [value: string];
     'update:selectedIds': [value: number[]];
+    'update:quantities': [value: Record<number, number>];
+    'update:thresholds': [value: Record<number, number | null>];
 }>();
+
+const updateQuantity = (locationId: number, value: string | number | null) => {
+    emit('update:quantities', { ...props.quantities, [locationId]: Math.max(0, Number(value) || 0) });
+};
+
+const updateThreshold = (locationId: number, value: string | number | null) => {
+    const isBlank = value === null || value === '';
+    const parsed = isBlank ? null : Math.max(0, Number(value) || 0);
+    emit('update:thresholds', { ...props.thresholds, [locationId]: parsed });
+};
 
 // Track which storage locations are expanded (by id)
 const expandedIds = ref<Set<number>>(new Set());
@@ -76,6 +102,24 @@ const flattenedLocations = computed(() => {
     flatten(props.storageLocations);
     return result;
 });
+
+const isRobotLocation = (locationId: number) => flattenedLocations.value.find(l => l.id === locationId)?.type === 'robot';
+const hasSelectedRobot = computed(() => props.selectedIds.some(isRobotLocation));
+
+// A robot alone still needs its own quantity input (so its stock is tracked separately: on hand
+// but not available), even though that's not "splitting" across multiple storage locations.
+const showQuantityInputs = computed(() => props.showQuantities && (props.selectedIds.length >= 2 || hasSelectedRobot.value));
+
+const onHandTotal = computed(() =>
+    props.selectedIds
+        .reduce((sum, id) => sum + (Number(props.quantities[id]) || 0), 0)
+);
+
+const robotTotal = computed(() =>
+    props.selectedIds
+        .filter(isRobotLocation)
+        .reduce((sum, id) => sum + (Number(props.quantities[id]) || 0), 0)
+);
 
 // Build a parent map: child ID -> parent ID
 const parentMap = computed(() => {
@@ -187,6 +231,7 @@ const updateFreeform = (value: string | number | null) => {
                                     @change="toggleLocation(loc.id)"
                                     class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
                                 />
+                                <span v-if="loc.type === 'robot'" class="mr-1">🤖</span>
                                 <span class="ml-2 text-sm text-gray-700 font-medium">{{ loc.name }}</span>
                                 <span v-if="hasChildren(loc)" class="ml-1 text-xs text-gray-400">
                                     ({{ loc.children?.length }})
@@ -307,12 +352,13 @@ const updateFreeform = (value: string | number | null) => {
             </div>
 
             <!-- Selected locations summary -->
-            <div v-if="props.selectedIds.length > 0" class="mt-2 flex flex-wrap gap-1">
+            <div v-if="props.selectedIds.length > 0 && !showQuantityInputs" class="mt-2 flex flex-wrap gap-1">
                 <span
                     v-for="locId in props.selectedIds"
                     :key="locId"
                     class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-indigo-100 text-indigo-800"
                 >
+                    <span v-if="flattenedLocations.find(l => l.id === locId)?.type === 'robot'" class="mr-1">🤖</span>
                     {{ flattenedLocations.find(l => l.id === locId)?.path || 'Unknown' }}
                     <button
                         type="button"
@@ -322,6 +368,55 @@ const updateFreeform = (value: string | number | null) => {
                         ×
                     </button>
                 </span>
+            </div>
+
+            <!-- Per-location quantity entry (shown once 2+ locations are selected) -->
+            <div v-if="showQuantityInputs" class="mt-2 space-y-2">
+                <p class="text-xs text-gray-500">Enter how many are at each location, and optionally a restock alert threshold:</p>
+                <div
+                    v-for="locId in props.selectedIds"
+                    :key="locId"
+                    class="bg-gray-50 border border-gray-200 rounded px-2 py-2 space-y-1"
+                >
+                    <div class="flex items-center justify-between">
+                        <span class="text-sm text-gray-700 flex items-center">
+                            <span v-if="flattenedLocations.find(l => l.id === locId)?.type === 'robot'" class="mr-1">🤖</span>
+                            {{ flattenedLocations.find(l => l.id === locId)?.path || 'Unknown' }}
+                        </span>
+                        <button type="button" @click="toggleLocation(locId)" class="text-indigo-600 hover:text-indigo-900">
+                            ×
+                        </button>
+                    </div>
+                    <div class="flex items-center gap-4">
+                        <label class="flex items-center gap-1 text-xs text-gray-500">
+                            Quantity
+                            <TextInput
+                                type="number"
+                                min="0"
+                                :model-value="props.quantities[locId] ?? 0"
+                                @update:model-value="(value) => updateQuantity(locId, value)"
+                                class="w-20"
+                            />
+                        </label>
+                        <label class="flex items-center gap-1 text-xs text-gray-500">
+                            Alert below
+                            <TextInput
+                                type="number"
+                                min="0"
+                                placeholder="—"
+                                :model-value="props.thresholds[locId] ?? ''"
+                                @update:model-value="(value) => updateThreshold(locId, value)"
+                                class="w-20"
+                            />
+                        </label>
+                    </div>
+                </div>
+                <p class="text-sm text-gray-600">Total quantity on hand: <span class="font-medium">{{ onHandTotal }}</span></p>
+                <p v-if="hasSelectedRobot" class="text-xs text-gray-500">
+                    Includes {{ robotTotal }} on robot(s): on hand, but not available
+                </p>
+                <InputError :message="props.quantitiesError" class="mt-1" />
+                <InputError :message="props.thresholdsError" class="mt-1" />
             </div>
 
             <InputError :message="props.hierarchyError" class="mt-2" />

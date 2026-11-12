@@ -9,6 +9,8 @@ import InputError from '@/Components/InputError.vue';
 import SearchableSelect from '@/Components/SearchableSelect.vue';
 import type { SearchableOption } from '@/Components/SearchableSelect.vue';
 import { ref, onMounted, computed } from 'vue';
+import TakeFromSelect from '@/Components/Locations/Transfers/TakeFromSelect.vue';
+import type { StorageLocationChoice } from '@/Utils/receiptStorageLocation';
 import { formatDate } from '@/Utils/dateUtils';
 
 interface Location {
@@ -21,6 +23,8 @@ interface Item {
     name: string;
     sku: string | null;
     quantity_on_hand: number;
+    // For items tracked per storage location: where outgoing stock can be taken from
+    source_storage_location_choices?: StorageLocationChoice[];
     available_quantity?: number;
     price?: number | null;
     notes?: string | null;
@@ -32,6 +36,7 @@ interface SelectedItem {
     item: Item;
     transfer_type: 'permanent' | 'loan';
     expected_return_at: string;
+    source_storage_location_id: number | null;
 }
 
 interface TransferInfo {
@@ -70,7 +75,7 @@ const form = useForm({
     token: tokenFromUrl || tokenFromProps || '',
     item_id: '', // Legacy single-item support
     quantity: 1, // Legacy single-item support
-    items: [] as { item_id: number; quantity: number; transfer_type: string; expected_return_at: string | null }[],
+    items: [] as { item_id: number; quantity: number; transfer_type: string; expected_return_at: string | null; source_storage_location_id: number | null }[],
 });
 
 const transferInfo = ref<TransferInfo | null>(null);
@@ -164,6 +169,10 @@ const addItem = () => {
             item: item,
             transfer_type: currentTransferType.value,
             expected_return_at: currentTransferType.value === 'loan' ? currentExpectedReturnAt.value : '',
+            // Default: the item's fullest non-robot location (only chosen when there are 2+)
+            source_storage_location_id: (item.source_storage_location_choices?.length ?? 0) > 1
+                ? item.source_storage_location_choices![0].id
+                : null,
         });
     }
 
@@ -220,6 +229,7 @@ const submit = () => {
             quantity: si.quantity,
             transfer_type: si.transfer_type,
             expected_return_at: si.expected_return_at || null,
+            source_storage_location_id: si.source_storage_location_id,
         }));
         // Clear legacy single-item fields
         form.item_id = '';
@@ -367,6 +377,13 @@ onMounted(() => {
                                                     (Return: {{ formatDate(selected.expected_return_at, 'short') }})
                                                 </span>
                                             </div>
+                                            <TakeFromSelect
+                                                :id="`source_storage_location_${index}`"
+                                                v-model="selected.source_storage_location_id"
+                                                :choices="selected.item.source_storage_location_choices ?? []"
+                                                :error="(form.errors as Record<string, string>)[`items.${index}.source_storage_location_id`]"
+                                                class="w-48"
+                                            />
                                             <div class="flex items-center gap-2">
                                                 <label class="text-sm text-gray-500">Qty:</label>
                                                 <input type="number" v-model.number="selected.quantity" min="1"

@@ -130,6 +130,7 @@ class TransferCompletionController extends Controller
                 // Existing configuration (if any)
                 'completion_option' => $transferItem->completion_option,
                 'merge_with_item_id' => $transferItem->merge_with_item_id,
+                'destination_storage_location_id' => $transferItem->destination_storage_location_id,
                 'merge_with_item' => $transferItem->mergeWithItem ? [
                     'id' => $transferItem->mergeWithItem->id,
                     'name' => $transferItem->mergeWithItem->name,
@@ -291,6 +292,7 @@ class TransferCompletionController extends Controller
                 'items.*.transfer_item_id' => 'required|exists:transfer_items,id',
                 'items.*.completion_option' => 'required|in:merge_suggested,merge_manual,create_new',
                 'items.*.merge_with_item_id' => 'nullable|exists:items,id',
+                'items.*.destination_storage_location_id' => 'nullable|integer',
                 'items.*.new_item_name' => 'nullable|string|max:255',
                 'items.*.new_item_sku' => 'nullable|string|max:255',
                 'items.*.new_item_price' => 'nullable|numeric|min:0',
@@ -308,6 +310,14 @@ class TransferCompletionController extends Controller
                 if ($option === 'create_new' && empty($itemConfig['new_item_name'])) {
                     return back()->withErrors(["items.{$index}.new_item_name" => 'You must provide a name for the new item.']);
                 }
+
+                $this->transferService->validateDestinationStorageLocation(
+                    $location,
+                    $option,
+                    isset($itemConfig['merge_with_item_id']) ? (int) $itemConfig['merge_with_item_id'] : null,
+                    isset($itemConfig['destination_storage_location_id']) ? (int) $itemConfig['destination_storage_location_id'] : null,
+                    "items.{$index}.destination_storage_location_id"
+                );
             }
         } else {
             // Legacy single-item validation
@@ -338,6 +348,7 @@ class TransferCompletionController extends Controller
                     },
                 ],
                 'create_new_item' => 'nullable|boolean',
+                'destination_storage_location_id' => 'nullable|integer',
             ];
 
             // Only validate new item fields if creating a new item
@@ -350,6 +361,14 @@ class TransferCompletionController extends Controller
 
             $validated = $request->validate($rules);
 
+            $this->transferService->validateDestinationStorageLocation(
+                $location,
+                $validated['completion_option'],
+                isset($validated['merge_with_item_id']) ? (int) $validated['merge_with_item_id'] : null,
+                isset($validated['destination_storage_location_id']) ? (int) $validated['destination_storage_location_id'] : null,
+                'destination_storage_location_id'
+            );
+
             // Convert legacy format to items array for unified processing
             $firstTransferItem = $transfer->transferItems->first();
             if ($firstTransferItem) {
@@ -357,6 +376,7 @@ class TransferCompletionController extends Controller
                     'transfer_item_id' => $firstTransferItem->id,
                     'completion_option' => $validated['completion_option'],
                     'merge_with_item_id' => $validated['merge_with_item_id'] ?? null,
+                    'destination_storage_location_id' => $validated['destination_storage_location_id'] ?? null,
                     'new_item_name' => $validated['new_item_name'] ?? null,
                     'new_item_sku' => $validated['new_item_sku'] ?? null,
                     'new_item_price' => $validated['new_item_price'] ?? null,
@@ -377,6 +397,7 @@ class TransferCompletionController extends Controller
                         $transferItem->update([
                             'completion_option' => $itemConfig['completion_option'],
                             'merge_with_item_id' => $itemConfig['merge_with_item_id'] ?? null,
+                            'destination_storage_location_id' => $itemConfig['destination_storage_location_id'] ?? null,
                             'new_item_name' => $itemConfig['new_item_name'] ?? null,
                             'new_item_sku' => $itemConfig['new_item_sku'] ?? null,
                             'new_item_price' => $itemConfig['new_item_price'] ?? null,
@@ -486,6 +507,9 @@ class TransferCompletionController extends Controller
                 $itemConfig = $itemConfigMap->get($transferItem->id);
                 $completionOption = $itemConfig['completion_option'] ?? $transferItem->completion_option;
                 $mergeWithItemId = $itemConfig['merge_with_item_id'] ?? $transferItem->merge_with_item_id;
+                $destinationStorageLocationId = $itemConfig['destination_storage_location_id']
+                    ?? $transferItem->destination_storage_location_id
+                    ?? $transfer->destination_storage_location_id;
                 $newItemName = $itemConfig['new_item_name'] ?? $transferItem->new_item_name;
                 $newItemSku = $itemConfig['new_item_sku'] ?? $transferItem->new_item_sku;
                 $newItemPrice = $itemConfig['new_item_price'] ?? $transferItem->new_item_price;
@@ -504,12 +528,16 @@ class TransferCompletionController extends Controller
                     (!$transfer->sender_approved_at && !$transfer->receiver_approved_at);
 
                 if ($needsInventoryAdjustment) {
-                    $sourceItem->adjustQuantity(-$quantityApproved, 'Transferred to ' . $destinationLocation->name);
-                    $sourceItem->checkAndNotifyLowStock();
+                    $this->transferService->takeOutgoingStock($sourceItem, $transferItem, $quantityApproved, 'Transferred to ' . $destinationLocation->name);
                 }
 
                 $isCreateNew = $completionOption === 'create_new';
                 $destinationItem = null;
+
+                // A new item arrives without a storage location.
+                if ($isCreateNew) {
+                    $destinationStorageLocationId = null;
+                }
 
                 if ($isCreateNew) {
                     // Create new item at destination using provided or source item data
@@ -536,9 +564,12 @@ class TransferCompletionController extends Controller
                         ]);
                     }
 
+                    $this->transferService->placeReceivedStock($destinationItem, $quantityApproved, $destinationStorageLocationId, '', true);
+
                     // Update transfer item with item names for traceability
                     $transferItem->update([
                         'destination_item_id' => $destinationItem->id,
+                        'destination_storage_location_id' => $destinationStorageLocationId,
                         'merged' => false,
                         'source_item_name' => $sourceItem->name,
                         'destination_item_name' => null, // New item, name is in the item record
@@ -562,12 +593,13 @@ class TransferCompletionController extends Controller
                         throw new \Exception("Target item '{$destinationItem->name}' does not belong to the destination location.");
                     }
 
-                    // Merge quantities
-                    $destinationItem->adjustQuantity($quantityApproved, 'Merged from transfer');
+                    // Merge quantities (at the chosen storage location, if any)
+                    $this->transferService->placeReceivedStock($destinationItem, $quantityApproved, $destinationStorageLocationId, 'Merged from transfer', false);
 
                     // Update transfer item with item names for traceability
                     $transferItem->update([
                         'destination_item_id' => $destinationItem->id,
+                        'destination_storage_location_id' => $destinationStorageLocationId,
                         'merged' => true,
                         'source_item_name' => $sourceItem->name,
                         'destination_item_name' => $destinationItem->name,
@@ -591,6 +623,7 @@ class TransferCompletionController extends Controller
                         'user_id' => $request->user()->id,
                         'borrowing_location_id' => $destinationLocation->id,
                         'transfer_item_id' => $transferItem->id,
+                        'storage_location_id' => $this->transferService->outgoingStorageLocationId($sourceItem, $transferItem),
                         'quantity' => $quantityApproved,
                         'checked_out_at' => now(),
                         'expected_return_at' => $transferItem->expected_return_at,
@@ -777,7 +810,7 @@ class TransferCompletionController extends Controller
     protected function getDestinationItemsWithVendors(int $locationId): array
     {
         return Item::where('location_id', $locationId)
-            ->with('vendors')
+            ->with(['vendors', 'storageLocations'])
             ->orderBy('name')
             ->get()
             ->map(function ($item) {
@@ -792,6 +825,8 @@ class TransferCompletionController extends Controller
                     'quantity_on_hand' => $item->quantity_on_hand,
                     'price' => $item->price,
                     'vendor_item_numbers' => $vendorItemNumbers,
+                    // For items tracked per storage location: where merged stock can go.
+                    ...$item->storageLocationChoicePayload(),
                 ];
             })->toArray();
     }

@@ -48,10 +48,11 @@ class StorageLocationController extends Controller
             'name' => 'required|string|max:255',
             'parent_id' => 'nullable|exists:storage_locations,id',
             'sort_order' => 'nullable|integer',
+            'type' => 'nullable|in:bin,robot',
         ]);
 
         // If parent_id provided, verify it belongs to this location
-        if (!empty($validated['parent_id'])) {
+        if (! empty($validated['parent_id'])) {
             $parent = StorageLocation::findOrFail($validated['parent_id']);
             abort_if($parent->location_id !== $location->id, 404);
         }
@@ -60,6 +61,7 @@ class StorageLocationController extends Controller
             'name' => $validated['name'],
             'parent_id' => $validated['parent_id'] ?? null,
             'sort_order' => $validated['sort_order'] ?? 0,
+            'type' => $validated['type'] ?? 'bin',
         ]);
 
         return back()->with('success', 'Storage location created successfully.');
@@ -78,10 +80,11 @@ class StorageLocationController extends Controller
             'name' => 'required|string|max:255',
             'parent_id' => 'nullable|exists:storage_locations,id',
             'sort_order' => 'nullable|integer',
+            'type' => 'nullable|in:bin,robot',
         ]);
 
         // Prevent setting parent to self or descendant
-        if (!empty($validated['parent_id'])) {
+        if (! empty($validated['parent_id'])) {
             $parent = StorageLocation::findOrFail($validated['parent_id']);
             abort_if($parent->location_id !== $location->id, 404);
             abort_if($parent->id === $storageLocation->id, 422, 'Cannot set parent to self.');
@@ -98,6 +101,7 @@ class StorageLocationController extends Controller
             'name' => $validated['name'],
             'parent_id' => $validated['parent_id'] ?? null,
             'sort_order' => $validated['sort_order'] ?? $storageLocation->sort_order,
+            'type' => $validated['type'] ?? $storageLocation->type,
         ]);
 
         // Update path for this and all descendants
@@ -176,4 +180,3 @@ class StorageLocationController extends Controller
         return back()->with('success', 'Storage location mode updated.');
     }
 }
-

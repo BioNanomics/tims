@@ -35,6 +35,7 @@ const currentSection = computed(() => {
     if (routeName.includes('.items.')) return 'items';
     if (routeName.includes('.vendors.')) return 'vendors';
     if (routeName.includes('.checkouts.')) return 'checkouts';
+    if (routeName.includes('.robots.')) return 'robots';
     if (routeName.includes('.transfers.')) return 'transfers';
     if (routeName.includes('.users.')) return 'members';
     // Settings sections
@@ -117,6 +118,7 @@ const subMenuItems = [
     { key: 'items', label: 'Items', route: 'locations.items.index', minRole: 'member' },
     { key: 'vendors', label: 'Vendors', route: 'locations.vendors.index', minRole: 'member' },
     { key: 'checkouts', label: 'Checkouts', route: 'locations.checkouts.index', minRole: 'member' },
+    { key: 'robots', label: 'Robots', route: 'locations.robots.index', minRole: 'member' },
     { key: 'shopping-list', label: 'Shopping List', route: 'locations.shopping-list.index', minRole: 'member' },
     { key: 'purchase-orders', label: 'Purchase Orders', route: 'locations.purchase-orders.index', minRole: 'member' },
     { key: 'transfers', label: 'Transfers', route: 'locations.transfers.index', minRole: 'inventory_manager' },

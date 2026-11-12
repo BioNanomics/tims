@@ -31,8 +31,8 @@ class GenerateLowStockNotifications extends Command
     {
         $this->info('Checking for low stock items...');
 
-        // Find all items where quantity_on_hand is less than or equal to restock_threshold
-        $lowStockItems = Item::whereColumn('quantity_on_hand', '<=', 'restock_threshold')
+        // Same rule as the immediate alert (see Item::scopeLowStock())
+        $lowStockItems = Item::lowStock()
             ->with(['location.users'])
             ->get();
 

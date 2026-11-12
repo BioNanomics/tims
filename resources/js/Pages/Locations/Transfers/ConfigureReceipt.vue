@@ -8,11 +8,18 @@ import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
 import TextInput from '@/Components/TextInput.vue';
 import SearchableSelect from '@/Components/SearchableSelect.vue';
-import { computed, reactive } from 'vue';
+import { computed, reactive, watch } from 'vue';
 import { formatDate } from '@/Utils/dateUtils';
+import ReceiveIntoSelect from '@/Components/Locations/Transfers/ReceiveIntoSelect.vue';
+import { receiptStorageChoices, resolveReceiptStorageLocation, type StorageLocationChoice } from '@/Utils/receiptStorageLocation';
 
 interface Location { id: number; name: string }
-interface Item { id: number; name: string; sku: string | null; quantity_on_hand: number; price?: number | null; vendor_item_numbers?: string[] }
+interface Item {
+  id: number; name: string; sku: string | null; quantity_on_hand: number; price?: number | null; vendor_item_numbers?: string[]
+  // Set for items tracked per storage location: where merged stock can go
+  storage_location_choices?: StorageLocationChoice[]
+  default_storage_location_id?: number | null
+}
 interface SuggestedMatch extends Item { confidence?: number }
 interface TransferItemData {
   id: number
@@ -24,6 +31,7 @@ interface TransferItemData {
   expected_return_at: string | null
   completion_option: string | null
   merge_with_item_id: number | null
+  destination_storage_location_id: number | null
   merge_with_item: Item | null
   new_item_name: string | null
   new_item_sku: string | null
@@ -52,6 +60,7 @@ interface ItemFormState {
   transfer_item_id: number
   completion_option: 'merge_suggested' | 'merge_manual' | 'create_new'
   merge_with_item_id: number | null
+  destination_storage_location_id: number | null
   new_item_name: string
   new_item_sku: string
   new_item_price: number | null
@@ -73,11 +82,30 @@ const itemForms = reactive<ItemFormState[]>(
     transfer_item_id: item.id,
     completion_option: getDefaultOption(item),
     merge_with_item_id: item.merge_with_item_id ?? item.suggested_match?.id ?? null,
+    destination_storage_location_id: item.destination_storage_location_id ?? null,
     new_item_name: item.new_item_name ?? item.source_item?.name ?? '',
     new_item_sku: item.new_item_sku ?? item.source_item?.sku ?? '',
     new_item_price: item.new_item_price ?? item.source_item?.price ?? null,
     new_item_notes: item.new_item_notes ?? '',
   }))
+)
+
+// "Receive into" choices for a line (see receiptStorageLocation.ts).
+const storageChoicesFor = (itemForm: ItemFormState): StorageLocationChoice[] =>
+  receiptStorageChoices(itemForm.completion_option, itemForm.merge_with_item_id, props.destinationItems)
+
+// Keep each line's chosen location valid when its option or merge target changes.
+watch(
+  () => itemForms.map(f => `${f.completion_option}:${f.merge_with_item_id}`),
+  () => {
+    for (const itemForm of itemForms) {
+      itemForm.destination_storage_location_id = resolveReceiptStorageLocation(
+        itemForm.destination_storage_location_id, itemForm.completion_option, itemForm.merge_with_item_id,
+        props.destinationItems,
+      )
+    }
+  },
+  { immediate: true },
 )
 
 // Legacy single-item form for backward compatibility
@@ -366,6 +394,14 @@ const allItemsConfigured = computed(() => {
                       </div>
                     </div>
                   </div>
+
+                  <!-- Destination storage location -->
+                  <ReceiveIntoSelect
+                    :id="`destination_storage_location_${index}`"
+                    v-model="itemForm.destination_storage_location_id"
+                    :choices="storageChoicesFor(itemForm)"
+                    :error="(form.errors as Record<string, string>)[`items.${index}.destination_storage_location_id`]"
+                  />
                 </div>
               </div>
 

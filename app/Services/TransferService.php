@@ -5,14 +5,14 @@ namespace App\Services;
 use App\Models\Item;
 use App\Models\ItemHistory;
 use App\Models\Location;
+use App\Models\StorageLocation;
 use App\Models\Transfer;
 use App\Models\TransferItem;
 use App\Models\TrustRelationship;
 use App\Models\User;
 use App\Notifications\TransferRequestNotification;
-use App\Services\NotificationService;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Service class for transfer business logic.
@@ -24,8 +24,6 @@ class TransferService
 {
     /**
      * Find an active trust relationship between two locations.
-     *
-     * @return TrustRelationship|null
      */
     public function findActiveTrustRelationship(Location $location1, Location $location2): ?TrustRelationship
     {
@@ -46,9 +44,9 @@ class TransferService
     /**
      * Apply trust charge for a completed transfer.
      *
-     * @param Transfer $transfer The completed transfer
-     * @param User $user The user completing the transfer
-     * @param float $chargeAmount The amount to charge
+     * @param  Transfer  $transfer  The completed transfer
+     * @param  User  $user  The user completing the transfer
+     * @param  float  $chargeAmount  The amount to charge
      * @return bool True if charge was applied successfully
      */
     public function applyTrustCharge(Transfer $transfer, User $user, float $chargeAmount): bool
@@ -58,7 +56,7 @@ class TransferService
             $transfer->destinationLocation
         );
 
-        if (!$trustRelationship) {
+        if (! $trustRelationship) {
             return false;
         }
 
@@ -71,13 +69,13 @@ class TransferService
             default => false, // 'never'
         };
 
-        if (!$shouldCharge || $chargeAmount <= 0) {
+        if (! $shouldCharge || $chargeAmount <= 0) {
             return false;
         }
 
         try {
             $itemCount = $transfer->transferItems->count();
-            $itemText = $itemCount > 1 ? "{$itemCount} items" : "1 item";
+            $itemText = $itemCount > 1 ? "{$itemCount} items" : '1 item';
 
             $transaction = $trustRelationship->credit(
                 $chargeAmount,
@@ -92,7 +90,7 @@ class TransferService
                 'charge_applied' => true,
             ];
 
-            if (!$transfer->charge_amount) {
+            if (! $transfer->charge_amount) {
                 $updateData['charge_amount'] = $chargeAmount;
             }
 
@@ -100,7 +98,8 @@ class TransferService
 
             return true;
         } catch (\Exception $e) {
-            Log::error("Failed to apply trust charge for transfer #{$transfer->id}: " . $e->getMessage());
+            Log::error("Failed to apply trust charge for transfer #{$transfer->id}: ".$e->getMessage());
+
             return false;
         }
     }
@@ -108,7 +107,7 @@ class TransferService
     /**
      * Validate that a transfer can be completed (has sufficient inventory).
      *
-     * @param Transfer $transfer The transfer to validate
+     * @param  Transfer  $transfer  The transfer to validate
      * @return array{valid: bool, errors: array<string>}
      */
     public function validateTransferCompletion(Transfer $transfer): array
@@ -118,8 +117,9 @@ class TransferService
         foreach ($transfer->transferItems as $transferItem) {
             $sourceItem = Item::lockForUpdate()->find($transferItem->source_item_id);
 
-            if (!$sourceItem) {
+            if (! $sourceItem) {
                 $errors[] = "Source item #{$transferItem->source_item_id} no longer exists.";
+
                 continue;
             }
 
@@ -140,7 +140,7 @@ class TransferService
     /**
      * Calculate total transfer value from transfer items.
      *
-     * @param Transfer $transfer The transfer
+     * @param  Transfer  $transfer  The transfer
      * @return float Total value
      */
     public function calculateTransferValue(Transfer $transfer): float
@@ -159,11 +159,11 @@ class TransferService
     /**
      * Log transfer history for a source item.
      *
-     * @param TransferItem $transferItem The transfer item
-     * @param string $action The history action type
-     * @param User $user The user performing the action
-     * @param string $notes Notes for the history entry
-     * @param array $metadata Additional metadata
+     * @param  TransferItem  $transferItem  The transfer item
+     * @param  string  $action  The history action type
+     * @param  User  $user  The user performing the action
+     * @param  string  $notes  Notes for the history entry
+     * @param  array  $metadata  Additional metadata
      */
     public function logTransferHistory(
         TransferItem $transferItem,
@@ -174,8 +174,9 @@ class TransferService
     ): void {
         $sourceItem = $transferItem->sourceItem;
 
-        if (!$sourceItem) {
+        if (! $sourceItem) {
             Log::warning("Cannot log transfer history: source item not found for transfer item #{$transferItem->id}");
+
             return;
         }
 
@@ -196,9 +197,9 @@ class TransferService
      * Check if a location can send items to another location.
      * Validates transfer type requirements and trust relationships.
      *
-     * @param Location $source Source location
-     * @param Location $destination Destination location
-     * @param string $transferType Type of transfer (ad_hoc, trusted, loan, return)
+     * @param  Location  $source  Source location
+     * @param  Location  $destination  Destination location
+     * @param  string  $transferType  Type of transfer (ad_hoc, trusted, loan, return)
      * @return array{allowed: bool, reason: string|null}
      */
     public function canTransferTo(Location $source, Location $destination, string $transferType): array
@@ -215,7 +216,7 @@ class TransferService
         if ($transferType === 'trusted') {
             $trustRelationship = $this->findActiveTrustRelationship($source, $destination);
 
-            if (!$trustRelationship) {
+            if (! $trustRelationship) {
                 return [
                     'allowed' => false,
                     'reason' => 'No active trust relationship exists with the destination location.',
@@ -233,10 +234,104 @@ class TransferService
      * Process inventory adjustment for a completed transfer.
      * Decrements source and optionally increments destination.
      *
-     * @param Transfer $transfer The completed transfer
-     * @param User $user The user completing the transfer
+     * @param  Transfer  $transfer  The completed transfer
+     * @param  User  $user  The user completing the transfer
      * @return array{source_adjusted: int, destination_adjusted: int}
      */
+    /**
+     * Put stock received from a transfer where the receiving team chose.
+     *
+     * - New item: nothing to do (created with its quantity already set, and no storage
+     *   location).
+     * - Merge into an item tracked per storage location: add the stock at
+     *   $storageLocationId if it's one of that item's locations, otherwise at its default
+     *   receiving location (see Item::adjustQuantity()).
+     * - Merge into any other item: add to its total.
+     *
+     * A chosen location that no longer fits (deleted, untagged) falls back to the default
+     * rather than failing the whole transfer.
+     */
+    /**
+     * Take outgoing transfer stock from the sending item: from the line's chosen source
+     * storage location when the item is tracked per location and that location is still
+     * one of its non-robot locations, otherwise from its fullest non-robot locations (see
+     * Item::adjustQuantity()).
+     */
+    public function takeOutgoingStock(Item $sourceItem, TransferItem $transferItem, int $quantity, string $reason): void
+    {
+        $storageLocation = $this->outgoingStorageLocation($sourceItem, $transferItem);
+
+        if ($storageLocation !== null) {
+            $sourceItem->adjustLocationQuantity($storageLocation, -$quantity, $reason);
+
+            return;
+        }
+
+        $sourceItem->adjustQuantity(-$quantity, $reason);
+    }
+
+    /**
+     * The storage location a loan leaves from, recorded on the sender's checkout so the
+     * loaned stock counts against that location's availability. Null if the item isn't
+     * split or no (valid) location was chosen.
+     */
+    public function outgoingStorageLocationId(Item $sourceItem, TransferItem $transferItem): ?int
+    {
+        return $this->outgoingStorageLocation($sourceItem, $transferItem)?->id;
+    }
+
+    private function outgoingStorageLocation(Item $sourceItem, TransferItem $transferItem): ?StorageLocation
+    {
+        if (! $sourceItem->quantity_split_by_location || $transferItem->source_storage_location_id === null) {
+            return null;
+        }
+
+        $storageLocation = $sourceItem->storageLocations->firstWhere('id', $transferItem->source_storage_location_id);
+
+        return $storageLocation !== null && ! $storageLocation->isRobot() ? $storageLocation : null;
+    }
+
+    public function placeReceivedStock(Item $destinationItem, int $quantity, ?int $storageLocationId, string $reason, bool $isNewItem): void
+    {
+        if ($isNewItem) {
+            return;
+        }
+
+        $storageLocation = $storageLocationId !== null && $destinationItem->quantity_split_by_location
+            ? $destinationItem->storageLocations->firstWhere('id', $storageLocationId)
+            : null;
+
+        $destinationItem->receiveQuantity($quantity, $storageLocation, $reason);
+    }
+
+    /**
+     * Validate a receiving team's chosen destination storage location for a transfer line
+     * at configuration time: it must belong to the destination team and, when merging into
+     * an item tracked per storage location, be one of that item's locations.
+     *
+     * @throws ValidationException
+     */
+    public function validateDestinationStorageLocation(Location $destination, string $completionOption, ?int $mergeWithItemId, ?int $storageLocationId, string $errorKey): void
+    {
+        // New items arrive without a location; any location sent is dropped when saved.
+        if ($storageLocationId === null || $completionOption === 'create_new') {
+            return;
+        }
+
+        $belongsToDestination = StorageLocation::where('id', $storageLocationId)
+            ->where('location_id', $destination->id)
+            ->exists();
+
+        if (! $belongsToDestination) {
+            throw ValidationException::withMessages([$errorKey => 'Choose one of your storage locations.']);
+        }
+
+        if ($completionOption !== 'create_new' && $mergeWithItemId !== null) {
+            $target = Item::where('id', $mergeWithItemId)->where('location_id', $destination->id)->first();
+            $target?->resolveReceivingStorageLocation($storageLocationId, $errorKey);
+        }
+    }
+
     public function processInventoryAdjustment(Transfer $transfer, User $user): array
     {
         $sourceAdjusted = 0;
@@ -248,14 +343,14 @@ class TransferService
             // Decrement source
             $sourceItem = $transferItem->sourceItem;
             if ($sourceItem) {
-                $sourceItem->adjustQuantity(-$quantity, 'transfer_out');
+                $this->takeOutgoingStock($sourceItem, $transferItem, $quantity, 'transfer_out');
                 $sourceAdjusted++;
             }
 
             // Increment destination if item exists
             $destinationItem = $transferItem->destinationItem;
             if ($destinationItem) {
-                $destinationItem->adjustQuantity($quantity, 'transfer_in');
+                $this->placeReceivedStock($destinationItem, $quantity, $transferItem->destination_storage_location_id, 'transfer_in', false);
                 $destinationAdjusted++;
             }
         }
@@ -271,9 +366,9 @@ class TransferService
      * This is the unified finalization block that was previously duplicated
      * across senderApprove, receiverApprove, approvePriceOverride, and joinWithPairingCode.
      *
-     * @param Transfer $transfer The transfer to finalize
-     * @param User $user The user performing the finalization
-     * @param bool $applyCharge Whether to apply trust charge (false for ad-hoc/join transfers)
+     * @param  Transfer  $transfer  The transfer to finalize
+     * @param  User  $user  The user performing the finalization
+     * @param  bool  $applyCharge  Whether to apply trust charge (false for ad-hoc/join transfers)
      */
     public function finalizeFullApproval(Transfer $transfer, User $user, bool $applyCharge = true): void
     {
@@ -321,7 +416,7 @@ class TransferService
      */
     public function autoCompleteWithConfiguration(Transfer $transfer, User $user): void
     {
-        if (!$transfer->hasReceiptConfiguration()) {
+        if (! $transfer->hasReceiptConfiguration()) {
             throw new \Exception('Transfer does not have receipt configuration.');
         }
 
@@ -332,13 +427,14 @@ class TransferService
         // Process each transfer item with its own receipt configuration
         foreach ($transfer->transferItems as $transferItem) {
             $sourceItem = $transferItem->sourceItem;
-            if (!$sourceItem) {
+            if (! $sourceItem) {
                 continue;
             }
 
             // Get per-item config (fallback to transfer-level for backward compatibility)
             $completionOption = $transferItem->completion_option ?? $transfer->completion_option;
             $mergeWithItemId = $transferItem->merge_with_item_id ?? $transfer->merge_with_item_id;
+            $destinationStorageLocationId = $transferItem->destination_storage_location_id ?? $transfer->destination_storage_location_id;
             $newItemName = $transferItem->new_item_name ?? $transfer->new_item_name;
             $newItemSku = $transferItem->new_item_sku ?? $transfer->new_item_sku;
             $newItemPrice = $transferItem->new_item_price ?? $transfer->new_item_price;
@@ -353,12 +449,11 @@ class TransferService
             // timestamps won't be set, so we need to adjust inventory here as a fallback.
             // For loans, we do NOT reduce quantity_on_hand - the item stays at source
             // but will be tracked as "checked out" via ItemCheckout.
-            $needsInventoryAdjustment = !$isLoan &&
-                (!$transfer->sender_approved_at && !$transfer->receiver_approved_at);
+            $needsInventoryAdjustment = ! $isLoan &&
+                (! $transfer->sender_approved_at && ! $transfer->receiver_approved_at);
 
             if ($needsInventoryAdjustment) {
-                $sourceItem->adjustQuantity(-$quantityApproved, 'Transferred to ' . $destinationLocation->name);
-                $sourceItem->checkAndNotifyLowStock();
+                $this->takeOutgoingStock($sourceItem, $transferItem, $quantityApproved, 'Transferred to '.$destinationLocation->name);
             }
 
             if ($isLoan) {
@@ -367,6 +462,7 @@ class TransferService
                     'user_id' => $user->id,
                     'borrowing_location_id' => $destinationLocation->id,
                     'transfer_item_id' => $transferItem->id,
+                    'storage_location_id' => $this->outgoingStorageLocationId($sourceItem, $transferItem),
                     'quantity' => $quantityApproved,
                     'checked_out_at' => now(),
                     'expected_return_at' => $transferItem->expected_return_at,
@@ -413,6 +509,8 @@ class TransferService
                     ]);
                 }
 
+                $this->placeReceivedStock($destinationItem, $quantityApproved, $destinationStorageLocationId, '', true);
+
                 // Update transfer item with item names for traceability
                 $transferItem->update([
                     'destination_item_id' => $destinationItem->id,
@@ -439,8 +537,8 @@ class TransferService
                     throw new \Exception("Target item '{$destinationItem->name}' does not belong to the destination location.");
                 }
 
-                // Increase quantity of existing item
-                $destinationItem->adjustQuantity($quantityApproved, "Merged from transfer from {$transfer->sourceLocation->name}");
+                // Increase quantity of existing item (at the chosen storage location, if any)
+                $this->placeReceivedStock($destinationItem, $quantityApproved, $destinationStorageLocationId, "Merged from transfer from {$transfer->sourceLocation->name}", false);
 
                 // Update transfer item with item names for traceability
                 $transferItem->update([
@@ -513,7 +611,7 @@ class TransferService
 
         // Handle trust relationship balance and charging
         // Skip if charge has already been applied (e.g., at approval time)
-        if (!$transfer->trust_relationship_transaction_id) {
+        if (! $transfer->trust_relationship_transaction_id) {
             $this->applyCompletionTrustCharge($transfer, $user, $totalTransferValue, $itemsProcessed);
         }
     }
@@ -535,7 +633,7 @@ class TransferService
             $transfer->destinationLocation
         );
 
-        if (!$trustRelationship) {
+        if (! $trustRelationship) {
             return;
         }
 
@@ -570,12 +668,12 @@ class TransferService
                     'trust_relationship_transaction_id' => $transaction->id,
                     'charge_applied' => true,
                 ];
-                if (!$transfer->charge_amount) {
+                if (! $transfer->charge_amount) {
                     $updateData['charge_amount'] = $chargeAmount;
                 }
                 $transfer->update($updateData);
             } catch (\Exception $e) {
-                Log::error("Failed to apply trust charge for transfer #{$transfer->id}: " . $e->getMessage());
+                Log::error("Failed to apply trust charge for transfer #{$transfer->id}: ".$e->getMessage());
             }
         }
     }
@@ -583,8 +681,8 @@ class TransferService
     /**
      * Send approval request notification to the appropriate location managers.
      *
-     * @param Transfer $transfer The transfer that needs approval
-     * @param string $approvalType Either 'sender' or 'receiver' to indicate who needs to approve
+     * @param  Transfer  $transfer  The transfer that needs approval
+     * @param  string  $approvalType  Either 'sender' or 'receiver' to indicate who needs to approve
      */
     public function sendApprovalNotification(Transfer $transfer, string $approvalType): void
     {
@@ -593,18 +691,18 @@ class TransferService
 
         // Determine which location needs to approve
         if ($approvalType === 'sender') {
-            if (!$transfer->source_location_id) {
+            if (! $transfer->source_location_id) {
                 return;
             }
             $location = Location::find($transfer->source_location_id);
         } else {
-            if (!$transfer->destination_location_id) {
+            if (! $transfer->destination_location_id) {
                 return;
             }
             $location = Location::find($transfer->destination_location_id);
         }
 
-        if (!$location) {
+        if (! $location) {
             return;
         }
 
@@ -616,12 +714,12 @@ class TransferService
      */
     public function sendTransferApprovedNotification(Transfer $transfer): void
     {
-        if (!$transfer->source_location_id) {
+        if (! $transfer->source_location_id) {
             return;
         }
 
         $location = Location::find($transfer->source_location_id);
-        if (!$location) {
+        if (! $location) {
             return;
         }
 
@@ -633,12 +731,12 @@ class TransferService
      */
     public function sendTransferRejectedNotification(Transfer $transfer): void
     {
-        if (!$transfer->source_location_id) {
+        if (! $transfer->source_location_id) {
             return;
         }
 
         $location = Location::find($transfer->source_location_id);
-        if (!$location) {
+        if (! $location) {
             return;
         }
 
@@ -681,14 +779,14 @@ class TransferService
 
         foreach ($transfer->transferItems as $transferItem) {
             $sourceItem = $transferItem->sourceItem;
-            if (!$sourceItem) {
+            if (! $sourceItem) {
                 continue;
             }
 
             $quantityApproved = $transferItem->quantity_approved ?? $transferItem->quantity;
             $isLoan = $transferItem->isLoan();
 
-            if (!$isLoan) {
+            if (! $isLoan) {
                 // Guard: Check if inventory has already been adjusted for this specific item
                 $existingAdjustment = ItemHistory::where('item_id', $sourceItem->id)
                     ->where('event_type', 'quantity_adjusted')
@@ -701,12 +799,11 @@ class TransferService
                         'source_item_id' => $sourceItem->id,
                         'transfer_item_id' => $transferItem->id,
                     ]);
+
                     continue;
                 }
 
-                $sourceItem->adjustQuantity(-$quantityApproved, 'Approved transfer to ' . $transfer->destinationLocation->name);
-
-                $sourceItem->checkAndNotifyLowStock();
+                $this->takeOutgoingStock($sourceItem, $transferItem, $quantityApproved, 'Approved transfer to '.$transfer->destinationLocation->name);
 
                 ItemHistory::log(
                     $sourceItem,
@@ -720,4 +817,3 @@ class TransferService
         }
     }
 }
-

@@ -4,6 +4,8 @@ import TextInput from '@/Components/TextInput.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
 import SearchableSelect from '@/Components/SearchableSelect.vue';
+import ReceiveIntoSelect from '@/Components/Locations/Transfers/ReceiveIntoSelect.vue';
+import type { StorageLocationChoice } from '@/Utils/receiptStorageLocation';
 import type { InertiaForm } from '@inertiajs/vue3';
 import type {
     SuggestedMatch,
@@ -26,6 +28,7 @@ defineProps<{
         new_item_notes: string;
         completion_option: string;
         merge_with_item_id: number | null;
+        destination_storage_location_id: number | null;
         create_new_item: boolean;
     }>;
     itemForms: TransferReceiptItemFormState[];
@@ -43,6 +46,8 @@ defineProps<{
         index: number,
         option: 'merge_suggested' | 'merge_manual' | 'create_new'
     ) => void;
+    // "Receive into" choices for a completion option + merge target
+    storageChoicesFor: (option: string, mergeWithItemId: number | null) => StorageLocationChoice[];
 }>();
 
 const emit = defineEmits<{ complete: [] }>();
@@ -254,6 +259,15 @@ const emit = defineEmits<{ complete: [] }>();
                             </div>
                         </div>
                     </div>
+
+                    <div class="pl-11">
+                        <ReceiveIntoSelect
+                            :id="`destination_storage_location_${index}`"
+                            v-model="itemForm.destination_storage_location_id"
+                            :choices="storageChoicesFor(itemForm.completion_option, itemForm.merge_with_item_id)"
+                            :error="(completeForm.errors as Record<string, string>)[`items.${index}.destination_storage_location_id`]"
+                        />
+                    </div>
                 </div>
             </div>
 
@@ -413,6 +427,13 @@ const emit = defineEmits<{ complete: [] }>();
                         </div>
                     </div>
                 </div>
+
+                <ReceiveIntoSelect
+                    id="destination_storage_location"
+                    v-model="completeForm.destination_storage_location_id"
+                    :choices="storageChoicesFor(completeForm.completion_option, completeForm.merge_with_item_id)"
+                    :error="(completeForm.errors as Record<string, string>).destination_storage_location_id"
+                />
             </div>
 
             <!-- Submit Button -->

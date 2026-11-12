@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Traits\HasHierarchy;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,10 +14,19 @@ class StorageLocation extends Model
 {
     use HasFactory, HasHierarchy;
 
+    public const TYPE_BIN = 'bin';
+
+    /**
+     * A robot location holds stock that is mounted/deployed: it counts toward the item's
+     * quantity on hand but not its available quantity. Children of a robot are robots too.
+     */
+    public const TYPE_ROBOT = 'robot';
+
     protected $fillable = [
         'location_id',
         'parent_id',
         'name',
+        'type',
         'path',
         'depth',
         'sort_order',
@@ -65,7 +75,24 @@ class StorageLocation extends Model
     public function items(): BelongsToMany
     {
         return $this->belongsToMany(Item::class, 'item_storage_location')
+            ->withPivot(['quantity', 'restock_threshold', 'low_stock_notified_at'])
             ->withTimestamps();
+    }
+
+    /**
+     * Scope to get storage locations marked as robots.
+     */
+    public function scopeRobots(Builder $query): Builder
+    {
+        return $query->where('type', self::TYPE_ROBOT);
+    }
+
+    /**
+     * Whether stock here is deployed on a robot (on hand, but not available).
+     */
+    public function isRobot(): bool
+    {
+        return $this->type === self::TYPE_ROBOT;
     }
 
     /**
@@ -149,6 +176,11 @@ class StorageLocation extends Model
             if ($storageLocation->parent_id) {
                 $parent = StorageLocation::find($storageLocation->parent_id);
                 $storageLocation->depth = $parent ? $parent->depth + 1 : 0;
+
+                // Anything nested under a robot (e.g. "Robot A > Drivetrain") is part of that robot.
+                if ($parent && $parent->isRobot()) {
+                    $storageLocation->type = self::TYPE_ROBOT;
+                }
             } else {
                 $storageLocation->depth = 0;
             }
@@ -159,6 +191,17 @@ class StorageLocation extends Model
             if ($storageLocation->path !== $storageLocation->buildPath()) {
                 $storageLocation->path = $storageLocation->buildPath();
                 $storageLocation->saveQuietly();
+            }
+
+            // Turning a location into a robot makes everything nested under it part of that robot.
+            if ($storageLocation->wasChanged('type') && $storageLocation->isRobot()) {
+                $storageLocation->unsetRelation('children');
+                $descendantIds = array_diff($storageLocation->getDescendantIds(), [$storageLocation->id]);
+                if (! empty($descendantIds)) {
+                    StorageLocation::whereIn('id', $descendantIds)->update(['type' => self::TYPE_ROBOT]);
+                }
+                // getDescendantIds() loads `children`; don't leave a cached copy behind.
+                $storageLocation->unsetRelation('children');
             }
         });
     }

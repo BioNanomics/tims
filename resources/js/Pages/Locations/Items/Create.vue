@@ -100,6 +100,9 @@ const form = useForm({
     notes: '',
     storage_location: '',
     storage_location_ids: [] as number[],
+    quantity_split_by_location: false,
+    storage_location_quantities: {} as Record<number, number>,
+    storage_location_thresholds: {} as Record<number, number | null>,
     category_ids: [] as number[],
     vendors: [] as VendorAssociation[],
     custom_field_values: {} as Record<string, any>,
@@ -220,6 +223,9 @@ const applyPrefillFromItem = (item: CloneSearchItem) => {
     form.storage_location_ids = isLocalSource
         ? (item.storage_location_ids ?? []).filter((id) => validStorageLocationIds.has(id))
         : [];
+    form.storage_location_quantities = {};
+    form.storage_location_thresholds = {};
+    form.quantity_split_by_location = false;
     form.custom_field_values = { ...(item.custom_field_values ?? {}) };
 
     const allAssociations: VendorAssociation[] = (item.vendor_associations ?? [])

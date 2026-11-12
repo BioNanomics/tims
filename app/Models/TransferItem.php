@@ -26,6 +26,8 @@ class TransferItem extends Model
         // Per-item receipt configuration
         'completion_option',
         'merge_with_item_id',
+        'destination_storage_location_id',
+        'source_storage_location_id',
         'new_item_name',
         'new_item_sku',
         'new_item_price',
@@ -76,6 +78,24 @@ class TransferItem extends Model
     }
 
     /**
+     * Where the receiving team wants this line's stock to go (see
+     * TransferService::placeReceivedStock()).
+     */
+    public function destinationStorageLocation(): BelongsTo
+    {
+        return $this->belongsTo(StorageLocation::class, 'destination_storage_location_id');
+    }
+
+    /**
+     * Where the sending team takes this line's stock from (see
+     * TransferService::takeOutgoingStock()).
+     */
+    public function sourceStorageLocation(): BelongsTo
+    {
+        return $this->belongsTo(StorageLocation::class, 'source_storage_location_id');
+    }
+
+    /**
      * Check if item was merged.
      */
     public function isMerged(): bool
@@ -88,7 +108,7 @@ class TransferItem extends Model
      */
     public function hasReceiptConfiguration(): bool
     {
-        return !is_null($this->completion_option);
+        return ! is_null($this->completion_option);
     }
 
     /**
@@ -128,9 +148,10 @@ class TransferItem extends Model
      */
     public function isOverdue(): bool
     {
-        if (!$this->isLoan() || !$this->expected_return_at) {
+        if (! $this->isLoan() || ! $this->expected_return_at) {
             return false;
         }
+
         return $this->actual_return_at === null && now()->isAfter($this->expected_return_at);
     }
 
@@ -148,5 +169,18 @@ class TransferItem extends Model
     public function checkout(): \Illuminate\Database\Eloquent\Relations\HasOne
     {
         return $this->hasOne(ItemCheckout::class, 'transfer_item_id');
+    }
+
+    /**
+     * A "receive into" location only applies when merging into an existing item; a new
+     * item arrives without a storage location.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (self $model) {
+            if ($model->completion_option === 'create_new') {
+                $model->destination_storage_location_id = null;
+            }
+        });
     }
 }
