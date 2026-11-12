@@ -1,15 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-// `usePage()` needs a live Inertia app context; mock it with a mutable object
-// so individual tests can flip between "guest" and "logged in" by writing to
-// `pageState.props.auth.user`.
-const { pageState } = vi.hoisted(() => ({
-    pageState: { props: { auth: { user: null as null | { id: number } } } },
-}));
-
-vi.mock('@inertiajs/vue3', () => ({
-    usePage: () => pageState,
-}));
+// Shared `auth` page props as syncThemeFromServer() receives them.
+const LOGGED_IN = { user: { id: 1 }, theme: null } as never;
 
 type MediaQueryMock = {
     matches: boolean;
@@ -51,7 +43,6 @@ describe('useTheme', () => {
         document.documentElement.className = '';
         document.documentElement.removeAttribute('data-theme-pref');
         localStorage.clear();
-        pageState.props.auth.user = null;
         (globalThis as unknown as { route: ReturnType<typeof vi.fn> }).route = vi
             .fn()
             .mockReturnValue('/profile/theme');
@@ -171,9 +162,9 @@ describe('useTheme', () => {
 
         it('persists the preference to the server for a logged-in user', async () => {
             mockMatchMedia(false);
-            pageState.props.auth.user = { id: 1 };
-            const { useTheme } = await freshTheme();
+            const { useTheme, syncThemeFromServer } = await freshTheme();
             const { setTheme } = useTheme();
+            syncThemeFromServer(LOGGED_IN);
 
             await setTheme('dark');
 
@@ -182,27 +173,71 @@ describe('useTheme', () => {
 
         it('does not call the server for a guest', async () => {
             mockMatchMedia(false);
-            pageState.props.auth.user = null;
-            const { useTheme } = await freshTheme();
+            const { useTheme, syncThemeFromServer } = await freshTheme();
             const { setTheme } = useTheme();
+            syncThemeFromServer({ user: null, theme: null } as never);
 
             await setTheme('dark');
 
             expect(window.axios.patch).not.toHaveBeenCalled();
         });
 
-        it('does not throw if the server save fails', async () => {
+        it('reverts and reports an error if the server save fails', async () => {
             mockMatchMedia(false);
-            pageState.props.auth.user = { id: 1 };
+            vi.spyOn(console, 'error').mockImplementation(() => {});
             window.axios = {
                 patch: vi.fn().mockRejectedValue(new Error('network error')),
             } as unknown as typeof window.axios;
-            const { useTheme } = await freshTheme();
-            const { setTheme, preference } = useTheme();
+            const { useTheme, syncThemeFromServer, SAVE_ERROR_MESSAGE } = await freshTheme();
+            const { setTheme, preference, saveError } = useTheme();
+            syncThemeFromServer(LOGGED_IN);
 
             await expect(setTheme('dark')).resolves.toBeUndefined();
-            // The local theme still applied even though the save failed.
+
+            // Back to the previous theme everywhere, so a reload (where the
+            // server copy wins) doesn't silently flip it later.
+            expect(preference.value).toBe('system');
+            expect(localStorage.getItem('theme')).toBe('system');
+            expect(document.documentElement.classList.contains('dark')).toBe(false);
+            expect(saveError.value).toBe(SAVE_ERROR_MESSAGE);
+        });
+
+        it('clears the error on the next successful change', async () => {
+            mockMatchMedia(false);
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            const patch = vi.fn().mockRejectedValueOnce(new Error('419')).mockResolvedValue({ status: 204 });
+            window.axios = { patch } as unknown as typeof window.axios;
+            const { useTheme, syncThemeFromServer } = await freshTheme();
+            const { setTheme, preference, saveError } = useTheme();
+            syncThemeFromServer(LOGGED_IN);
+
+            await setTheme('dark');
+            await setTheme('dark');
+
             expect(preference.value).toBe('dark');
+            expect(saveError.value).toBeNull();
+        });
+
+        it('does not revert a newer choice when an older save fails late', async () => {
+            mockMatchMedia(false);
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            let rejectFirst: (e: Error) => void = () => {};
+            const patch = vi
+                .fn()
+                .mockReturnValueOnce(new Promise((_, reject) => (rejectFirst = reject)))
+                .mockResolvedValue({ status: 204 });
+            window.axios = { patch } as unknown as typeof window.axios;
+            const { useTheme, syncThemeFromServer } = await freshTheme();
+            const { setTheme, preference, saveError } = useTheme();
+            syncThemeFromServer(LOGGED_IN);
+
+            const first = setTheme('dark');
+            await setTheme('light');
+            rejectFirst(new Error('network error'));
+            await first;
+
+            expect(preference.value).toBe('light');
+            expect(saveError.value).toBeNull();
         });
     });
 
@@ -225,38 +260,78 @@ describe('useTheme', () => {
         });
     });
 
-    describe('syncThemeFromServerOnFirstVisit', () => {
-        it('adopts the server theme when this browser has no stored preference', async () => {
+    describe('syncThemeFromServer', () => {
+        it('adopts the account theme when this browser has no stored preference', async () => {
             mockMatchMedia(false);
-            const { useTheme, syncThemeFromServerOnFirstVisit } = await freshTheme();
+            const { useTheme, syncThemeFromServer } = await freshTheme();
             const { preference } = useTheme();
             expect(preference.value).toBe('system');
 
-            syncThemeFromServerOnFirstVisit('dark');
+            syncThemeFromServer({ user: { id: 1 }, theme: 'dark' } as never);
 
             expect(preference.value).toBe('dark');
             expect(localStorage.getItem('theme')).toBe('dark');
             expect(document.documentElement.classList.contains('dark')).toBe(true);
         });
 
-        it('does nothing once a preference is already stored locally', async () => {
+        it('adopts the account theme over a local guest choice on login (same as a full reload)', async () => {
             mockMatchMedia(false);
-            localStorage.setItem('theme', 'light');
-            const { useTheme, syncThemeFromServerOnFirstVisit } = await freshTheme();
-            const { preference } = useTheme();
-            expect(preference.value).toBe('light');
+            const { useTheme, syncThemeFromServer } = await freshTheme();
+            const { preference, setTheme } = useTheme();
+            syncThemeFromServer({ user: null, theme: null } as never);
+            await setTheme('light'); // guest picks Light on /login
 
-            syncThemeFromServerOnFirstVisit('dark');
+            syncThemeFromServer({ user: { id: 1 }, theme: 'dark' } as never);
+
+            expect(preference.value).toBe('dark');
+            expect(localStorage.getItem('theme')).toBe('dark');
+        });
+
+        it("adopts the next user's theme when users switch on a shared machine", async () => {
+            mockMatchMedia(false);
+            document.documentElement.setAttribute('data-theme-pref', 'dark');
+            const { useTheme, syncThemeFromServer } = await freshTheme();
+            const { preference } = useTheme();
+            syncThemeFromServer({ user: { id: 1 }, theme: 'dark' } as never);
+
+            syncThemeFromServer({ user: null, theme: null } as never); // logout
+            expect(preference.value).toBe('dark');
+            syncThemeFromServer({ user: { id: 2 }, theme: 'light' } as never); // second user
 
             expect(preference.value).toBe('light');
         });
 
-        it('does nothing when there is no server theme (guest)', async () => {
+        it('ignores an unchanged (stale) server value after a local change', async () => {
             mockMatchMedia(false);
-            const { useTheme, syncThemeFromServerOnFirstVisit } = await freshTheme();
+            document.documentElement.setAttribute('data-theme-pref', 'light');
+            const { useTheme, syncThemeFromServer } = await freshTheme();
+            const { preference, setTheme } = useTheme();
+            syncThemeFromServer({ user: { id: 1 }, theme: 'light' } as never);
+
+            await setTheme('dark');
+            // e.g. a partial reload that merged in the old shared auth prop
+            syncThemeFromServer({ user: { id: 1 }, theme: 'light' } as never);
+
+            expect(preference.value).toBe('dark');
+        });
+
+        it('keeps the local preference when the account has no saved theme', async () => {
+            mockMatchMedia(false);
+            localStorage.setItem('theme', 'light');
+            const { useTheme, syncThemeFromServer } = await freshTheme();
             const { preference } = useTheme();
 
-            syncThemeFromServerOnFirstVisit(null);
+            syncThemeFromServer({ user: { id: 1 }, theme: null } as never);
+
+            expect(preference.value).toBe('light');
+        });
+
+        it('does nothing for a guest', async () => {
+            mockMatchMedia(false);
+            const { useTheme, syncThemeFromServer } = await freshTheme();
+            const { preference } = useTheme();
+
+            syncThemeFromServer({ user: null, theme: null } as never);
 
             expect(preference.value).toBe('system');
             expect(localStorage.getItem('theme')).toBeNull();

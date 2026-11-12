@@ -5,7 +5,7 @@ import { createInertiaApp, router } from '@inertiajs/vue3';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createApp, DefineComponent, h } from 'vue';
 import { ZiggyVue } from '../../vendor/tightenco/ziggy';
-import { syncThemeFromServerOnFirstVisit, useTheme } from '@/composables/useTheme';
+import { syncThemeFromServer } from '@/composables/useTheme';
 import type { PageProps } from '@/types';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
@@ -19,8 +19,9 @@ createInertiaApp({
         ),
     setup({ el, App, props, plugin }) {
         // Bring reactive theme state in line with the class the inline
-        // bootstrap script in app.blade.php already applied pre-mount.
-        useTheme();
+        // bootstrap script in app.blade.php already applied pre-mount, and
+        // record whether a user is logged in.
+        syncThemeFromServer((props.initialPage.props as unknown as PageProps).auth);
 
         createApp({ render: () => h(App, props) })
             .use(plugin)
@@ -32,11 +33,10 @@ createInertiaApp({
     },
 });
 
-// If this browser has never stored a theme (a new device, or a first visit
-// right after logging in via an Inertia SPA navigation — which doesn't
-// re-run the blade bootstrap script), adopt the account's saved theme as
-// soon as it shows up in shared page props.
+// Inertia SPA navigations don't re-run the blade bootstrap script, so keep
+// the theme in line with the account's saved setting (e.g. right after
+// logging in, or when another user logs in on a shared machine).
 router.on('navigate', (event) => {
     const props = event.detail.page.props as unknown as PageProps;
-    syncThemeFromServerOnFirstVisit(props.auth?.theme ?? null);
+    syncThemeFromServer(props.auth);
 });

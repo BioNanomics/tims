@@ -23,7 +23,7 @@ const visible = ref({
 type FlashType = keyof typeof visible.value;
 
 // Auto-hide delays. Hovering or focusing a message pauses them (WCAG 2.2.1),
-// so the timer restarts in full once the pointer/focus leaves.
+// so the timer restarts in full once both the pointer and focus have left.
 const DURATIONS: Record<FlashType, number> = { success: 5000, error: 8000, warning: 6000, info: 5000 };
 const timers: Partial<Record<FlashType, ReturnType<typeof setTimeout>>> = {};
 
@@ -32,12 +32,42 @@ const scheduleHide = (type: FlashType) => {
     timers[type] = setTimeout(() => (visible.value[type] = false), DURATIONS[type]);
 };
 
+const container = ref<HTMLElement | null>(null);
+// Tracked separately: leaving with the pointer while keyboard focus is still
+// on a Dismiss button (or tabbing out while still hovering) must not resume.
+let hovered = false;
+let focused = false;
+const isPaused = () => hovered || focused;
+
 const pauseAutoHide = () => Object.values(timers).forEach(clearTimeout);
 
 const resumeAutoHide = () => {
+    if (isPaused()) return;
     (Object.keys(visible.value) as FlashType[]).forEach((type) => {
         if (visible.value[type]) scheduleHide(type);
     });
+};
+
+const onMouseEnter = () => {
+    hovered = true;
+    pauseAutoHide();
+};
+
+const onMouseLeave = () => {
+    hovered = false;
+    resumeAutoHide();
+};
+
+const onFocusIn = () => {
+    focused = true;
+    pauseAutoHide();
+};
+
+const onFocusOut = (event: FocusEvent) => {
+    // Moving focus between two buttons inside the container isn't leaving.
+    if (container.value?.contains(event.relatedTarget as Node | null)) return;
+    focused = false;
+    resumeAutoHide();
 };
 
 // Auto-show and auto-hide flash messages
@@ -47,7 +77,8 @@ watch(
         (Object.keys(DURATIONS) as FlashType[]).forEach((type) => {
             if (newFlash[type]) {
                 visible.value[type] = true;
-                scheduleHide(type);
+                // While paused, the timer starts once hover/focus leaves.
+                if (!isPaused()) scheduleHide(type);
             }
         });
     },
@@ -57,17 +88,27 @@ watch(
 const dismiss = (type: FlashType) => {
     visible.value[type] = false;
 };
+
+// Removing the focused Dismiss button doesn't reliably fire focusout, so
+// re-check whether focus is still inside once a message has fully left.
+const onMessageRemoved = () => {
+    if (focused && !container.value?.contains(document.activeElement)) {
+        focused = false;
+        resumeAutoHide();
+    }
+};
 </script>
 
 <template>
     <div
+        ref="container"
         class="fixed top-4 right-4 z-50 space-y-2 max-w-md"
         role="status"
         aria-live="polite"
-        @mouseenter="pauseAutoHide"
-        @mouseleave="resumeAutoHide"
-        @focusin="pauseAutoHide"
-        @focusout="resumeAutoHide"
+        @mouseenter="onMouseEnter"
+        @mouseleave="onMouseLeave"
+        @focusin="onFocusIn"
+        @focusout="onFocusOut"
     >
         <!-- Success Message -->
         <Transition
@@ -77,6 +118,7 @@ const dismiss = (type: FlashType) => {
             leave-active-class="transition ease-in duration-200"
             leave-from-class="opacity-100 translate-x-0"
             leave-to-class="opacity-0 translate-x-4"
+            @after-leave="onMessageRemoved"
         >
             <div
                 v-if="visible.success && flash.success"
@@ -111,6 +153,7 @@ const dismiss = (type: FlashType) => {
             leave-active-class="transition ease-in duration-200"
             leave-from-class="opacity-100 translate-x-0"
             leave-to-class="opacity-0 translate-x-4"
+            @after-leave="onMessageRemoved"
         >
             <div
                 v-if="visible.error && flash.error"

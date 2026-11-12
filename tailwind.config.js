@@ -53,6 +53,15 @@ export default {
                     'color-scheme': 'dark',
                     ...toDeclarations(buildDarkVars()),
                 },
+                // Escape hatch for content that must stay light-on-white
+                // regardless of theme (e.g. a QR code, which needs strong
+                // contrast to stay scannable): pins every palette and
+                // semantic variable back to its light value for the subtree.
+                // Listed after `.dark` so it wins on the same element too.
+                '.theme-static-light': {
+                    'color-scheme': 'light',
+                    ...toDeclarations(buildRootVars()),
+                },
             });
         }),
     ],

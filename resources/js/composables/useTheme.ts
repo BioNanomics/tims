@@ -1,13 +1,16 @@
 import { ref, computed } from 'vue';
-import { usePage } from '@inertiajs/vue3';
 import type { PageProps, Theme } from '@/types';
 
 const STORAGE_KEY = 'theme';
+
+export const SAVE_ERROR_MESSAGE = "Couldn't save your theme preference. Please try again.";
 
 // Module-level (singleton) state: the theme applies to the whole document,
 // so every component that renders a toggle should read/write the same ref
 // rather than each holding its own copy.
 const preference = ref<Theme>('system');
+// Set when saving the preference to the account fails; the toggle shows it.
+const saveError = ref<string | null>(null);
 const media = typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 // Tracked reactively (unlike `media.matches` itself) so the `resolved`
 // computed below actually re-evaluates when the OS theme changes — a plain
@@ -17,10 +20,26 @@ const systemPrefersDark = ref(media?.matches ?? false);
 let initialized = false;
 let mediaListenerAttached = false;
 
+// Whether a user is logged in (so choices are saved to their account).
+// Kept up to date from shared page props by syncThemeFromServer(), instead
+// of calling usePage() on every setTheme().
+let authenticated = false;
+// The account theme most recently seen from the server (page props or the
+// blade-rendered data-theme-pref). Only a *change* in this value is adopted
+// — see syncThemeFromServer().
+let lastServerTheme: Theme | null = null;
+// Bumped on every setTheme() so a slow, failed save can't revert a newer
+// choice made while it was in flight.
+let saveSeq = 0;
+
+function isTheme(value: unknown): value is Theme {
+    return value === 'light' || value === 'dark' || value === 'system';
+}
+
 function readLocalStorage(): Theme | null {
     try {
         const value = localStorage.getItem(STORAGE_KEY);
-        return value === 'light' || value === 'dark' || value === 'system' ? value : null;
+        return isTheme(value) ? value : null;
     } catch {
         return null;
     }
@@ -41,6 +60,12 @@ const resolved = computed<'light' | 'dark'>(() =>
 
 function applyToDocument() {
     document.documentElement.classList.toggle('dark', resolved.value === 'dark');
+}
+
+function applyPreference(theme: Theme) {
+    preference.value = theme;
+    writeLocalStorage(theme);
+    applyToDocument();
 }
 
 function attachMediaListener() {
@@ -64,25 +89,32 @@ function initTheme() {
     if (initialized) return;
     initialized = true;
 
-    const serverPref = document.documentElement.getAttribute('data-theme-pref') as Theme | '' | null;
-    preference.value = (serverPref || readLocalStorage() || 'system') as Theme;
+    const serverPref = document.documentElement.getAttribute('data-theme-pref');
+    lastServerTheme = isTheme(serverPref) ? serverPref : null;
+    preference.value = lastServerTheme || readLocalStorage() || 'system';
 
     applyToDocument();
     attachMediaListener();
 }
 
 async function setTheme(theme: Theme) {
-    preference.value = theme;
-    writeLocalStorage(theme);
-    applyToDocument();
+    const previous = preference.value;
+    const seq = ++saveSeq;
+    saveError.value = null;
+    applyPreference(theme);
 
-    const page = usePage<PageProps>();
-    if (page.props.auth?.user) {
-        try {
-            await window.axios.patch(route('profile.theme.update'), { theme });
-        } catch (e) {
-            console.error('Failed to save theme preference:', e);
-        }
+    if (!authenticated) return;
+
+    try {
+        await window.axios.patch(route('profile.theme.update'), { theme });
+    } catch (e) {
+        console.error('Failed to save theme preference:', e);
+        // A newer choice has been made since; let that one's save decide.
+        if (seq !== saveSeq) return;
+        // The server copy wins on the next full page load, so keeping the
+        // unsaved theme would silently flip back later. Revert now and say so.
+        applyPreference(previous);
+        saveError.value = SAVE_ERROR_MESSAGE;
     }
 }
 
@@ -92,21 +124,34 @@ export function useTheme() {
     return {
         preference,
         resolved,
+        saveError,
         setTheme,
     };
 }
 
 /**
- * Adopt the account's saved theme, but only if this browser has never
- * stored a preference of its own. Covers logging in on a new device via an
- * Inertia SPA navigation, which (unlike a full page load) doesn't re-run
- * app.blade.php's bootstrap script. Safe to call on every navigation: once
- * localStorage is populated (by this or any explicit choice), it's a no-op.
+ * Keep the theme in line with the account's saved setting across Inertia
+ * SPA navigations, which (unlike a full page load) don't re-run
+ * app.blade.php's bootstrap script. Call it with the shared `auth` prop on
+ * the initial page and on every navigation.
+ *
+ * Same rule as a full page load: the account's saved theme wins over this
+ * browser's localStorage. It is adopted whenever it *changes* from the last
+ * value seen, e.g. logging in (guest -> account), switching users on a
+ * shared machine, or a change made on another device. An unchanged value
+ * is ignored, so stale props merged in by a partial reload can't undo a
+ * choice the user just made (and saved) on this page.
  */
-export function syncThemeFromServerOnFirstVisit(serverTheme: Theme | null) {
-    if (!serverTheme || readLocalStorage() !== null) return;
+export function syncThemeFromServer(auth: Partial<PageProps['auth']> | null | undefined) {
+    initTheme();
 
-    preference.value = serverTheme;
-    writeLocalStorage(serverTheme);
-    applyToDocument();
+    authenticated = !!auth?.user;
+
+    const serverTheme = isTheme(auth?.theme) ? auth.theme : null;
+    if (serverTheme === lastServerTheme) return;
+    lastServerTheme = serverTheme;
+
+    if (serverTheme && serverTheme !== preference.value) {
+        applyPreference(serverTheme);
+    }
 }

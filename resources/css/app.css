@@ -4,76 +4,34 @@
 
 @layer base {
     /*
-     * @tailwindcss/forms hardcodes `background-color: #fff` and
+     * @tailwindcss/forms hardcodes `background-color: #fff` and (on :focus)
      * `--tw-ring-offset-color: #fff` on text-like inputs, selects, textareas,
      * checkboxes and radios (see node_modules/@tailwindcss/forms/src/index.js).
      * Point them at the `surface` token so form controls aren't stuck white
-     * in dark mode.
+     * in dark mode. One rule covers both: the ring-offset variable is only
+     * read by the focus ring, so it doesn't need a :focus selector, and this
+     * rule's specificity ties the plugin's `:focus` rule and comes after it.
      */
-    .dark input:where([type='text']),
-    .dark input:where([type='email']),
-    .dark input:where([type='url']),
-    .dark input:where([type='password']),
-    .dark input:where([type='number']),
-    .dark input:where([type='date']),
-    .dark input:where([type='datetime-local']),
-    .dark input:where([type='month']),
-    .dark input:where([type='search']),
-    .dark input:where([type='tel']),
-    .dark input:where([type='time']),
-    .dark input:where([type='week']),
-    .dark input:where(:not([type])),
-    .dark select:where([multiple]),
-    .dark textarea,
+    .dark input:where([type='text'], [type='email'], [type='url'], [type='password'], [type='number'], [type='date'], [type='datetime-local'], [type='month'], [type='search'], [type='tel'], [type='time'], [type='week'], :not([type]), [type='checkbox'], [type='radio']),
     .dark select,
-    .dark input:where([type='checkbox']),
-    .dark input:where([type='radio']) {
+    .dark textarea {
         background-color: rgb(var(--c-surface));
-    }
-
-    .dark input:where([type='text']):focus,
-    .dark input:where([type='email']):focus,
-    .dark input:where([type='url']):focus,
-    .dark input:where([type='password']):focus,
-    .dark input:where([type='number']):focus,
-    .dark input:where([type='date']):focus,
-    .dark input:where([type='datetime-local']):focus,
-    .dark input:where([type='month']):focus,
-    .dark input:where([type='search']):focus,
-    .dark input:where([type='tel']):focus,
-    .dark input:where([type='time']):focus,
-    .dark input:where([type='week']):focus,
-    .dark input:where(:not([type])):focus,
-    .dark select:where([multiple]):focus,
-    .dark textarea:focus,
-    .dark select:focus,
-    .dark input:where([type='checkbox']):focus,
-    .dark input:where([type='radio']):focus {
         --tw-ring-offset-color: rgb(var(--c-surface));
     }
-}
 
-@layer utilities {
     /*
-     * Escape hatch for content that must stay light-on-white regardless of
-     * theme (e.g. a QR code, which needs strong contrast to stay scannable).
-     * Pins the palette CSS variables back to their light values for the
-     * subtree, so Tailwind classes inside it render as if in light mode.
+     * The rule above ties the plugin's `:checked` fill (`background-color:
+     * currentColor`) on specificity and comes later, which would leave a
+     * checked checkbox/radio with a surface background instead of its fill.
      */
-    .theme-static-light {
-        color-scheme: light;
-        --c-gray-50: 249 250 251;
-        --c-gray-100: 243 244 246;
-        --c-gray-200: 229 231 235;
-        --c-gray-300: 209 213 219;
-        --c-gray-400: 156 163 175;
-        --c-gray-500: 99 107 120;
-        --c-gray-600: 75 85 99;
-        --c-gray-700: 55 65 81;
-        --c-gray-800: 31 41 55;
-        --c-gray-900: 17 24 39;
-        --c-gray-950: 3 7 18;
-        --c-surface: 255 255 255;
-        --c-canvas: 243 244 246;
+    .dark input:where([type='checkbox'], [type='radio']):checked,
+    .dark input:where([type='checkbox']):indeterminate {
+        background-color: currentColor;
     }
 }
+
+/*
+ * `.theme-static-light` (pins a subtree to light-mode palette values, e.g.
+ * for QR codes) is generated from palette.js by the plugin in
+ * tailwind.config.js, so it can't drift from the real light values.
+ */
