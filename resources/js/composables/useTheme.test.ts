@@ -358,6 +358,31 @@ describe('useTheme', () => {
             expect(preference.value).toBe('light');
         });
 
+        it('keeps a queued choice when a navigation brings an intermediate saved value', async () => {
+            mockMatchMedia(false);
+            document.documentElement.setAttribute('data-theme-pref', 'light');
+            let resolveFirst: (v: unknown) => void = () => {};
+            const patch = vi
+                .fn()
+                .mockReturnValueOnce(new Promise((resolve) => (resolveFirst = resolve)))
+                .mockResolvedValue({ status: 204 });
+            window.axios = { patch } as unknown as typeof window.axios;
+            const { useTheme, syncThemeFromServer } = await freshTheme();
+            const { preference, setTheme } = useTheme();
+            syncThemeFromServer({ user: { id: 1 }, theme: 'light' } as never);
+
+            const done = setTheme('dark'); // PATCH 1 in flight
+            setTheme('system'); // queued
+            // A nav link's response carries the first save's value.
+            syncThemeFromServer({ user: { id: 1 }, theme: 'dark' } as never);
+            expect(preference.value).toBe('system');
+
+            resolveFirst({ status: 204 });
+            await done;
+            expect(preference.value).toBe('system');
+            expect(patch).toHaveBeenLastCalledWith('/profile/theme', { theme: 'system' });
+        });
+
         it('ignores an unchanged (stale) server value after a local change', async () => {
             mockMatchMedia(false);
             document.documentElement.setAttribute('data-theme-pref', 'light');

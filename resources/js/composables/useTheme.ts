@@ -183,6 +183,11 @@ export function syncThemeFromServer(auth: Partial<PageProps['auth']> | null | un
     if (serverTheme === lastServerTheme) return;
     lastServerTheme = serverTheme;
 
+    // While this tab's own saves are still going out, the server value is
+    // an intermediate one of ours (e.g. the first of two quick choices) and
+    // the queued save is about to replace it, so keep the current choice.
+    if (flushing) return;
+
     if (serverTheme && serverTheme !== preference.value) {
         applyPreference(serverTheme);
     }

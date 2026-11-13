@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ApplicationLogo from '@/Components/ApplicationLogo.vue';
+import FlashMessages from '@/Components/FlashMessages.vue';
 import ThemeToggle from '@/Components/ThemeToggle.vue';
 import { Link } from '@inertiajs/vue3';
 </script>
@@ -11,6 +12,11 @@ import { Link } from '@inertiajs/vue3';
         <div class="absolute right-4 top-4">
             <ThemeToggle compact />
         </div>
+
+        <!-- Some guest-layout pages are used while logged in (e.g. Confirm
+             Password, Join by token), where a theme change saves to the
+             account; report a failed save there too. -->
+        <FlashMessages :server-flash="false" />
 
         <div>
             <Link href="/" class="flex items-center gap-2">
