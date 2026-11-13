@@ -2072,4 +2072,61 @@ class ItemSplitStorageLocationTest extends TestCase
 
         $this->assertDatabaseHas('items', ['id' => $item->id, 'name' => 'Gyro', 'quantity_on_hand' => 3]);
     }
+    public function test_renaming_or_moving_a_location_as_it_becomes_a_robot_still_converts_it(): void
+    {
+        [$admin, $location, , , $robot] = $this->makeLocationWithStorage();
+
+        // Renamed and made a robot in one save: the path changes too.
+        $shelf = $location->storageLocations()->create(['name' => 'Shelf 3']);
+        $bracket = $location->storageLocations()->create(['name' => 'Bracket', 'parent_id' => $shelf->id]);
+        $motor = $location->items()->create(['name' => 'Motor', 'quantity_on_hand' => 5, 'consumable' => false]);
+        $motor->storageLocations()->attach($shelf->id);
+
+        $this->actingAs($admin)->patch(route('locations.storage-locations.update', [$location, $shelf]), [
+            'name' => 'Robot A',
+            'type' => 'robot',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertEquals('robot', $bracket->fresh()->type);
+        $this->assertEquals(0, $motor->fresh()->available_quantity);
+
+        // Moved under a robot: the saving hook makes it a robot and its path changes.
+        $bin = $location->storageLocations()->create(['name' => 'Bin 7']);
+        $gear = $location->items()->create(['name' => 'Gear', 'quantity_on_hand' => 4, 'consumable' => false]);
+        $gear->storageLocations()->attach($bin->id);
+
+        $this->actingAs($admin)->patch(route('locations.storage-locations.update', [$location, $bin]), [
+            'name' => 'Bin 7',
+            'parent_id' => $robot->id,
+        ])->assertSessionHasNoErrors();
+
+        $this->assertEquals('robot', $bin->fresh()->type);
+        $this->assertEquals(0, $gear->fresh()->available_quantity);
+    }
+
+    public function test_item_form_cannot_put_checked_out_units_on_a_robot(): void
+    {
+        [$admin, $location, $pit, , $robot] = $this->makeLocationWithStorage();
+        $item = $location->items()->create(['name' => 'Motor', 'quantity_on_hand' => 5, 'consumable' => false]);
+        $item->storageLocations()->attach($pit->id);
+        $item->checkouts()->create(['user_id' => $admin->id, 'quantity' => 2, 'checked_out_at' => now()]);
+
+        $update = fn (array $ids, array $quantities) => $this->actingAs($admin)->patch(route('locations.items.update', [$location, $item]), [
+            'name' => 'Motor',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+            'storage_location_ids' => $ids,
+            'quantity_split_by_location' => true,
+            'storage_location_quantities' => $quantities,
+        ]);
+
+        // Swapping the Pit for the robot would mount all 5, including the 2 checked out.
+        $update([$robot->id], [$robot->id => 5])->assertSessionHasErrors('storage_location_quantities');
+        $update([$pit->id, $robot->id], [$pit->id => 1, $robot->id => 4])->assertSessionHasErrors('storage_location_quantities');
+        $this->assertFalse($item->fresh()->quantity_split_by_location);
+
+        // Leaving the checked-out units on the Pit is fine.
+        $update([$pit->id, $robot->id], [$pit->id => 2, $robot->id => 3])->assertSessionHasNoErrors();
+        $this->assertEquals(0, $item->fresh()->available_quantity);
+    }
 }

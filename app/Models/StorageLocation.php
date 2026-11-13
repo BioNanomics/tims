@@ -193,6 +193,9 @@ class StorageLocation extends Model
         });
 
         static::saved(function (StorageLocation $storageLocation) {
+            // Read before the path save below: saveQuietly() resets wasChanged() to just the path.
+            $becameRobot = $storageLocation->wasChanged('type') && $storageLocation->isRobot();
+
             // Update path after save (needs ID to be set)
             if ($storageLocation->path !== $storageLocation->buildPath()) {
                 $storageLocation->path = $storageLocation->buildPath();
@@ -200,7 +203,7 @@ class StorageLocation extends Model
             }
 
             // Turning a location into a robot makes everything nested under it part of that robot.
-            if ($storageLocation->wasChanged('type') && $storageLocation->isRobot()) {
+            if ($becameRobot) {
                 $storageLocation->unsetRelation('children');
                 $descendantIds = array_diff($storageLocation->getDescendantIds(), [$storageLocation->id]);
                 if (! empty($descendantIds)) {

@@ -786,6 +786,7 @@ class ItemController extends Controller
         // since stock on a robot must be tracked separately: it's on hand but not available.
         $splitByLocation = count($storageLocationIds) >= 2 || $robotLocationIds->isNotEmpty();
         $this->validateStorageLocationQuantities($splitByLocation, $storageLocationIds, $storageLocationQuantities, (int) $validated['quantity_on_hand']);
+        $this->validateRobotQuantitiesLeaveCheckoutsOut($item, $splitByLocation, $robotLocationIds->all(), $storageLocationQuantities, (int) $validated['quantity_on_hand']);
         $validated['quantity_split_by_location'] = $splitByLocation;
 
         // Load relationships BEFORE updating to capture old values for change tracking
@@ -1143,6 +1144,36 @@ class ItemController extends Controller
         if ($sum !== $quantityOnHand) {
             throw ValidationException::withMessages([
                 'storage_location_quantities' => "Per-location quantities ({$sum}) must add up to the total quantity on hand ({$quantityOnHand}).",
+            ]);
+        }
+    }
+
+    /**
+     * Stock that's checked out isn't on the shelf, so it can't be mounted on a robot: the
+     * quantities put on robots must leave at least the open checkouts on non-robot
+     * locations. Otherwise those units count as both checked out and deployed, and
+     * available goes negative. (Marking a location as a robot and checking out from a
+     * robot are refused for the same reason.)
+     *
+     * @param  array<int, int>  $robotLocationIds
+     *
+     * @throws ValidationException
+     */
+    private function validateRobotQuantitiesLeaveCheckoutsOut(Item $item, bool $splitByLocation, array $robotLocationIds, array $storageLocationQuantities, int $quantityOnHand): void
+    {
+        if (! $splitByLocation || empty($robotLocationIds)) {
+            return;
+        }
+
+        $onRobots = (int) collect($storageLocationQuantities)
+            ->filter(fn ($qty, $storageLocationId) => in_array((int) $storageLocationId, array_map('intval', $robotLocationIds), true))
+            ->sum();
+        $checkedOut = (int) $item->activeCheckouts()->affectsQuantity()->sum('quantity');
+
+        if ($checkedOut > 0 && $onRobots > $quantityOnHand - $checkedOut) {
+            $maxOnRobots = max(0, $quantityOnHand - $checkedOut);
+            throw ValidationException::withMessages([
+                'storage_location_quantities' => "{$checkedOut} of {$item->name} are checked out, so at most {$maxOnRobots} can be on robots. Keep the checked-out units on a storage location that isn't a robot, or check them in first.",
             ]);
         }
     }
