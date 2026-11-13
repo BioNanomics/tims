@@ -2129,4 +2129,59 @@ class ItemSplitStorageLocationTest extends TestCase
         $update([$pit->id, $robot->id], [$pit->id => 2, $robot->id => 3])->assertSessionHasNoErrors();
         $this->assertEquals(0, $item->fresh()->available_quantity);
     }
+    public function test_checkout_from_a_location_respects_item_wide_transfer_reservations(): void
+    {
+        [$admin, $location, , $backstock, , $item, $partner] = $this->makeOutgoingSetup(requireApproval: true);
+
+        // Pending transfer of all 8 spares with no "Take from" location.
+        $this->actingAs($admin)->post(route('locations.transfers.store', $location), [
+            'direction' => 'outgoing',
+            'other_location_id' => $partner->id,
+            'items' => [['item_id' => $item->id, 'quantity' => 8, 'transfer_type' => 'permanent']],
+        ])->assertSessionHasNoErrors();
+
+        $this->actingAs($admin)->post(route('locations.items.checkout', [$location, $item]), [
+            'quantity' => 1,
+            'storage_location_id' => $backstock->id,
+        ])->assertSessionHasErrors('overbook_warning');
+
+        $this->assertEquals(0, $item->activeCheckouts()->count());
+    }
+
+    public function test_removal_without_a_location_takes_free_stock_before_checked_out_stock(): void
+    {
+        [$admin, $location, $pit, $backstock] = $this->makeLocationWithStorage();
+        $item = $this->makeSplitItem($location, [
+            $backstock->id => ['quantity' => 10],
+            $pit->id => ['quantity' => 5],
+        ]);
+        $item->checkouts()->create(['user_id' => $admin->id, 'storage_location_id' => $backstock->id, 'quantity' => 8, 'checked_out_at' => now()]);
+
+        // Backstock holds more, but only 2 of its 10 are on the shelf; the Pit has 5 free.
+        $item->adjustQuantity(-5, 'Sourceless removal');
+
+        $this->assertDatabaseHas('item_storage_location', ['item_id' => $item->id, 'storage_location_id' => $pit->id, 'quantity' => 0]);
+        $this->assertDatabaseHas('item_storage_location', ['item_id' => $item->id, 'storage_location_id' => $backstock->id, 'quantity' => 10]);
+
+        // More than is free anywhere: free stock first (Backstock's 2), then the location with
+        // the most free (now Backstock) goes below what's on its shelf.
+        $item->fresh()->adjustQuantity(-3, 'Sourceless removal');
+        $this->assertDatabaseHas('item_storage_location', ['item_id' => $item->id, 'storage_location_id' => $backstock->id, 'quantity' => 7]);
+        $this->assertEquals(7, $item->fresh()->quantity_on_hand);
+    }
+
+    public function test_has_available_filter_ignores_tracking_only_checkouts(): void
+    {
+        [$admin, $location] = $this->makeLocationWithStorage();
+        $loaned = $location->items()->create(['name' => 'Borrowed Gyro', 'quantity_on_hand' => 4, 'consumable' => false]);
+        $loaned->checkouts()->create(['user_id' => $admin->id, 'quantity' => 4, 'checked_out_at' => now(), 'is_tracking_only' => true]);
+        $out = $location->items()->create(['name' => 'Lent Drill', 'quantity_on_hand' => 2, 'consumable' => false]);
+        $out->checkouts()->create(['user_id' => $admin->id, 'quantity' => 2, 'checked_out_at' => now()]);
+
+        $this->assertEquals(4, $loaned->fresh()->available_quantity);
+        $this->assertEquals(
+            ['Borrowed Gyro'],
+            Item::where('location_id', $location->id)->whereHasPositiveAvailableQuantity()->pluck('name')->all()
+        );
+    }
 }

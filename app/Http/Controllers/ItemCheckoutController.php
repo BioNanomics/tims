@@ -11,9 +11,9 @@ use App\Services\ItemStockMoveService;
 use App\Services\SearchSynonymService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -106,8 +106,12 @@ class ItemCheckoutController extends Controller
             }
         }
 
-        // Check if enough quantity available - warn but allow override
-        $availableQuantity = $storageLocation ? $item->availableQuantityAt($storageLocation) : $item->available_quantity;
+        // Check if enough quantity available - warn but allow override. For a location, also
+        // respect the item-wide figure: pending transfer lines with no "Take from" location
+        // are reserved only item-wide.
+        $availableQuantity = $storageLocation
+            ? min($item->availableQuantityAt($storageLocation), $item->available_quantity)
+            : $item->available_quantity;
 
         if ($availableQuantity < $validated['quantity'] && empty($validated['confirm_overbook'])) {
             $checkedOutQuantity = $storageLocation ? $item->checkedOutQuantityAt($storageLocation) : $item->checked_out_quantity;

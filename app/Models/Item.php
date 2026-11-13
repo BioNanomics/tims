@@ -551,6 +551,7 @@ class Item extends Model
                     FROM item_checkouts
                     WHERE item_checkouts.item_id = items.id
                     AND item_checkouts.returned_at IS NULL
+                    AND (item_checkouts.is_tracking_only = false OR item_checkouts.is_tracking_only IS NULL)
                 ) - (
                     SELECT COALESCE(SUM(
                         CASE
@@ -806,6 +807,11 @@ class Item extends Model
     /**
      * Split a quantity change across this item's non-robot storage locations.
      *
+     * Added stock goes into the location holding the most. Removed stock comes from what's
+     * free at each location (held minus checked out minus reserved by pending transfers),
+     * most free first, so it doesn't take units that are out while another location has
+     * them on the shelf.
+     *
      * @return array<int, int> amount per storage location id
      */
     protected function allocateToSpareLocations(int $amount): array
@@ -828,11 +834,20 @@ class Item extends Model
             return [$spareLocations->first()->id => $amount];
         }
 
+        // Free stock per location, from the pivot quantities just read (not the possibly
+        // stale storageLocations relation). Most free first; ties keep the order above.
+        $free = $spareLocations->mapWithKeys(fn (StorageLocation $location) => [
+            $location->id => (int) $location->pivot->quantity
+                - $this->checkedOutQuantityAt($location)
+                - $this->pendingTransferQuantityAt($location),
+        ]);
+        $byFree = $spareLocations->sortByDesc(fn (StorageLocation $location) => $free[$location->id])->values();
+
         $allocations = [];
         $remaining = -$amount;
 
-        foreach ($spareLocations as $location) {
-            $take = min($remaining, max(0, (int) $location->pivot->quantity));
+        foreach ($byFree as $location) {
+            $take = min($remaining, max(0, $free[$location->id]));
             if ($take > 0) {
                 $allocations[$location->id] = -$take;
                 $remaining -= $take;
@@ -842,10 +857,10 @@ class Item extends Model
             }
         }
 
-        // Not enough spare stock anywhere: let the fullest spare location go negative,
+        // Not enough free stock anywhere: let the location with the most free go negative,
         // mirroring how an unsplit item's quantity_on_hand can go negative.
         if ($remaining > 0) {
-            $firstId = $spareLocations->first()->id;
+            $firstId = $byFree->first()->id;
             $allocations[$firstId] = ($allocations[$firstId] ?? 0) - $remaining;
         }
 
