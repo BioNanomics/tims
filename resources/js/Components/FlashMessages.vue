@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { usePage } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
+import { useTheme } from '@/composables/useTheme';
 import type { PageProps } from '@/types';
 
 interface FlashProps {
@@ -12,6 +13,11 @@ interface FlashProps {
 
 const page = usePage<PageProps<{ flash: FlashProps }>>();
 const flash = computed(() => page.props.flash || {});
+
+// A failed theme save is reported here rather than next to the toggle: the
+// toggle can sit in a dropdown that closes as soon as an option is clicked.
+const { saveError: themeSaveError, clearSaveError } = useTheme();
+const errorText = computed(() => themeSaveError.value ?? flash.value.error);
 
 const visible = ref({
     success: false,
@@ -85,6 +91,21 @@ watch(
     { immediate: true }
 );
 
+watch(themeSaveError, (message) => {
+    if (!message) return;
+    visible.value.error = true;
+    if (!isPaused()) scheduleHide('error');
+});
+
+// Once the error message is hidden (dismissed or timed out), drop the theme
+// error so it doesn't come back on the next page.
+watch(
+    () => visible.value.error,
+    (shown) => {
+        if (!shown) clearSaveError();
+    },
+);
+
 const dismiss = (type: FlashType) => {
     visible.value[type] = false;
 };
@@ -156,7 +177,7 @@ const onMessageRemoved = () => {
             @after-leave="onMessageRemoved"
         >
             <div
-                v-if="visible.error && flash.error"
+                v-if="visible.error && errorText"
                 class="rounded-md bg-red-50 p-4 shadow-lg ring-1 ring-red-200"
             >
                 <div class="flex">
@@ -166,7 +187,7 @@ const onMessageRemoved = () => {
                         </svg>
                     </div>
                     <div class="ml-3 flex-1">
-                        <p class="text-sm font-medium text-red-800">{{ flash.error }}</p>
+                        <p class="text-sm font-medium text-red-800">{{ errorText }}</p>
                     </div>
                     <div class="ml-auto pl-3">
                         <button @click="dismiss('error')" class="inline-flex rounded-md bg-red-50 p-1.5 text-red-700 hover:bg-red-100">

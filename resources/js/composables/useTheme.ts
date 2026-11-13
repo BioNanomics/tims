@@ -9,7 +9,8 @@ export const SAVE_ERROR_MESSAGE = "Couldn't save your theme preference. Please t
 // so every component that renders a toggle should read/write the same ref
 // rather than each holding its own copy.
 const preference = ref<Theme>('system');
-// Set when saving the preference to the account fails; the toggle shows it.
+// Set when saving the preference to the account fails. FlashMessages shows
+// it, since it's always mounted (the toggle can sit in a menu that closes).
 const saveError = ref<string | null>(null);
 const media = typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 // Tracked reactively (unlike `media.matches` itself) so the `resolved`
@@ -28,9 +29,15 @@ let authenticated = false;
 // blade-rendered data-theme-pref). Only a *change* in this value is adopted
 // — see syncThemeFromServer().
 let lastServerTheme: Theme | null = null;
-// Bumped on every setTheme() so a slow, failed save can't revert a newer
-// choice made while it was in flight.
-let saveSeq = 0;
+// Saves run one at a time so the server can't commit them out of order
+// (e.g. arrow-keying Light -> Dark -> System quickly). While one is in
+// flight, only the most recent choice is kept and sent next.
+let queuedTheme: Theme | null = null;
+let flushing: Promise<void> | null = null;
+// What to fall back to if the latest save fails: the theme the account is
+// known to hold (the preference before this round of changes, then each
+// successfully saved value).
+let revertTheme: Theme = 'system';
 
 function isTheme(value: unknown): value is Theme {
     return value === 'light' || value === 'dark' || value === 'system';
@@ -97,25 +104,47 @@ function initTheme() {
     attachMediaListener();
 }
 
-async function setTheme(theme: Theme) {
-    const previous = preference.value;
-    const seq = ++saveSeq;
+async function flushSaves() {
+    while (queuedTheme !== null) {
+        const theme = queuedTheme;
+        queuedTheme = null;
+        try {
+            await window.axios.patch(route('profile.theme.update'), { theme });
+            revertTheme = theme;
+        } catch (e) {
+            console.error('Failed to save theme preference:', e);
+            // A newer choice is queued; let its save decide.
+            if (queuedTheme !== null) continue;
+            // The server copy wins on the next full page load, so keeping the
+            // unsaved theme would silently flip back later. Revert now and say so.
+            applyPreference(revertTheme);
+            saveError.value = SAVE_ERROR_MESSAGE;
+        }
+    }
+}
+
+/**
+ * Apply a theme immediately and, for a logged-in user, save it to their
+ * account. Resolves once every save started so far has settled.
+ */
+function setTheme(theme: Theme): Promise<void> {
+    if (!flushing) revertTheme = preference.value;
     saveError.value = null;
     applyPreference(theme);
 
-    if (!authenticated) return;
+    if (!authenticated) return Promise.resolve();
 
-    try {
-        await window.axios.patch(route('profile.theme.update'), { theme });
-    } catch (e) {
-        console.error('Failed to save theme preference:', e);
-        // A newer choice has been made since; let that one's save decide.
-        if (seq !== saveSeq) return;
-        // The server copy wins on the next full page load, so keeping the
-        // unsaved theme would silently flip back later. Revert now and say so.
-        applyPreference(previous);
-        saveError.value = SAVE_ERROR_MESSAGE;
+    queuedTheme = theme;
+    if (!flushing) {
+        flushing = flushSaves().finally(() => {
+            flushing = null;
+        });
     }
+    return flushing;
+}
+
+function clearSaveError() {
+    saveError.value = null;
 }
 
 export function useTheme() {
@@ -125,6 +154,7 @@ export function useTheme() {
         preference,
         resolved,
         saveError,
+        clearSaveError,
         setTheme,
     };
 }
@@ -146,6 +176,8 @@ export function syncThemeFromServer(auth: Partial<PageProps['auth']> | null | un
     initTheme();
 
     authenticated = !!auth?.user;
+    // A save error is about the page it happened on; don't carry it along.
+    saveError.value = null;
 
     const serverTheme = isTheme(auth?.theme) ? auth.theme : null;
     if (serverTheme === lastServerTheme) return;

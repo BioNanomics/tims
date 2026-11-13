@@ -232,11 +232,68 @@ describe('useTheme', () => {
             syncThemeFromServer(LOGGED_IN);
 
             const first = setTheme('dark');
-            await setTheme('light');
+            const second = setTheme('light');
             rejectFirst(new Error('network error'));
-            await first;
+            await Promise.all([first, second]);
 
             expect(preference.value).toBe('light');
+            expect(saveError.value).toBeNull();
+            expect(patch).toHaveBeenLastCalledWith('/profile/theme', { theme: 'light' });
+        });
+
+        it('sends saves one at a time, skipping straight to the latest choice', async () => {
+            mockMatchMedia(false);
+            let resolveFirst: (v: unknown) => void = () => {};
+            const patch = vi
+                .fn()
+                .mockReturnValueOnce(new Promise((resolve) => (resolveFirst = resolve)))
+                .mockResolvedValue({ status: 204 });
+            window.axios = { patch } as unknown as typeof window.axios;
+            const { useTheme, syncThemeFromServer } = await freshTheme();
+            const { setTheme, preference } = useTheme();
+            syncThemeFromServer(LOGGED_IN);
+
+            // e.g. arrow-keying Light -> Dark -> System quickly
+            const done = setTheme('light');
+            setTheme('dark');
+            setTheme('system');
+            expect(patch).toHaveBeenCalledTimes(1); // nothing else sent while one is in flight
+            resolveFirst({ status: 204 });
+            await done;
+
+            expect(patch.mock.calls.map(([, body]) => body.theme)).toEqual(['light', 'system']);
+            expect(preference.value).toBe('system');
+        });
+
+        it('reverts to the last successfully saved theme when the latest save fails', async () => {
+            mockMatchMedia(false);
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            const patch = vi.fn().mockResolvedValueOnce({ status: 204 }).mockRejectedValue(new Error('419'));
+            window.axios = { patch } as unknown as typeof window.axios;
+            const { useTheme, syncThemeFromServer } = await freshTheme();
+            const { setTheme, preference } = useTheme();
+            syncThemeFromServer(LOGGED_IN);
+
+            await setTheme('dark');
+            await setTheme('light');
+
+            expect(preference.value).toBe('dark');
+        });
+
+        it('clears a save error on the next navigation', async () => {
+            mockMatchMedia(false);
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            window.axios = {
+                patch: vi.fn().mockRejectedValue(new Error('419')),
+            } as unknown as typeof window.axios;
+            const { useTheme, syncThemeFromServer } = await freshTheme();
+            const { setTheme, saveError } = useTheme();
+            syncThemeFromServer(LOGGED_IN);
+
+            await setTheme('dark');
+            expect(saveError.value).not.toBeNull();
+
+            syncThemeFromServer(LOGGED_IN);
             expect(saveError.value).toBeNull();
         });
     });
