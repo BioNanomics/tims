@@ -2,9 +2,9 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-TIMS (Team Inventory Management System) is a multi-tenant inventory app for robotics teams: each **Location** (team or supplier) has its own inventory, members and vendors, and locations share stock through **trust relationships** and **transfers**.
+TIMS (Team Inventory Management System) is a multi-tenant inventory app for robotics teams: each **Location** (a team, or a shared warehouse such as the seeded Central Supply; there is no separate supplier type) has its own inventory, members and vendors, and locations share stock through **trust relationships** and **transfers**.
 
-Stack: Laravel 12 (PHP 8.2+) + Inertia.js 2 + Vue 3 + TypeScript + Tailwind, MariaDB in dev (via Laravel Sail), Ziggy for named routes in JS.
+Stack: Laravel 12 (PHP 8.2+) + Inertia.js 2 + Vue 3 + TypeScript + Tailwind, Ziggy for named routes in JS. SQLite by default (`.env.example`); MariaDB 11 is available through Laravel Sail.
 
 ## Commands
 
@@ -28,7 +28,7 @@ npm run test:e2e                                         # Playwright (e2e/), ne
 npx playwright test e2e/transfers.spec.ts                # one E2E spec
 ```
 
-- PHPUnit uses **in-memory SQLite** (`phpunit.xml`), not MariaDB. Raw SQL in scopes (e.g. `Item::deployedQuantitySql()`) must work on both SQLite and MariaDB.
+- PHPUnit uses **in-memory SQLite** (`phpunit.xml`), never your dev database. Raw SQL in scopes (e.g. `Item::deployedQuantitySql()`) must work on both SQLite and MariaDB.
 - `npm run build` runs `vue-tsc` first, so TypeScript errors fail the build (CI builds assets before PHP tests).
 - Format PHP with `./vendor/bin/pint`.
 
@@ -78,7 +78,7 @@ Routes live in `routes/web.php` (almost everything, nested under `/locations/{lo
 
 - Categories are hierarchical and support custom field definitions that items fill in (`CustomFieldValidationService`, `CustomFieldFilterService`).
 - Vendors are global (`is_global`, which needs admin approval) or local to one location.
-- Purchase orders feed the shopping list. Receiving a PO asks where the stock goes, and un-receiving takes it back out of those same locations.
+- Each location has a shopping list and purchase orders. Receiving a PO asks where the stock goes, and un-receiving takes it back out of those same locations.
 - Item checkouts track loans to users. CSV/XLSX item import and BOM import go through dedicated services with an `ItemImportSession`.
 
 ## Repo conventions
