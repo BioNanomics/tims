@@ -358,6 +358,37 @@ describe('useTheme', () => {
             expect(preference.value).toBe('light');
         });
 
+        it('keeps a save error when the same page reloads', async () => {
+            mockMatchMedia(false);
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            window.axios = {
+                patch: vi.fn().mockRejectedValue(new Error('419')),
+            } as unknown as typeof window.axios;
+            const { useTheme, syncThemeFromServer } = await freshTheme();
+            const { setTheme, saveError } = useTheme();
+            syncThemeFromServer(LOGGED_IN);
+
+            await setTheme('dark');
+            syncThemeFromServer(LOGGED_IN, { pageChanged: false }); // e.g. a partial reload
+            expect(saveError.value).not.toBeNull();
+
+            syncThemeFromServer(LOGGED_IN, { pageChanged: true });
+            expect(saveError.value).toBeNull();
+        });
+
+        it('ignores a page without a shared auth prop', async () => {
+            mockMatchMedia(false);
+            const { useTheme, syncThemeFromServer } = await freshTheme();
+            const { setTheme } = useTheme();
+            syncThemeFromServer(LOGGED_IN);
+
+            syncThemeFromServer(undefined);
+            await setTheme('dark');
+
+            // Still treated as logged in, so the choice is saved.
+            expect(window.axios.patch).toHaveBeenCalledWith('/profile/theme', { theme: 'dark' });
+        });
+
         it('keeps a queued choice when a navigation brings an intermediate saved value', async () => {
             mockMatchMedia(false);
             document.documentElement.setAttribute('data-theme-pref', 'light');

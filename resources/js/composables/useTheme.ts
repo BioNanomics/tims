@@ -172,12 +172,19 @@ export function useTheme() {
  * is ignored, so stale props merged in by a partial reload can't undo a
  * choice the user just made (and saved) on this page.
  */
-export function syncThemeFromServer(auth: Partial<PageProps['auth']> | null | undefined) {
+export function syncThemeFromServer(
+    auth: Partial<PageProps['auth']> | null | undefined,
+    { pageChanged = true }: { pageChanged?: boolean } = {},
+) {
     initTheme();
 
+    // No shared auth prop on this page at all: nothing to go on.
+    if (auth === undefined) return;
+
     authenticated = !!auth?.user;
-    // A save error is about the page it happened on; don't carry it along.
-    saveError.value = null;
+    // A save error is about the page it happened on; don't carry it to a
+    // different page (but a reload of the same page keeps it).
+    if (pageChanged) saveError.value = null;
 
     const serverTheme = isTheme(auth?.theme) ? auth.theme : null;
     if (serverTheme === lastServerTheme) return;

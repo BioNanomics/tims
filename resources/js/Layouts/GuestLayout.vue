@@ -16,7 +16,7 @@ import { Link } from '@inertiajs/vue3';
         <!-- Some guest-layout pages are used while logged in (e.g. Confirm
              Password, Join by token), where a theme change saves to the
              account; report a failed save there too. -->
-        <FlashMessages :server-flash="false" />
+        <FlashMessages :server-flash="false" below-toggle />
 
         <div>
             <Link href="/" class="flex items-center gap-2">

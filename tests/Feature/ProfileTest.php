@@ -130,6 +130,18 @@ class ProfileTest extends TestCase
         }
     }
 
+    public function test_theme_preference_can_be_saved_by_an_unverified_user(): void
+    {
+        $user = User::factory()->unverified()->create();
+
+        $this
+            ->actingAs($user)
+            ->patchJson('/profile/theme', ['theme' => 'dark'])
+            ->assertNoContent();
+
+        $this->assertSame('dark', $user->refresh()->settings['theme']);
+    }
+
     public function test_theme_preference_update_preserves_other_settings_keys(): void
     {
         $user = User::factory()->create(['settings' => ['other_pref' => 'keep-me']]);
