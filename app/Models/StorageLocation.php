@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class StorageLocation extends Model
 {
@@ -185,6 +186,10 @@ class StorageLocation extends Model
             } else {
                 $storageLocation->depth = 0;
             }
+
+            if ($storageLocation->exists && $storageLocation->isRobot() && $storageLocation->getOriginal('type') !== self::TYPE_ROBOT) {
+                static::ensureNoCheckoutsBlockRobotConversion($storageLocation);
+            }
         });
 
         static::saved(function (StorageLocation $storageLocation) {
@@ -207,6 +212,43 @@ class StorageLocation extends Model
                 static::startTrackingItemsOnNewRobot([$storageLocation->id, ...$descendantIds]);
             }
         });
+    }
+
+    /**
+     * A location (and everything nested under it) can't become a robot while stock checked
+     * out from it is still out. Stock on a robot is deployed, and a checkout from a robot
+     * would count the same units as both checked out and deployed. Ask the user to check
+     * them in first; checking out from a robot is blocked for the same reason.
+     *
+     * @throws ValidationException
+     */
+    private static function ensureNoCheckoutsBlockRobotConversion(StorageLocation $storageLocation): void
+    {
+        $locationIds = StorageLocation::query()->findOrFail($storageLocation->id)->getDescendantIds();
+
+        // Open checkouts of items stored here: from one of these locations, or (for an item
+        // tracked as a single total, whose checkouts have no location) from the item itself.
+        $itemNames = ItemCheckout::query()
+            ->whereNull('returned_at')
+            ->affectsQuantity()
+            ->whereHas('item', fn ($item) => $item->whereHas(
+                'storageLocations',
+                fn ($query) => $query->whereIn('storage_locations.id', $locationIds)
+            ))
+            ->where(fn ($query) => $query->whereIn('storage_location_id', $locationIds)
+                ->orWhereHas('item', fn ($item) => $item->where('quantity_split_by_location', false)))
+            ->with('item:id,name')
+            ->get()
+            ->pluck('item.name')
+            ->unique()
+            ->sort()
+            ->values();
+
+        if ($itemNames->isNotEmpty()) {
+            throw ValidationException::withMessages([
+                'type' => "Can't make {$storageLocation->name} a robot while items stored there are checked out ({$itemNames->implode(', ')}). Check them in first.",
+            ]);
+        }
     }
 
     /**
@@ -236,8 +278,8 @@ class StorageLocation extends Model
                     ->where('storage_location_id', $robot->id)
                     ->update(['quantity' => $item->quantity_on_hand, 'updated_at' => now()]);
 
+                // No open checkouts here: ensureNoCheckoutsBlockRobotConversion() refused the change.
                 $item->update(['quantity_split_by_location' => true]);
-                $item->assignUnlocatedCheckoutsTo($robot);
                 $item->recordPivotQuantityChanges($before, $item->pivotQuantities(), "{$robot->path} marked as a robot");
 
                 ItemHistory::log(

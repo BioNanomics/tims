@@ -320,7 +320,7 @@ const onChildDragEnd = async (parentId: number) => {
                                                 <span v-if="loc.type === 'robot'" class="mr-1">🤖</span>
                                                 <span class="font-medium">{{ loc.name }}</span>
                                             </div>
-                                            <form v-else @submit.prevent="submitEdit(loc.id)" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-1">
+                                            <form v-else @submit.prevent="submitEdit(loc.id)" class="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 flex-1">
                                                 <TextInput v-model="editForm.name" type="text" class="w-full sm:w-48 min-h-[44px]" required />
                                                 <label class="flex items-center gap-1 text-sm text-gray-700">
                                                     <input type="checkbox" :checked="editForm.type === 'robot'" @change="editForm.type = editForm.type === 'robot' ? 'bin' : 'robot'" class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500" />
@@ -328,6 +328,7 @@ const onChildDragEnd = async (parentId: number) => {
                                                 </label>
                                                 <PrimaryButton type="submit" :disabled="editForm.processing" class="w-full sm:w-auto justify-center min-h-[44px]">Save</PrimaryButton>
                                                 <SecondaryButton @click="cancelEdit" class="w-full sm:w-auto justify-center min-h-[44px]">Cancel</SecondaryButton>
+                                                <InputError :message="editForm.errors.type" class="basis-full" />
                                             </form>
                                         </div>
                                         <!-- Desktop buttons (hidden on mobile) -->
@@ -404,7 +405,7 @@ const onChildDragEnd = async (parentId: number) => {
                                                                 <span class="font-medium">{{ child.name }}</span>
                                                                 <span class="text-sm text-gray-500 ml-2 hidden sm:inline">({{ child.path }})</span>
                                                             </div>
-                                                            <form v-else @submit.prevent="submitEdit(child.id)" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-1">
+                                                            <form v-else @submit.prevent="submitEdit(child.id)" class="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 flex-1">
                                                                 <TextInput v-model="editForm.name" type="text" class="w-full sm:w-48 min-h-[44px]" required />
                                                                 <label class="flex items-center gap-1 text-sm text-gray-700">
                                                                     <input type="checkbox" :checked="editForm.type === 'robot'" @change="editForm.type = editForm.type === 'robot' ? 'bin' : 'robot'" class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500" />
@@ -412,6 +413,7 @@ const onChildDragEnd = async (parentId: number) => {
                                                                 </label>
                                                                 <PrimaryButton type="submit" :disabled="editForm.processing" class="w-full sm:w-auto justify-center min-h-[44px]">Save</PrimaryButton>
                                                                 <SecondaryButton @click="cancelEdit" class="w-full sm:w-auto justify-center min-h-[44px]">Cancel</SecondaryButton>
+                                                                <InputError :message="editForm.errors.type" class="basis-full" />
                                                             </form>
                                                         </div>
                                                         <!-- Desktop buttons (hidden on mobile) -->
@@ -487,7 +489,7 @@ const onChildDragEnd = async (parentId: number) => {
                                                                             <span class="font-medium">{{ grandchild.name }}</span>
                                                                             <span class="text-sm text-gray-500 ml-2 hidden sm:inline">({{ grandchild.path }})</span>
                                                                         </div>
-                                                                        <form v-else @submit.prevent="submitEdit(grandchild.id)" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-1">
+                                                                        <form v-else @submit.prevent="submitEdit(grandchild.id)" class="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 flex-1">
                                                                             <TextInput v-model="editForm.name" type="text" class="w-full sm:w-48 min-h-[44px]" required />
                                                                             <label class="flex items-center gap-1 text-sm text-gray-700">
                                                                                 <input type="checkbox" :checked="editForm.type === 'robot'" @change="editForm.type = editForm.type === 'robot' ? 'bin' : 'robot'" class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500" />
@@ -495,6 +497,7 @@ const onChildDragEnd = async (parentId: number) => {
                                                                             </label>
                                                                             <PrimaryButton type="submit" :disabled="editForm.processing" class="w-full sm:w-auto justify-center min-h-[44px]">Save</PrimaryButton>
                                                                             <SecondaryButton @click="cancelEdit" class="w-full sm:w-auto justify-center min-h-[44px]">Cancel</SecondaryButton>
+                                                                            <InputError :message="editForm.errors.type" class="basis-full" />
                                                                         </form>
                                                                     </div>
                                                                     <!-- Desktop buttons (hidden on mobile) -->

@@ -88,6 +88,19 @@ class ItemStockMoveService
                 ]);
             }
 
+            // Deploying stock onto a robot takes it out of what's available, so it also can't
+            // use stock reserved item-wide (e.g. a pending transfer line with no "Take from"
+            // location). Same check as putOnRobot(). Read fresh: relations may be stale.
+            if ($to->isRobot() && ! $from->isRobot()) {
+                $available = $item->fresh()->available_quantity;
+                if ($quantity > $available) {
+                    $available = max(0, $available);
+                    throw ValidationException::withMessages([
+                        'quantity' => "Cannot put {$quantity} on {$to->path}; only {$available} of {$item->name} available.",
+                    ]);
+                }
+            }
+
             $item->incrementPivotQuantity($from->id, -$quantity);
             $item->incrementPivotQuantity($to->id, $quantity);
 

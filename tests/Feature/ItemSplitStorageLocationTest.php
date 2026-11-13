@@ -1927,7 +1927,6 @@ class ItemSplitStorageLocationTest extends TestCase
         $robotA = $location->storageLocations()->create(['name' => 'Robot A']);
         $item = $location->items()->create(['name' => 'Motor', 'quantity_on_hand' => 5, 'consumable' => false]);
         $item->storageLocations()->attach($robotA->id);
-        $item->checkouts()->create(['user_id' => $admin->id, 'quantity' => 1, 'checked_out_at' => now()]);
 
         $this->actingAs($admin)->patch(route('locations.storage-locations.update', [$location, $robotA]), [
             'name' => 'Robot A',
@@ -1938,9 +1937,69 @@ class ItemSplitStorageLocationTest extends TestCase
         $this->assertTrue($item->quantity_split_by_location);
         $this->assertEquals(5, $item->quantity_on_hand);
         $this->assertEquals(5, $item->deployed_quantity);
-        $this->assertLessThanOrEqual(0, $item->available_quantity);
+        $this->assertEquals(0, $item->available_quantity);
         $this->assertDatabaseHas('item_storage_location', ['item_id' => $item->id, 'storage_location_id' => $robotA->id, 'quantity' => 5]);
-        $this->assertDatabaseHas('item_checkouts', ['item_id' => $item->id, 'storage_location_id' => $robotA->id]);
+    }
+
+    public function test_a_location_with_stock_checked_out_cannot_become_a_robot(): void
+    {
+        [$admin, $location, $pit, $backstock] = $this->makeLocationWithStorage();
+        $robotA = $location->storageLocations()->create(['name' => 'Robot A']);
+        $drivetrain = $location->storageLocations()->create(['name' => 'Drivetrain', 'parent_id' => $robotA->id]);
+
+        // A single-total item stored only under Robot A, with 2 of 5 checked out.
+        $motor = $location->items()->create(['name' => 'Motor', 'quantity_on_hand' => 5, 'consumable' => false]);
+        $motor->storageLocations()->attach($drivetrain->id);
+        $checkout = $motor->checkouts()->create(['user_id' => $admin->id, 'quantity' => 2, 'checked_out_at' => now()]);
+
+        $this->actingAs($admin)->patch(route('locations.storage-locations.update', [$location, $robotA]), [
+            'name' => 'Robot A',
+            'type' => 'robot',
+        ])->assertSessionHasErrors('type');
+
+        $this->assertEquals('bin', $robotA->fresh()->type);
+        $this->assertEquals('bin', $drivetrain->fresh()->type);
+        $this->assertFalse($motor->fresh()->quantity_split_by_location);
+
+        // A split item checked out from the Pit blocks the Pit the same way.
+        $belt = $this->makeSplitItem($location, [$pit->id => ['quantity' => 5], $backstock->id => ['quantity' => 3]]);
+        $belt->checkouts()->create(['user_id' => $admin->id, 'storage_location_id' => $pit->id, 'quantity' => 2, 'checked_out_at' => now()]);
+        $this->actingAs($admin)->patch(route('locations.storage-locations.update', [$location, $pit]), [
+            'name' => 'Pit',
+            'type' => 'robot',
+        ])->assertSessionHasErrors('type');
+
+        // Once the motor is checked in, Robot A can become a robot.
+        $checkout->markAsReturned();
+        $this->actingAs($admin)->patch(route('locations.storage-locations.update', [$location, $robotA]), [
+            'name' => 'Robot A',
+            'type' => 'robot',
+        ])->assertSessionHasNoErrors();
+        $this->assertEquals(0, $motor->fresh()->available_quantity);
+    }
+
+    public function test_moving_stock_onto_a_robot_respects_item_wide_transfer_reservations(): void
+    {
+        [$admin, $location, $pit, $backstock, $robot, $item, $partner] = $this->makeOutgoingSetup(requireApproval: true);
+
+        // Pending transfer of all 8 spares with no "Take from" location: reserved item-wide.
+        $this->actingAs($admin)->post(route('locations.transfers.store', $location), [
+            'direction' => 'outgoing',
+            'other_location_id' => $partner->id,
+            'items' => [['item_id' => $item->id, 'quantity' => 8, 'transfer_type' => 'permanent']],
+        ])->assertSessionHasNoErrors();
+        $this->assertEquals(0, $item->fresh()->available_quantity);
+
+        try {
+            app(\App\Services\ItemStockMoveService::class)->moveQuantity($item->fresh(), $backstock, $robot, 1, $admin);
+            $this->fail('Moving reserved stock onto a robot should be refused.');
+        } catch (ValidationException) {
+        }
+        $this->assertDatabaseHas('item_storage_location', ['item_id' => $item->id, 'storage_location_id' => $backstock->id, 'quantity' => 6]);
+
+        // Moves between shelves don't change what's available, so they're still allowed.
+        app(\App\Services\ItemStockMoveService::class)->moveQuantity($item->fresh(), $backstock, $pit, 1, $admin);
+        $this->assertDatabaseHas('item_storage_location', ['item_id' => $item->id, 'storage_location_id' => $pit->id, 'quantity' => 3]);
     }
 
     public function test_receipt_into_the_default_location_is_unreceived_from_the_same_place(): void
