@@ -249,7 +249,7 @@ test.describe('Location Join Links', () => {
 
         // Not authenticated — bounced to login, with the join link remembered
         await freshPage.waitForURL('**/login');
-        await freshPage.getByRole('link', { name: /register/i }).click();
+        await freshPage.getByRole('link', { name: 'Create Account' }).click();
         await freshPage.waitForURL('**/register');
 
         await freshPage.getByLabel('Name').fill('Join Newcomer');
