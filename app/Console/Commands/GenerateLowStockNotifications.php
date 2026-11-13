@@ -47,6 +47,16 @@ class GenerateLowStockNotifications extends Command
 
         foreach ($lowStockItems as $item) {
             try {
+                // Same alerts and episodes as the immediate check (Item::checkAndNotifyLowStock()):
+                // a whole-item alert only when the item-wide threshold is crossed, one alert per
+                // storage location that's low on its own, and nothing already sent this episode.
+                $alerts = $item->dueLowStockAlerts();
+
+                if (! $alerts['item_wide'] && $alerts['locations']->isEmpty()) {
+                    $this->line("Already notified: {$item->name}");
+                    continue;
+                }
+
                 // Get all managers and admins for the location
                 $recipients = $item->location->users()
                     ->wherePivotIn('role', ['admin', 'inventory_manager'])
@@ -57,12 +67,19 @@ class GenerateLowStockNotifications extends Command
                     continue;
                 }
 
-                // Send notification to all managers and admins
-                Notification::send($recipients, new LowStockNotification($item));
+                if ($alerts['item_wide']) {
+                    Notification::send($recipients, new LowStockNotification($item));
+                    $notificationCount += $recipients->count();
+                    $this->line("Sent notification for: {$item->name} (Spare: {$item->spare_quantity}/{$item->restock_threshold}) to {$recipients->count()} users");
+                }
 
-                $notificationCount += $recipients->count();
+                foreach ($alerts['locations'] as $storageLocation) {
+                    Notification::send($recipients, new LowStockNotification($item, $storageLocation));
+                    $notificationCount += $recipients->count();
+                    $this->line("Sent notification for: {$item->name} at {$storageLocation->path} to {$recipients->count()} users");
+                }
 
-                $this->line("Sent notification for: {$item->name} (Qty: {$item->quantity_on_hand}/{$item->restock_threshold}) to {$recipients->count()} users");
+                $item->markLowStockAlertsSent($alerts);
             } catch (\Throwable $e) {
                 // Log the error but continue processing other items
                 \Log::channel('notifications')->error('Failed to send low stock notification', [

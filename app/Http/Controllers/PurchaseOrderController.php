@@ -612,8 +612,10 @@ class PurchaseOrderController extends Controller
                         // For items split by storage location, goes into the chosen location (or
                         // the default receiving location); records the movement and schedules a
                         // low-stock check.
-                        $storageLocation = $item->resolveReceivingStorageLocation($itemData['storage_location_id'] ?? null, 'storage_location_id');
-                        $item->receiveQuantity($quantityToReceive, $storageLocation, "Received on purchase order {$purchaseOrder->order_number}");
+                        // Record where the stock actually went (the default location when none was
+                        // chosen), so un-receiving takes it back out of the same place.
+                        $chosenStorageLocation = $item->resolveReceivingStorageLocation($itemData['storage_location_id'] ?? null, 'storage_location_id');
+                        $storageLocation = $item->receiveQuantity($quantityToReceive, $chosenStorageLocation, "Received on purchase order {$purchaseOrder->order_number}");
 
                         // Create item history entry
                         // Build notes with vendor order number if available

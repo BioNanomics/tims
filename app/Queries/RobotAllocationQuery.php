@@ -26,13 +26,7 @@ class RobotAllocationQuery
      */
     public function parts(StorageLocation $robot): Collection
     {
-        return DB::table('item_storage_location')
-            ->join('items', 'items.id', '=', 'item_storage_location.item_id')
-            ->join('storage_locations', 'storage_locations.id', '=', 'item_storage_location.storage_location_id')
-            ->whereIn('item_storage_location.storage_location_id', $this->robotStorageLocationIds($robot))
-            ->whereNull('items.deleted_at')
-            ->where('items.quantity_split_by_location', true)
-            ->where('item_storage_location.quantity', '>', 0)
+        return $this->partRowsQuery($this->robotStorageLocationIds($robot))
             ->orderBy('storage_locations.path')
             ->orderBy('items.name')
             ->get([
@@ -81,22 +75,55 @@ class RobotAllocationQuery
      * Every robot for a team (top-level robots only; nested robot locations roll up into
      * them) with its totals.
      *
+     * Two queries in all, however many robots there are: the team's robot locations (a
+     * location nested under a robot is always a robot too, see StorageLocation::boot()),
+     * and the parts on any of them. Each part row is rolled up to its top-level robot in
+     * memory, with the same per-row cost rounding as summary().
+     *
      * @return Collection<int, array{id: int, name: string, path: string, total_quantity: int, total_cost: float, parts_without_cost: int}>
      */
     public function robots(Location $location): Collection
     {
-        return $this->topLevelRobots($location)->map(function (StorageLocation $robot) {
-            $summary = $this->summary($robot);
+        $robotLocations = $this->robotLocations($location);
+        $topLevelRobots = $this->rejectNestedRobots($robotLocations);
 
-            return [
-                'id' => $robot->id,
-                'name' => $robot->name,
-                'path' => $robot->path,
-                'total_quantity' => $summary['total_quantity'],
-                'total_cost' => $summary['total_cost'],
-                'parts_without_cost' => $summary['parts_without_cost'],
-            ];
-        })->values();
+        // storage location id => id of the top-level robot it belongs to
+        $parentIds = $robotLocations->pluck('parent_id', 'id');
+        $topLevelIdFor = function (int $id) use ($parentIds): int {
+            while (($parentId = $parentIds->get($id)) !== null && $parentIds->has($parentId)) {
+                $id = $parentId;
+            }
+
+            return $id;
+        };
+
+        $totals = $topLevelRobots->mapWithKeys(fn (StorageLocation $robot) => [
+            $robot->id => ['total_quantity' => 0, 'total_cost' => 0.0, 'parts_without_cost' => 0],
+        ])->all();
+
+        $rows = $robotLocations->isEmpty() ? collect() : $this->partRowsQuery($robotLocations->pluck('id')->all())
+            ->get(['item_storage_location.storage_location_id', 'item_storage_location.quantity', 'items.cost']);
+
+        foreach ($rows as $row) {
+            $robotId = $topLevelIdFor((int) $row->storage_location_id);
+            $quantity = (int) $row->quantity;
+
+            $totals[$robotId]['total_quantity'] += $quantity;
+            if ($row->cost === null) {
+                $totals[$robotId]['parts_without_cost']++;
+            } else {
+                $totals[$robotId]['total_cost'] += round((float) $row->cost * $quantity, 2);
+            }
+        }
+
+        return $topLevelRobots->map(fn (StorageLocation $robot) => [
+            'id' => $robot->id,
+            'name' => $robot->name,
+            'path' => $robot->path,
+            'total_quantity' => $totals[$robot->id]['total_quantity'],
+            'total_cost' => round($totals[$robot->id]['total_cost'], 2),
+            'parts_without_cost' => $totals[$robot->id]['parts_without_cost'],
+        ])->values();
     }
 
     /**
@@ -106,12 +133,27 @@ class RobotAllocationQuery
      */
     public function topLevelRobots(Location $location): Collection
     {
-        $robots = StorageLocation::query()
+        return $this->rejectNestedRobots($this->robotLocations($location));
+    }
+
+    /**
+     * @return Collection<int, StorageLocation>
+     */
+    private function robotLocations(Location $location): Collection
+    {
+        return StorageLocation::query()
             ->where('location_id', $location->id)
             ->robots()
             ->orderBy('path')
             ->get();
+    }
 
+    /**
+     * @param  Collection<int, StorageLocation>  $robots
+     * @return Collection<int, StorageLocation>
+     */
+    private function rejectNestedRobots(Collection $robots): Collection
+    {
         $robotIds = $robots->pluck('id');
 
         return $robots->reject(fn (StorageLocation $robot) => $robot->parent_id !== null && $robotIds->contains($robot->parent_id))->values();
@@ -135,6 +177,22 @@ class RobotAllocationQuery
                     ->orWhereNotIn('to_storage_location_id', $ids);
             })
             ->orderBy('created_at');
+    }
+
+    /**
+     * Item stock held at any of the given storage locations (one row per item per location).
+     *
+     * @param  array<int, int>  $storageLocationIds
+     */
+    private function partRowsQuery(array $storageLocationIds): \Illuminate\Database\Query\Builder
+    {
+        return DB::table('item_storage_location')
+            ->join('items', 'items.id', '=', 'item_storage_location.item_id')
+            ->join('storage_locations', 'storage_locations.id', '=', 'item_storage_location.storage_location_id')
+            ->whereIn('item_storage_location.storage_location_id', $storageLocationIds)
+            ->whereNull('items.deleted_at')
+            ->where('items.quantity_split_by_location', true)
+            ->where('item_storage_location.quantity', '>', 0);
     }
 
     /**

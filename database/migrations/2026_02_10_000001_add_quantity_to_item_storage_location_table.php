@@ -12,7 +12,9 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('item_storage_location', function (Blueprint $table) {
-            $table->unsignedInteger('quantity')->default(0)->after('storage_location_id');
+            // Signed: per-location stock can go below zero (e.g. confirmed negative adjustments),
+            // like items.quantity_on_hand. MariaDB strict mode rejects negatives in UNSIGNED.
+            $table->integer('quantity')->default(0)->after('storage_location_id');
             $table->unsignedInteger('restock_threshold')->nullable()->after('quantity');
         });
     }

@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 class StorageLocation extends Model
 {
@@ -202,7 +203,59 @@ class StorageLocation extends Model
                 }
                 // getDescendantIds() loads `children`; don't leave a cached copy behind.
                 $storageLocation->unsetRelation('children');
+
+                static::startTrackingItemsOnNewRobot([$storageLocation->id, ...$descendantIds]);
             }
         });
+    }
+
+    /**
+     * Items tagged only at a location that has just become a robot (or part of one) were
+     * tracked as a single total, which deployed_quantity ignores, so their stock would
+     * still look available. Switch each of them to per-location tracking with all of its
+     * stock at that robot location, so it counts as deployed.
+     *
+     * @param  array<int, int>  $robotLocationIds
+     */
+    private static function startTrackingItemsOnNewRobot(array $robotLocationIds): void
+    {
+        $items = Item::query()
+            ->where('quantity_split_by_location', false)
+            ->whereHas('storageLocations', fn ($query) => $query->whereIn('storage_locations.id', $robotLocationIds))
+            ->with('storageLocations')
+            ->get();
+
+        foreach ($items as $item) {
+            /** @var StorageLocation $robot */
+            $robot = $item->storageLocations->first(fn (StorageLocation $location) => in_array($location->id, $robotLocationIds, true));
+            $before = $item->pivotQuantities();
+
+            DB::transaction(function () use ($item, $robot, $before) {
+                DB::table('item_storage_location')
+                    ->where('item_id', $item->id)
+                    ->where('storage_location_id', $robot->id)
+                    ->update(['quantity' => $item->quantity_on_hand, 'updated_at' => now()]);
+
+                $item->update(['quantity_split_by_location' => true]);
+                $item->assignUnlocatedCheckoutsTo($robot);
+                $item->recordPivotQuantityChanges($before, $item->pivotQuantities(), "{$robot->path} marked as a robot");
+
+                ItemHistory::log(
+                    $item,
+                    'updated',
+                    auth()->user(),
+                    0,
+                    "Now tracking quantity per storage location: {$item->quantity_on_hand} on {$robot->path} (marked as a robot)",
+                    [
+                        'quantity_split_by_location' => true,
+                        'storage_location_id' => $robot->id,
+                        'previous_location_quantities' => $before,
+                    ]
+                );
+            });
+
+            $item->unsetRelation('storageLocations');
+            $item->queueLowStockCheck();
+        }
     }
 }

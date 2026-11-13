@@ -122,6 +122,20 @@ class Item extends Model
     }
 
     /**
+     * When an item starts tracking stock per storage location, its active checkouts made
+     * before that have no storage location, so checkedOutQuantityAt() would miss them and
+     * counts/moves would lose them. Count them against $home (where the stock was).
+     */
+    public function assignUnlocatedCheckoutsTo(StorageLocation $home): void
+    {
+        $this->activeCheckouts()
+            ->whereNull('storage_location_id')
+            ->update(['storage_location_id' => $home->id]);
+
+        $this->unsetRelation('activeCheckouts');
+    }
+
+    /**
      * The quantity compared against a storage location's own restock threshold: what's
      * held there minus what's checked out from there (i.e. what's still on the shelf).
      */
@@ -143,7 +157,8 @@ class Item extends Model
 
     /**
      * Get the available quantity at a specific storage location: the quantity
-     * currently held there minus anything checked out from that location.
+     * currently held there minus anything checked out from that location and minus
+     * pending outgoing transfer lines that will take stock from it.
      * Stock on a robot is never available.
      */
     public function availableQuantityAt(StorageLocation $storageLocation): int
@@ -152,7 +167,36 @@ class Item extends Model
             return 0;
         }
 
-        return $this->quantityAt($storageLocation) - $this->checkedOutQuantityAt($storageLocation);
+        return $this->quantityAt($storageLocation)
+            - $this->checkedOutQuantityAt($storageLocation)
+            - $this->pendingTransferQuantityAt($storageLocation);
+    }
+
+    /**
+     * Quantity reserved at a storage location by pending outgoing transfer lines that
+     * chose it as their source (same pending rules as getPendingTransferQuantity()).
+     * Lines with no chosen source are only counted item-wide, since the location they
+     * take from is decided when the transfer is approved.
+     */
+    public function pendingTransferQuantityAt(StorageLocation $storageLocation): int
+    {
+        $lineQuantity = fn (TransferItem $line) => (int) ($line->quantity_approved ?? $line->quantity);
+
+        if ($this->relationLoaded('outgoingTransferItems')) {
+            return (int) $this->outgoingTransferItems
+                ->filter(fn (TransferItem $line) => (int) $line->source_storage_location_id === $storageLocation->id
+                    && $line->transfer?->status === 'pending'
+                    && ! ($line->transfer_type === 'loan' && $line->actual_return_at !== null))
+                ->sum($lineQuantity);
+        }
+
+        return (int) TransferItem::where('source_item_id', $this->id)
+            ->where('source_storage_location_id', $storageLocation->id)
+            ->whereHas('transfer', fn ($query) => $query->where('status', 'pending'))
+            ->where(fn ($query) => $query->where('transfer_type', 'permanent')
+                ->orWhere(fn ($q) => $q->where('transfer_type', 'loan')->whereNull('actual_return_at')))
+            ->get()
+            ->sum($lineQuantity);
     }
 
     /**
@@ -211,7 +255,7 @@ class Item extends Model
 
         $this->refresh();
         $this->unsetRelation('storageLocations');
-        $this->queueLowStockCheck($storageLocation);
+        $this->queueLowStockCheck();
     }
 
     /**
@@ -709,16 +753,31 @@ class Item extends Model
      * Add received stock (purchase order, transfer) to this item: into $storageLocation if
      * given and the item is split, otherwise into the default receiving location (see
      * adjustQuantity()).
+     *
+     * @return StorageLocation|null The location the stock actually went into (so callers
+     *                              can record it, e.g. to un-receive from the same place),
+     *                              or null if the item isn't split.
      */
-    public function receiveQuantity(int $quantity, ?StorageLocation $storageLocation, string $reason): void
+    public function receiveQuantity(int $quantity, ?StorageLocation $storageLocation, string $reason): ?StorageLocation
     {
-        if ($storageLocation !== null && $this->quantity_split_by_location) {
-            $this->adjustLocationQuantity($storageLocation, $quantity, $reason);
+        if (! $this->quantity_split_by_location) {
+            $this->adjustQuantity($quantity, $reason);
 
-            return;
+            return null;
         }
 
-        $this->adjustQuantity($quantity, $reason);
+        $target = $storageLocation ?? $this->defaultReceivingStorageLocation();
+
+        if ($target === null) {
+            // No non-robot location: adjustQuantity() explains that to the user.
+            $this->adjustQuantity($quantity, $reason);
+
+            return null;
+        }
+
+        $this->adjustLocationQuantity($target, $quantity, $reason);
+
+        return $target;
     }
 
     /**

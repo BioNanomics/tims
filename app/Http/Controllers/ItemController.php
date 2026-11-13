@@ -575,7 +575,6 @@ class ItemController extends Controller
         $validated['quantity_split_by_location'] = $splitByLocation;
 
         $item = $location->items()->create($validated);
-        $item->queueLowStockCheck();
 
         if ($request->filled('category_ids')) {
             $item->categories()->attach($request->input('category_ids'));
@@ -587,6 +586,9 @@ class ItemController extends Controller
         }
 
         $this->applyStorageLocationQuantities($item, $storageLocationIds, $storageLocationQuantities, $storageLocationThresholds, $splitByLocation);
+
+        // Only now: the check needs the per-location quantities, robots and thresholds.
+        $item->queueLowStockCheck();
 
         // Sync vendors with pivot data
         if ($request->has('vendors')) {
@@ -1182,7 +1184,18 @@ class ItemController extends Controller
                 ]);
         }
 
-        $item->recordPivotQuantityChanges($before, $item->pivotQuantities(), 'Edited on item form');
+        $after = $item->pivotQuantities();
+        $item->recordPivotQuantityChanges($before, $after, 'Edited on item form');
+
+        // Checkouts made before the item was split have no location: count them against
+        // its fullest non-robot location so per-location counts and moves don't lose them.
+        $home = $item->storageLocations()->get()
+            ->reject(fn (StorageLocation $location) => $location->isRobot())
+            ->sortByDesc(fn (StorageLocation $location) => $after[$location->id] ?? 0)
+            ->first();
+        if ($home !== null) {
+            $item->assignUnlocatedCheckoutsTo($home);
+        }
     }
 
     /**

@@ -193,9 +193,6 @@ class WeeklyLowStockSummaryNotification extends Notification implements ShouldQu
     }
 
     /**
-     * Calculate how many days an item has been below threshold.
-     */
-    /**
      * "Pit (2/5), Backstock (0/10)" for the item's storage locations below their own thresholds.
      */
     private function describeLowLocations($item): string
@@ -205,6 +202,9 @@ class WeeklyLowStockSummaryNotification extends Notification implements ShouldQu
             ->implode(', ');
     }
 
+    /**
+     * Calculate how many days an item has been below threshold.
+     */
     private function calculateDaysLow($item): string
     {
         if ($item->last_low_stock_notification_sent_at) {

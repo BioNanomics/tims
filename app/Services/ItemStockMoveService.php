@@ -75,8 +75,11 @@ class ItemStockMoveService
                 ->first();
 
             // Stock checked out from a location is still counted there until it's returned,
-            // so it can't be moved away. (Check-in marks the checkout returned before moving.)
-            $movableAtFrom = ($fromPivot->quantity ?? 0) - $item->checkedOutQuantityAt($from);
+            // so it can't be moved away (check-in marks the checkout returned before moving).
+            // Nor can stock that a pending outgoing transfer will take from this location.
+            $movableAtFrom = ($fromPivot->quantity ?? 0)
+                - $item->checkedOutQuantityAt($from)
+                - $item->pendingTransferQuantityAt($from);
 
             if ($quantity > $movableAtFrom) {
                 $movable = max(0, $movableAtFrom);
@@ -207,6 +210,7 @@ class ItemStockMoveService
 
         $item->update(['quantity_split_by_location' => true]);
         $item->unsetRelation('storageLocations');
+        $item->assignUnlocatedCheckoutsTo($home);
 
         ItemHistory::log(
             $item,

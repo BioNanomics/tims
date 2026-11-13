@@ -564,8 +564,6 @@ class TransferCompletionController extends Controller
                         ]);
                     }
 
-                    $this->transferService->placeReceivedStock($destinationItem, $quantityApproved, $destinationStorageLocationId, '', true);
-
                     // Update transfer item with item names for traceability
                     $transferItem->update([
                         'destination_item_id' => $destinationItem->id,
@@ -594,7 +592,7 @@ class TransferCompletionController extends Controller
                     }
 
                     // Merge quantities (at the chosen storage location, if any)
-                    $this->transferService->placeReceivedStock($destinationItem, $quantityApproved, $destinationStorageLocationId, 'Merged from transfer', false);
+                    $this->transferService->placeReceivedStock($destinationItem, $quantityApproved, $destinationStorageLocationId, 'Merged from transfer');
 
                     // Update transfer item with item names for traceability
                     $transferItem->update([

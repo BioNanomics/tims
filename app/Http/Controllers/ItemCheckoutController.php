@@ -184,21 +184,31 @@ class ItemCheckoutController extends Controller
             'return_storage_location_id' => 'nullable|exists:storage_locations,id',
         ]);
 
-        $checkout->markAsReturned();
+        // One transaction: if the move to a different return location fails, the checkout
+        // stays open so the user can fix the problem and retry.
+        DB::transaction(function () use ($checkout, $item, $location, $validated, $quantityReturned, $moveService) {
+            $checkout->markAsReturned();
 
-        // If the item is split by location and it's being returned somewhere other than where
-        // it was checked out from, move the quantity there (the single move mechanism used by
-        // the explicit "Move Quantity" action).
-        if ($item->quantity_split_by_location && $checkout->storage_location_id && ! empty($validated['return_storage_location_id'])) {
-            $returnStorageLocationId = (int) $validated['return_storage_location_id'];
+            // If the item is split by location and it's being returned somewhere other than where
+            // it was checked out from, move the quantity there (the single move mechanism used by
+            // the explicit "Move Quantity" action).
+            if ($item->quantity_split_by_location && $checkout->storage_location_id && ! empty($validated['return_storage_location_id'])) {
+                $returnStorageLocationId = (int) $validated['return_storage_location_id'];
 
-            if ($returnStorageLocationId !== $checkout->storage_location_id) {
-                $from = StorageLocation::where('id', $checkout->storage_location_id)->where('location_id', $location->id)->firstOrFail();
-                $to = StorageLocation::where('id', $returnStorageLocationId)->where('location_id', $location->id)->firstOrFail();
+                if ($returnStorageLocationId !== $checkout->storage_location_id) {
+                    $from = StorageLocation::where('id', $checkout->storage_location_id)->where('location_id', $location->id)->first();
+                    $to = StorageLocation::where('id', $returnStorageLocationId)->where('location_id', $location->id)->first();
 
-                $moveService->moveQuantity($item, $from, $to, $quantityReturned, Auth::user(), 'Returned to different location at check-in');
+                    if ($from === null || $to === null) {
+                        throw ValidationException::withMessages([
+                            'return_storage_location_id' => 'Choose one of your storage locations to return it to.',
+                        ]);
+                    }
+
+                    $moveService->moveQuantity($item, $from, $to, $quantityReturned, Auth::user(), 'Returned to different location at check-in');
+                }
             }
-        }
+        });
 
         // A return can end a location's low-stock episode (re-arming its alert).
         $item->queueLowStockCheck();

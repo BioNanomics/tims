@@ -231,27 +231,6 @@ class TransferService
     }
 
     /**
-     * Process inventory adjustment for a completed transfer.
-     * Decrements source and optionally increments destination.
-     *
-     * @param  Transfer  $transfer  The completed transfer
-     * @param  User  $user  The user completing the transfer
-     * @return array{source_adjusted: int, destination_adjusted: int}
-     */
-    /**
-     * Put stock received from a transfer where the receiving team chose.
-     *
-     * - New item: nothing to do (created with its quantity already set, and no storage
-     *   location).
-     * - Merge into an item tracked per storage location: add the stock at
-     *   $storageLocationId if it's one of that item's locations, otherwise at its default
-     *   receiving location (see Item::adjustQuantity()).
-     * - Merge into any other item: add to its total.
-     *
-     * A chosen location that no longer fits (deleted, untagged) falls back to the default
-     * rather than failing the whole transfer.
-     */
-    /**
      * Take outgoing transfer stock from the sending item: from the line's chosen source
      * storage location when the item is tracked per location and that location is still
      * one of its non-robot locations, otherwise from its fullest non-robot locations (see
@@ -291,12 +270,21 @@ class TransferService
         return $storageLocation !== null && ! $storageLocation->isRobot() ? $storageLocation : null;
     }
 
-    public function placeReceivedStock(Item $destinationItem, int $quantity, ?int $storageLocationId, string $reason, bool $isNewItem): void
+    /**
+     * Put stock received from a transfer into an existing (merge target) item, where the
+     * receiving team chose:
+     *
+     * - Item tracked per storage location: add the stock at $storageLocationId if it's one
+     *   of that item's locations, otherwise at its default receiving location (see
+     *   Item::adjustQuantity()).
+     * - Any other item: add to its total.
+     *
+     * A chosen location that no longer fits (deleted, untagged) falls back to the default
+     * rather than failing the whole transfer. (A new item needs nothing: it's created with
+     * its quantity already set and no storage location.)
+     */
+    public function placeReceivedStock(Item $destinationItem, int $quantity, ?int $storageLocationId, string $reason): void
     {
-        if ($isNewItem) {
-            return;
-        }
-
         $storageLocation = $storageLocationId !== null && $destinationItem->quantity_split_by_location
             ? $destinationItem->storageLocations->firstWhere('id', $storageLocationId)
             : null;
@@ -332,6 +320,14 @@ class TransferService
         }
     }
 
+    /**
+     * Process inventory adjustment for a completed transfer.
+     * Decrements source and optionally increments destination.
+     *
+     * @param  Transfer  $transfer  The completed transfer
+     * @param  User  $user  The user completing the transfer
+     * @return array{source_adjusted: int, destination_adjusted: int}
+     */
     public function processInventoryAdjustment(Transfer $transfer, User $user): array
     {
         $sourceAdjusted = 0;
@@ -350,7 +346,7 @@ class TransferService
             // Increment destination if item exists
             $destinationItem = $transferItem->destinationItem;
             if ($destinationItem) {
-                $this->placeReceivedStock($destinationItem, $quantity, $transferItem->destination_storage_location_id, 'transfer_in', false);
+                $this->placeReceivedStock($destinationItem, $quantity, $transferItem->destination_storage_location_id, 'transfer_in');
                 $destinationAdjusted++;
             }
         }
@@ -509,8 +505,6 @@ class TransferService
                     ]);
                 }
 
-                $this->placeReceivedStock($destinationItem, $quantityApproved, $destinationStorageLocationId, '', true);
-
                 // Update transfer item with item names for traceability
                 $transferItem->update([
                     'destination_item_id' => $destinationItem->id,
@@ -538,7 +532,7 @@ class TransferService
                 }
 
                 // Increase quantity of existing item (at the chosen storage location, if any)
-                $this->placeReceivedStock($destinationItem, $quantityApproved, $destinationStorageLocationId, "Merged from transfer from {$transfer->sourceLocation->name}", false);
+                $this->placeReceivedStock($destinationItem, $quantityApproved, $destinationStorageLocationId, "Merged from transfer from {$transfer->sourceLocation->name}");
 
                 // Update transfer item with item names for traceability
                 $transferItem->update([

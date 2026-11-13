@@ -768,9 +768,21 @@ class ItemSplitStorageLocationTest extends TestCase
         $this->assertEquals(29.00, $summary['total_cost']);
         $this->assertEquals(1, $summary['parts_without_cost']);
 
-        $robots = $query->robots($location);
-        $this->assertCount(1, $robots);
-        $this->assertEquals($robot->id, $robots->first()['id']);
+        // A second robot with its own parts: robots() totals each top-level robot (nested
+        // locations rolled up) the same way summary() does.
+        $otherRobot = $location->storageLocations()->create(['name' => 'Robot 2025', 'type' => 'robot']);
+        $this->makeSplitItem($location, [$otherRobot->id => ['quantity' => 3]], ['name' => 'Wheel', 'cost' => 1.10]);
+
+        $robots = $query->robots($location)->keyBy('id');
+        $this->assertCount(2, $robots);
+        $this->assertSame(
+            ['total_quantity' => 7, 'total_cost' => 29.0, 'parts_without_cost' => 1],
+            collect($robots[$robot->id])->only(['total_quantity', 'total_cost', 'parts_without_cost'])->all()
+        );
+        $this->assertSame(
+            ['total_quantity' => 3, 'total_cost' => 3.3, 'parts_without_cost' => 0],
+            collect($robots[$otherRobot->id])->only(['total_quantity', 'total_cost', 'parts_without_cost'])->all()
+        );
 
         // History: moving parts on and off the robot is recorded with the cost at the time.
         app(\App\Services\ItemStockMoveService::class)->moveQuantity($belt, $pit, $robot, 1, $admin);
@@ -1798,5 +1810,207 @@ class ItemSplitStorageLocationTest extends TestCase
             'storage_location_id' => $backstock->id,
             'restock_threshold' => 3,
         ]);
+    }
+    // ── Review fixes (PR #227) ──────────────────────────────────────────
+
+    public function test_pending_transfer_reserves_stock_at_its_source_location(): void
+    {
+        [$admin, $location, $pit, $backstock, $robot, $item, $partner] = $this->makeOutgoingSetup(requireApproval: true);
+
+        // Pending transfer takes all 6 from Backstock.
+        $this->actingAs($admin)->post(route('locations.transfers.store', $location), [
+            'direction' => 'outgoing',
+            'other_location_id' => $partner->id,
+            'items' => [['item_id' => $item->id, 'quantity' => 6, 'transfer_type' => 'permanent', 'source_storage_location_id' => $backstock->id]],
+        ])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('transfers', ['source_location_id' => $location->id, 'status' => 'pending']);
+
+        $item = $item->fresh();
+        $this->assertEquals(0, $item->availableQuantityAt($backstock));
+        $this->assertEquals(2, $item->availableQuantityAt($pit));
+
+        // A second transfer can't take the same stock from Backstock...
+        $this->actingAs($admin)->post(route('locations.transfers.store', $location), [
+            'direction' => 'outgoing',
+            'other_location_id' => $partner->id,
+            'items' => [['item_id' => $item->id, 'quantity' => 1, 'transfer_type' => 'permanent', 'source_storage_location_id' => $backstock->id]],
+        ])->assertSessionHasErrors('items.0.source_storage_location_id');
+
+        // ...and it can't be moved onto a robot or elsewhere either.
+        $this->expectException(ValidationException::class);
+        app(\App\Services\ItemStockMoveService::class)->moveQuantity($item, $backstock, $robot, 1, $admin);
+    }
+
+    public function test_checkouts_made_before_an_item_was_split_move_to_its_home_location(): void
+    {
+        [$admin, $location, $pit, , $robot] = $this->makeLocationWithStorage();
+        $item = $location->items()->create(['name' => 'Bearing', 'quantity_on_hand' => 10, 'consumable' => false]);
+        $item->storageLocations()->attach($pit->id);
+        $checkout = $item->checkouts()->create(['user_id' => $admin->id, 'quantity' => 4, 'checked_out_at' => now()]);
+
+        // Putting 1 on a robot splits the item with all 10 at the Pit.
+        $this->actingAs($admin)->post(route('locations.items.put-on-robot', [$location, $item]), [
+            'robot_storage_location_id' => $robot->id,
+            'quantity' => 1,
+        ])->assertSessionHasNoErrors();
+        $this->assertEquals($pit->id, $checkout->fresh()->storage_location_id);
+
+        // 5 are physically in the Pit; the 4 checked out still count there.
+        $this->actingAs($admin)->post(route('locations.items.inventory.store', $location), [
+            'location_counts' => [$item->id => [$pit->id => 5]],
+        ])->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('item_storage_location', ['item_id' => $item->id, 'storage_location_id' => $pit->id, 'quantity' => 9]);
+        $this->assertEquals(10, $item->fresh()->quantity_on_hand);
+    }
+
+    public function test_splitting_on_the_item_form_moves_old_checkouts_to_the_fullest_location(): void
+    {
+        [$admin, $location, $pit, $backstock] = $this->makeLocationWithStorage();
+        $item = $location->items()->create(['name' => 'Bearing', 'quantity_on_hand' => 10, 'consumable' => false]);
+        $item->storageLocations()->attach($pit->id);
+        $checkout = $item->checkouts()->create(['user_id' => $admin->id, 'quantity' => 2, 'checked_out_at' => now()]);
+
+        $this->actingAs($admin)->patch(route('locations.items.update', [$location, $item]), [
+            'name' => 'Bearing',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+            'storage_location_ids' => [$pit->id, $backstock->id],
+            'quantity_split_by_location' => true,
+            'storage_location_quantities' => [$pit->id => 3, $backstock->id => 7],
+        ])->assertSessionHasNoErrors();
+
+        $this->assertEquals($backstock->id, $checkout->fresh()->storage_location_id);
+    }
+
+    public function test_creating_an_item_checks_low_stock_after_saving_its_locations(): void
+    {
+        Notification::fake();
+        [$admin, $location, $pit, , $robot] = $this->makeLocationWithStorage();
+
+        $this->actingAs($admin)->post(route('locations.items.store', $location), [
+            'name' => 'Swerve Module',
+            'quantity_on_hand' => 10,
+            'restock_threshold' => 5,
+            'consumable' => false,
+            'storage_location_ids' => [$pit->id, $robot->id],
+            'quantity_split_by_location' => true,
+            'storage_location_quantities' => [$pit->id => 2, $robot->id => 8],
+            'storage_location_thresholds' => [$pit->id => 3],
+        ])->assertSessionHasNoErrors();
+
+        // Item-wide (2 spare <= 5) and the Pit (2 <= 3) are both low.
+        Notification::assertSentToTimes($admin, LowStockNotification::class, 2);
+    }
+
+    public function test_check_in_keeps_the_checkout_open_when_the_return_move_fails(): void
+    {
+        [$admin, $location, $pit, $backstock] = $this->makeLocationWithStorage();
+        $item = $this->makeSplitItem($location, [
+            $pit->id => ['quantity' => 1],
+            $backstock->id => ['quantity' => 4],
+        ]);
+        $checkout = $item->checkouts()->create(['user_id' => $admin->id, 'storage_location_id' => $backstock->id, 'quantity' => 2, 'checked_out_at' => now()]);
+        $otherTeamLocation = Location::factory()->create()->storageLocations()->create(['name' => 'Elsewhere']);
+
+        $this->actingAs($admin)->post(route('locations.items.checkin', [$location, $item, $checkout]), [
+            'return_storage_location_id' => $otherTeamLocation->id,
+        ])->assertSessionHasErrors('return_storage_location_id');
+
+        $this->assertNull($checkout->fresh()->returned_at);
+        $this->assertDatabaseHas('item_storage_location', ['item_id' => $item->id, 'storage_location_id' => $backstock->id, 'quantity' => 4]);
+    }
+
+    public function test_marking_a_location_as_a_robot_deploys_the_items_stored_only_there(): void
+    {
+        [$admin, $location] = $this->makeLocationWithStorage();
+        $robotA = $location->storageLocations()->create(['name' => 'Robot A']);
+        $item = $location->items()->create(['name' => 'Motor', 'quantity_on_hand' => 5, 'consumable' => false]);
+        $item->storageLocations()->attach($robotA->id);
+        $item->checkouts()->create(['user_id' => $admin->id, 'quantity' => 1, 'checked_out_at' => now()]);
+
+        $this->actingAs($admin)->patch(route('locations.storage-locations.update', [$location, $robotA]), [
+            'name' => 'Robot A',
+            'type' => 'robot',
+        ])->assertSessionHasNoErrors();
+
+        $item = $item->fresh();
+        $this->assertTrue($item->quantity_split_by_location);
+        $this->assertEquals(5, $item->quantity_on_hand);
+        $this->assertEquals(5, $item->deployed_quantity);
+        $this->assertLessThanOrEqual(0, $item->available_quantity);
+        $this->assertDatabaseHas('item_storage_location', ['item_id' => $item->id, 'storage_location_id' => $robotA->id, 'quantity' => 5]);
+        $this->assertDatabaseHas('item_checkouts', ['item_id' => $item->id, 'storage_location_id' => $robotA->id]);
+    }
+
+    public function test_receipt_into_the_default_location_is_unreceived_from_the_same_place(): void
+    {
+        [$admin, $location, $pit, $backstock] = $this->makeLocationWithStorage();
+        $item = $this->makeSplitItem($location, [
+            $pit->id => ['quantity' => 2],
+            $backstock->id => ['quantity' => 5],
+        ]);
+        [$order, $orderItem] = $this->makeOrderFor($admin, $location, $item, 5);
+
+        // No location chosen: goes into the fullest (Backstock), and that's recorded.
+        $this->actingAs($admin)->post(route('locations.purchase-orders.process-receive', [$location, $order]), [
+            'items' => [['id' => $orderItem->id, 'quantity_to_receive' => 5]],
+        ])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('item_storage_location', ['item_id' => $item->id, 'storage_location_id' => $backstock->id, 'quantity' => 10]);
+
+        // Later the Pit becomes the fullest location.
+        $item->fresh()->adjustLocationQuantity($pit, 20, 'Restock');
+
+        $this->actingAs($admin)->post(route('locations.purchase-orders.process-unreceive', [$location, $order]), [
+            'items' => [['id' => $orderItem->id, 'quantity_to_unreceive' => 5]],
+        ])->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('item_storage_location', ['item_id' => $item->id, 'storage_location_id' => $backstock->id, 'quantity' => 5]);
+        $this->assertDatabaseHas('item_storage_location', ['item_id' => $item->id, 'storage_location_id' => $pit->id, 'quantity' => 22]);
+    }
+
+    public function test_low_stock_command_sends_location_alerts_once_per_episode(): void
+    {
+        [$admin, $location, $pit, $backstock] = $this->makeLocationWithStorage();
+        $item = $this->makeSplitItem($location, [
+            $pit->id => ['quantity' => 1, 'restock_threshold' => 3],
+            $backstock->id => ['quantity' => 50, 'restock_threshold' => null],
+        ], ['restock_threshold' => null]);
+
+        Notification::fake();
+        $this->artisan('notifications:generate-low-stock')->assertSuccessful();
+        $this->artisan('notifications:generate-low-stock')->assertSuccessful();
+
+        Notification::assertSentToTimes($admin, LowStockNotification::class, 1);
+        Notification::assertSentTo($admin, LowStockNotification::class,
+            fn (LowStockNotification $notification) => $notification->storageLocation?->id === $pit->id && $notification->item->is($item));
+    }
+
+    public function test_import_threshold_change_on_split_item_checks_low_stock(): void
+    {
+        [$admin, $location, $pit, $backstock] = $this->makeLocationWithStorage();
+        $item = $this->makeSplitItem($location, [
+            $pit->id => ['quantity' => 2],
+            $backstock->id => ['quantity' => 5],
+        ], ['restock_threshold' => 1]);
+
+        Notification::fake();
+        app(\App\Services\ItemImportService::class)->updateItem($item, ['name' => 'Spare Belt', 'quantity_on_hand' => '7', 'restock_threshold' => '10'], $admin);
+
+        Notification::assertSentTo($admin, LowStockNotification::class);
+    }
+
+    public function test_failed_import_row_on_split_item_saves_nothing(): void
+    {
+        [$admin, $location, , , $robot] = $this->makeLocationWithStorage();
+        $item = $this->makeSplitItem($location, [$robot->id => ['quantity' => 3]], ['name' => 'Gyro']);
+
+        try {
+            app(\App\Services\ItemImportService::class)->updateItem($item, ['name' => 'Gyro v2', 'quantity_on_hand' => '5'], $admin);
+            $this->fail('Expected the import row to fail: the item has no non-robot location.');
+        } catch (ValidationException) {
+        }
+
+        $this->assertDatabaseHas('items', ['id' => $item->id, 'name' => 'Gyro', 'quantity_on_hand' => 3]);
     }
 }
