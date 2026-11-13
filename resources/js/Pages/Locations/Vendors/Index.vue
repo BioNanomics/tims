@@ -94,7 +94,7 @@ const navigateToVendor = (vendorId: number, locationId: number) => {
                                                 v-if="vendor.website"
                                                 :href="vendor.website"
                                                 target="_blank"
-                                                class="text-sm text-blue-700 hover:underline"
+                                                class="text-sm text-blue-fg hover:underline"
                                                 @click.stop
                                             >
                                                 {{ vendor.website }}
@@ -134,7 +134,7 @@ const navigateToVendor = (vendorId: number, locationId: number) => {
                                             v-if="vendor.website"
                                             :href="vendor.website"
                                             target="_blank"
-                                            class="text-xs text-blue-700 hover:underline mt-1 inline-block"
+                                            class="text-xs text-blue-fg hover:underline mt-1 inline-block"
                                             @click.stop
                                         >
                                             {{ vendor.website }}

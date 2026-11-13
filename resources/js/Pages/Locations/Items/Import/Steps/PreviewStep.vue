@@ -86,9 +86,9 @@ const getMatchTypeLabel = (matchType: string): string => {
 };
 
 const getConfidenceColor = (confidence: number): string => {
-    if (confidence >= 0.95) return 'text-green-700';
+    if (confidence >= 0.95) return 'text-green-fg';
     if (confidence >= 0.8) return 'text-yellow-800';
-    return 'text-orange-700';
+    return 'text-orange-fg';
 };
 
 const executeImport = async () => {
@@ -141,14 +141,14 @@ onMounted(() => {
                 <div class="bg-green-50 rounded-lg p-4 text-center cursor-pointer" 
                      :class="{ 'ring-2 ring-green-500': activeTab === 'creates' }"
                      @click="activeTab = 'creates'">
-                    <div class="text-2xl font-bold text-green-700">{{ preview.summary.creates }}</div>
-                    <div class="text-sm text-green-700">New Items</div>
+                    <div class="text-2xl font-bold text-green-fg">{{ preview.summary.creates }}</div>
+                    <div class="text-sm text-green-fg">New Items</div>
                 </div>
                 <div class="bg-blue-50 rounded-lg p-4 text-center cursor-pointer"
                      :class="{ 'ring-2 ring-blue-500': activeTab === 'updates' }"
                      @click="activeTab = 'updates'">
-                    <div class="text-2xl font-bold text-blue-700">{{ preview.summary.updates }}</div>
-                    <div class="text-sm text-blue-700">Updates</div>
+                    <div class="text-2xl font-bold text-blue-fg">{{ preview.summary.updates }}</div>
+                    <div class="text-sm text-blue-fg">Updates</div>
                 </div>
             </div>
 
@@ -183,7 +183,7 @@ onMounted(() => {
                 <div class="flex items-center justify-between mb-3">
                     <h4 class="font-medium text-gray-900">Items to Update</h4>
                     <div v-if="preview.updates.length > 0" class="flex gap-2">
-                        <button @click="setAllDecisions('update')" class="text-xs text-blue-700 hover:text-blue-800">
+                        <button @click="setAllDecisions('update')" class="text-xs text-blue-fg hover:text-blue-800">
                             Update All
                         </button>
                         <span class="text-gray-300">|</span>
@@ -222,9 +222,9 @@ onMounted(() => {
                         <div v-if="update.changes.length > 0" class="text-sm">
                             <div v-for="change in update.changes" :key="change.field" class="flex gap-2 text-gray-600">
                                 <span class="font-medium">{{ change.field }}:</span>
-                                <span class="line-through text-red-700">{{ change.old_value ?? '(empty)' }}</span>
+                                <span class="line-through text-red-fg">{{ change.old_value ?? '(empty)' }}</span>
                                 <span>→</span>
-                                <span class="text-green-700">{{ change.new_value }}</span>
+                                <span class="text-green-fg">{{ change.new_value }}</span>
                             </div>
                         </div>
                     </div>

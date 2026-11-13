@@ -75,7 +75,7 @@ const formatDate = (dateString: string) => formatDateUtil(dateString, 'longWithT
                         <!-- Error State -->
                         <div v-if="error" class="text-center py-8">
                             <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-100">
-                                <svg class="h-6 w-6 text-red-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <svg class="h-6 w-6 text-red-fg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                                 </svg>
                             </div>

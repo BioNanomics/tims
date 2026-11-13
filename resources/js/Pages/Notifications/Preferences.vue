@@ -93,7 +93,7 @@ const resetToGlobalDefaults = () => {
                                 </div>
                                 <div class="ml-3 flex-1">
                                     <h3 class="text-sm font-medium text-blue-800">No Notification Preferences Available</h3>
-                                    <div class="mt-2 text-sm text-blue-700">
+                                    <div class="mt-2 text-sm text-blue-fg">
                                         <p>Notification preferences are based on your current roles and permissions across your locations.</p>
                                         <p class="mt-2">You currently don't have any roles that receive configurable notifications. If you believe this is incorrect, please contact a location administrator.</p>
                                     </div>
@@ -173,7 +173,7 @@ const resetToGlobalDefaults = () => {
                                         </svg>
                                     </div>
                                     <div class="ml-3 flex-1">
-                                        <p class="text-sm text-blue-700">
+                                        <p class="text-sm text-blue-fg">
                                             Preferences marked with a badge are using location-specific settings. Others inherit from your global defaults.
                                         </p>
                                     </div>

@@ -379,7 +379,7 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                                 class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                 required
                             />
-                            <div v-if="editForm.errors.name" class="text-sm text-red-700 mt-1">{{ editForm.errors.name }}</div>
+                            <div v-if="editForm.errors.name" class="text-sm text-red-fg mt-1">{{ editForm.errors.name }}</div>
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-gray-700 mb-1">Website</label>
@@ -389,7 +389,7 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                                 class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                 placeholder="https://example.com"
                             />
-                            <div v-if="editForm.errors.website" class="text-sm text-red-700 mt-1">{{ editForm.errors.website }}</div>
+                            <div v-if="editForm.errors.website" class="text-sm text-red-fg mt-1">{{ editForm.errors.website }}</div>
                         </div>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
@@ -399,7 +399,7 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                                     type="email"
                                     class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                 />
-                                <div v-if="editForm.errors.customer_service_email" class="text-sm text-red-700 mt-1">{{ editForm.errors.customer_service_email }}</div>
+                                <div v-if="editForm.errors.customer_service_email" class="text-sm text-red-fg mt-1">{{ editForm.errors.customer_service_email }}</div>
                             </div>
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Customer Service Phone</label>
@@ -408,7 +408,7 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                                     type="tel"
                                     class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                 />
-                                <div v-if="editForm.errors.customer_service_phone" class="text-sm text-red-700 mt-1">{{ editForm.errors.customer_service_phone }}</div>
+                                <div v-if="editForm.errors.customer_service_phone" class="text-sm text-red-fg mt-1">{{ editForm.errors.customer_service_phone }}</div>
                             </div>
                         </div>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -419,7 +419,7 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                                     type="email"
                                     class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                 />
-                                <div v-if="editForm.errors.sales_email" class="text-sm text-red-700 mt-1">{{ editForm.errors.sales_email }}</div>
+                                <div v-if="editForm.errors.sales_email" class="text-sm text-red-fg mt-1">{{ editForm.errors.sales_email }}</div>
                             </div>
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Sales Phone</label>
@@ -428,7 +428,7 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                                     type="tel"
                                     class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                 />
-                                <div v-if="editForm.errors.sales_phone" class="text-sm text-red-700 mt-1">{{ editForm.errors.sales_phone }}</div>
+                                <div v-if="editForm.errors.sales_phone" class="text-sm text-red-fg mt-1">{{ editForm.errors.sales_phone }}</div>
                             </div>
                         </div>
 

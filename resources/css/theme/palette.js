@@ -57,6 +57,20 @@ export function varName(name, shade) {
     return `--c-${name}-${shade}`;
 }
 
+// Per-palette text token: `text-X-fg` (and `border-X-fg` for focus
+// indicators). Use it for colored TEXT — alert copy, inline status text,
+// `bg-X-50 text-X-fg` badges — and leave the numbered shades for fills.
+// Light mode: the same color `text-X-700` used to give. Dark mode: a bright
+// shade that stays readable on the dark surface (see FG_DARK_SHADE).
+// Gray has no fg token; its whole scale is already inverted for dark mode.
+export const FG = 'fg';
+const FG_LIGHT_SHADE = '700';
+const FG_DARK_SHADE = '300';
+
+function hasFg(name) {
+    return name !== 'gray';
+}
+
 // Tailwind `theme.extend.colors` value for each palette shade.
 export function buildTailwindColors() {
     const out = {};
@@ -65,6 +79,9 @@ export function buildTailwindColors() {
         for (const shade of SHADES) {
             if (!sourceColors(name)?.[shade]) continue;
             out[name][shade] = `rgb(var(${varName(name, shade)}) / <alpha-value>)`;
+        }
+        if (hasFg(name)) {
+            out[name][FG] = `rgb(var(${varName(name, FG)}) / <alpha-value>)`;
         }
     }
     return out;
@@ -92,24 +109,18 @@ const GRAY_DARK_MAP = {
     950: '50',
 };
 
-// Other palettes only swap the tint end (50<->900, 100<->800, 200<->700) and
-// brighten 700. Mid shades (300-600) stay put so accent buttons (`bg-brand-600
-// text-white`) keep their contrast, and the deep end (800/900/950) used for
-// badge text stays as-is — already light and legible. The background end is
-// brightened for the same reason as GRAY_DARK_MAP above: a tinted badge
-// background (e.g. `bg-green-100`) landing on near-black was too dark to
-// read as a distinct color next to the also-near-black page background.
+// Other palettes only swap the tint end (50<->900, 100<->800, 200<->700).
+// Mid shades (300-700) stay put so accent buttons (`bg-brand-600 text-white`)
+// keep their contrast and `hover:`/`active:bg-X-700` still reads as a darker
+// press in both themes, and the deep end (800/900/950) used for badge text
+// stays as-is — already light and legible. The background end is brightened
+// for the same reason as GRAY_DARK_MAP above: a tinted badge background
+// (e.g. `bg-green-100`) landing on near-black was too dark to read as a
+// distinct color next to the also-near-black page background.
 //
-// 700 is brightened too (WCAG AA fix): it's the standard shade for plain
-// colored text (alert copy, inline status text — e.g. `text-red-700`) and
-// for `bg-X-50 text-X-700` badges/pills. Left unchanged, that text/badge
-// pattern measures ~1.5-2.2:1 against our dark surface (fails badly; needs
-// 4.5:1) because a shade tuned to sit on a *white* background reads poorly
-// on a *dark* one. The only other real use of 700 is a handful of
-// `hover:`/`active:` button-press fills (which need 700 to stay dark, not
-// brighten) — those are pinned back to 600 explicitly with a `dark:` class
-// at each call site rather than kept stable here, since text/badge usage of
-// 700 vastly outnumbers button-fill usage.
+// Colored text does NOT use 700 directly: a shade tuned to sit on a white
+// background measures ~1.5-2.2:1 on our dark surface (needs 4.5:1). Use the
+// `fg` token (`text-X-fg`) instead, which brightens in dark mode.
 const COLOR_DARK_MAP = {
     50: '900',
     100: '800',
@@ -118,7 +129,7 @@ const COLOR_DARK_MAP = {
     400: '400',
     500: '500',
     600: '600',
-    700: '300',
+    700: '700',
     800: '200',
     900: '100',
     950: '50',
@@ -126,13 +137,13 @@ const COLOR_DARK_MAP = {
 
 // WCAG AA fill fix: shade 600 is the standard button fill (`bg-X-600
 // text-white`), but for these hues Tailwind's 600 only reaches ~2.9-3.8:1
-// against white text (needs 4.5:1). Shift them one shade deeper — 600 takes
-// the 700 hex (>=4.9:1 with white) in both themes, and in light mode 700
-// takes the 800 hex so `hover:bg-X-700` still reads as a press. Dark mode's
-// 700 keeps its COLOR_DARK_MAP brightening (it's the text shade there).
+// against white text (needs 4.5:1). Shift them one shade deeper in both
+// themes — 600 takes the 700 hex (>=4.9:1 with white) and 700 takes the 800
+// hex, so `hover:bg-X-700` still reads as a press. (The `fg` text token
+// follows the shifted light 700, so `text-X-fg` matches what `text-X-700`
+// gave before.)
 const FILL_SHIFTED_PALETTES = ['green', 'emerald', 'teal', 'cyan', 'orange', 'amber', 'yellow'];
-const FILL_SHIFT_LIGHT = { 600: '700', 700: '800' };
-const FILL_SHIFT_DARK = { 600: '700' };
+const FILL_SHIFT = { 600: '700', 700: '800' };
 
 // WCAG AA: Tailwind's gray-500 (#6b7280) is 4.83:1 on white but only
 // 4.39:1 on gray-100 (the canvas, hover rows, filter bars) and ~4.4:1 on
@@ -177,11 +188,15 @@ export function semanticVarName(name) {
 export function buildRootVars() {
     const vars = {};
     for (const name of PALETTES) {
-        const shift = FILL_SHIFTED_PALETTES.includes(name) ? FILL_SHIFT_LIGHT : {};
+        const shift = FILL_SHIFTED_PALETTES.includes(name) ? FILL_SHIFT : {};
         for (const shade of SHADES) {
             const hex = LIGHT_HEX_OVERRIDES[name]?.[shade] ?? sourceColors(name)?.[shift[shade] ?? shade];
             if (!hex) continue;
             vars[varName(name, shade)] = hexToRgbTriplet(hex);
+        }
+        if (hasFg(name)) {
+            const hex = sourceColors(name)[shift[FG_LIGHT_SHADE] ?? FG_LIGHT_SHADE];
+            vars[varName(name, FG)] = hexToRgbTriplet(hex);
         }
     }
     for (const [name, hex] of Object.entries(SEMANTIC_LIGHT)) {
@@ -194,12 +209,15 @@ export function buildDarkVars() {
     const vars = {};
     for (const name of PALETTES) {
         const map = name === 'gray' ? GRAY_DARK_MAP : COLOR_DARK_MAP;
-        const shift = FILL_SHIFTED_PALETTES.includes(name) ? FILL_SHIFT_DARK : {};
+        const shift = FILL_SHIFTED_PALETTES.includes(name) ? FILL_SHIFT : {};
         for (const shade of SHADES) {
             const sourceShade = shift[shade] ?? map[shade] ?? shade;
             const hex = sourceColors(name)?.[sourceShade];
             if (!hex) continue;
             vars[varName(name, shade)] = hexToRgbTriplet(hex);
+        }
+        if (hasFg(name)) {
+            vars[varName(name, FG)] = hexToRgbTriplet(sourceColors(name)[FG_DARK_SHADE]);
         }
     }
     for (const [name, hex] of Object.entries(SEMANTIC_DARK)) {

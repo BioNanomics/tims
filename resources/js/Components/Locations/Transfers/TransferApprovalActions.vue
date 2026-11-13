@@ -41,7 +41,7 @@ defineProps<{
                 <div class="flex flex-col sm:flex-row gap-3">
                     <button
                         @click="senderApprove"
-                        class="inline-flex items-center justify-center px-6 py-3 bg-surface border border-transparent rounded-lg font-bold text-emerald-700 hover:bg-emerald-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white transition-all shadow-lg"
+                        class="inline-flex items-center justify-center px-6 py-3 bg-surface border border-transparent rounded-lg font-bold text-emerald-fg hover:bg-emerald-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white transition-all shadow-lg"
                     >
                         <svg class="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
@@ -50,7 +50,7 @@ defineProps<{
                     </button>
                     <button
                         @click="reject"
-                        class="inline-flex items-center justify-center px-6 py-3 bg-red-600 border border-transparent rounded-lg font-bold text-white hover:bg-red-700 dark:hover:bg-red-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 transition-all shadow-lg"
+                        class="inline-flex items-center justify-center px-6 py-3 bg-red-600 border border-transparent rounded-lg font-bold text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 transition-all shadow-lg"
                     >
                         <svg class="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -151,7 +151,7 @@ defineProps<{
                 <div class="flex flex-col sm:flex-row gap-3">
                     <button
                         @click="approveTransferAndPriceOverride"
-                        class="inline-flex items-center justify-center px-6 py-3 bg-surface border border-transparent rounded-lg font-bold text-violet-700 hover:bg-violet-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white transition-all shadow-lg"
+                        class="inline-flex items-center justify-center px-6 py-3 bg-surface border border-transparent rounded-lg font-bold text-violet-fg hover:bg-violet-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white transition-all shadow-lg"
                     >
                         <svg class="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
@@ -160,7 +160,7 @@ defineProps<{
                     </button>
                     <button
                         @click="rejectTransferAndPriceOverride"
-                        class="inline-flex items-center justify-center px-6 py-3 bg-red-600 border border-transparent rounded-lg font-bold text-white hover:bg-red-700 dark:hover:bg-red-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 transition-all shadow-lg"
+                        class="inline-flex items-center justify-center px-6 py-3 bg-red-600 border border-transparent rounded-lg font-bold text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 transition-all shadow-lg"
                     >
                         <svg class="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -191,7 +191,7 @@ defineProps<{
                 <div class="flex flex-col sm:flex-row gap-3">
                     <button
                         @click="receiverApprove"
-                        class="inline-flex items-center justify-center px-6 py-3 bg-surface border border-transparent rounded-lg font-bold text-emerald-700 hover:bg-emerald-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white transition-all shadow-lg"
+                        class="inline-flex items-center justify-center px-6 py-3 bg-surface border border-transparent rounded-lg font-bold text-emerald-fg hover:bg-emerald-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white transition-all shadow-lg"
                     >
                         <svg class="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
@@ -200,7 +200,7 @@ defineProps<{
                     </button>
                     <button
                         @click="reject"
-                        class="inline-flex items-center justify-center px-6 py-3 bg-red-600 border border-transparent rounded-lg font-bold text-white hover:bg-red-700 dark:hover:bg-red-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 transition-all shadow-lg"
+                        class="inline-flex items-center justify-center px-6 py-3 bg-red-600 border border-transparent rounded-lg font-bold text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 transition-all shadow-lg"
                     >
                         <svg class="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />

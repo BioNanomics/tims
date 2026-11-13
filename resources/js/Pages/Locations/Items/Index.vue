@@ -726,10 +726,10 @@ const navigateToCreate = (): void => {
                         v-if="barcodeError"
                         class="mt-3 px-4 py-2 bg-red-50 border border-red-200 rounded-md flex items-center justify-between"
                     >
-                        <span class="text-sm text-red-700">{{ barcodeError }}</span>
+                        <span class="text-sm text-red-fg">{{ barcodeError }}</span>
                         <button aria-label="Dismiss error"
                             @click="barcodeError = ''"
-                            class="text-red-700 hover:text-red-800"
+                            class="text-red-fg hover:text-red-800"
                         >
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -1208,7 +1208,7 @@ const navigateToCreate = (): void => {
                                                 <span v-else class="text-sm text-gray-500">—</span>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap">
-                                                <span :class="['text-sm', item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold ? 'text-red-700 font-semibold' : 'text-gray-900']">
+                                                <span :class="['text-sm', item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold ? 'text-red-fg font-semibold' : 'text-gray-900']">
                                                     {{ item.quantity_on_hand }}
                                                 </span>
                                             </td>
@@ -1269,7 +1269,7 @@ const navigateToCreate = (): void => {
                                     <div class="grid grid-cols-2 gap-3 text-sm">
                                         <div>
                                             <span class="text-gray-500 text-xs">Quantity</span>
-                                            <p :class="['font-medium', item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold ? 'text-red-700 font-semibold' : 'text-gray-900']">
+                                            <p :class="['font-medium', item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold ? 'text-red-fg font-semibold' : 'text-gray-900']">
                                                 {{ item.quantity_on_hand }}
                                             </p>
                                         </div>

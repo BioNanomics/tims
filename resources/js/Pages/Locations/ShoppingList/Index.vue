@@ -749,7 +749,7 @@ const createOrderFromSelected = () => {
                                             <span v-else class="break-words">{{ item.vendor?.name || '-' }}</span>
                                         </td>
                                         <td class="px-4 py-4 whitespace-nowrap text-sm">
-                                            <span :class="{ 'text-red-700 font-semibold': isOverdue(item.needed_by) }">
+                                            <span :class="{ 'text-red-fg font-semibold': isOverdue(item.needed_by) }">
                                                 {{ formatDateDisplay(item.needed_by) }}
                                             </span>
                                         </td>
@@ -762,7 +762,7 @@ const createOrderFromSelected = () => {
                                         <td v-if="can.deleteShoppingListItems" class="px-4 py-4 whitespace-nowrap">
                                             <button
                                                 @click="removeItem(item.id)"
-                                                class="text-red-700 hover:text-red-800"
+                                                class="text-red-fg hover:text-red-800"
                                                 aria-label="Remove item from shopping list"
                                             >
                                                 Remove
@@ -854,7 +854,7 @@ const createOrderFromSelected = () => {
                                     </div>
                                     <div>
                                         <span class="text-gray-500 text-xs">Needed By</span>
-                                        <p :class="['font-medium', isOverdue(item.needed_by) ? 'text-red-700' : 'text-gray-900']">
+                                        <p :class="['font-medium', isOverdue(item.needed_by) ? 'text-red-fg' : 'text-gray-900']">
                                             {{ formatDateDisplay(item.needed_by) }}
                                         </p>
                                     </div>

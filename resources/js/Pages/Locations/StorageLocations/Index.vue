@@ -335,7 +335,7 @@ const onChildDragEnd = async (parentId: number) => {
                                             </button>
                                             <button
                                                 @click="deleteLocation(loc.id)"
-                                                class="text-sm text-red-700 hover:text-red-800"
+                                                class="text-sm text-red-fg hover:text-red-800"
                                             >
                                                 Delete
                                             </button>
@@ -358,7 +358,7 @@ const onChildDragEnd = async (parentId: number) => {
                                         </button>
                                         <button
                                             @click="deleteLocation(loc.id)"
-                                            class="text-sm text-red-700 hover:text-red-800 border border-red-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
+                                            class="text-sm text-red-fg hover:text-red-800 border border-red-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
                                         >
                                             Delete
                                         </button>
@@ -414,7 +414,7 @@ const onChildDragEnd = async (parentId: number) => {
                                                             </button>
                                                             <button
                                                                 @click="deleteLocation(child.id)"
-                                                                class="text-sm text-red-700 hover:text-red-800"
+                                                                class="text-sm text-red-fg hover:text-red-800"
                                                             >
                                                                 Delete
                                                             </button>
@@ -437,7 +437,7 @@ const onChildDragEnd = async (parentId: number) => {
                                                         </button>
                                                         <button
                                                             @click="deleteLocation(child.id)"
-                                                            class="text-sm text-red-700 hover:text-red-800 border border-red-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
+                                                            class="text-sm text-red-fg hover:text-red-800 border border-red-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
                                                         >
                                                             Delete
                                                         </button>
@@ -485,7 +485,7 @@ const onChildDragEnd = async (parentId: number) => {
                                                                         </button>
                                                                         <button
                                                                             @click="deleteLocation(grandchild.id)"
-                                                                            class="text-sm text-red-700 hover:text-red-800"
+                                                                            class="text-sm text-red-fg hover:text-red-800"
                                                                         >
                                                                             Delete
                                                                         </button>
@@ -501,7 +501,7 @@ const onChildDragEnd = async (parentId: number) => {
                                                                     </button>
                                                                     <button
                                                                         @click="deleteLocation(grandchild.id)"
-                                                                        class="text-sm text-red-700 hover:text-red-800 border border-red-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
+                                                                        class="text-sm text-red-fg hover:text-red-800 border border-red-600 rounded-md px-3 py-2 min-h-[44px] flex items-center justify-center"
                                                                     >
                                                                         Delete
                                                                     </button>

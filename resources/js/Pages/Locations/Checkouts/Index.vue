@@ -155,7 +155,7 @@ watch(searchQuery, () => {
                             v-if="overdueCount > 0"
                             :class="[
                                 'inline-flex items-center justify-center px-2 py-0.5 text-xs font-bold rounded-full',
-                                overdueOnly ? 'bg-surface text-red-700' : 'bg-red-100 text-red-800'
+                                overdueOnly ? 'bg-surface text-red-fg' : 'bg-red-100 text-red-800'
                             ]"
                         >
                             {{ overdueCount }}
@@ -258,7 +258,7 @@ watch(searchQuery, () => {
                                                 {{ formatDateDisplay(checkout.checked_out_at) }}
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-sm">
-                                                <span v-if="checkout.expected_return_at" :class="checkout.is_overdue ? 'text-red-700 font-medium' : 'text-gray-900'">
+                                                <span v-if="checkout.expected_return_at" :class="checkout.is_overdue ? 'text-red-fg font-medium' : 'text-gray-900'">
                                                     {{ formatDateDisplay(checkout.expected_return_at) }}
                                                     <span v-if="checkout.is_overdue" class="ml-2 inline-flex items-center rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800">
                                                         Overdue
@@ -315,10 +315,10 @@ watch(searchQuery, () => {
                                     <!-- Location Loan Badge -->
                                     <div v-if="checkout.is_location_loan && checkout.borrowing_location" class="mb-3">
                                         <div class="flex items-center gap-1.5 text-sm">
-                                            <svg class="w-4 h-4 text-blue-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <svg class="w-4 h-4 text-blue-fg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
                                             </svg>
-                                            <span class="font-medium text-blue-700">Loaned to {{ checkout.borrowing_location.name }}</span>
+                                            <span class="font-medium text-blue-fg">Loaned to {{ checkout.borrowing_location.name }}</span>
                                         </div>
                                         <Link
                                             v-if="checkout.transfer_item?.transfer"
@@ -348,7 +348,7 @@ watch(searchQuery, () => {
                                         </div>
                                         <div>
                                             <span class="text-gray-500 text-xs">Expected Return</span>
-                                            <p v-if="checkout.expected_return_at" :class="['font-medium', checkout.is_overdue ? 'text-red-700' : 'text-gray-900']">
+                                            <p v-if="checkout.expected_return_at" :class="['font-medium', checkout.is_overdue ? 'text-red-fg' : 'text-gray-900']">
                                                 {{ formatDateDisplay(checkout.expected_return_at) }}
                                             </p>
                                             <p v-else class="text-gray-500">-</p>
@@ -366,7 +366,7 @@ watch(searchQuery, () => {
                                     <template v-if="checkout.is_loan_transfer && checkout.transfer_item?.transfer">
                                         <Link
                                             :href="route('locations.transfers.show', [location.id, checkout.transfer_item.transfer.id])"
-                                            class="w-full min-h-[44px] px-4 py-2 bg-brand-600 text-white rounded-md hover:bg-brand-700 active:bg-brand-700 dark:hover:bg-brand-600 dark:active:bg-brand-600 font-medium flex items-center justify-center"
+                                            class="w-full min-h-[44px] px-4 py-2 bg-brand-600 text-white rounded-md hover:bg-brand-700 active:bg-brand-700 font-medium flex items-center justify-center"
                                         >
                                             View Transfer
                                         </Link>
@@ -375,7 +375,7 @@ watch(searchQuery, () => {
                                         <button
                                             v-if="checkout.can_checkin"
                                             @click="checkin(checkout.item.id, checkout.id)"
-                                            class="w-full min-h-[44px] px-4 py-2 bg-brand-600 text-white rounded-md hover:bg-brand-700 active:bg-brand-700 dark:hover:bg-brand-600 dark:active:bg-brand-600 font-medium"
+                                            class="w-full min-h-[44px] px-4 py-2 bg-brand-600 text-white rounded-md hover:bg-brand-700 active:bg-brand-700 font-medium"
                                         >
                                             Check In
                                         </button>

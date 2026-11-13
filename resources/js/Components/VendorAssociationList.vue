@@ -147,7 +147,7 @@ function vendorIdError(index: number): string | undefined {
                 <div class="flex-shrink-0">
                     <button
                         type="button"
-                        class="p-2 text-red-700 hover:text-red-800 hover:bg-red-50 rounded-md transition-colors"
+                        class="p-2 text-red-fg hover:text-red-800 hover:bg-red-50 rounded-md transition-colors"
                         title="Remove vendor"
                         @click="emit('remove-vendor', index)"
                     >

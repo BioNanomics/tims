@@ -101,9 +101,9 @@ const emit = defineEmits<{ complete: [] }>();
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
                     </svg>
                     <span class="font-medium text-brand-900">Multi-Item Transfer</span>
-                    <span class="text-sm text-brand-700">({{ itemCount }} items)</span>
+                    <span class="text-sm text-brand-fg">({{ itemCount }} items)</span>
                 </div>
-                <p class="mt-1 text-sm text-brand-700">Configure how you want to receive each item below.</p>
+                <p class="mt-1 text-sm text-brand-fg">Configure how you want to receive each item below.</p>
             </div>
 
             <!-- Single-item Source Details (legacy) -->
@@ -134,7 +134,7 @@ const emit = defineEmits<{ complete: [] }>();
                 <div v-for="(itemForm, index) in itemForms" :key="itemForm.transfer_item_id" class="space-y-4">
                     <!-- Item Header -->
                     <div class="flex items-center gap-3 pb-2" :class="{ 'border-t pt-6': index > 0 }">
-                        <div class="flex h-8 w-8 items-center justify-center rounded-full bg-brand-100 text-brand-700 font-semibold text-sm">
+                        <div class="flex h-8 w-8 items-center justify-center rounded-full bg-brand-100 text-brand-fg font-semibold text-sm">
                             {{ index + 1 }}
                         </div>
                         <div class="flex-1">

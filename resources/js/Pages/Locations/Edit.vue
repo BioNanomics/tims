@@ -238,7 +238,7 @@ const cancelContactEdit = () => {
                                         class="mt-1 block w-full"
                                         required
                                     />
-                                    <div v-if="contactForm.errors.name" class="text-sm text-red-700 mt-1">
+                                    <div v-if="contactForm.errors.name" class="text-sm text-red-fg mt-1">
                                         {{ contactForm.errors.name }}
                                     </div>
                                 </div>
@@ -262,7 +262,7 @@ const cancelContactEdit = () => {
                                         type="email"
                                         class="mt-1 block w-full"
                                     />
-                                    <div v-if="contactForm.errors.email" class="text-sm text-red-700 mt-1">
+                                    <div v-if="contactForm.errors.email" class="text-sm text-red-fg mt-1">
                                         {{ contactForm.errors.email }}
                                     </div>
                                 </div>
@@ -275,7 +275,7 @@ const cancelContactEdit = () => {
                                         type="text"
                                         class="mt-1 block w-full"
                                     />
-                                    <div v-if="contactForm.errors.phone" class="text-sm text-red-700 mt-1">
+                                    <div v-if="contactForm.errors.phone" class="text-sm text-red-fg mt-1">
                                         {{ contactForm.errors.phone }}
                                     </div>
                                     <p class="text-sm text-gray-500 mt-1">* Email or Phone is required</p>

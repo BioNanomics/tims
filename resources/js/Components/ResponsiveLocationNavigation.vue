@@ -170,7 +170,7 @@ const getSettingsMenuItems = (location: Location) => {
             <div
                 class="w-full flex items-center justify-between transition-colors min-w-0"
                 :class="currentLocationId === location.id
-                    ? 'bg-brand-50 border-l-4 border-brand-400 text-brand-700'
+                    ? 'bg-brand-50 border-l-4 border-brand-400 text-brand-fg'
                     : 'border-l-4 border-transparent text-gray-600 hover:bg-gray-50 hover:text-gray-800 hover:border-gray-300'"
             >
                 <!-- Favorite star button - only show for members -->
@@ -251,7 +251,7 @@ const getSettingsMenuItems = (location: Location) => {
                         @click.stop="toggleSettings(location.id)"
                         class="w-full flex items-center justify-between pl-12 pr-4 py-2 text-base text-left transition-colors"
                         :class="currentLocationId === location.id && isInSettingsSection
-                            ? 'bg-brand-50 text-brand-700 font-medium'
+                            ? 'bg-brand-50 text-brand-fg font-medium'
                             : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'"
                     >
                         <span class="flex items-center">
@@ -308,7 +308,7 @@ const getSettingsMenuItems = (location: Location) => {
             :href="route('locations.index')"
             class="block px-4 py-2 text-base border-l-4 transition-colors"
             :class="route().current('locations.index')
-                ? 'bg-brand-50 border-brand-400 text-brand-700 font-medium'
+                ? 'bg-brand-50 border-brand-400 text-brand-fg font-medium'
                 : 'border-transparent text-gray-600 hover:bg-gray-50 hover:text-gray-800 hover:border-gray-300'"
         >
             <span class="flex items-center">
@@ -332,7 +332,7 @@ const getSettingsMenuItems = (location: Location) => {
                 :title="location.name"
             >
                 <span class="flex items-center min-w-0">
-                    <svg class="h-5 w-5 mr-2 flex-shrink-0 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg class="h-5 w-5 mr-2 flex-shrink-0 text-green-fg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
                     </svg>
                     <span class="truncate">{{ location.name }}</span>

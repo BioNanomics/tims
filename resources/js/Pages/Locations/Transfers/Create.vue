@@ -1114,13 +1114,13 @@ const handleValidationCancel = () => {
                                     </svg>
                                     <div class="ml-3">
                                         <h3 class="text-sm font-medium text-blue-800">Draft Restored</h3>
-                                        <p class="mt-1 text-sm text-blue-700">Your previous work has been restored. You can continue where you left off or clear the form to start over.</p>
+                                        <p class="mt-1 text-sm text-blue-fg">Your previous work has been restored. You can continue where you left off or clear the form to start over.</p>
                                     </div>
                                 </div>
                                 <button aria-label="Dismiss"
                                     type="button"
                                     @click="showDraftNotification = false"
-                                    class="ml-4 text-blue-700 hover:text-blue-800"
+                                    class="ml-4 text-blue-fg hover:text-blue-800"
                                 >
                                     <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -1131,7 +1131,7 @@ const handleValidationCancel = () => {
 
                         <!-- Draft Save Indicator -->
                         <div v-if="showDraftSaveIndicator" class="mb-4 flex items-center gap-2 text-sm text-gray-600">
-                            <svg class="h-4 w-4 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg class="h-4 w-4 text-green-fg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
                             </svg>
                             <span>Draft saved</span>
@@ -1145,7 +1145,7 @@ const handleValidationCancel = () => {
                                 </svg>
                                 <div class="ml-3">
                                     <h3 class="text-sm font-medium text-red-800">There were errors with your submission:</h3>
-                                    <ul class="mt-2 text-sm text-red-700 list-disc list-inside">
+                                    <ul class="mt-2 text-sm text-red-fg list-disc list-inside">
                                         <li v-for="(error, field) in form.errors" :key="field">{{ error }}</li>
                                     </ul>
                                 </div>
@@ -1163,7 +1163,7 @@ const handleValidationCancel = () => {
                                         :class="[
                                             'flex items-center justify-center gap-2 p-4 rounded-lg border-2 transition-colors min-h-[80px]',
                                             form.direction === 'incoming'
-                                                ? 'border-brand-500 bg-brand-50 text-brand-700'
+                                                ? 'border-brand-500 bg-brand-50 text-brand-fg'
                                                 : 'border-gray-200 hover:border-gray-300'
                                         ]"
                                     >
@@ -1179,7 +1179,7 @@ const handleValidationCancel = () => {
                                         :class="[
                                             'flex items-center justify-center gap-2 p-4 rounded-lg border-2 transition-colors min-h-[80px]',
                                             form.direction === 'outgoing'
-                                                ? 'border-brand-500 bg-brand-50 text-brand-700'
+                                                ? 'border-brand-500 bg-brand-50 text-brand-fg'
                                                 : 'border-gray-200 hover:border-gray-300'
                                         ]"
                                     >
@@ -1203,7 +1203,7 @@ const handleValidationCancel = () => {
                                         :class="[
                                             'flex flex-col items-center justify-center gap-1 p-4 rounded-lg border-2 transition-colors min-h-[100px]',
                                             !form.use_pairing_code
-                                                ? 'border-green-500 bg-green-50 text-green-700'
+                                                ? 'border-green-500 bg-green-50 text-green-fg'
                                                 : 'border-gray-200 hover:border-gray-300'
                                         ]"
                                         :disabled="!hasTrustedPartnersForTransfer"
@@ -1220,7 +1220,7 @@ const handleValidationCancel = () => {
                                         :class="[
                                             'flex flex-col items-center justify-center gap-1 p-4 rounded-lg border-2 transition-colors min-h-[100px]',
                                             form.use_pairing_code
-                                                ? 'border-amber-500 bg-amber-50 text-amber-700'
+                                                ? 'border-amber-500 bg-amber-50 text-amber-fg'
                                                 : 'border-gray-200 hover:border-gray-300'
                                         ]"
                                     >
@@ -1259,7 +1259,7 @@ const handleValidationCancel = () => {
                                         <svg class="h-5 w-5 text-yellow-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                                         </svg>
-                                        <p class="text-sm text-yellow-700">
+                                        <p class="text-sm text-yellow-fg">
                                             Please select an initiating location to continue
                                         </p>
                                     </div>
@@ -1284,7 +1284,7 @@ const handleValidationCancel = () => {
                                     </option>
                                 </select>
                                 <InputError :message="form.errors.other_location_id" class="mt-2" />
-                                <p class="mt-1 text-sm text-green-700">
+                                <p class="mt-1 text-sm text-green-fg">
                                     <svg class="inline-block h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                                     </svg>
@@ -1292,14 +1292,14 @@ const handleValidationCancel = () => {
                                 </p>
                                 <!-- Charge Setting Indicator -->
                                 <div v-if="senderChargeSetting && (form.direction === 'outgoing' || form.direction === 'incoming')" class="mt-2 text-sm">
-                                    <p v-if="senderChargeSetting === 'always'" class="text-amber-700 bg-amber-50 border border-amber-200 rounded-md p-2">
+                                    <p v-if="senderChargeSetting === 'always'" class="text-amber-fg bg-amber-50 border border-amber-200 rounded-md p-2">
                                         <svg class="inline-block h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                                         </svg>
                                         <span v-if="form.direction === 'outgoing'">You will charge <strong>{{ selectedTrustedLocation?.name }}</strong> for this transfer.</span>
                                         <span v-else><strong>{{ selectedTrustedLocation?.name }}</strong> will charge you when they send the items.</span>
                                     </p>
-                                    <p v-else-if="senderChargeSetting === 'ask'" class="text-blue-700 bg-blue-50 border border-blue-200 rounded-md p-2">
+                                    <p v-else-if="senderChargeSetting === 'ask'" class="text-blue-fg bg-blue-50 border border-blue-200 rounded-md p-2">
                                         <svg class="inline-block h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                                         </svg>
@@ -1324,7 +1324,7 @@ const handleValidationCancel = () => {
                                             </div>
                                             <span class="text-lg font-bold text-brand-900">{{ formatCurrency(selectedItemsTotal) }}</span>
                                         </div>
-                                        <p class="mt-1 text-xs text-brand-700">
+                                        <p class="mt-1 text-xs text-brand-fg">
                                             Based on {{ selectedItems.length + (hasValidPendingItem ? 1 : 0) }} item(s) with pricing information
                                         </p>
                                     </div>
@@ -1339,7 +1339,7 @@ const handleValidationCancel = () => {
                                     </svg>
                                     <div class="ml-3">
                                         <h3 class="text-sm font-medium text-amber-800">Pairing Code Transfer</h3>
-                                        <div class="mt-2 text-sm text-amber-700">
+                                        <div class="mt-2 text-sm text-amber-fg">
                                             <p v-if="form.direction === 'outgoing'">
                                                 A pairing code (link) will be generated when you create this transfer. Share it with the receiving location so they can join and approve. Receivers can configure how to receive the items (merge with existing or create new) before or during their approval. The transfer completes automatically once both sides approve.
                                             </p>
@@ -1366,7 +1366,7 @@ const handleValidationCancel = () => {
                                                 <span v-if="selected.item.sku" class="text-gray-500 text-sm"> ({{ selected.item.sku }})</span>
                                             </div>
                                             <button aria-label="Remove item" type="button" @click="removeItem(index)"
-                                                    class="text-red-700 hover:text-red-800 p-1 flex-shrink-0">
+                                                    class="text-red-fg hover:text-red-800 p-1 flex-shrink-0">
                                                 <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                                                 </svg>
@@ -1450,7 +1450,7 @@ const handleValidationCancel = () => {
                                             </div>
                                             <button type="button" @click="addItem"
                                                     :disabled="!currentItemId || !currentQuantity || !!quantityError"
-                                                    class="inline-flex items-center justify-center px-4 py-2 bg-brand-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-brand-700 focus:bg-brand-700 active:bg-brand-700 dark:hover:bg-brand-600 dark:focus:bg-brand-600 dark:active:bg-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 transition ease-in-out duration-150 disabled:opacity-50 disabled:cursor-not-allowed min-h-[44px] w-full sm:w-auto">
+                                                    class="inline-flex items-center justify-center px-4 py-2 bg-brand-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-brand-700 focus:bg-brand-700 active:bg-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 transition ease-in-out duration-150 disabled:opacity-50 disabled:cursor-not-allowed min-h-[44px] w-full sm:w-auto">
                                                 <svg class="h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
                                                 </svg>
@@ -1473,7 +1473,7 @@ const handleValidationCancel = () => {
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                                     </svg>
                                     <div class="ml-3">
-                                        <p class="text-sm text-blue-700">
+                                        <p class="text-sm text-blue-fg">
                                             Sender will select items and quantities after joining with the pairing code. After the sender approves, you'll be able to configure how to receive the items and then approve.
                                         </p>
                                     </div>
@@ -1551,7 +1551,7 @@ const handleValidationCancel = () => {
             <div class="p-6">
                 <div class="flex items-start mb-4">
                     <div class="flex-shrink-0">
-                        <svg class="h-6 w-6 text-amber-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg class="h-6 w-6 text-amber-fg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                         </svg>
                     </div>
@@ -1568,12 +1568,12 @@ const handleValidationCancel = () => {
                         <p class="text-sm text-red-800 font-medium mb-2">
                             All selected items have been removed because they are no longer available from the source location.
                         </p>
-                        <p class="text-sm text-red-700">
+                        <p class="text-sm text-red-fg">
                             Please select different items or change your transfer configuration.
                         </p>
                         <div v-if="validationRemovedItems.length > 0" class="mt-3">
                             <p class="text-sm font-medium text-red-800 mb-1">Removed items:</p>
-                            <ul class="list-disc list-inside text-sm text-red-700 space-y-1">
+                            <ul class="list-disc list-inside text-sm text-red-fg space-y-1">
                                 <li v-for="item in validationRemovedItems" :key="item">{{ item }}</li>
                             </ul>
                         </div>
@@ -1596,7 +1596,7 @@ const handleValidationCancel = () => {
                             <ul class="list-disc list-inside text-sm text-amber-800 space-y-1 ml-5">
                                 <li v-for="item in validationRemovedItems" :key="item">{{ item }}</li>
                             </ul>
-                            <p class="text-xs text-amber-700 mt-2">
+                            <p class="text-xs text-amber-fg mt-2">
                                 These items are not available from the current source location.
                             </p>
                         </div>
@@ -1612,7 +1612,7 @@ const handleValidationCancel = () => {
                             <ul class="list-disc list-inside text-sm text-blue-800 space-y-1 ml-5">
                                 <li v-for="item in validationAdjustedItems" :key="item">{{ item }}</li>
                             </ul>
-                            <p class="text-xs text-blue-700 mt-2">
+                            <p class="text-xs text-blue-fg mt-2">
                                 Quantities reduced to match available stock at the source location.
                             </p>
                         </div>
@@ -1710,7 +1710,7 @@ const handleValidationCancel = () => {
                                 <label for="enable-price-override" class="text-sm font-medium text-amber-800 cursor-pointer">
                                     Override the calculated price
                                 </label>
-                                <p class="text-xs text-amber-700 mt-1">
+                                <p class="text-xs text-amber-fg mt-1">
                                     You can adjust the charge amount if needed. The final price will be visible to {{ selectedTrustedLocation?.name }}.
                                 </p>
 
@@ -1731,10 +1731,10 @@ const handleValidationCancel = () => {
                                         />
                                     </div>
                                     <div v-if="priceOverrideValue && parseFloat(priceOverrideValue) !== selectedItemsTotal" class="mt-2 text-sm">
-                                        <span v-if="parseFloat(priceOverrideValue) > selectedItemsTotal" class="text-red-700">
+                                        <span v-if="parseFloat(priceOverrideValue) > selectedItemsTotal" class="text-red-fg">
                                             +{{ formatCurrency(parseFloat(priceOverrideValue) - selectedItemsTotal) }} more than calculated
                                         </span>
-                                        <span v-else-if="parseFloat(priceOverrideValue) < selectedItemsTotal" class="text-green-700">
+                                        <span v-else-if="parseFloat(priceOverrideValue) < selectedItemsTotal" class="text-green-fg">
                                             {{ formatCurrency(selectedItemsTotal - parseFloat(priceOverrideValue)) }} less than calculated
                                         </span>
                                     </div>
@@ -1754,7 +1754,7 @@ const handleValidationCancel = () => {
                                 }}
                             </span>
                         </div>
-                        <p class="text-xs text-brand-700 mt-2">
+                        <p class="text-xs text-brand-fg mt-2">
                             This amount will be charged to <strong>{{ selectedTrustedLocation?.name }}</strong> and added to your trust relationship balance.
                         </p>
                     </div>

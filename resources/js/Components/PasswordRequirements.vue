@@ -34,28 +34,28 @@ const shouldShow = computed(() => props.showRequirements);
             Password Requirements:
         </p>
         <ul class="space-y-1.5 text-sm">
-            <li :class="hasMinLength ? 'text-green-700' : 'text-red-700'" class="flex items-center gap-2">
+            <li :class="hasMinLength ? 'text-green-fg' : 'text-red-fg'" class="flex items-center gap-2">
                 <span class="font-bold">{{ hasMinLength ? '✓' : '✗' }}</span>
                 <span>At least 8 characters</span>
             </li>
-            <li :class="hasUppercase ? 'text-green-700' : 'text-red-700'" class="flex items-center gap-2">
+            <li :class="hasUppercase ? 'text-green-fg' : 'text-red-fg'" class="flex items-center gap-2">
                 <span class="font-bold">{{ hasUppercase ? '✓' : '✗' }}</span>
                 <span>At least one uppercase letter (A-Z)</span>
             </li>
-            <li :class="hasLowercase ? 'text-green-700' : 'text-red-700'" class="flex items-center gap-2">
+            <li :class="hasLowercase ? 'text-green-fg' : 'text-red-fg'" class="flex items-center gap-2">
                 <span class="font-bold">{{ hasLowercase ? '✓' : '✗' }}</span>
                 <span>At least one lowercase letter (a-z)</span>
             </li>
-            <li :class="hasNumber ? 'text-green-700' : 'text-red-700'" class="flex items-center gap-2">
+            <li :class="hasNumber ? 'text-green-fg' : 'text-red-fg'" class="flex items-center gap-2">
                 <span class="font-bold">{{ hasNumber ? '✓' : '✗' }}</span>
                 <span>At least one number (0-9)</span>
             </li>
-            <li :class="hasSpecialChar ? 'text-green-700' : 'text-red-700'" class="flex items-center gap-2">
+            <li :class="hasSpecialChar ? 'text-green-fg' : 'text-red-fg'" class="flex items-center gap-2">
                 <span class="font-bold">{{ hasSpecialChar ? '✓' : '✗' }}</span>
                 <span>At least one special character (!@#$%^&*...)</span>
             </li>
         </ul>
-        <div v-if="allRequirementsMet" class="mt-3 flex items-center gap-2 rounded-md bg-green-50 px-3 py-2 text-sm font-medium text-green-700">
+        <div v-if="allRequirementsMet" class="mt-3 flex items-center gap-2 rounded-md bg-green-50 px-3 py-2 text-sm font-medium text-green-fg">
             <span class="text-lg">✓</span>
             <span>All requirements met!</span>
         </div>

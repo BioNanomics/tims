@@ -217,10 +217,10 @@ watch(filteredOptions, () => {
                     v-if="barcodeError"
                     class="px-3 py-2 bg-red-50 border-b border-red-200 flex items-center justify-between"
                 >
-                    <span class="text-xs text-red-700">{{ barcodeError }}</span>
+                    <span class="text-xs text-red-fg">{{ barcodeError }}</span>
                     <button aria-label="Dismiss error"
                         @click.stop="barcodeError = ''"
-                        class="text-red-700 hover:text-red-800"
+                        class="text-red-fg hover:text-red-800"
                     >
                         <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />

@@ -222,7 +222,7 @@ function formatQuantityChange(change: number | null): string {
 // Get color class for quantity change
 function getQuantityChangeClass(change: number | null): string {
     if (change === null || change === 0) return 'text-gray-500';
-    return change > 0 ? 'text-green-700' : 'text-red-700';
+    return change > 0 ? 'text-green-fg' : 'text-red-fg';
 }
 
 // Check if a transaction row is clickable

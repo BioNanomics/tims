@@ -94,7 +94,7 @@ const clearAll = () => {
                                     <h3 class="text-sm font-medium text-yellow-800">
                                         Warning: Un-receiving Items
                                     </h3>
-                                    <div class="mt-2 text-sm text-yellow-700">
+                                    <div class="mt-2 text-sm text-yellow-fg">
                                         <p>
                                             Un-receiving items will decrease inventory quantities and update the purchase order status.
                                             This action should only be used to correct receiving errors.
@@ -212,7 +212,7 @@ const clearAll = () => {
                                             </div>
                                             <div>
                                                 <p class="text-xs text-gray-500">Received</p>
-                                                <p class="text-sm font-medium text-green-700">{{ item.quantity_received }}</p>
+                                                <p class="text-sm font-medium text-green-fg">{{ item.quantity_received }}</p>
                                             </div>
                                         </div>
 

@@ -928,10 +928,10 @@ const sortedVendors = computed(() => {
                         v-if="barcodeError"
                         class="mt-3 px-4 py-2 bg-red-50 border border-red-200 rounded-md flex items-center justify-between"
                     >
-                        <span class="text-sm text-red-700">{{ barcodeError }}</span>
+                        <span class="text-sm text-red-fg">{{ barcodeError }}</span>
                         <button aria-label="Dismiss error"
                             @click="barcodeError = ''"
-                            class="text-red-700 hover:text-red-800"
+                            class="text-red-fg hover:text-red-800"
                         >
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -1316,7 +1316,7 @@ const sortedVendors = computed(() => {
                                                 <span
                                                     class="text-sm font-medium"
                                                     :class="{
-                                                        'text-red-700': item.restock_threshold !== null && item.available_quantity <= item.restock_threshold,
+                                                        'text-red-fg': item.restock_threshold !== null && item.available_quantity <= item.restock_threshold,
                                                         'text-gray-900': item.restock_threshold === null || item.available_quantity > item.restock_threshold
                                                     }"
                                                 >
@@ -1422,7 +1422,7 @@ const sortedVendors = computed(() => {
                                             <span class="text-gray-500 text-xs">Available</span>
                                             <p class="font-medium flex items-center gap-1"
                                                :class="{
-                                                   'text-red-700': item.restock_threshold !== null && item.available_quantity <= item.restock_threshold,
+                                                   'text-red-fg': item.restock_threshold !== null && item.available_quantity <= item.restock_threshold,
                                                    'text-gray-900': item.restock_threshold === null || item.available_quantity > item.restock_threshold
                                                }"
                                             >
@@ -1563,7 +1563,7 @@ const sortedVendors = computed(() => {
                             </div>
                             <div>
                                 <dt class="text-xs font-medium text-gray-500">Quantity on Hand</dt>
-                                <dd class="mt-1 text-sm font-semibold" :class="selectedItem.restock_threshold !== null && selectedItem.available_quantity <= selectedItem.restock_threshold ? 'text-red-700' : 'text-gray-900'">
+                                <dd class="mt-1 text-sm font-semibold" :class="selectedItem.restock_threshold !== null && selectedItem.available_quantity <= selectedItem.restock_threshold ? 'text-red-fg' : 'text-gray-900'">
                                     {{ selectedItem.quantity_on_hand }}
                                     <span v-if="selectedItem.restock_threshold !== null && selectedItem.available_quantity <= selectedItem.restock_threshold" class="text-xs">(Low Stock)</span>
                                 </dd>
@@ -1571,27 +1571,27 @@ const sortedVendors = computed(() => {
                             <div>
                                 <dt class="text-xs font-medium text-gray-500">Checked Out</dt>
                                 <dd class="mt-1 text-sm text-gray-900">
-                                    <span v-if="selectedItem.checked_out_quantity > 0" class="text-orange-700 font-semibold">{{ selectedItem.checked_out_quantity }}</span>
+                                    <span v-if="selectedItem.checked_out_quantity > 0" class="text-orange-fg font-semibold">{{ selectedItem.checked_out_quantity }}</span>
                                     <span v-else>0</span>
                                 </dd>
                             </div>
                             <div>
                                 <dt class="text-xs font-medium text-gray-500">Pending Transfers</dt>
                                 <dd class="mt-1 text-sm text-gray-900">
-                                    <span v-if="selectedItem.pending_transfer_quantity > 0" class="text-blue-700 font-semibold">{{ selectedItem.pending_transfer_quantity }}</span>
+                                    <span v-if="selectedItem.pending_transfer_quantity > 0" class="text-blue-fg font-semibold">{{ selectedItem.pending_transfer_quantity }}</span>
                                     <span v-else>0</span>
                                 </dd>
                             </div>
                             <div>
                                 <dt class="text-xs font-medium text-gray-500">Available for Checkout</dt>
-                                <dd class="mt-1 text-sm font-semibold" :class="selectedItem.available_quantity > 0 ? 'text-green-700' : 'text-red-700'">
+                                <dd class="mt-1 text-sm font-semibold" :class="selectedItem.available_quantity > 0 ? 'text-green-fg' : 'text-red-fg'">
                                     {{ selectedItem.available_quantity }}
                                 </dd>
                             </div>
                             <div>
                                 <dt class="text-xs font-medium text-gray-500">On Order</dt>
                                 <dd class="mt-1 text-sm text-gray-900">
-                                    <span v-if="selectedItem.on_order_quantity > 0" class="text-purple-700 font-semibold">{{ selectedItem.on_order_quantity }}</span>
+                                    <span v-if="selectedItem.on_order_quantity > 0" class="text-purple-fg font-semibold">{{ selectedItem.on_order_quantity }}</span>
                                     <span v-else>0</span>
                                 </dd>
                             </div>
@@ -1797,7 +1797,7 @@ const sortedVendors = computed(() => {
                             />
                             <button
                                 @click="removeFromCart(cartItem.item_id)"
-                                class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 text-red-700 hover:text-red-800"
+                                class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 text-red-fg hover:text-red-800"
                                 title="Remove from cart"
                             >
                                 <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1830,7 +1830,7 @@ const sortedVendors = computed(() => {
         <button
             v-if="canInitiateTransfer && currentUserLocations?.length"
             @click="showCartModal = true"
-            class="md:hidden fixed bottom-4 right-4 z-40 inline-flex items-center justify-center w-14 h-14 rounded-full bg-brand-600 text-white shadow-lg hover:bg-brand-700 active:bg-brand-700 dark:hover:bg-brand-600 dark:active:bg-brand-600"
+            class="md:hidden fixed bottom-4 right-4 z-40 inline-flex items-center justify-center w-14 h-14 rounded-full bg-brand-600 text-white shadow-lg hover:bg-brand-700 active:bg-brand-700"
             title="View cart"
         >
             <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">

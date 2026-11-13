@@ -227,7 +227,7 @@ const hasVendorInformation = computed(() => {
                         </div>
                         <div class="ml-3">
                             <h3 class="text-sm font-medium text-amber-800">Pending Global Approval</h3>
-                            <p class="mt-2 text-sm text-amber-700">
+                            <p class="mt-2 text-sm text-amber-fg">
                                 This vendor has been submitted for global vendor status. A system administrator will review your request.
                             </p>
                         </div>
@@ -246,7 +246,7 @@ const hasVendorInformation = computed(() => {
                         </div>
                         <div class="ml-3">
                             <h3 class="text-sm font-medium text-red-800">Global Request Rejected</h3>
-                            <p class="mt-2 text-sm text-red-700">
+                            <p class="mt-2 text-sm text-red-fg">
                                 Your request for this vendor to become a global vendor was rejected.
                                 <span v-if="vendor.global_approval_notes" class="block mt-1">
                                     <strong>Reason:</strong> {{ vendor.global_approval_notes }}
@@ -301,7 +301,7 @@ const hasVendorInformation = computed(() => {
                         <div class="flex items-center justify-between mb-4">
                             <h3 class="text-lg font-medium text-gray-900">Location Notes (Private)</h3>
                             <div class="flex gap-2">
-                                <SecondaryButton v-if="!editingNotes && locationNote?.notes" @click="deleteNotes" class="text-red-700">
+                                <SecondaryButton v-if="!editingNotes && locationNote?.notes" @click="deleteNotes" class="text-red-fg">
                                     Delete
                                 </SecondaryButton>
                                 <PrimaryButton v-if="!editingNotes" @click="editingNotes = true; notesForm.notes = locationNote?.notes || ''">
@@ -371,7 +371,7 @@ const hasVendorInformation = computed(() => {
                                         class="mt-1 block w-full"
                                         required
                                     />
-                                    <div v-if="contactForm.errors.contact_name" class="text-sm text-red-700 mt-1">
+                                    <div v-if="contactForm.errors.contact_name" class="text-sm text-red-fg mt-1">
                                         {{ contactForm.errors.contact_name }}
                                     </div>
                                 </div>
@@ -395,7 +395,7 @@ const hasVendorInformation = computed(() => {
                                         type="email"
                                         class="mt-1 block w-full"
                                     />
-                                    <div v-if="contactForm.errors.contact_email" class="text-sm text-red-700 mt-1">
+                                    <div v-if="contactForm.errors.contact_email" class="text-sm text-red-fg mt-1">
                                         {{ contactForm.errors.contact_email }}
                                     </div>
                                 </div>
@@ -408,7 +408,7 @@ const hasVendorInformation = computed(() => {
                                         type="text"
                                         class="mt-1 block w-full"
                                     />
-                                    <div v-if="contactForm.errors.contact_phone" class="text-sm text-red-700 mt-1">
+                                    <div v-if="contactForm.errors.contact_phone" class="text-sm text-red-fg mt-1">
                                         {{ contactForm.errors.contact_phone }}
                                     </div>
                                     <p class="text-sm text-gray-500 mt-1">* Email or Phone is required</p>

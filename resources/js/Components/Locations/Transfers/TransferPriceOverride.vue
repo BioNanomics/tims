@@ -77,7 +77,7 @@ const showPricePanel = defineModel<boolean>('showPriceConfirmation', { required:
                         <button
                             @click="confirmPrice"
                             :disabled="priceConfirmationForm.processing"
-                            class="inline-flex items-center justify-center px-6 py-3 bg-surface border border-transparent rounded-lg font-bold text-amber-700 hover:bg-amber-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white transition-all shadow-lg disabled:opacity-50"
+                            class="inline-flex items-center justify-center px-6 py-3 bg-surface border border-transparent rounded-lg font-bold text-amber-fg hover:bg-amber-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white transition-all shadow-lg disabled:opacity-50"
                         >
                             <svg class="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
@@ -122,7 +122,7 @@ const showPricePanel = defineModel<boolean>('showPriceConfirmation', { required:
                                 <button
                                     @click="submitPriceOverride"
                                     :disabled="priceConfirmationForm.processing || !priceConfirmationForm.override_charge_amount"
-                                    class="inline-flex items-center justify-center px-6 py-2 bg-surface border border-transparent rounded-lg font-bold text-amber-700 hover:bg-amber-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white transition-all shadow-lg disabled:opacity-50"
+                                    class="inline-flex items-center justify-center px-6 py-2 bg-surface border border-transparent rounded-lg font-bold text-amber-fg hover:bg-amber-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white transition-all shadow-lg disabled:opacity-50"
                                 >
                                     Submit Proposal
                                 </button>
@@ -225,7 +225,7 @@ const showPricePanel = defineModel<boolean>('showPriceConfirmation', { required:
                 <div class="flex flex-col sm:flex-row gap-3">
                     <button
                         @click="approvePriceOverride"
-                        class="inline-flex items-center justify-center px-6 py-3 bg-surface border border-transparent rounded-lg font-bold text-blue-700 hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white transition-all shadow-lg"
+                        class="inline-flex items-center justify-center px-6 py-3 bg-surface border border-transparent rounded-lg font-bold text-blue-fg hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-white transition-all shadow-lg"
                     >
                         <svg class="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
@@ -234,7 +234,7 @@ const showPricePanel = defineModel<boolean>('showPriceConfirmation', { required:
                     </button>
                     <button
                         @click="rejectPriceOverride"
-                        class="inline-flex items-center justify-center px-6 py-3 bg-red-600 border border-transparent rounded-lg font-bold text-white hover:bg-red-700 dark:hover:bg-red-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 transition-all shadow-lg"
+                        class="inline-flex items-center justify-center px-6 py-3 bg-red-600 border border-transparent rounded-lg font-bold text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 transition-all shadow-lg"
                     >
                         <svg class="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />

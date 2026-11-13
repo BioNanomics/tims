@@ -38,7 +38,7 @@ const emit = defineEmits<{
                         />
                         <button
                             type="button"
-                            class="px-4 py-2 bg-brand-600 text-white text-sm rounded-md hover:bg-brand-700 dark:hover:bg-brand-600"
+                            class="px-4 py-2 bg-brand-600 text-white text-sm rounded-md hover:bg-brand-700"
                             @click="emit('copyLink')"
                         >
                             Copy
@@ -47,7 +47,7 @@ const emit = defineEmits<{
                     <p v-if="transfer.join_token_expires_at && new Date(transfer.join_token_expires_at) >= new Date()" class="text-xs text-gray-500">
                         Link expires: {{ new Date(transfer.join_token_expires_at).toLocaleString() }}
                     </p>
-                    <p v-else class="text-xs text-red-700">
+                    <p v-else class="text-xs text-red-fg">
                         Link has expired
                     </p>
                 </div>

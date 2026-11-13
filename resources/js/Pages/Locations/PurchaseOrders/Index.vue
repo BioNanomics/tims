@@ -192,7 +192,7 @@ const applyFilters = () => {
                                             <Link
                                                 v-if="order.status !== 'received' && order.status !== 'cancelled'"
                                                 :href="route('locations.purchase-orders.receive', [location.id, order.id])"
-                                                class="text-green-700 hover:text-green-900"
+                                                class="text-green-fg hover:text-green-900"
                                             >
                                                 Receive
                                             </Link>

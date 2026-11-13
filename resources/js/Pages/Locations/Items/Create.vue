@@ -318,7 +318,7 @@ const applyPrefillFromItem = (item: CloneSearchItem) => {
                             <span v-if="candidate.sku">SKU {{ candidate.sku }}</span>
                             <span v-else>SKU —</span>
                         </p>
-                        <p class="mt-1 text-xs text-amber-700">
+                        <p class="mt-1 text-xs text-amber-fg">
                             {{
                                 candidate.reasons.includes('same_name_and_sku')
                                     ? 'Matches exact name + SKU'

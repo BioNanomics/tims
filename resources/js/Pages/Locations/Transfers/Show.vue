@@ -119,13 +119,13 @@ const transferImpactMessage = computed(() => {
     } else if (props.isSource) {
         return {
             text: `+${formatCurrency(props.transferValue)} (they will owe you)`,
-            class: 'text-green-700',
+            class: 'text-green-fg',
             show: true
         };
     } else {
         return {
             text: `-${formatCurrency(props.transferValue)} (you will owe them)`,
-            class: 'text-red-700',
+            class: 'text-red-fg',
             show: true
         };
     }
@@ -302,7 +302,7 @@ const allItemsConfigured = computed(() => {
 // Get confidence color for match percentage
 const getConfidenceColor = (confidence: number): string => {
     if (confidence >= 90) return 'bg-green-100 text-green-800';
-    if (confidence >= 70) return 'bg-green-100 text-green-700';
+    if (confidence >= 70) return 'bg-green-100 text-green-fg';
     if (confidence >= 50) return 'bg-yellow-100 text-yellow-800';
     return 'bg-gray-100 text-gray-700';
 };
@@ -722,18 +722,18 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div class="p-4 rounded-lg" :class="transfer.sender_approved_at ? 'bg-green-50 border border-green-200' : 'bg-gray-50 border border-gray-200'">
                                 <div class="flex items-center gap-2">
-                                    <svg v-if="transfer.sender_approved_at" class="h-5 w-5 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <svg v-if="transfer.sender_approved_at" class="h-5 w-5 text-green-fg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
                                     </svg>
                                     <svg v-else class="h-5 w-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                                     </svg>
-                                    <span class="font-medium" :class="transfer.sender_approved_at ? 'text-green-700' : 'text-gray-600'">
+                                    <span class="font-medium" :class="transfer.sender_approved_at ? 'text-green-fg' : 'text-gray-600'">
                                         Sender ({{ transfer.source_location?.name || 'Awaiting pairing' }})
                                     </span>
                                 </div>
                                 <template v-if="transfer.sender_approved_at">
-                                    <p class="text-sm text-green-700 mt-1">
+                                    <p class="text-sm text-green-fg mt-1">
                                         Approved {{ transfer.sender_approved_by ? `by ${transfer.sender_approved_by.name}` : '' }}
                                     </p>
                                     <p class="text-xs text-gray-500 mt-0.5">
@@ -744,18 +744,18 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                             </div>
                             <div class="p-4 rounded-lg" :class="transfer.receiver_approved_at ? 'bg-green-50 border border-green-200' : 'bg-gray-50 border border-gray-200'">
                                 <div class="flex items-center gap-2">
-                                    <svg v-if="transfer.receiver_approved_at" class="h-5 w-5 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <svg v-if="transfer.receiver_approved_at" class="h-5 w-5 text-green-fg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
                                     </svg>
                                     <svg v-else class="h-5 w-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                                     </svg>
-                                    <span class="font-medium" :class="transfer.receiver_approved_at ? 'text-green-700' : 'text-gray-600'">
+                                    <span class="font-medium" :class="transfer.receiver_approved_at ? 'text-green-fg' : 'text-gray-600'">
                                         Receiver ({{ transfer.destination_location?.name || 'Awaiting pairing' }})
                                     </span>
                                 </div>
                                 <template v-if="transfer.receiver_approved_at">
-                                    <p class="text-sm text-green-700 mt-1">
+                                    <p class="text-sm text-green-fg mt-1">
                                         Approved {{ transfer.receiver_approved_by ? `by ${transfer.receiver_approved_by.name}` : '' }}
                                     </p>
                                     <p class="text-xs text-gray-500 mt-0.5">
@@ -769,27 +769,27 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                         <!-- Price Override Status (for trusted transfers with pricing) -->
                         <div v-if="pricingEnabled && transfer.price_overridden" class="mt-4 p-4 rounded-lg" :class="transfer.price_override_approved ? 'bg-green-50 border border-green-200' : (transfer.awaiting_price_override_approval ? 'bg-amber-50 border border-amber-200' : 'bg-gray-50 border border-gray-200')">
                             <div class="flex items-center gap-2">
-                                <svg v-if="transfer.price_override_approved" class="h-5 w-5 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg v-if="transfer.price_override_approved" class="h-5 w-5 text-green-fg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
                                 </svg>
-                                <svg v-else-if="transfer.awaiting_price_override_approval" class="h-5 w-5 text-amber-700 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg v-else-if="transfer.awaiting_price_override_approval" class="h-5 w-5 text-amber-fg animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                                 </svg>
-                                <svg v-else class="h-5 w-5 text-red-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg v-else class="h-5 w-5 text-red-fg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                                 </svg>
-                                <span class="font-medium" :class="transfer.price_override_approved ? 'text-green-700' : (transfer.awaiting_price_override_approval ? 'text-amber-700' : 'text-red-700')">
+                                <span class="font-medium" :class="transfer.price_override_approved ? 'text-green-fg' : (transfer.awaiting_price_override_approval ? 'text-amber-fg' : 'text-red-fg')">
                                     Price Override
                                 </span>
                             </div>
                             <div class="mt-2 text-sm">
-                                <p v-if="transfer.price_override_approved" class="text-green-700">
+                                <p v-if="transfer.price_override_approved" class="text-green-fg">
                                     Receiver approved the proposed price of {{ formatCurrency(transfer.override_charge_amount) }}
                                 </p>
-                                <p v-else-if="transfer.awaiting_price_override_approval" class="text-amber-700">
+                                <p v-else-if="transfer.awaiting_price_override_approval" class="text-amber-fg">
                                     Sender proposed {{ formatCurrency(transfer.override_charge_amount) }} (originally {{ formatCurrency(transfer.calculated_charge_amount) }}). Awaiting receiver approval.
                                 </p>
-                                <p v-else class="text-red-700">
+                                <p v-else class="text-red-fg">
                                     Price override was rejected
                                 </p>
                             </div>
@@ -801,7 +801,7 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                                 </svg>
                                 <div class="ml-3">
-                                    <p class="text-sm text-blue-700">
+                                    <p class="text-sm text-blue-fg">
                                         <span v-if="isSource && !transfer.destination_location_id">
                                             Waiting for the receiver to join via the pairing link. You'll be able to approve once they join.
                                         </span>
@@ -818,7 +818,7 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                                 </svg>
                                 <div class="ml-3">
-                                    <p class="text-sm text-blue-700">
+                                    <p class="text-sm text-blue-fg">
                                         <span v-if="!transfer.sender_approved_at && isDestination">
                                             Waiting for the sender to approve. Once they approve, you'll be able to configure how to receive the items and then approve.
                                         </span>
@@ -1056,7 +1056,7 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                         <div class="flex items-center justify-between">
                             <div>
                                 <p class="text-sm text-gray-600">Your balance with {{ otherLocationName }}</p>
-                                <p class="text-2xl font-semibold" :class="trustAccountBalance !== null && trustAccountBalance >= 0 ? 'text-green-700' : 'text-red-700'">
+                                <p class="text-2xl font-semibold" :class="trustAccountBalance !== null && trustAccountBalance >= 0 ? 'text-green-fg' : 'text-red-fg'">
                                     {{ formatCurrency(trustAccountBalance) }}
                                 </p>
                                 <p class="text-xs text-gray-500 mt-1">
@@ -1081,26 +1081,26 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                         <div v-if="transfer.status === 'completed' && transfer.price_overridden && transfer.price_override_approved"
                              class="mt-4 p-3 bg-amber-50 border border-amber-200 rounded-lg">
                             <div class="flex items-start gap-2">
-                                <svg class="h-5 w-5 text-amber-700 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg class="h-5 w-5 text-amber-fg mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                                 </svg>
                                 <div class="text-sm">
                                     <p class="font-medium text-amber-800">Price Override Details</p>
-                                    <p class="text-amber-700 mt-1">
+                                    <p class="text-amber-fg mt-1">
                                         The sender proposed a different price for this transfer, which was approved by the receiver.
                                     </p>
                                     <div class="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-amber-800">
                                         <span>
-                                            <span class="text-amber-700">Original:</span>
+                                            <span class="text-amber-fg">Original:</span>
                                             <span class="line-through">{{ formatCurrency(transfer.calculated_charge_amount) }}</span>
                                         </span>
                                         <span>
-                                            <span class="text-amber-700">Final:</span>
+                                            <span class="text-amber-fg">Final:</span>
                                             <span class="font-semibold">{{ formatCurrency(transfer.override_charge_amount) }}</span>
                                         </span>
                                         <span v-if="priceDifference !== null">
-                                            <span class="text-amber-700">Difference:</span>
-                                            <span :class="priceDifference > 0 ? 'text-red-700' : 'text-green-700'">
+                                            <span class="text-amber-fg">Difference:</span>
+                                            <span :class="priceDifference > 0 ? 'text-red-fg' : 'text-green-fg'">
                                                 {{ priceDifference > 0 ? '+' : '' }}{{ formatCurrency(priceDifference) }}
                                             </span>
                                         </span>

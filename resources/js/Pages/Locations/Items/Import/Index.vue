@@ -225,7 +225,7 @@ const startNewImport = () => {
                         </div>
                         <div class="ml-3">
                             <h3 class="text-sm font-medium text-yellow-800">You have {{ activeSessions.length }} in-progress import(s)</h3>
-                            <div class="mt-2 text-sm text-yellow-700">
+                            <div class="mt-2 text-sm text-yellow-fg">
                                 <ul class="list-disc pl-5 space-y-1">
                                     <li v-for="session in activeSessions" :key="session.id">
                                         <button @click="resumeSession(session)" class="text-yellow-800 underline hover:text-yellow-900">

@@ -292,10 +292,10 @@ onUnmounted(() => {
                             v-if="barcodeError"
                             class="px-4 py-2 bg-red-50 border-b border-red-200 flex items-center justify-between"
                         >
-                            <span class="text-sm text-red-700">{{ barcodeError }}</span>
+                            <span class="text-sm text-red-fg">{{ barcodeError }}</span>
                             <button aria-label="Dismiss error"
                                 @click="barcodeError = ''"
-                                class="text-red-700 hover:text-red-800"
+                                class="text-red-fg hover:text-red-800"
                             >
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />

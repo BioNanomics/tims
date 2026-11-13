@@ -422,7 +422,7 @@ function formatQuantityChange(change: number | null): string {
 // Get color class for quantity change
 function getQuantityChangeClass(change: number | null): string {
     if (change === null || change === 0) return 'text-gray-500';
-    return change > 0 ? 'text-green-700' : 'text-red-700';
+    return change > 0 ? 'text-green-fg' : 'text-red-fg';
 }
 
 // Check if a history row is clickable (transfer-related)
@@ -539,7 +539,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                             </div>
                             <div>
                                 <dt class="text-sm font-medium text-gray-500">Quantity on Hand</dt>
-                                <dd :class="['mt-1 text-sm font-semibold', item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold ? 'text-red-700' : 'text-gray-900']">
+                                <dd :class="['mt-1 text-sm font-semibold', item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold ? 'text-red-fg' : 'text-gray-900']">
                                     {{ item.quantity_on_hand }}
                                     <span v-if="item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold" class="text-xs">(Low Stock)</span>
                                 </dd>
@@ -548,7 +548,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                 <dt class="text-sm font-medium text-gray-500">Checked Out</dt>
                                 <dd class="mt-1 text-sm text-gray-900">
                                     <template v-if="item.checked_out_quantity > 0">
-                                        <span class="text-orange-700 font-semibold">{{ item.checked_out_quantity }}</span>
+                                        <span class="text-orange-fg font-semibold">{{ item.checked_out_quantity }}</span>
                                     </template>
                                     <template v-else>0</template>
                                 </dd>
@@ -557,7 +557,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                 <dt class="text-sm font-medium text-gray-500">Pending Transfers</dt>
                                 <dd class="mt-1 text-sm text-gray-900">
                                     <template v-if="item.pending_transfer_quantity > 0">
-                                        <span class="text-blue-700 font-semibold">{{ item.pending_transfer_quantity }}</span>
+                                        <span class="text-blue-fg font-semibold">{{ item.pending_transfer_quantity }}</span>
                                     </template>
                                     <template v-else>0</template>
                                 </dd>
@@ -565,7 +565,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                             </div>
                             <div>
                                 <dt class="text-sm font-medium text-gray-500">Available for Checkout</dt>
-                                <dd class="mt-1 text-sm font-semibold" :class="item.available_quantity > 0 ? 'text-green-700' : 'text-red-700'">
+                                <dd class="mt-1 text-sm font-semibold" :class="item.available_quantity > 0 ? 'text-green-fg' : 'text-red-fg'">
                                     {{ item.available_quantity }}
                                 </dd>
                             </div>
@@ -584,7 +584,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                             <div v-if="onOrderQuantity > 0">
                                 <dt class="text-sm font-medium text-gray-500">On Order</dt>
                                 <dd class="mt-1 text-sm text-gray-900">
-                                    <span class="text-purple-700 font-semibold">{{ onOrderQuantity }}</span>
+                                    <span class="text-purple-fg font-semibold">{{ onOrderQuantity }}</span>
                                 </dd>
                                 <dd class="mt-0.5 text-xs text-gray-500">From purchase orders and transfers</dd>
                             </div>
@@ -769,19 +769,19 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                             <p v-if="item.available_quantity > 0" class="text-sm text-gray-600 mb-4">
                                 {{ item.available_quantity }} available for checkout
                             </p>
-                            <p v-else class="text-sm text-orange-700 mb-4">
+                            <p v-else class="text-sm text-orange-fg mb-4">
                                 No items currently available (all checked out)
                             </p>
 
                             <!-- Warning for overbooking -->
                             <div v-if="(checkoutForm.errors as any).overbook_warning" class="mb-4 p-4 bg-amber-50 border border-amber-300 rounded-lg">
                                 <div class="flex items-start">
-                                    <svg class="h-5 w-5 text-amber-700 mt-0.5 mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <svg class="h-5 w-5 text-amber-fg mt-0.5 mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                                     </svg>
                                     <div class="flex-1">
                                         <h4 class="text-sm font-semibold text-amber-800">Warning: Overbooking</h4>
-                                        <p class="mt-1 text-sm text-amber-700">{{ (checkoutForm.errors as any).overbook_warning }}</p>
+                                        <p class="mt-1 text-sm text-amber-fg">{{ (checkoutForm.errors as any).overbook_warning }}</p>
                                         <div class="mt-3 flex gap-3">
                                             <DangerButton @click="confirmOverbookCheckout" :disabled="checkoutForm.processing">
                                                 Yes, Proceed Anyway
@@ -1048,7 +1048,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
             <div class="p-6">
                 <div class="flex items-start mb-4">
                     <div class="flex-shrink-0">
-                        <svg class="h-6 w-6 text-amber-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg class="h-6 w-6 text-amber-fg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                         </svg>
                     </div>

@@ -155,7 +155,7 @@ const onMessageRemoved = () => {
                         <p class="text-sm font-medium text-green-800">{{ flash.success }}</p>
                     </div>
                     <div class="ml-auto pl-3">
-                        <button @click="dismiss('success')" class="inline-flex rounded-md bg-green-50 p-1.5 text-green-700 hover:bg-green-100">
+                        <button @click="dismiss('success')" class="inline-flex rounded-md bg-green-50 p-1.5 text-green-fg hover:bg-green-100">
                             <span class="sr-only">Dismiss</span>
                             <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
                                 <path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z" />
@@ -190,7 +190,7 @@ const onMessageRemoved = () => {
                         <p class="text-sm font-medium text-red-800">{{ errorText }}</p>
                     </div>
                     <div class="ml-auto pl-3">
-                        <button @click="dismiss('error')" class="inline-flex rounded-md bg-red-50 p-1.5 text-red-700 hover:bg-red-100">
+                        <button @click="dismiss('error')" class="inline-flex rounded-md bg-red-50 p-1.5 text-red-fg hover:bg-red-100">
                             <span class="sr-only">Dismiss</span>
                             <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
                                 <path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z" />

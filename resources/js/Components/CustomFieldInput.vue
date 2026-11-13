@@ -115,7 +115,7 @@ const toggleMultiSelectOption = (option: string) => {
                 :required="field.required"
                 placeholder="e.g., 1.25 or 1-1/4"
             />
-            <p v-if="numberInputError" class="mt-1 text-xs text-red-700">{{ numberInputError }}</p>
+            <p v-if="numberInputError" class="mt-1 text-xs text-red-fg">{{ numberInputError }}</p>
             <p v-else class="mt-1 text-xs text-gray-500">Accepts decimals (1.25) or fractions (3/4, 1-1/4)</p>
         </div>
 

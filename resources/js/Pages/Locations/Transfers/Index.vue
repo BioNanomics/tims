@@ -373,7 +373,7 @@ const goToPage = (url: string | null) => {
                                             {{ transfer.source_location?.name ?? 'Awaiting pairing' }} → {{ transfer.destination_location?.name ?? 'Awaiting pairing' }}
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-right text-gray-900">{{ getTotalQuantity(transfer) }}</td>
-                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-right" :class="transfer.source_location?.id === location.id ? 'text-green-700' : 'text-red-700'">
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-right" :class="transfer.source_location?.id === location.id ? 'text-green-fg' : 'text-red-fg'">
                                             <span v-if="transfer.source_location?.id === location.id">+</span>
                                             <span v-else>-</span>
                                             {{ formatCurrency(getTransferValue(transfer)) }}
@@ -452,7 +452,7 @@ const goToPage = (url: string | null) => {
                                     </div>
                                     <div>
                                         <span class="text-gray-500 text-xs">Value</span>
-                                        <p class="font-medium" :class="transfer.source_location?.id === location.id ? 'text-green-700' : 'text-red-700'">
+                                        <p class="font-medium" :class="transfer.source_location?.id === location.id ? 'text-green-fg' : 'text-red-fg'">
                                             <span v-if="transfer.source_location?.id === location.id">+</span>
                                             <span v-else>-</span>
                                             {{ formatCurrency(getTransferValue(transfer)) }}

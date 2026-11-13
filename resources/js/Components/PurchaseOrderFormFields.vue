@@ -130,7 +130,7 @@ const canCreate = props.canCreateVendor ?? true;
                     file:mr-4 file:py-2 file:px-4
                     file:rounded-md file:border-0
                     file:text-sm file:font-semibold
-                    file:bg-brand-50 file:text-brand-700
+                    file:bg-brand-50 file:text-brand-fg
                     hover:file:bg-brand-100
                     file:min-h-[44px]"
             />
