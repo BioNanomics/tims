@@ -16,6 +16,7 @@ class TransferItem extends Model
         'destination_item_id',
         'quantity',
         'quantity_approved',
+        'charged_unit_price',
         'merged',
         'source_item_name',
         'destination_item_name',
@@ -38,6 +39,7 @@ class TransferItem extends Model
     protected $casts = [
         'quantity' => 'integer',
         'quantity_approved' => 'integer',
+        'charged_unit_price' => 'decimal:2',
         'merged' => 'boolean',
         'new_item_price' => 'decimal:2',
         'receipt_configured_at' => 'datetime',
@@ -136,8 +138,8 @@ class TransferItem extends Model
     }
 
     /**
-     * Value this line contributes to a trust charge: effective quantity × the source item's
-     * current price. Loans are never charged because they are expected to come back.
+     * Value this line contributes to a trust charge: effective quantity × unit price.
+     * Loans are never charged because they are expected to come back.
      */
     public function chargeableValue(): float
     {
@@ -145,7 +147,21 @@ class TransferItem extends Model
             return 0.0;
         }
 
-        return $this->effective_quantity * (float) ($this->sourceItem?->price ?? 0);
+        return $this->effective_quantity * $this->chargeableUnitPrice();
+    }
+
+    /**
+     * Unit price used for the trust charge: the price recorded when the charge was applied,
+     * or the source item's current price before then (and for transfers charged before
+     * prices were recorded).
+     */
+    public function chargeableUnitPrice(): float
+    {
+        if ($this->charged_unit_price !== null) {
+            return (float) $this->charged_unit_price;
+        }
+
+        return (float) ($this->sourceItem?->price ?? 0);
     }
 
     /**

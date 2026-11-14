@@ -447,8 +447,9 @@ class Transfer extends Model
      * Uses a largest-remainder split in cents, so every share is >= 0 and the shares sum
      * exactly to $amount.
      *
-     * Note: weights use the items' current prices, because per-line prices at charge time
-     * are not stored. The total is always the recorded amount; only the split can shift.
+     * Weights use the unit price recorded on each line when the charge was applied. Transfers
+     * charged before prices were recorded fall back to the items' current prices, so their
+     * split can shift after a price change; the total is always the recorded amount.
      *
      * @return array<int, float> share per transfer item id
      */

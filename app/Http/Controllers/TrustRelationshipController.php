@@ -429,8 +429,10 @@ class TrustRelationshipController extends Controller
             }
 
             // Total is each line's share of the amount actually charged, so the lines always sum
-            // to what hit the trust balance (including price overrides). Unit Price is the item's
-            // price, so Quantity × Unit Price differs from Total when the charge was overridden.
+            // to what hit the trust balance (including price overrides). Unit Price is the price
+            // recorded when the charge was applied (the item's current price for transfers charged
+            // before that was recorded), so Quantity × Unit Price differs from Total when the
+            // charge was overridden.
             $lineTotals = $transfer->allocateCharge((float) $transaction->amount);
 
             foreach ($lines as $item) {
@@ -441,7 +443,9 @@ class TrustRelationshipController extends Controller
                     'Transfer Charge',
                     $safe($item->source_item_name ?? $item->sourceItem?->name ?? ''),
                     $item->effective_quantity,
-                    $item->sourceItem ? number_format((float) $item->sourceItem->price, 2) : '',
+                    $item->charged_unit_price !== null || $item->sourceItem
+                        ? number_format($item->chargeableUnitPrice(), 2)
+                        : '',
                     number_format($lineTotals[$item->id], 2),
                     $categoryPaths($item->sourceItem),
                     $categoryPaths($item->destinationItem),

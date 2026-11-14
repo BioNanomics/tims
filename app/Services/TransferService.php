@@ -95,12 +95,33 @@ class TransferService
             }
 
             $transfer->update($updateData);
+            $this->recordChargedUnitPrices($transfer);
 
             return true;
         } catch (\Exception $e) {
             Log::error("Failed to apply trust charge for transfer #{$transfer->id}: ".$e->getMessage());
 
             return false;
+        }
+    }
+
+    /**
+     * Record each line's unit price at the moment the trust charge is applied, so the charge
+     * can later be split across lines (e.g. in the CSV export) even if item prices change.
+     * Loan lines aren't charged and keep a null price.
+     */
+    protected function recordChargedUnitPrices(Transfer $transfer): void
+    {
+        $transfer->loadMissing('transferItems.sourceItem');
+
+        foreach ($transfer->transferItems as $transferItem) {
+            if ($transferItem->isLoan() || $transferItem->charged_unit_price !== null) {
+                continue;
+            }
+
+            $transferItem->update([
+                'charged_unit_price' => (float) ($transferItem->sourceItem?->price ?? 0),
+            ]);
         }
     }
 
@@ -666,6 +687,7 @@ class TransferService
                     $updateData['charge_amount'] = $chargeAmount;
                 }
                 $transfer->update($updateData);
+                $this->recordChargedUnitPrices($transfer);
             } catch (\Exception $e) {
                 Log::error("Failed to apply trust charge for transfer #{$transfer->id}: ".$e->getMessage());
             }

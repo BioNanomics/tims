@@ -1072,6 +1072,124 @@ class TransferServiceTest extends TestCase
     }
 
     // ---------------------------------------------------------------
+    // charged_unit_price
+    // ---------------------------------------------------------------
+
+    /**
+     * @return array{0: User, 1: Transfer, 2: TransferItem, 3: TransferItem, 4: TransferItem}
+     */
+    private function createChargeableTransfer(string $status = 'approved'): array
+    {
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $user = User::factory()->create();
+
+        TrustRelationship::factory()->approved()->create([
+            'requester_location_id' => $locationA->id,
+            'requested_location_id' => $locationB->id,
+            'requester_charge_setting' => 'always',
+            'balance' => 0,
+        ]);
+
+        $transfer = Transfer::factory()->create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => $status,
+            'charge_applied' => false,
+            'charge_amount' => null,
+        ]);
+
+        $line = fn (float $price, int $quantity, string $type = 'permanent') => TransferItem::factory()->create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => Item::factory()->create(['location_id' => $locationA->id, 'price' => $price])->id,
+            'quantity' => $quantity,
+            'quantity_approved' => $quantity,
+            'transfer_type' => $type,
+        ]);
+
+        $drill = $line(40.00, 1);
+        $bolts = $line(2.50, 4);
+        $loan = $line(99.00, 1, 'loan');
+
+        $transfer->load(['sourceLocation', 'destinationLocation', 'transferItems.sourceItem']);
+
+        return [$user, $transfer, $drill, $bolts, $loan];
+    }
+
+    public function test_apply_trust_charge_records_unit_price_of_each_charged_line(): void
+    {
+        [$user, $transfer, $drill, $bolts, $loan] = $this->createChargeableTransfer();
+
+        $this->assertTrue($this->service->applyTrustCharge($transfer, $user, 50.00));
+
+        $this->assertSame('40.00', $drill->fresh()->charged_unit_price);
+        $this->assertSame('2.50', $bolts->fresh()->charged_unit_price);
+        $this->assertNull($loan->fresh()->charged_unit_price);
+    }
+
+    public function test_apply_trust_charge_on_approval_records_unit_prices(): void
+    {
+        [$user, $transfer, $drill, $bolts] = $this->createChargeableTransfer();
+
+        $this->service->applyTrustChargeOnApproval($transfer, $user);
+
+        $this->assertNotNull($transfer->fresh()->trust_relationship_transaction_id);
+        $this->assertSame('40.00', $drill->fresh()->charged_unit_price);
+        $this->assertSame('2.50', $bolts->fresh()->charged_unit_price);
+    }
+
+    public function test_apply_completion_trust_charge_records_unit_prices(): void
+    {
+        [$user, $transfer, $drill, $bolts, $loan] = $this->createChargeableTransfer('completed');
+
+        $this->service->applyCompletionTrustCharge($transfer, $user, 50.00, 2);
+
+        $this->assertNotNull($transfer->fresh()->trust_relationship_transaction_id);
+        $this->assertSame('40.00', $drill->fresh()->charged_unit_price);
+        $this->assertSame('2.50', $bolts->fresh()->charged_unit_price);
+        $this->assertNull($loan->fresh()->charged_unit_price);
+    }
+
+    public function test_charge_not_applied_leaves_unit_prices_unrecorded(): void
+    {
+        [$user, $transfer, $drill] = $this->createChargeableTransfer();
+        TrustRelationship::query()->update(['requester_charge_setting' => 'never']);
+
+        $this->assertFalse($this->service->applyTrustCharge($transfer, $user, 50.00));
+
+        $this->assertNull($drill->fresh()->charged_unit_price);
+    }
+
+    public function test_price_change_after_charge_does_not_change_value_or_split(): void
+    {
+        [$user, $transfer, $drill, $bolts, $loan] = $this->createChargeableTransfer();
+
+        // Before any charge exists, the value follows current prices.
+        $this->assertEqualsWithDelta(50.00, $transfer->calculateTotalValue(), 0.001);
+
+        $this->service->applyTrustCharge($transfer, $user, 50.00);
+
+        Item::whereKey($drill->source_item_id)->update(['price' => 100.00]);
+        $transfer = Transfer::with('transferItems.sourceItem')->find($transfer->id);
+
+        $this->assertEqualsWithDelta(50.00, $transfer->calculateTotalValue(), 0.001);
+        $this->assertEquals(
+            [$drill->id => 40.0, $bolts->id => 10.0, $loan->id => 0.0],
+            $transfer->allocateCharge(50.00)
+        );
+    }
+
+    public function test_uncharged_transfer_value_follows_current_prices(): void
+    {
+        [, $transfer, $drill] = $this->createChargeableTransfer('pending');
+
+        Item::whereKey($drill->source_item_id)->update(['price' => 100.00]);
+        $transfer = Transfer::with('transferItems.sourceItem')->find($transfer->id);
+
+        $this->assertEqualsWithDelta(110.00, $transfer->calculateTotalValue(), 0.001);
+    }
+
+    // ---------------------------------------------------------------
     // applyTrustChargeOnApproval
     // ---------------------------------------------------------------
 
