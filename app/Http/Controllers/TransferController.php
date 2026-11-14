@@ -1229,9 +1229,11 @@ class TransferController extends Controller
                 $transfer->load('transferItems.sourceItem');
                 $calculatedAmount = $transfer->calculateTotalValue();
 
-                // The form sends the total the user saw (and, with a charge, confirmed). If a price
-                // changed since the form was loaded, don't silently charge a different amount.
-                if (isset($validated['calculated_charge_amount'])
+                // When the user chose to charge, the form sends the total they confirmed. If a
+                // price changed since the form was loaded, don't silently charge a different
+                // amount. Without a charge there's nothing confirmed to check.
+                if (($validated['charge_applied'] ?? false)
+                    && isset($validated['calculated_charge_amount'])
                     && abs((float) $validated['calculated_charge_amount'] - $calculatedAmount) > 0.01) {
                     DB::rollBack();
 

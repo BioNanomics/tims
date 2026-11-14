@@ -2364,6 +2364,30 @@ class TransferTest extends TestCase
         $this->assertEquals(20, $item->fresh()->quantity_on_hand);
     }
 
+    public function test_creation_ignores_a_leftover_total_when_no_charge_is_chosen(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create(['require_transfer_approval' => true]);
+        $locationB = Location::factory()->create(['require_transfer_approval' => true]);
+        $locationA->addUser($user, 'admin');
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item = Item::factory()->create(['location_id' => $locationA->id, 'price' => 5.00, 'quantity_on_hand' => 20]);
+
+        // $50 was confirmed for 10 on an earlier, rejected attempt; this one is 8 with no charge.
+        $this->actingAs($user)->post(route('locations.transfers.store', $locationA), [
+            'direction' => 'outgoing',
+            'other_location_id' => $locationB->id,
+            'item_id' => $item->id,
+            'quantity' => 8,
+            'transfer_type' => 'permanent',
+            'charge_applied' => false,
+            'calculated_charge_amount' => 50.00,
+        ])->assertSessionHasNoErrors();
+
+        $this->assertEquals(40.00, Transfer::firstOrFail()->calculated_charge_amount);
+    }
+
     public function test_creation_sets_charge_from_the_prices_it_saves(): void
     {
         $user = User::factory()->create();
