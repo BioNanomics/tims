@@ -39,18 +39,22 @@ interface User {
     email: string;
 }
 
+interface TransactionParty {
+    id: number;
+    name: string;
+}
+
 interface TrustRelationshipTransaction {
     id: number;
     amount: string;
     type: 'credit' | 'debit' | 'transfer_charge' | 'audit';
     description: string;
+    /** Balance after this transaction, from the viewing location's side. */
     balance_after: string;
     created_at: string;
-    performed_by?: User;
-    performed_by_location?: Location;
-    transfer?: {
-        id: number;
-    };
+    performed_by: TransactionParty | null;
+    performed_by_location: TransactionParty | null;
+    transfer: { id: number } | null;
 }
 
 interface TrustRelationship {
