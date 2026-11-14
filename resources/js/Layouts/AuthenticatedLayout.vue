@@ -10,6 +10,7 @@ import ResponsiveLocationNavigation from '@/Components/ResponsiveLocationNavigat
 import GlobalItemSearch from '@/Components/GlobalItemSearch.vue';
 import FlashMessages from '@/Components/FlashMessages.vue';
 import HelpPanel from '@/Components/HelpPanel.vue';
+import ThemeToggle from '@/Components/ThemeToggle.vue';
 import { Link, usePage } from '@inertiajs/vue3';
 
 const showingNavigationDropdown = ref(false);
@@ -22,10 +23,16 @@ const currentRoute = computed(() => route().current() || '');
 
 <template>
     <div>
+        <a
+            href="#main-content"
+            class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-link focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-brand-500"
+        >
+            Skip to main content
+        </a>
         <FlashMessages />
-        <div class="min-h-screen bg-gray-100">
+        <div class="min-h-screen bg-canvas">
             <nav
-                class="border-b border-gray-100 bg-white"
+                class="border-b border-gray-100 bg-surface"
             >
                 <!-- Primary Navigation Menu -->
                 <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -83,7 +90,7 @@ const currentRoute = computed(() => route().current() || '');
                             <button
                                 type="button"
                                 @click="showingHelpPanel = true"
-                                class="min-h-[44px] min-w-[44px] flex items-center justify-center text-gray-500 hover:text-gray-700 rounded-full hover:bg-gray-100 transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                                class="min-h-[44px] min-w-[44px] flex items-center justify-center text-gray-500 hover:text-gray-700 rounded-full hover:bg-gray-100 transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2"
                                 :class="{ 'bg-gray-100 text-gray-700': showingHelpPanel }"
                                 aria-label="Open help panel"
                                 title="Help"
@@ -110,7 +117,7 @@ const currentRoute = computed(() => route().current() || '');
                                         <span class="inline-flex rounded-md">
                                             <button
                                                 type="button"
-                                                class="inline-flex items-center rounded-md border border-transparent bg-white px-3 py-2 text-sm font-medium leading-4 text-gray-500 transition duration-150 ease-in-out hover:text-gray-700 focus:outline-none"
+                                                class="inline-flex items-center rounded-md border border-transparent bg-surface px-3 py-2 text-sm font-medium leading-4 text-gray-500 transition duration-150 ease-in-out hover:text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
                                             >
                                                 {{ $page.props.auth.user.name }}
 
@@ -131,6 +138,11 @@ const currentRoute = computed(() => route().current() || '');
                                     </template>
 
                                     <template #content>
+                                        <div class="flex items-center justify-between gap-3 px-4 py-3 md:py-2 text-base md:text-sm text-gray-700">
+                                            <span>Theme</span>
+                                            <ThemeToggle compact />
+                                        </div>
+                                        <div class="my-1 border-t border-gray-100"></div>
                                         <DropdownLink
                                             :href="route('profile.edit')"
                                         >
@@ -162,7 +174,7 @@ const currentRoute = computed(() => route().current() || '');
                             <button
                                 type="button"
                                 @click="showingHelpPanel = true"
-                                class="min-h-[44px] min-w-[44px] flex items-center justify-center text-gray-500 hover:text-gray-700 rounded-full hover:bg-gray-100 transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                class="min-h-[44px] min-w-[44px] flex items-center justify-center text-gray-500 hover:text-gray-700 rounded-full hover:bg-gray-100 transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-brand-500"
                                 :class="{ 'bg-gray-100 text-gray-700': showingHelpPanel }"
                                 aria-label="Open help panel"
                             >
@@ -183,11 +195,14 @@ const currentRoute = computed(() => route().current() || '');
 
                             <!-- Hamburger -->
                             <button
+                                type="button"
+                                aria-label="Toggle navigation menu"
+                                :aria-expanded="showingNavigationDropdown"
                                 @click="
                                     showingNavigationDropdown =
                                         !showingNavigationDropdown
                                 "
-                                class="inline-flex items-center justify-center rounded-md p-2 text-gray-400 transition duration-150 ease-in-out hover:bg-gray-100 hover:text-gray-500 focus:bg-gray-100 focus:text-gray-500 focus:outline-none"
+                                class="inline-flex items-center justify-center rounded-md p-2 text-gray-500 transition duration-150 ease-in-out hover:bg-gray-100 hover:text-gray-700 focus:bg-gray-100 focus:text-gray-700 focus:outline-none"
                             >
                                 <svg
                                     class="h-6 w-6"
@@ -279,6 +294,11 @@ const currentRoute = computed(() => route().current() || '');
                             </div>
                         </div>
 
+                        <div class="flex items-center justify-between gap-3 px-4 py-2">
+                            <span class="text-base font-medium text-gray-600">Theme</span>
+                            <ThemeToggle />
+                        </div>
+
                         <div class="mt-3 space-y-1">
                             <ResponsiveNavLink :href="route('profile.edit')">
                                 Profile
@@ -300,7 +320,7 @@ const currentRoute = computed(() => route().current() || '');
 
             <!-- Page Heading -->
             <header
-                class="bg-white shadow"
+                class="bg-surface shadow"
                 v-if="$slots.header"
             >
                 <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
@@ -309,7 +329,7 @@ const currentRoute = computed(() => route().current() || '');
             </header>
 
             <!-- Page Content -->
-            <main>
+            <main id="main-content" tabindex="-1" class="focus:outline-none">
                 <slot />
             </main>
         </div>

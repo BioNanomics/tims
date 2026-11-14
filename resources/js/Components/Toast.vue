@@ -34,7 +34,7 @@ watch(() => props.show, (newVal) => {
     >
         <div
             v-if="visible"
-            class="fixed bottom-4 right-4 z-50 max-w-sm w-full bg-white shadow-lg rounded-lg pointer-events-auto ring-1 ring-black ring-opacity-5"
+            class="fixed bottom-4 right-4 z-50 max-w-sm w-full bg-surface shadow-lg rounded-lg pointer-events-auto ring-1 ring-black ring-opacity-5"
         >
             <div class="p-4">
                 <div class="flex items-start">
@@ -55,7 +55,7 @@ watch(() => props.show, (newVal) => {
                     <div class="ml-4 flex flex-shrink-0">
                         <button
                             @click="emit('close')"
-                            class="inline-flex rounded-md bg-white text-gray-400 hover:text-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                            class="inline-flex rounded-md bg-surface text-gray-500 hover:text-gray-700 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2"
                         >
                             <span class="sr-only">Close</span>
                             <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

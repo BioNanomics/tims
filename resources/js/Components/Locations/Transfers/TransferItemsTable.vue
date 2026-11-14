@@ -10,7 +10,7 @@ defineProps<{
 </script>
 
 <template>
-    <div v-if="transfer.transfer_items && transfer.transfer_items.length > 0" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+    <div v-if="transfer.transfer_items && transfer.transfer_items.length > 0" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
         <div class="p-6">
             <h3 class="text-lg font-medium text-gray-900 mb-4">Items Being Transferred</h3>
 
@@ -38,7 +38,7 @@ defineProps<{
                             </th>
                         </tr>
                     </thead>
-                    <tbody class="bg-white divide-y divide-gray-200">
+                    <tbody class="bg-surface divide-y divide-gray-200">
                         <tr v-for="item in transfer.transfer_items" :key="item.id">
                             <td class="px-6 py-4 text-sm font-medium text-gray-900">
                                 <div>
@@ -84,7 +84,7 @@ defineProps<{
                                     Return: {{ formatDateDisplay(item.expected_return_at) }}
                                 </div>
                             </td>
-                            <td class="px-6 py-4 whitespace-nowrap text-sm" :class="willChargeBeApplied === false ? 'text-gray-400' : 'text-gray-900'">
+                            <td class="px-6 py-4 whitespace-nowrap text-sm" :class="willChargeBeApplied === false ? 'text-gray-500' : 'text-gray-900'">
                                 <template v-if="willChargeBeApplied === false">
                                     <span class="italic">—</span>
                                 </template>
@@ -92,7 +92,7 @@ defineProps<{
                                     {{ formatCurrency(item.source_item?.price || null) }}
                                 </template>
                             </td>
-                            <td class="px-6 py-4 whitespace-nowrap text-sm" :class="willChargeBeApplied === false || item.transfer_type === 'loan' ? 'text-gray-400' : 'text-gray-900'">
+                            <td class="px-6 py-4 whitespace-nowrap text-sm" :class="willChargeBeApplied === false || item.transfer_type === 'loan' ? 'text-gray-500' : 'text-gray-900'">
                                 <template v-if="willChargeBeApplied === false">
                                     <span class="italic">Not charged</span>
                                 </template>
@@ -112,7 +112,7 @@ defineProps<{
                 <div
                     v-for="item in transfer.transfer_items"
                     :key="item.id"
-                    class="bg-white border border-gray-200 rounded-lg p-4"
+                    class="bg-surface border border-gray-200 rounded-lg p-4"
                 >
                     <div class="mb-3">
                         <span class="text-gray-500 text-xs">Source Item</span>
@@ -161,7 +161,7 @@ defineProps<{
                         </div>
                         <div>
                             <span class="text-gray-500 text-xs">Unit Price</span>
-                            <p class="font-medium" :class="willChargeBeApplied === false ? 'text-gray-400 italic' : 'text-gray-900'">
+                            <p class="font-medium" :class="willChargeBeApplied === false ? 'text-gray-500 italic' : 'text-gray-900'">
                                 <template v-if="willChargeBeApplied === false">
                                     —
                                 </template>
@@ -172,7 +172,7 @@ defineProps<{
                         </div>
                         <div>
                             <span class="text-gray-500 text-xs">Total</span>
-                            <p class="font-medium" :class="willChargeBeApplied === false || item.transfer_type === 'loan' ? 'text-gray-400 italic' : 'text-gray-900'">
+                            <p class="font-medium" :class="willChargeBeApplied === false || item.transfer_type === 'loan' ? 'text-gray-500 italic' : 'text-gray-900'">
                                 <template v-if="willChargeBeApplied === false">
                                     Not charged
                                 </template>

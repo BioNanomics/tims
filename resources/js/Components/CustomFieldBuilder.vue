@@ -190,14 +190,14 @@ const moveFieldDown = (index: number) => {
             class="p-4 border rounded-lg bg-gray-50 space-y-4 transition-all duration-150"
             :class="{
                 'opacity-50': draggedIndex === index,
-                'border-indigo-400 border-2 bg-indigo-50': dragOverIndex === index && draggedIndex !== index,
+                'border-brand-400 border-2 bg-brand-50': dragOverIndex === index && draggedIndex !== index,
                 'cursor-grab': modelValue.length > 1
             }"
         >
             <div class="flex items-start justify-between gap-2">
                 <div class="flex items-center gap-2">
                     <!-- Desktop: Drag handle -->
-                    <div v-if="modelValue.length > 1" class="hidden md:flex cursor-grab text-gray-400 hover:text-gray-600 min-h-[44px] min-w-[44px] items-center justify-center">
+                    <div v-if="modelValue.length > 1" class="hidden md:flex cursor-grab text-gray-500 hover:text-gray-700 min-h-[44px] min-w-[44px] items-center justify-center">
                         <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8h16M4 16h16" />
                         </svg>
@@ -209,7 +209,7 @@ const moveFieldDown = (index: number) => {
                             type="button"
                             @click="moveFieldUp(index)"
                             :disabled="index === 0"
-                            class="p-2 text-gray-400 hover:text-gray-600 active:text-gray-800 disabled:opacity-30 disabled:cursor-not-allowed min-h-[44px] min-w-[44px] flex items-center justify-center border border-gray-300 rounded-md hover:bg-gray-50 active:bg-gray-100"
+                            class="p-2 text-gray-500 hover:text-gray-700 active:text-gray-800 disabled:opacity-30 disabled:cursor-not-allowed min-h-[44px] min-w-[44px] flex items-center justify-center border border-gray-300 rounded-md hover:bg-gray-50 active:bg-gray-100"
                             :aria-label="`Move field ${index + 1} up`"
                         >
                             <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -220,7 +220,7 @@ const moveFieldDown = (index: number) => {
                             type="button"
                             @click="moveFieldDown(index)"
                             :disabled="index === modelValue.length - 1"
-                            class="p-2 text-gray-400 hover:text-gray-600 active:text-gray-800 disabled:opacity-30 disabled:cursor-not-allowed min-h-[44px] min-w-[44px] flex items-center justify-center border border-gray-300 rounded-md hover:bg-gray-50 active:bg-gray-100"
+                            class="p-2 text-gray-500 hover:text-gray-700 active:text-gray-800 disabled:opacity-30 disabled:cursor-not-allowed min-h-[44px] min-w-[44px] flex items-center justify-center border border-gray-300 rounded-md hover:bg-gray-50 active:bg-gray-100"
                             :aria-label="`Move field ${index + 1} down`"
                         >
                             <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -257,7 +257,7 @@ const moveFieldDown = (index: number) => {
                         :id="`field_type_${index}`"
                         :value="field.type"
                         @change="updateField(index, 'type', ($event.target as HTMLSelectElement).value)"
-                        class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm min-h-[44px]"
+                        class="mt-1 block w-full border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm min-h-[44px]"
                     >
                         <option v-for="ft in fieldTypes" :key="ft.value" :value="ft.value">
                             {{ ft.label }}
@@ -278,10 +278,10 @@ const moveFieldDown = (index: number) => {
             </div>
 
             <!-- Options for select/multiselect fields -->
-            <div v-if="needsOptions(field.type)" class="mt-4 pl-4 border-l-2 border-indigo-200">
+            <div v-if="needsOptions(field.type)" class="mt-4 pl-4 border-l-2 border-brand-200">
                 <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 mb-2">
                     <InputLabel value="Options" class="text-sm" />
-                    <button type="button" @click="addOption(index)" class="text-sm text-indigo-600 hover:text-indigo-800 min-h-[44px] px-3 border border-indigo-300 rounded-md hover:bg-indigo-50">
+                    <button type="button" @click="addOption(index)" class="text-sm text-link hover:text-brand-800 min-h-[44px] px-3 border border-brand-300 rounded-md hover:bg-brand-50">
                         + Add Option
                     </button>
                 </div>
@@ -296,7 +296,7 @@ const moveFieldDown = (index: number) => {
                         class="block w-full min-h-[44px]"
                         :placeholder="`Option ${optIndex + 1}`"
                     />
-                    <button type="button" @click="removeOption(index, optIndex)" class="text-red-600 hover:text-red-800 min-h-[44px] min-w-[44px] flex items-center justify-center">
+                    <button aria-label="Remove option" type="button" @click="removeOption(index, optIndex)" class="text-red-fg hover:text-red-800 min-h-[44px] min-w-[44px] flex items-center justify-center">
                         <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                         </svg>

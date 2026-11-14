@@ -150,7 +150,7 @@ onMounted(() => {
 
         <!-- Loading State -->
         <div v-if="isLoading" class="text-center py-8">
-            <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600 mx-auto"></div>
+            <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-brand-600 mx-auto"></div>
             <p class="mt-2 text-sm text-gray-600">Analyzing your file...</p>
         </div>
 
@@ -164,7 +164,7 @@ onMounted(() => {
                         <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Map To Field</th>
                     </tr>
                 </thead>
-                <tbody class="bg-white divide-y divide-gray-200">
+                <tbody class="bg-surface divide-y divide-gray-200">
                     <tr v-for="header in headers" :key="header">
                         <td class="px-4 py-3 whitespace-nowrap">
                             <span class="font-medium text-gray-900">{{ header }}</span>
@@ -179,7 +179,7 @@ onMounted(() => {
                                 >
                                     {{ value }}
                                 </span>
-                                <span v-if="getSampleValues(header).length === 0" class="text-gray-400 text-sm italic">
+                                <span v-if="getSampleValues(header).length === 0" class="text-gray-500 text-sm italic">
                                     (empty)
                                 </span>
                             </div>
@@ -187,7 +187,7 @@ onMounted(() => {
                         <td class="px-4 py-3">
                             <select
                                 v-model="mappings[header]"
-                                class="block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm"
+                                class="block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 text-sm"
                                 :class="{ 'border-red-300': duplicateMappings.includes(mappings[header]) }"
                             >
                                 <option v-for="option in fieldOptions" :key="option.value" :value="option.value">

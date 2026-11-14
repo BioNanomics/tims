@@ -54,6 +54,13 @@ Route::get('/dashboard', [DashboardController::class, 'index'])
     ->middleware(['auth', 'verified'])
     ->name('dashboard');
 
+// Theme preference: any signed-in user, verified or not. The theme toggle
+// also appears on guest-layout pages used while logged in but unverified
+// (e.g. Verify Email), where 'verified' would reject the save with a 403.
+Route::patch('/profile/theme', [ProfileController::class, 'updateTheme'])
+    ->middleware('auth')
+    ->name('profile.theme.update');
+
 Route::middleware(['auth', 'verified'])->group(function () {
     // Profile routes
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');

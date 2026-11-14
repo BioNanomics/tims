@@ -468,7 +468,7 @@ const createOrderFromSelected = () => {
 
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-4 md:p-6">
                         <!-- Actions -->
                         <!-- Desktop Actions (horizontal layout) -->
@@ -561,7 +561,7 @@ const createOrderFromSelected = () => {
                                     <select
                                         id="vendor_filter"
                                         v-model="selectedVendorFilter"
-                                        class="mt-1 block w-full min-h-[44px] border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                                        class="mt-1 block w-full min-h-[44px] border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
                                     >
                                         <option value="">All Vendors</option>
                                         <option v-if="hasUnspecifiedVendorItems" value="unspecified">Unspecified</option>
@@ -577,7 +577,7 @@ const createOrderFromSelected = () => {
                                         <input
                                             type="checkbox"
                                             v-model="showOverdueOnly"
-                                            class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 w-5 h-5"
+                                            class="rounded text-brand-600 focus:ring-brand-500 w-5 h-5"
                                         />
                                         <span class="text-sm text-gray-700">Show Overdue Only</span>
                                     </label>
@@ -610,7 +610,7 @@ const createOrderFromSelected = () => {
                                             <input
                                                 type="checkbox"
                                                 v-model="selectAll"
-                                                class="rounded border-gray-300"
+                                                class="rounded border-gray-500"
                                             />
                                         </th>
                                         <th
@@ -619,7 +619,7 @@ const createOrderFromSelected = () => {
                                         >
                                             <div class="flex items-center space-x-1">
                                                 <span>Item Name</span>
-                                                <span v-if="sortColumn === 'item_name'" class="text-indigo-600">
+                                                <span v-if="sortColumn === 'item_name'" class="text-link">
                                                     {{ sortDirection === 'asc' ? '↑' : '↓' }}
                                                 </span>
                                             </div>
@@ -630,7 +630,7 @@ const createOrderFromSelected = () => {
                                         >
                                             <div class="flex items-center space-x-1">
                                                 <span>Qty</span>
-                                                <span v-if="sortColumn === 'quantity'" class="text-indigo-600">
+                                                <span v-if="sortColumn === 'quantity'" class="text-link">
                                                     {{ sortDirection === 'asc' ? '↑' : '↓' }}
                                                 </span>
                                             </div>
@@ -641,7 +641,7 @@ const createOrderFromSelected = () => {
                                         >
                                             <div class="flex items-center space-x-1">
                                                 <span>Vendor</span>
-                                                <span v-if="sortColumn === 'vendor'" class="text-indigo-600">
+                                                <span v-if="sortColumn === 'vendor'" class="text-link">
                                                     {{ sortDirection === 'asc' ? '↑' : '↓' }}
                                                 </span>
                                             </div>
@@ -652,7 +652,7 @@ const createOrderFromSelected = () => {
                                         >
                                             <div class="flex items-center space-x-1">
                                                 <span>Needed By</span>
-                                                <span v-if="sortColumn === 'needed_by'" class="text-indigo-600">
+                                                <span v-if="sortColumn === 'needed_by'" class="text-link">
                                                     {{ sortDirection === 'asc' ? '↑' : '↓' }}
                                                 </span>
                                             </div>
@@ -666,7 +666,7 @@ const createOrderFromSelected = () => {
                                         >
                                             <div class="flex items-center space-x-1">
                                                 <span>Added By</span>
-                                                <span v-if="sortColumn === 'added_by'" class="text-indigo-600">
+                                                <span v-if="sortColumn === 'added_by'" class="text-link">
                                                     {{ sortDirection === 'asc' ? '↑' : '↓' }}
                                                 </span>
                                             </div>
@@ -676,10 +676,10 @@ const createOrderFromSelected = () => {
                                         </th>
                                     </tr>
                                 </thead>
-                                <tbody class="bg-white divide-y divide-gray-200">
+                                <tbody class="bg-surface divide-y divide-gray-200">
                                     <tr v-if="filteredAndSortedItems.length === 0">
                                         <td :colspan="(can.managePurchaseOrders ? 1 : 0) + (can.deleteShoppingListItems ? 1 : 0) + 7" class="px-6 py-12 text-center text-gray-500">
-                                            No items match your filters. <button @click="clearFilters" class="text-indigo-600 hover:text-indigo-900 underline">Clear filters</button>
+                                            No items match your filters. <button @click="clearFilters" class="text-link hover:text-brand-900 underline">Clear filters</button>
                                         </td>
                                     </tr>
                                     <tr v-for="item in filteredAndSortedItems" :key="item.id">
@@ -688,14 +688,14 @@ const createOrderFromSelected = () => {
                                                 type="checkbox"
                                                 :value="item.id"
                                                 v-model="selectedItems"
-                                                class="rounded border-gray-300"
+                                                class="rounded border-gray-500"
                                             />
                                         </td>
                                         <td class="px-4 py-4">
                                             <Link
                                                 v-if="item.item_id"
                                                 :href="route('locations.items.show', [location.id, item.item_id])"
-                                                class="text-indigo-600 hover:text-indigo-900 break-words"
+                                                class="text-link hover:text-brand-900 break-words"
                                             >
                                                 {{ item.item_name }}
                                             </Link>
@@ -706,7 +706,7 @@ const createOrderFromSelected = () => {
                                                 <button
                                                     @click="decrementQuantity(item)"
                                                     :disabled="updatingItems.has(item.id)"
-                                                    class="inline-flex items-center justify-center w-11 h-11 rounded-md border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                                                    class="inline-flex items-center justify-center w-11 h-11 rounded-md border border-gray-300 bg-surface text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2"
                                                     aria-label="Decrease quantity"
                                                 >
                                                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -721,13 +721,13 @@ const createOrderFromSelected = () => {
                                                     @keydown="handleQuantityKeydown(item, $event)"
                                                     :disabled="updatingItems.has(item.id)"
                                                     min="1"
-                                                    class="w-16 h-11 text-center font-medium border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                                                    class="w-16 h-11 text-center font-medium border-gray-500 rounded-md shadow-sm focus:border-brand-500 focus:ring-brand-500 disabled:opacity-50 disabled:cursor-not-allowed"
                                                     aria-label="Quantity"
                                                 />
                                                 <button
                                                     @click="incrementQuantity(item)"
                                                     :disabled="updatingItems.has(item.id)"
-                                                    class="inline-flex items-center justify-center w-11 h-11 rounded-md border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                                                    class="inline-flex items-center justify-center w-11 h-11 rounded-md border border-gray-300 bg-surface text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2"
                                                     aria-label="Increase quantity"
                                                 >
                                                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -742,14 +742,14 @@ const createOrderFromSelected = () => {
                                                 :href="item.product_url || item.vendor?.product_link || ''"
                                                 target="_blank"
                                                 rel="noopener noreferrer"
-                                                class="text-indigo-600 hover:text-indigo-900 break-words"
+                                                class="text-link hover:text-brand-900 break-words"
                                             >
                                                 {{ item.vendor?.name || 'View Product' }}
                                             </a>
                                             <span v-else class="break-words">{{ item.vendor?.name || '-' }}</span>
                                         </td>
                                         <td class="px-4 py-4 whitespace-nowrap text-sm">
-                                            <span :class="{ 'text-red-600 font-semibold': isOverdue(item.needed_by) }">
+                                            <span :class="{ 'text-red-fg font-semibold': isOverdue(item.needed_by) }">
                                                 {{ formatDateDisplay(item.needed_by) }}
                                             </span>
                                         </td>
@@ -762,7 +762,7 @@ const createOrderFromSelected = () => {
                                         <td v-if="can.deleteShoppingListItems" class="px-4 py-4 whitespace-nowrap">
                                             <button
                                                 @click="removeItem(item.id)"
-                                                class="text-red-600 hover:text-red-800"
+                                                class="text-red-fg hover:text-red-800"
                                                 aria-label="Remove item from shopping list"
                                             >
                                                 Remove
@@ -777,14 +777,14 @@ const createOrderFromSelected = () => {
                         <div v-if="shoppingListItems.length > 0" class="md:hidden space-y-4">
                             <!-- No results message -->
                             <div v-if="filteredAndSortedItems.length === 0" class="p-6 text-center text-gray-500">
-                                No items match your filters. <button @click="clearFilters" class="text-indigo-600 hover:text-indigo-900 underline min-h-[44px]">Clear filters</button>
+                                No items match your filters. <button @click="clearFilters" class="text-link hover:text-brand-900 underline min-h-[44px]">Clear filters</button>
                             </div>
 
                             <!-- Mobile Cards -->
                             <div
                                 v-for="item in filteredAndSortedItems"
                                 :key="item.id"
-                                class="bg-white border border-gray-200 rounded-lg p-4"
+                                class="bg-surface border border-gray-200 rounded-lg p-4"
                             >
                                 <!-- Checkbox and Item Name Header -->
                                 <div class="mb-3 flex items-start gap-3">
@@ -793,13 +793,13 @@ const createOrderFromSelected = () => {
                                         type="checkbox"
                                         :value="item.id"
                                         v-model="selectedItems"
-                                        class="rounded border-gray-300 mt-1 w-5 h-5"
+                                        class="rounded border-gray-500 mt-1 w-5 h-5"
                                     />
                                     <div class="flex-1">
                                         <Link
                                             v-if="item.item_id"
                                             :href="route('locations.items.show', [location.id, item.item_id])"
-                                            class="text-sm font-semibold text-indigo-600 hover:text-indigo-900"
+                                            class="text-sm font-semibold text-link hover:text-brand-900"
                                         >
                                             {{ item.item_name }}
                                         </Link>
@@ -822,7 +822,7 @@ const createOrderFromSelected = () => {
                                             <button
                                                 @click="decrementQuantity(item)"
                                                 :disabled="updatingItems.has(item.id)"
-                                                class="inline-flex items-center justify-center w-11 h-11 rounded-md border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                                                class="inline-flex items-center justify-center w-11 h-11 rounded-md border border-gray-300 bg-surface text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2"
                                                 aria-label="Decrease quantity"
                                             >
                                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -837,13 +837,13 @@ const createOrderFromSelected = () => {
                                                 @keydown="handleQuantityKeydown(item, $event)"
                                                 :disabled="updatingItems.has(item.id)"
                                                 min="1"
-                                                class="w-16 h-11 text-center font-medium border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                                                class="w-16 h-11 text-center font-medium border-gray-500 rounded-md shadow-sm focus:border-brand-500 focus:ring-brand-500 disabled:opacity-50 disabled:cursor-not-allowed"
                                                 aria-label="Quantity"
                                             />
                                             <button
                                                 @click="incrementQuantity(item)"
                                                 :disabled="updatingItems.has(item.id)"
-                                                class="inline-flex items-center justify-center w-11 h-11 rounded-md border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                                                class="inline-flex items-center justify-center w-11 h-11 rounded-md border border-gray-300 bg-surface text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2"
                                                 aria-label="Increase quantity"
                                             >
                                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -854,7 +854,7 @@ const createOrderFromSelected = () => {
                                     </div>
                                     <div>
                                         <span class="text-gray-500 text-xs">Needed By</span>
-                                        <p :class="['font-medium', isOverdue(item.needed_by) ? 'text-red-600' : 'text-gray-900']">
+                                        <p :class="['font-medium', isOverdue(item.needed_by) ? 'text-red-fg' : 'text-gray-900']">
                                             {{ formatDateDisplay(item.needed_by) }}
                                         </p>
                                     </div>
@@ -866,7 +866,7 @@ const createOrderFromSelected = () => {
                                                 :href="item.product_url || item.vendor?.product_link || ''"
                                                 target="_blank"
                                                 rel="noopener noreferrer"
-                                                class="text-indigo-600 hover:text-indigo-900"
+                                                class="text-link hover:text-brand-900"
                                             >
                                                 {{ item.vendor?.name || 'View Product' }}
                                             </a>
@@ -978,7 +978,7 @@ const createOrderFromSelected = () => {
                             <textarea
                                 id="notes"
                                 v-model="addForm.notes"
-                                class="mt-1 block w-full min-h-[88px] border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                                class="mt-1 block w-full min-h-[88px] border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
                                 rows="3"
                             ></textarea>
                             <InputError :message="addForm.errors.notes" class="mt-2" />

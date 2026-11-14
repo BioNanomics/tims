@@ -484,22 +484,44 @@ test.describe('Transfers – Reject (destination)', () => {
 
     test.beforeAll(async ({ browser }) => {
         test.setTimeout(120_000);
+
+        // Seed a dedicated Team Alpha item instead of relying on a shared seeded one
+        // (e.g. "Aluminum Plate 12x12x0.25\""). The picker hides items whose available
+        // quantity (on hand − checked out − pending outgoing) is 0, so any earlier test
+        // or retry that touched shared stock could make the item vanish. Every retry in
+        // a run shares the same database, so the name is unique per attempt.
+        const itemName = `E2E Push Reject Item ${Date.now()}`;
+        artisan(
+            `tinker --execute="\\App\\Models\\Item::create(['location_id'=>${LOC_TEAM_ALPHA},'name'=>'${itemName}','price'=>25,'cost'=>20,'quantity_on_hand'=>10,'consumable'=>true]);"`,
+        );
+
         const page = await browser.newPage();
 
         // Team Alpha sends items TO Central Supply (Alpha is source, Supply is destination)
         await loginAs(page, ALPHA_ADMIN);
         await page.goto(`/locations/${LOC_TEAM_ALPHA}/transfers/create`);
+        await expect(page.getByRole('heading', { name: /create transfer/i })).toBeVisible();
 
         await page.getByRole('button', { name: /send items/i }).click();
-        await page.getByLabel(/send to/i).selectOption('Central Supply');
-        await page.waitForTimeout(1000);
-        await page.getByRole('button', { name: /select an item/i }).click();
-        // Must be an item Team Alpha (the sender) actually stocks, unlike "20 Tooth Gear"
-        // which belongs to Central Supply and is only usable for incoming/request transfers.
-        await page.getByPlaceholder(/search by name/i).fill('Aluminum Plate');
-        await page.getByText('Aluminum Plate 12x12x0.25"').click();
+        const sendTo = page.getByLabel(/send to/i);
+        await sendTo.selectOption('Central Supply');
+        await expect(sendTo).toHaveValue(String(LOC_CENTRAL_SUPPLY));
+
+        // Outgoing items come from the page's own props, but wait until the picker is
+        // rendered and enabled (it is disabled while it has no options) rather than sleeping.
+        await expect(page.getByText('Loading items...')).toBeHidden();
+        const itemPicker = page.getByRole('button', { name: /select an item/i });
+        await expect(itemPicker).toBeEnabled();
+        await itemPicker.click();
+
+        await page.getByPlaceholder(/search by name/i).fill(itemName);
+        const option = page.getByText(itemName, { exact: true });
+        await expect(option).toBeVisible();
+        await option.click();
+
         await page.getByPlaceholder('Qty').fill('1');
         await page.getByRole('button', { name: /add/i }).click();
+        await expect(page.getByText(/total.*1 item/i)).toBeVisible();
         await page.getByLabel('Notes').fill('E2E destination reject test');
         await page.getByRole('button', { name: /send transfer/i }).click();
 

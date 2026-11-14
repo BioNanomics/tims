@@ -78,7 +78,7 @@ const getRoleDescription = (role: string | null | undefined): string => {
         <div class="min-h-screen bg-gray-100 py-12 px-4 sm:px-6 lg:px-8">
             <div class="max-w-3xl mx-auto">
                 <!-- Error State -->
-                <div v-if="error" class="bg-white shadow-sm sm:rounded-lg p-6">
+                <div v-if="error" class="bg-surface shadow-sm sm:rounded-lg p-6">
                     <div class="text-center">
                         <svg class="mx-auto h-12 w-12 text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
@@ -88,7 +88,7 @@ const getRoleDescription = (role: string | null | undefined): string => {
                             The transfer link may have expired or is invalid.
                         </p>
                         <div class="mt-6">
-                            <Link :href="route('dashboard')" class="text-indigo-600 hover:text-indigo-500">
+                            <Link :href="route('dashboard')" class="text-link hover:text-brand-800">
                                 Go to Dashboard
                             </Link>
                         </div>
@@ -97,7 +97,7 @@ const getRoleDescription = (role: string | null | undefined): string => {
 
                 <!-- Transfer Details -->
                 <div v-else-if="transfer" class="space-y-6">
-                    <div class="bg-white shadow-sm sm:rounded-lg p-6">
+                    <div class="bg-surface shadow-sm sm:rounded-lg p-6">
                         <h2 class="text-2xl font-bold text-gray-900 mb-4">Transfer Request</h2>
                         
                         <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -144,21 +144,21 @@ const getRoleDescription = (role: string | null | undefined): string => {
                     </div>
 
                     <!-- Action Section -->
-                    <div class="bg-white shadow-sm sm:rounded-lg p-6">
+                    <div class="bg-surface shadow-sm sm:rounded-lg p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Join This Transfer</h3>
                         
                         <div v-if="!isAuthenticated" class="text-center">
                             <p class="text-sm text-gray-600 mb-4">
                                 You need to be logged in to join this transfer.
                             </p>
-                            <Link :href="route('login')" class="inline-flex items-center px-4 py-2 bg-indigo-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-indigo-700">
+                            <Link :href="route('login')" class="inline-flex items-center px-4 py-2 bg-brand-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-brand-700">
                                 Log In
                             </Link>
                         </div>
 
                         <div v-else-if="userLocations.length === 0" class="text-center">
                             <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-amber-100">
-                                <svg class="h-8 w-8 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg class="h-8 w-8 text-amber-fg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                                 </svg>
                             </div>
@@ -171,7 +171,7 @@ const getRoleDescription = (role: string | null | undefined): string => {
                         <div v-else>
                             <div class="mb-4 rounded-md bg-blue-50 border border-blue-200 p-4">
                                 <div class="flex items-start gap-3">
-                                    <svg class="h-5 w-5 text-blue-600 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <svg class="h-5 w-5 text-blue-fg mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
                                     </svg>
@@ -179,7 +179,7 @@ const getRoleDescription = (role: string | null | undefined): string => {
                                         <h4 class="text-sm font-medium text-blue-900 mb-1">
                                             Which location do you want to join this transfer with?
                                         </h4>
-                                        <p class="text-xs text-blue-700">
+                                        <p class="text-xs text-blue-fg">
                                             Select the location you want to use for this transfer.
                                         </p>
                                     </div>
@@ -191,12 +191,12 @@ const getRoleDescription = (role: string | null | undefined): string => {
                                     v-for="location in userLocations"
                                     :key="location.id"
                                     :href="route('locations.transfers.join', location.id) + '?token=' + transfer.join_token"
-                                    class="block px-4 py-4 border-2 border-gray-300 rounded-lg hover:border-indigo-500 hover:bg-indigo-50 transition-all group"
+                                    class="block px-4 py-4 border-2 border-gray-300 rounded-lg hover:border-brand-500 hover:bg-brand-50 transition-all group"
                                 >
                                     <div class="flex items-start justify-between">
                                         <div class="flex-1">
                                             <div class="flex items-center gap-2">
-                                                <span class="text-base font-semibold text-gray-900 group-hover:text-indigo-700">
+                                                <span class="text-base font-semibold text-gray-900 group-hover:text-brand-fg">
                                                     {{ location.name }}
                                                 </span>
                                                 <span
@@ -228,7 +228,7 @@ const getRoleDescription = (role: string | null | undefined): string => {
                                                 {{ getRoleDescription(location.role) }}
                                             </p>
                                         </div>
-                                        <svg class="h-5 w-5 text-gray-400 group-hover:text-indigo-600 flex-shrink-0 ml-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <svg class="h-5 w-5 text-gray-500 group-hover:text-link flex-shrink-0 ml-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                                         </svg>
                                     </div>

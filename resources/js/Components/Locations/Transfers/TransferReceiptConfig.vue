@@ -52,11 +52,11 @@ const emit = defineEmits<{ complete: [] }>();
 <!-- Approved Actions (Destination can complete/receive items) -->
 <!-- Also shown for pending transfers where receiver has approved (to configure merge settings) -->
 <!-- Only show if canComplete AND (user is at destination OR is global admin at destination) -->
-<div v-if="canComplete && (isDestination || (isGlobalAdmin && !isSource))" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+<div v-if="canComplete && (isDestination || (isGlobalAdmin && !isSource))" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
     <div class="p-6">
         <h3 class="text-lg font-medium text-gray-900 mb-4">
             {{ transfer.status === 'approved' ? 'Receive Items' : 'Configure Receipt Settings' }}
-            <span v-if="isGlobalAdmin && !isDestination" class="text-sm font-normal text-indigo-600">(Admin Override)</span>
+            <span v-if="isGlobalAdmin && !isDestination" class="text-sm font-normal text-link">(Admin Override)</span>
         </h3>
 
         <!-- Show indicator if receipt settings are already configured -->
@@ -95,15 +95,15 @@ const emit = defineEmits<{ complete: [] }>();
 
         <form @submit.prevent="emit('complete')" class="space-y-6">
             <!-- Multi-item header -->
-            <div v-if="hasMultipleItems" class="bg-indigo-50 border border-indigo-200 rounded-lg p-4 mb-4">
+            <div v-if="hasMultipleItems" class="bg-brand-50 border border-brand-200 rounded-lg p-4 mb-4">
                 <div class="flex items-center gap-2">
-                    <svg class="h-5 w-5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg class="h-5 w-5 text-link" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
                     </svg>
-                    <span class="font-medium text-indigo-900">Multi-Item Transfer</span>
-                    <span class="text-sm text-indigo-700">({{ itemCount }} items)</span>
+                    <span class="font-medium text-brand-900">Multi-Item Transfer</span>
+                    <span class="text-sm text-brand-fg">({{ itemCount }} items)</span>
                 </div>
-                <p class="mt-1 text-sm text-indigo-700">Configure how you want to receive each item below.</p>
+                <p class="mt-1 text-sm text-brand-fg">Configure how you want to receive each item below.</p>
             </div>
 
             <!-- Single-item Source Details (legacy) -->
@@ -134,7 +134,7 @@ const emit = defineEmits<{ complete: [] }>();
                 <div v-for="(itemForm, index) in itemForms" :key="itemForm.transfer_item_id" class="space-y-4">
                     <!-- Item Header -->
                     <div class="flex items-center gap-3 pb-2" :class="{ 'border-t pt-6': index > 0 }">
-                        <div class="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-100 text-indigo-700 font-semibold text-sm">
+                        <div class="flex h-8 w-8 items-center justify-center rounded-full bg-brand-100 text-brand-fg font-semibold text-sm">
                             {{ index + 1 }}
                         </div>
                         <div class="flex-1">
@@ -158,14 +158,14 @@ const emit = defineEmits<{ complete: [] }>();
                         <div v-if="transferItemsData?.[index]?.suggested_match"
                              class="border rounded-lg p-4 cursor-pointer transition-all"
                              :class="itemForm.completion_option === 'merge_suggested'
-                                 ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500'
-                                 : 'border-gray-300 hover:border-indigo-300'"
+                                 ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-500'
+                                 : 'border-gray-300 hover:border-brand-300'"
                              @click="handleItemCompletionOptionChange(index, 'merge_suggested')">
                             <div class="flex items-start gap-3">
                                 <input type="radio" :id="`merge_suggested_${index}`" value="merge_suggested"
                                        v-model="itemForm.completion_option"
                                        @change="handleItemCompletionOptionChange(index, 'merge_suggested')"
-                                       class="mt-1 text-indigo-600 focus:ring-indigo-500" />
+                                       class="mt-1 text-link focus:ring-brand-500" />
                                 <div class="flex-1">
                                     <div class="flex items-center gap-2">
                                         <label :for="`merge_suggested_${index}`" class="font-medium text-gray-900 cursor-pointer">
@@ -187,13 +187,13 @@ const emit = defineEmits<{ complete: [] }>();
                         <div v-if="destinationItems.length > 0"
                              class="border rounded-lg p-4 transition-all"
                              :class="itemForm.completion_option === 'merge_manual'
-                                 ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500'
-                                 : 'border-gray-300 hover:border-indigo-300'">
+                                 ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-500'
+                                 : 'border-gray-300 hover:border-brand-300'">
                             <div class="flex items-start gap-3">
                                 <input type="radio" :id="`merge_manual_${index}`" value="merge_manual"
                                        v-model="itemForm.completion_option"
                                        @change="handleItemCompletionOptionChange(index, 'merge_manual')"
-                                       class="mt-1 text-indigo-600 focus:ring-indigo-500" />
+                                       class="mt-1 text-link focus:ring-brand-500" />
                                 <div class="flex-1">
                                     <label :for="`merge_manual_${index}`" class="font-medium text-gray-900 cursor-pointer"
                                            @click="handleItemCompletionOptionChange(index, 'merge_manual')">
@@ -214,13 +214,13 @@ const emit = defineEmits<{ complete: [] }>();
                         <!-- Option 3: Create New Item -->
                         <div class="border rounded-lg p-4 transition-all"
                              :class="itemForm.completion_option === 'create_new'
-                                 ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500'
-                                 : 'border-gray-300 hover:border-indigo-300'">
+                                 ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-500'
+                                 : 'border-gray-300 hover:border-brand-300'">
                             <div class="flex items-start gap-3">
                                 <input type="radio" :id="`create_new_${index}`" value="create_new"
                                        v-model="itemForm.completion_option"
                                        @change="handleItemCompletionOptionChange(index, 'create_new')"
-                                       class="mt-1 text-indigo-600 focus:ring-indigo-500" />
+                                       class="mt-1 text-link focus:ring-brand-500" />
                                 <div class="flex-1">
                                     <label :for="`create_new_${index}`" class="font-medium text-gray-900 cursor-pointer"
                                            @click="handleItemCompletionOptionChange(index, 'create_new')">
@@ -247,7 +247,7 @@ const emit = defineEmits<{ complete: [] }>();
                                         <div>
                                             <InputLabel :for="`new_item_notes_${index}`" value="Notes" />
                                             <textarea :id="`new_item_notes_${index}`" v-model="itemForm.new_item_notes"
-                                                      rows="2" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500"></textarea>
+                                                      rows="2" class="mt-1 block w-full border-gray-500 rounded-md shadow-sm focus:border-brand-500 focus:ring-brand-500"></textarea>
                                         </div>
                                     </div>
                                 </div>
@@ -265,8 +265,8 @@ const emit = defineEmits<{ complete: [] }>();
                 <div v-if="suggestedMatch"
                      class="border rounded-lg p-4 cursor-pointer transition-all"
                      :class="completeForm.completion_option === 'merge_suggested'
-                         ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500'
-                         : 'border-gray-300 hover:border-indigo-300'"
+                         ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-500'
+                         : 'border-gray-300 hover:border-brand-300'"
                      @click="handleCompletionOptionChange('merge_suggested')">
                     <div class="flex items-start gap-3">
                         <input
@@ -275,7 +275,7 @@ const emit = defineEmits<{ complete: [] }>();
                             :value="'merge_suggested'"
                             v-model="completeForm.completion_option"
                             @change="handleCompletionOptionChange('merge_suggested')"
-                            class="mt-1 text-indigo-600 focus:ring-indigo-500"
+                            class="mt-1 text-link focus:ring-brand-500"
                         />
                         <div class="flex-1">
                             <label for="merge_suggested" class="block font-medium text-gray-900 cursor-pointer">
@@ -301,8 +301,8 @@ const emit = defineEmits<{ complete: [] }>();
                 <div v-if="destinationItems.length > 0"
                      class="border rounded-lg p-4 transition-all"
                      :class="completeForm.completion_option === 'merge_manual'
-                         ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500'
-                         : 'border-gray-300 hover:border-indigo-300'">
+                         ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-500'
+                         : 'border-gray-300 hover:border-brand-300'">
                     <div class="flex items-start gap-3">
                         <input
                             type="radio"
@@ -310,7 +310,7 @@ const emit = defineEmits<{ complete: [] }>();
                             :value="'merge_manual'"
                             v-model="completeForm.completion_option"
                             @change="handleCompletionOptionChange('merge_manual')"
-                            class="mt-1 text-indigo-600 focus:ring-indigo-500"
+                            class="mt-1 text-link focus:ring-brand-500"
                         />
                         <div class="flex-1">
                             <label for="merge_manual" class="block font-medium text-gray-900 cursor-pointer" @click="handleCompletionOptionChange('merge_manual')">
@@ -337,8 +337,8 @@ const emit = defineEmits<{ complete: [] }>();
                 <!-- Option 3: Create New Item -->
                 <div class="border rounded-lg p-4 transition-all"
                      :class="completeForm.completion_option === 'create_new'
-                         ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500'
-                         : 'border-gray-300 hover:border-indigo-300'">
+                         ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-500'
+                         : 'border-gray-300 hover:border-brand-300'">
                     <div class="flex items-start gap-3">
                         <input
                             type="radio"
@@ -346,7 +346,7 @@ const emit = defineEmits<{ complete: [] }>();
                             :value="'create_new'"
                             v-model="completeForm.completion_option"
                             @change="handleCompletionOptionChange('create_new')"
-                            class="mt-1 text-indigo-600 focus:ring-indigo-500"
+                            class="mt-1 text-link focus:ring-brand-500"
                         />
                         <div class="flex-1">
                             <label for="create_new" class="block font-medium text-gray-900 cursor-pointer" @click="handleCompletionOptionChange('create_new')">
@@ -401,7 +401,7 @@ const emit = defineEmits<{ complete: [] }>();
                                         id="new_item_notes"
                                         v-model="completeForm.new_item_notes"
                                         rows="2"
-                                        class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                        class="mt-1 block w-full border-gray-500 rounded-md shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                     ></textarea>
                                     <InputError :message="completeForm.errors.new_item_notes" class="mt-2" />
                                 </div>

@@ -83,7 +83,7 @@ const setLineFullyReceived = (index: number, checked: boolean) => {
 
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-4 md:p-6">
                         <!-- Order Info -->
                         <div class="mb-6 grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -142,7 +142,7 @@ const setLineFullyReceived = (index: number, checked: boolean) => {
                                             </th>
                                         </tr>
                                     </thead>
-                                    <tbody class="bg-white divide-y divide-gray-200">
+                                    <tbody class="bg-surface divide-y divide-gray-200">
                                         <tr v-for="(item, index) in order.items" :key="item.id">
                                             <td class="px-6 py-4 whitespace-nowrap">
                                                 {{ item.item_name }}
@@ -206,7 +206,7 @@ const setLineFullyReceived = (index: number, checked: boolean) => {
                                             </div>
                                             <div>
                                                 <p class="text-xs text-gray-500">Remaining</p>
-                                                <p class="text-sm font-medium text-yellow-600">{{ item.remaining_quantity }}</p>
+                                                <p class="text-sm font-medium text-yellow-800">{{ item.remaining_quantity }}</p>
                                             </div>
                                         </div>
 
