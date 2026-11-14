@@ -63,7 +63,7 @@ The REFINERY never sees a team's whole BOM, only the jobs sent to it. The team s
 | `shared` | Whether trusted Locations can queue jobs on it. |
 | `status` | `available`, `busy`, `down` (with a reason). A down machine pauses its queue. |
 | `hourly_rate`, `setup_fee` | Optional and only used when charging is on (§7). |
-| `accepted_file_types` | For example `dxf, step, nc, tap` for the router, `stl, 3mf, step, gcode` for printers. |
+| `accepted_file_types` | For example `step, x_t, nc, tap` for the router, `stl, 3mf, step, gcode` for printers. |
 | `max_stock_size` / `build_volume` | Lets the submit form warn when a part won't fit. |
 
 ### 3.2 Certifications
@@ -115,7 +115,7 @@ A part's status can be worked out from its steps (all done means the part is don
 
 **Files** (`machine_job_files`): `kind` is one of `cad`, `export`, `cam`, `drawing`, `photo` or `setup_sheet`, stored as in §3.7.
 - `cad`: files the team uploaded.
-- `export`: DXF, STEP or STL files TIMS fetched from Onshape for the pinned version. These are kept so the shop can work offline and so later Onshape edits don't change them.
+- `export`: STEP or STL files TIMS fetched from Onshape for the pinned version. These are kept so the shop can work offline and so later Onshape edits don't change them.
 - `drawing`: the optional part drawing used for checking finished parts (§3.8).
 
 **Comments** (`machine_job_comments`): one thread shared by both Locations. This is how "needs info" questions get answered.
@@ -134,8 +134,8 @@ Most teams design in Onshape, so linking to Onshape is the default and the path 
 | Thumbnail | From Onshape | Generated from the STL or 3MF when possible, otherwise a placeholder |
 
 **Upload rules:**
-- **Accepted file types per machine kind.** The router takes DXF, plus STEP or Parasolid for 3D work. Printers take STL, 3MF and STEP. The router requires a DXF or a 2D-ready file. If the team uploads only STEP, the job is flagged "needs 2D" in triage, and staff produce the DXF as part of CAM.
-- **Units are required.** Each upload asks for inches or millimetres. STL and DXF files don't say which, and a scaling mistake is the most common reason a part comes out wrong.
+- **Accepted file types per machine kind.** The router takes a CAD file (STEP or Parasolid); no DXF or other 2D file is required, because staff work from the CAD in CAM. Printers take STL, 3MF and STEP.
+- **Units are required.** Each upload asks for inches or millimetres. STL files don't say which, and a scaling mistake is the most common reason a part comes out wrong.
 - **Same rules as CAM files:** versions, checksums, the private disk, and size limits (§3.7). Uploading a new CAD version after the job is accepted sends it back to triage. After material has been cut, it counts as a team change (§7.1).
 - **Encourage Onshape without blocking teams.** If a team that has Onshape connected uploads files, the form shows a short note suggesting a link instead. Nothing stops them.
 
@@ -150,7 +150,7 @@ The rest of this section covers the Onshape path.
 | `element_id` | The Part Studio or Assembly. |
 | `part_id` | The part inside a Part Studio. |
 | `configuration` | Onshape configuration string, if any. |
-| `drawing_element_id` | Optional. Used for DXF and PDF exports. |
+| `drawing_element_id` | Optional. Used for the drawing PDF export. |
 | `microversion_id` | Recorded at link time so changes can be detected. |
 | `name`, `thumbnail_path` | Cached for display. |
 
@@ -158,7 +158,7 @@ The rest of this section covers the Onshape path.
 
 **Exports at submit time.** REFINERY staff usually won't have access to a team's private Onshape documents, and teams shouldn't have to share whole robots with the shop. So when a job is submitted, TIMS fetches exports with the **submitter's** Onshape token and stores them on the job as `export` files (§3.7):
 - STEP and STL from the Part Studio part, for every machine kind.
-- DXF from the drawing element, or from the sheet-metal flat pattern, for the router. Check how the Onshape translation API handles each of these before building. If neither exists, the job form asks for a drawing element.
+- No DXF export: the router works from the CAD, and staff produce toolpaths in CAM.
 - A thumbnail for the queue cards.
 
 Staff work from these stored exports. Opening the job in Onshape is a convenience for anyone who has access, not a requirement.
@@ -181,8 +181,10 @@ CAM output (router G-code and toolpaths, sliced 3MF or G-code for printers) live
 - **Who uploads CAM:** the team when submitting, or REFINERY staff doing the CAM work. CAM made by staff is visible to the requesting team, so teams can learn from it and reuse it on reruns.
 - **Access:** files are downloaded through a controller that checks `MachineJobPolicy` and then redirects to a short-lived signed URL. Only the requesting team and REFINERY members can download.
 - **Checks:** each machine has a list of allowed file types and a size limit (default 100 MB, configurable). A SHA-256 checksum is stored for every file, and identical re-uploads are rejected.
-- **Reuse:** when a job is cloned for a rerun or a second batch, its approved CAM is offered on the new job, provided it was made for the same pinned Onshape version.
-- **Retention** is still an open question (§13).
+- **Reuse:** when a job is cloned for a rerun or a second batch, its approved CAM is offered on the new job, provided it was made for the same pinned Onshape version and hasn't been deleted under the retention rule below.
+- **Retention:** every job file (CAD, exports, CAM, drawings, photos, setup sheets) is deleted 30 days after the job **closes**. The job record, file metadata, check results and measurements stay.
+  - A job closes at its last manufacture (the last completed run or rerun) or, for a job that ends without a part, when it is rejected, cancelled or closed after a final failure. Reopening it, or a rerun or reorder, resets the clock.
+  - **Rerun after the files are gone:** the clone starts without files. An Onshape job re-exports from its pinned version (if the team's document still has it). An upload job asks the team to upload its CAD again. CAM has to be redone or uploaded again, and goes through approval as usual.
 
 ### 3.8 Optional part drawing, for checking the work
 
@@ -290,7 +292,7 @@ Every printer job, from Onshape or upload, gets a headless slicing run in `fab-c
 
 #### Uploaded CAD: geometry checks in `fab-checker`
 
-Uploaded CAD never reaches Onshape, so its geometry checks run in `fab-checker`. **Whether this is worth building depends on how many teams don't use Onshape (§13).** If it's only a handful, skip automatic geometry checks for uploads, rely on staff review at triage plus slicing for printers, and keep `fab-checker` to just the slicer.
+Uploaded CAD never reaches Onshape, so its geometry checks run in `fab-checker`. **Decided 2026-11-14 not to build this:** only 1–2 teams use CAD outside Onshape, so uploads get staff review plus slicing. The table below is kept for reference if that changes.
 
 If it is built:
 
@@ -328,8 +330,8 @@ Results are stored per run in `cad_check_runs` and `cad_check_results`. The job 
 #### The `fab-checker` service
 
 A Python container added to `compose.yaml` next to `laravel.test`, `mariadb` and `redis`. It contains:
-- **Always:** a headless slicer CLI (PrusaSlicer or OrcaSlicer, whichever the REFINERY's printers use) with the REFINERY's printer and material profiles.
-- **Only if upload checks are built:** `trimesh` for meshes, `ezdxf` for DXF, and OpenCascade (through CadQuery or OCP) if STEP uploads need converting to a mesh.
+- A headless slicer CLI with the REFINERY's printer and filament profiles. The REFINERY uses **Bambu Studio**; verify that its command-line slicing works headless in a Linux container, and fall back to OrcaSlicer's CLI with the same Bambu profiles if it doesn't.
+- No geometry checks for uploaded CAD: only 1–2 teams use CAD outside Onshape, so uploads get staff review plus slicing.
 
 How it's wired:
 - Laravel sends a queued job (`RunCadChecks`) with a short-lived signed URL to the file and the rule set as JSON.
@@ -376,7 +378,7 @@ draft ─► submitted ─► triage ─┬─► needs_info ──(team replies
 - Each machine and each pool has an ordered list. New jobs go at the end, so the default is first come, first served.
 - Staff drag to reorder. Each move is logged with an optional reason, so teams can see why a job jumped ahead.
 - Signals shown next to each job help staff decide but never reorder anything automatically:
-  - `needed_by`, plus how soon the team's next competition is (if we store event dates per Location)
+  - `needed_by` (competition dates aren't stored)
   - the team's jobs already ahead in this queue
   - the team's machine hours this week and this season
   - estimated time and material
@@ -428,16 +430,16 @@ There are two options. The team picks one per job:
 - **Linked transfer (tracked).** Submitting the job offers "send material now", which creates a normal `Transfer` (permanent, or a loan for leftovers) to the REFINERY with `job_id` set. It is received into a "Customer material: Team ####" storage location at the REFINERY. Leftover material can be returned with the existing transfer return flow.
 - **Drop-off (untracked).** The team brings stock in person, and staff tick "material received" on the job. There are no inventory movements; it is just a note.
 
-### 6.3 Units: square inches
+### 6.3 Units: square inches, grams and linear inches
 
 **Decision:** sheet and plate stock is tracked in **square inches**. One unit of `quantity_on_hand` is one square inch, which fits the existing whole-number quantity with no schema change.
 
-- **Per item:** add `unit` (`each` or `sq_in`) plus, for sheet items, `sheet_width_in` and `sheet_length_in`. A 24×48 sheet then becomes 1,152 units when received.
+- **Per item:** add `unit` (`each`, `sq_in`, `g` or `in`) plus the size of the unit people buy and count in: `sheet_width_in` and `sheet_length_in` for sheet items, `spool_grams` for filament, and `stick_length_in` for bar and tube. A 24×48 sheet then becomes 1,152 units when received, a 1 kg spool 1,000 units and a 48 in stick 48 units.
 - **Display:** show sheet items in a way people understand, such as "2 sheets + 340 sq in (24×48)", while storing square inches. Low-stock thresholds and receiving quantities on purchase orders are entered in sheets and converted.
 - **Cost:** `Item.cost` becomes cost per square inch for these items. Receiving a $96 sheet of 1,152 sq in records 0.0833/sq in on the `StockMovement`. Check that `cost` has enough decimal places (it's `decimal:2` today, which isn't enough).
-- **What a job uses:** the job's `material_quantity` is the area of the part's bounding rectangle plus a configurable kerf and margin allowance, rounded up. TIMS calculates it from the DXF export when it can, and staff can adjust it in triage. In a batched run (§5.4), the run's actual area used is split across its jobs in proportion to each job's area.
+- **What a job uses:** the job's `material_quantity` is the area of the part's bounding rectangle plus a configurable kerf and margin allowance, rounded up. TIMS calculates it from the CAD bounding box (Onshape or STEP) when it can, and staff can adjust it in triage. In a batched run (§5.4), the run's actual area used is split across its jobs in proportion to each job's area.
 - **Offcuts** stay in the same item's square-inch count. A storage location such as "Offcut rack" can hold them separately if the REFINERY wants.
-- **Not covered by this decision:** filament (grams?) and bar or tube stock (linear inches?). See §13.
+- **Other units:** filament is tracked in grams (spools as the display unit; the job's amount comes from the slicer estimate) and bar and tube stock in linear inches (sticks as the display unit; the job's amount is the part length plus a cut allowance).
 
 ## 7. Charges (optional)
 
@@ -491,7 +493,7 @@ These are team-side features built on parts and steps. Each can be switched on o
 | Material from team stock | In-house steps can deduct the material item when they start, through the normal stock methods. |
 | Finished parts into inventory | When a part is done, it can be placed straight on its robot (the robot deployment already exists) or stocked as a spare `Item`. |
 
-Leave out of scope unless we decide to compete with FRCBOM directly: meeting and attendance planner, Slack/Discord bot, and custom roles. Those are separate projects. FRCBOM already does them, and the integration route from the earlier analysis is still available.
+Leave out of scope unless we decide to compete with FRCBOM directly: meeting and attendance planner, Slack/Discord bot, and custom roles. Those are separate projects. FRCBOM already does them. (No FRCBOM integration is planned: teams don't use it; see §13.)
 
 ## 9. Permissions
 
@@ -568,7 +570,7 @@ machine_runs(id, location_id, machine_id, material_item_id?, status, nested_file
              operator_id?, started_at?, finished_at?, actual_minutes?, material_used?)
 
 trust_relationships + refinery_allow_machine_jobs (REFINERY side only; see #257)
-items + unit (each|sq_in), sheet_width_in?, sheet_length_in?; cost needs more than 2 decimals
+items + unit (each|sq_in|g|in), sheet_width_in?, sheet_length_in?, spool_grams?, stick_length_in?; cost needs more than 2 decimals
 items (reserved_for_jobs is derived from machine_jobs, not stored)
 ```
 
@@ -584,28 +586,31 @@ The queue is the problem shared across teams, and it doesn't need a full BOM to 
 
 | Phase | Scope | Why this order |
 | --- | --- | --- |
-| **0. Onshape connection** | Onshape OAuth (per user, with a Location fallback), `OnshapeClient`, parsing references from Onshape URLs, creating versions, STEP/STL/DXF and drawing PDF exports, thumbnails. | Onshape is the preferred CAD path. Because uploads work without it, phase 0 can run **in parallel** with phase 1 instead of blocking it. |
+| **0. Onshape connection** | Onshape OAuth (per user, with a Location fallback), `OnshapeClient`, parsing references from Onshape URLs, creating versions, STEP/STL and drawing PDF exports, thumbnails. | Onshape is the preferred CAD path. Because uploads work without it, phase 0 can run **in parallel** with phase 1 instead of blocking it. |
 | **1. Queue MVP** | Machines and pools, the REFINERY's per-team submission switch, the private `fabrication` disk, job submission with CAD from an Onshape link (once phase 0 lands) or an upload (with units), optional drawing and key dimensions, optional CAM upload with versions, triage, CAM states and approval, manual queue with reordering, staff-run start and finish, verification against the drawing at completion, failure reasons, pickup disputes, comments, pickup bins, notifications, team "My jobs" view. | Solves the immediate pain for 10 to 30 teams. |
-| **1b. CAD checks** | Start with a short **prototype**: confirm the Onshape endpoint that runs FeatureScript, and what FeatureScript can measure (§13). Then: rule sets and a rules editor for REFINERY staff, the generated design guide page, TIMS-side checks, the FeatureScript library run at submit with the exact checks first (build volume, 2.5D, plate thickness, inside corner radius, slot width, hole sizes, overhang), acknowledging warnings, overrides, highlighting problems in the preview, and `fab-checker` with the slicer only (locked down, as in §3.9). Then the public custom feature for live feedback in Onshape, and the approximate checks (wall thickness). Geometry checks for uploads only if enough teams use non-Onshape CAD. | Most jobs come from Onshape, so FeatureScript covers the most jobs with the least infrastructure. The slicer is the one server-side piece every printer job needs. |
-| **2. Material, charges, self-serve** | Square-inch sheet items (unit, sheet size, cost precision, sheet-based display), REFINERY-stock reservation and deduction, team-supplied via linked transfer or drop-off, optional material and time charges through trust following the rules in §7.1, certifications, self-serve claiming, machine kiosk screen, per-team caps, "CAD changed in Onshape" detection. | Builds on the stock and trust code that already exists. |
+| **1b. CAD checks** | Start with a short **prototype**: confirm the Onshape endpoint that runs FeatureScript, and what FeatureScript can measure (§13). Then: rule sets and a rules editor for REFINERY staff, the generated design guide page, TIMS-side checks, the FeatureScript library run at submit with the exact checks first (build volume, 2.5D, plate thickness, inside corner radius, slot width, hole sizes, overhang), acknowledging warnings, overrides, highlighting problems in the preview, and `fab-checker` with the slicer only (locked down, as in §3.9). Then the public custom feature for live feedback in Onshape, and the approximate checks (wall thickness). No geometry checks for uploads (decided 2026-11-14). | Most jobs come from Onshape, so FeatureScript covers the most jobs with the least infrastructure. The slicer is the one server-side piece every printer job needs. |
+| **2. Material, charges, self-serve** | Partial-use stock units: square-inch sheet, gram filament and linear-inch bar/tube items (unit, sheet/spool/stick size, cost precision, display in sheets, spools and sticks), REFINERY-stock reservation and deduction, team-supplied via linked transfer or drop-off, optional material and time charges through trust following the rules in §7.1, certifications, self-serve claiming, machine kiosk screen, per-team caps, "CAD changed in Onshape" detection. | Builds on the stock and trust code that already exists. |
 | **3. Team manufacturing tracking** | Parts, subsystems, custom statuses, steps, "Send to REFINERY" from a step, BOM CSV import with diff, part numbers, card, table and Kanban views, deadlines, assignments, My parts, finished parts onto robots. | The FRCBOM-like depth. Reuses machines and certifications from phase 2. |
 | **4. Analytics and batching** | Estimates vs. actuals, burndown and projected finish, REFINERY utilization and wait-time reports, runs (nesting), optional time-slot booking. | Needs real data from phases 1 to 3. |
-| **5. Live Onshape BOM sync** | Replace the CSV import with a live BOM from Onshape assemblies, using the phase 0 connection plus webhooks. Or integrate with FRCBOM instead (see the competitor notes). | Phase 0 already covers single-part CAD. Syncing whole assemblies is the expensive part. Decide after phase 3. |
+| **5. Live Onshape BOM sync** | Replace the CSV import with a live BOM from Onshape assemblies, using the phase 0 connection plus webhooks. (No FRCBOM connector: teams don't use FRCBOM.) | Phase 0 already covers single-part CAD. Syncing whole assemblies is the expensive part. Decide after phase 3. |
 
 ## 13. Open questions
 
 Decided on 2026-11-14 and recorded above: square inches for sheet material (§6.3), trust relationship required (§7), the REFINERY pays for failures and teams pay for their own changes (§7.1), Onshape is the preferred CAD source with uploads as a fallback (§3.6), CAM is stored in TIMS (§3.7), and a drawing for checking parts is optional (§3.8).
 
-1. **Other material units:** filament (grams? spools?) and bar or tube stock (linear inches?). Square inches covers only sheet and plate.
-2. **Onshape exports for the router:** do teams reliably have a drawing or sheet-metal flat pattern to export a DXF from? If not, should TIMS make a DXF from a face, or should staff do it during CAM?
-3. **Who can create versions:** is it acceptable for TIMS to create versions in a team's Onshape document on submit, or should teams always pick an existing version?
-4. **The REFINERY's actual design rules:** which rules, thresholds and severities for each printer pool and for the router, and the tool list (smallest end mill, drill sizes). That's needed to seed the first rule sets and write the design guide.
-5. **Slicer choice:** PrusaSlicer or OrcaSlicer, matching what the REFINERY's printers actually use, so estimates and slicing errors match what the operator will see.
-6. **Onshape FeatureScript endpoint (to verify):** confirm that Onshape's API can run a FeatureScript function on a Part Studio at a version, its time and size limits, and its cost against the API quota. The whole FeatureScript-first design rests on this.
-7. **What FeatureScript can read (to verify):** whether it can read a part's assigned material and other properties directly, or whether TIMS must read them from the API metadata instead.
-8. **How many teams use non-Onshape CAD:** this decides whether to build geometry checks for uploads in `fab-checker`, or rely on staff review plus slicing (§3.9).
-9. **Who owns the FeatureScript library:** someone at the REFINERY or on the TIMS team.
-10. **Competition calendar:** should Locations store event dates so staff see real deadlines next to `needed_by`?
-11. **External processes** (anodizing, powder coat, sponsor machining): are they in scope for v1 as a step type with no machine?
-12. **FRCBOM coexistence:** if a team already tracks its build in FRCBOM, is phase 1's standalone job submission enough, or do we want their steps to create REFINERY jobs through FRCBOM's API?
-13. **File retention:** how long do we keep CAD and CAM files after pickup? Season end?
+Also decided on 2026-11-14:
+- **Material units:** filament in grams, bar and tube stock in linear inches (§6.3).
+- **Router files:** no DXF needed; a CAD file is enough (§3.6).
+- **Onshape versions:** TIMS may create a version in a team's document on submit.
+- **Slicer:** Bambu Studio (§3.9).
+- **CAD outside Onshape:** only 1–2 teams, so no geometry checks for uploads (§3.9).
+- **FeatureScript library:** owned by the REFINERY.
+- **Competition calendar:** not stored.
+- **External processes:** in scope, as process steps with no machine (phase 3).
+- **FRCBOM:** teams don't use it; no coexistence or connector.
+- **File retention:** all manufacturing files deleted 30 days after the job's last manufacture (§3.7).
+
+Still open:
+1. **The REFINERY's design rules:** which rules, thresholds and severities for each printer pool and for the router, and the tool list. Deferred; the rules editor and FeatureScript checks wait for them, while slicing goes ahead.
+2. **Onshape FeatureScript endpoint (to verify):** confirm that Onshape's API can run a FeatureScript function on a Part Studio at a version, its time and size limits, and its cost against the API quota. The whole FeatureScript-first design rests on this.
+3. **What FeatureScript can read (to verify):** whether it can read a part's assigned material and other properties directly, or whether TIMS must read them from the API metadata instead.
