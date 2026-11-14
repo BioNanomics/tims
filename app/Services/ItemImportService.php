@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Models\Vendor;
 use App\Services\UnicodeNormalizer;
 use App\Support\FractionParser;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use League\Csv\Reader;
 use League\Csv\Writer;
@@ -1636,45 +1637,48 @@ class ItemImportService
         // Load existing items for matching
         $existingItems = $this->loadExistingItems($location);
 
-        foreach ($validRows as $rowData) {
-            $rowIndex = $rowData['row_index'];
-            $mappedRow = $rowData['mapped'];
+        // One combined low-stock alert for the whole import instead of one per item.
+        Item::batchLowStockAlerts($location, 'bulk import', function () use ($validRows, $mergeDecisions, $location, $user, $existingItems, &$results) {
+            foreach ($validRows as $rowData) {
+                $rowIndex = $rowData['row_index'];
+                $mappedRow = $rowData['mapped'];
 
-            try {
-                // Find if this row matches an existing item
-                $match = $this->findExistingItem($mappedRow, $existingItems);
+                try {
+                    // Find if this row matches an existing item
+                    $match = $this->findExistingItem($mappedRow, $existingItems);
 
-                if ($match !== null) {
-                    // Handle update/merge scenario
-                    $decision = $mergeDecisions[$rowIndex] ?? 'update'; // Default to update
+                    if ($match !== null) {
+                        // Handle update/merge scenario
+                        $decision = $mergeDecisions[$rowIndex] ?? 'update'; // Default to update
 
-                    if ($decision === 'skip') {
-                        $results['skipped']++;
-                        continue;
-                    }
+                        if ($decision === 'skip') {
+                            $results['skipped']++;
+                            continue;
+                        }
 
-                    if ($decision === 'create_new') {
-                        // Force create as new item (ignore match)
+                        if ($decision === 'create_new') {
+                            // Force create as new item (ignore match)
+                            $item = $this->createItem($mappedRow, $location, $user);
+                            $results['created']++;
+                        } else {
+                            // Update existing item
+                            $item = $this->updateItem($match['item'], $mappedRow, $user);
+                            $results['updated']++;
+                        }
+                    } else {
+                        // Create new item
                         $item = $this->createItem($mappedRow, $location, $user);
                         $results['created']++;
-                    } else {
-                        // Update existing item
-                        $item = $this->updateItem($match['item'], $mappedRow, $user);
-                        $results['updated']++;
                     }
-                } else {
-                    // Create new item
-                    $item = $this->createItem($mappedRow, $location, $user);
-                    $results['created']++;
+                } catch (\Exception $e) {
+                    $results['failed']++;
+                    $results['errors'][] = [
+                        'row_index' => $rowIndex,
+                        'error' => $e->getMessage(),
+                    ];
                 }
-            } catch (\Exception $e) {
-                $results['failed']++;
-                $results['errors'][] = [
-                    'row_index' => $rowIndex,
-                    'error' => $e->getMessage(),
-                ];
             }
-        }
+        }, $user);
 
         return $results;
     }
@@ -1701,6 +1705,8 @@ class ItemImportService
         // Sync vendor if provided
         $this->syncVendorAssociation($item, $mappedRow, $location);
 
+        $item->queueLowStockCheck();
+
         // Log the import
         ItemHistory::log(
             $item,
@@ -1722,54 +1728,76 @@ class ItemImportService
      */
     public function updateItem(Item $item, array $mappedRow, User $user): Item
     {
-        // Calculate what changed for history
-        $changes = $this->calculateChanges($mappedRow, $item);
-        $oldQuantity = $item->quantity_on_hand;
+        // One transaction per row: if the quantity change fails (e.g. a split item with only
+        // robot locations), none of the row's other changes are saved either, matching it
+        // being reported as failed.
+        return DB::transaction(function () use ($item, $mappedRow, $user) {
+            // Calculate what changed for history
+            $changes = $this->calculateChanges($mappedRow, $item);
+            $oldQuantity = $item->quantity_on_hand;
 
-        // Prepare update data
-        $updateData = $this->prepareItemData($mappedRow, $item->location, true);
+            // Prepare update data
+            $updateData = $this->prepareItemData($mappedRow, $item->location, true);
 
-        // Update the item
-        $item->update($updateData);
-
-        // Sync categories if provided
-        if (isset($mappedRow['categories'])) {
-            if (trim($mappedRow['categories']) !== '') {
-                $result = $this->parseCategoryNames($mappedRow['categories'], $item->location);
-                if (!empty($result['category_ids'])) {
-                    $item->categories()->sync($result['category_ids']);
-                }
-            } else {
-                // Empty categories field means remove all categories
-                $item->categories()->sync([]);
+            // For an item split by storage location, the imported quantity is applied as a change
+            // so it's allocated across the item's spare locations (keeping quantity_on_hand equal
+            // to the sum of its per-location quantities).
+            $splitQuantityChange = null;
+            if ($item->quantity_split_by_location && array_key_exists('quantity_on_hand', $updateData)) {
+                $splitQuantityChange = (int) $updateData['quantity_on_hand'] - $oldQuantity;
+                unset($updateData['quantity_on_hand']);
             }
-        }
 
-        // Sync vendor if provided
-        $this->syncVendorAssociation($item, $mappedRow, $item->location);
+            // Update the item
+            $item->update($updateData);
+            $thresholdOrTotalChanged = $item->wasChanged('quantity_on_hand') || $item->wasChanged('restock_threshold');
 
-        // Calculate quantity change
-        $quantityChange = null;
-        if (isset($mappedRow['quantity_on_hand'])) {
-            $newQuantity = (int) $mappedRow['quantity_on_hand'];
-            $quantityChange = $newQuantity - $oldQuantity;
-        }
+            if ($splitQuantityChange !== null && $splitQuantityChange !== 0) {
+                // Queues the low-stock check itself.
+                $item->adjustQuantity($splitQuantityChange, 'Bulk import');
+            } elseif ($thresholdOrTotalChanged) {
+                $item->queueLowStockCheck();
+            }
 
-        // Log the import/update
-        ItemHistory::log(
-            $item,
-            'imported',
-            $user,
-            $quantityChange,
-            'Updated via bulk import',
-            [
-                'action' => 'update',
-                'changes' => $changes,
-                'import_data' => $mappedRow,
-            ]
-        );
+            // Sync categories if provided
+            if (isset($mappedRow['categories'])) {
+                if (trim($mappedRow['categories']) !== '') {
+                    $result = $this->parseCategoryNames($mappedRow['categories'], $item->location);
+                    if (!empty($result['category_ids'])) {
+                        $item->categories()->sync($result['category_ids']);
+                    }
+                } else {
+                    // Empty categories field means remove all categories
+                    $item->categories()->sync([]);
+                }
+            }
 
-        return $item->fresh();
+            // Sync vendor if provided
+            $this->syncVendorAssociation($item, $mappedRow, $item->location);
+
+            // Calculate quantity change
+            $quantityChange = null;
+            if (isset($mappedRow['quantity_on_hand'])) {
+                $newQuantity = (int) $mappedRow['quantity_on_hand'];
+                $quantityChange = $newQuantity - $oldQuantity;
+            }
+
+            // Log the import/update
+            ItemHistory::log(
+                $item,
+                'imported',
+                $user,
+                $quantityChange,
+                'Updated via bulk import',
+                [
+                    'action' => 'update',
+                    'changes' => $changes,
+                    'import_data' => $mappedRow,
+                ]
+            );
+
+            return $item->fresh();
+        });
     }
 
     /**

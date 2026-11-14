@@ -6,11 +6,14 @@ use App\Models\Item;
 use App\Models\ItemCheckout;
 use App\Models\ItemHistory;
 use App\Models\Location;
+use App\Models\StorageLocation;
+use App\Services\ItemStockMoveService;
 use App\Services\SearchSynonymService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -28,7 +31,7 @@ class ItemCheckoutController extends Controller
         $query = ItemCheckout::whereHas('item', function ($query) use ($location) {
             $query->where('location_id', $location->id);
         })
-        ->with(['item.vendors', 'user', 'borrowingLocation', 'transferItem.transfer']);
+            ->with(['item.vendors', 'user', 'borrowingLocation', 'transferItem.transfer']);
 
         // Search across item fields, borrower name, location name, and notes
         if ($request->filled('search')) {
@@ -54,6 +57,7 @@ class ItemCheckoutController extends Controller
             $checkout->is_overdue = $checkout->isOverdue();
             $checkout->is_loan_transfer = $checkout->isLoanTransfer();
             $checkout->is_location_loan = $checkout->isLocationLoan();
+
             return $checkout;
         });
 
@@ -85,30 +89,55 @@ class ItemCheckoutController extends Controller
             'expected_return_at' => 'nullable|date|after:now',
             'notes' => 'nullable|string',
             'confirm_overbook' => 'nullable|boolean',
+            'storage_location_id' => $item->quantity_split_by_location ? 'required|exists:storage_locations,id' : 'nullable|exists:storage_locations,id',
         ]);
 
-        // Check if enough quantity available - warn but allow override
-        if ($item->available_quantity < $validated['quantity'] && empty($validated['confirm_overbook'])) {
-            $checkedOutQuantity = $item->checked_out_quantity;
-            $availableQuantity = $item->available_quantity;
+        $storageLocation = null;
+        if ($item->quantity_split_by_location) {
+            $storageLocation = $item->storageLocations->firstWhere('id', (int) $validated['storage_location_id']);
+            if ($storageLocation === null) {
+                return back()->withErrors(['storage_location_id' => 'This item is not tagged at the selected storage location.'])->withInput();
+            }
+
+            // Stock on a robot is deployed: it's on hand but not available to check out.
+            // Move it off the robot first.
+            if ($storageLocation->isRobot()) {
+                return back()->withErrors(['storage_location_id' => "Stock on {$storageLocation->path} is deployed on a robot and can't be checked out. Move it to a storage location first."])->withInput();
+            }
+        }
+
+        // Check if enough quantity available - warn but allow override. For a location, also
+        // respect the item-wide figure: pending transfer lines with no "Take from" location
+        // are reserved only item-wide.
+        $availableQuantity = $storageLocation
+            ? min($item->availableQuantityAt($storageLocation), $item->available_quantity)
+            : $item->available_quantity;
+
+        if ($availableQuantity < $validated['quantity'] && empty($validated['confirm_overbook'])) {
+            $checkedOutQuantity = $storageLocation ? $item->checkedOutQuantityAt($storageLocation) : $item->checked_out_quantity;
             $shortfall = $validated['quantity'] - $availableQuantity;
+            $locationNote = $storageLocation ? " at {$storageLocation->path}" : '';
 
             return back()->withErrors([
-                'overbook_warning' => "This checkout exceeds available quantity by {$shortfall} items. " .
-                    "Quantity on hand: {$item->quantity_on_hand}. " .
-                    "Currently checked out: {$checkedOutQuantity}. " .
-                    "Available for checkout: {$availableQuantity}. " .
-                    "Please confirm you want to proceed.",
+                'overbook_warning' => "This checkout exceeds available quantity{$locationNote} by {$shortfall} items. ".
+                    "Quantity on hand: {$item->quantity_on_hand}. ".
+                    "Currently checked out{$locationNote}: {$checkedOutQuantity}. ".
+                    "Available for checkout{$locationNote}: {$availableQuantity}. ".
+                    'Please confirm you want to proceed.',
             ])->withInput();
         }
 
         $checkout = $item->checkouts()->create([
             'user_id' => Auth::id(),
+            'storage_location_id' => $storageLocation?->id,
             'quantity' => $validated['quantity'],
             'checked_out_at' => now(),
             'expected_return_at' => $validated['expected_return_at'] ?? null,
             'notes' => $validated['notes'] ?? null,
         ]);
+
+        // Checking stock out of a location can take it below that location's threshold.
+        $item->queueLowStockCheck();
 
         // Log checkout in item history
         ItemHistory::log(
@@ -117,13 +146,13 @@ class ItemCheckoutController extends Controller
             Auth::user(),
             -$validated['quantity'], // Negative because it reduces available quantity
             $validated['notes'] ?? null,
-            ['checkout_id' => $checkout->id]
+            ['checkout_id' => $checkout->id, 'storage_location_id' => $storageLocation?->id]
         );
 
         // Always redirect to show page, preserving returnUrl query parameter
         $showRoute = route('locations.items.show', [$location, $item]);
         if ($request->has('returnUrl')) {
-            $showRoute .= '?returnUrl=' . urlencode($request->query('returnUrl'));
+            $showRoute .= '?returnUrl='.urlencode($request->query('returnUrl'));
         }
 
         return redirect($showRoute)
@@ -133,7 +162,7 @@ class ItemCheckoutController extends Controller
     /**
      * Check in an item.
      */
-    public function checkin(Request $request, Location $location, Item $item, ItemCheckout $checkout)
+    public function checkin(Request $request, Location $location, Item $item, ItemCheckout $checkout, ItemStockMoveService $moveService)
     {
         abort_if($item->location_id !== $location->id, 404);
         abort_if($checkout->item_id !== $item->id, 404);
@@ -155,7 +184,38 @@ class ItemCheckoutController extends Controller
             return $this->handleLoanTransferReturn($request, $location, $item, $checkout);
         }
 
-        $checkout->markAsReturned();
+        $validated = $request->validate([
+            'return_storage_location_id' => 'nullable|exists:storage_locations,id',
+        ]);
+
+        // One transaction: if the move to a different return location fails, the checkout
+        // stays open so the user can fix the problem and retry.
+        DB::transaction(function () use ($checkout, $item, $location, $validated, $quantityReturned, $moveService) {
+            $checkout->markAsReturned();
+
+            // If the item is split by location and it's being returned somewhere other than where
+            // it was checked out from, move the quantity there (the single move mechanism used by
+            // the explicit "Move Quantity" action).
+            if ($item->quantity_split_by_location && $checkout->storage_location_id && ! empty($validated['return_storage_location_id'])) {
+                $returnStorageLocationId = (int) $validated['return_storage_location_id'];
+
+                if ($returnStorageLocationId !== $checkout->storage_location_id) {
+                    $from = StorageLocation::where('id', $checkout->storage_location_id)->where('location_id', $location->id)->first();
+                    $to = StorageLocation::where('id', $returnStorageLocationId)->where('location_id', $location->id)->first();
+
+                    if ($from === null || $to === null) {
+                        throw ValidationException::withMessages([
+                            'return_storage_location_id' => 'Choose one of your storage locations to return it to.',
+                        ]);
+                    }
+
+                    $moveService->moveQuantity($item, $from, $to, $quantityReturned, Auth::user(), 'Returned to different location at check-in');
+                }
+            }
+        });
+
+        // A return can end a location's low-stock episode (re-arming its alert).
+        $item->queueLowStockCheck();
 
         // Log checkin in item history
         ItemHistory::log(
@@ -170,7 +230,7 @@ class ItemCheckoutController extends Controller
         // Always redirect to show page, preserving returnUrl query parameter
         $showRoute = route('locations.items.show', [$location, $item]);
         if ($request->has('returnUrl')) {
-            $showRoute .= '?returnUrl=' . urlencode($request->query('returnUrl'));
+            $showRoute .= '?returnUrl='.urlencode($request->query('returnUrl'));
         }
 
         return redirect($showRoute)
@@ -187,12 +247,12 @@ class ItemCheckoutController extends Controller
     protected function handleLoanTransferReturn(Request $request, Location $location, Item $item, ItemCheckout $checkout)
     {
         $transferItem = $checkout->transferItem;
-        if (!$transferItem) {
+        if (! $transferItem) {
             return back()->withErrors(['error' => 'Transfer item not found for this checkout.']);
         }
 
         $transfer = $transferItem->transfer;
-        if (!$transfer) {
+        if (! $transfer) {
             return back()->withErrors(['error' => 'Transfer not found for this checkout.']);
         }
 
@@ -223,9 +283,16 @@ class ItemCheckoutController extends Controller
 
         DB::beginTransaction();
         try {
-            // 1. Reduce quantity_on_hand at borrower (destination) location
+            // 1. Reduce quantity_on_hand at borrower (destination) location. For an item split by
+            // storage location, take it from the location the loan was received into if known;
+            // otherwise adjustQuantity() takes it from the item's spare locations.
             if ($borrowerItem) {
-                $borrowerItem->adjustQuantity(-$quantity, 'Loan returned to ' . $transfer->sourceLocation->name);
+                $returnReason = 'Loan returned to '.$transfer->sourceLocation->name;
+                if ($borrowerItem->quantity_split_by_location && $borrowerCheckout->storageLocation) {
+                    $borrowerItem->adjustLocationQuantity($borrowerCheckout->storageLocation, -$quantity, $returnReason);
+                } else {
+                    $borrowerItem->adjustQuantity(-$quantity, $returnReason);
+                }
             }
 
             // 2. Mark both checkouts as returned
@@ -276,16 +343,20 @@ class ItemCheckoutController extends Controller
             // Always redirect to show page, preserving returnUrl query parameter
             $showRoute = route('locations.items.show', [$location, $item]);
             if ($request->has('returnUrl')) {
-                $showRoute .= '?returnUrl=' . urlencode($request->query('returnUrl'));
+                $showRoute .= '?returnUrl='.urlencode($request->query('returnUrl'));
             }
 
             return redirect($showRoute)
                 ->with('success', 'Loan returned successfully.');
+        } catch (ValidationException $e) {
+            DB::rollBack();
+
+            throw $e;
         } catch (\Exception $e) {
             DB::rollBack();
             \Log::error('Failed to return loan from checkout', ['exception' => $e, 'checkout_id' => $checkout->id]);
+
             return back()->withErrors(['error' => 'Failed to return loan. Please try again.']);
         }
     }
 }
-

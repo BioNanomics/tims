@@ -497,7 +497,7 @@ class PurchaseOrderController extends Controller
         abort_if($purchaseOrder->location_id !== $location->id, 404);
         abort_if($purchaseOrder->status === PurchaseOrder::STATUS_CANCELLED, 403, 'Cannot receive cancelled order.');
 
-        $purchaseOrder->load(['vendor', 'items.item']);
+        $purchaseOrder->load(['vendor', 'items.item.storageLocations']);
 
         return Inertia::render('Locations/PurchaseOrders/Receive', [
             'location' => $location,
@@ -518,7 +518,10 @@ class PurchaseOrderController extends Controller
                     'quantity_received' => $item->quantity_received,
                     'remaining_quantity' => $item->remaining_quantity,
                     'unit_cost' => $item->unit_cost,
-                    'quantity_to_receive' => $item->remaining_quantity, // Default to remaining
+                    'quantity_to_receive' => 0, // Default to 0; user must confirm each line
+                    // For items tracked per storage location: where received stock can go.
+                    'storage_location_choices' => $item->item?->storageLocationChoices() ?? [],
+                    'default_storage_location_id' => $item->item?->defaultReceivingStorageLocation()?->id,
                 ]),
             ],
         ]);
@@ -538,6 +541,9 @@ class PurchaseOrderController extends Controller
             'items' => 'required|array',
             'items.*.id' => 'required|exists:purchase_order_items,id',
             'items.*.quantity_to_receive' => 'required|integer|min:0',
+            // Destination for items tracked per storage location; defaults to the location
+            // holding the most of the item when omitted.
+            'items.*.storage_location_id' => 'nullable|integer',
         ]);
 
         // Validate all items before starting the transaction
@@ -560,6 +566,15 @@ class PurchaseOrderController extends Controller
                 $validationErrors["items.{$index}.quantity_to_receive"] = [
                     "Cannot receive {$quantityToReceive} units of {$orderItem->item_name}. Only {$maxReceivable} units remaining to receive."
                 ];
+            }
+
+            $linkedItem = $orderItem->item_id ? Item::find($orderItem->item_id) : null;
+            if ($linkedItem && $linkedItem->location_id === $location->id) {
+                try {
+                    $linkedItem->resolveReceivingStorageLocation($itemData['storage_location_id'] ?? null, "items.{$index}.storage_location_id");
+                } catch (ValidationException $e) {
+                    $validationErrors += $e->errors();
+                }
             }
         }
 
@@ -594,8 +609,13 @@ class PurchaseOrderController extends Controller
                 if ($orderItem->item_id) {
                     $item = Item::find($orderItem->item_id);
                     if ($item && $item->location_id === $location->id) {
-                        $item->quantity_on_hand += $quantityToReceive;
-                        $item->save();
+                        // For items split by storage location, goes into the chosen location (or
+                        // the default receiving location); records the movement and schedules a
+                        // low-stock check.
+                        // Record where the stock actually went (the default location when none was
+                        // chosen), so un-receiving takes it back out of the same place.
+                        $chosenStorageLocation = $item->resolveReceivingStorageLocation($itemData['storage_location_id'] ?? null, 'storage_location_id');
+                        $storageLocation = $item->receiveQuantity($quantityToReceive, $chosenStorageLocation, "Received on purchase order {$purchaseOrder->order_number}");
 
                         // Create item history entry
                         // Build notes with vendor order number if available
@@ -616,6 +636,8 @@ class PurchaseOrderController extends Controller
                                 'purchase_order_number' => $purchaseOrder->order_number,
                                 'quantity_after' => $item->quantity_on_hand,
                                 'vendor_name' => $purchaseOrder->vendor->name,
+                                'storage_location_id' => $storageLocation?->id,
+                                'storage_location_path' => $storageLocation?->path,
                             ],
                         ]);
 
@@ -779,8 +801,8 @@ class PurchaseOrderController extends Controller
                 if ($orderItem->item_id) {
                     $item = Item::find($orderItem->item_id);
                     if ($item && $item->location_id === $location->id) {
-                        $item->quantity_on_hand -= $quantityToUnreceive;
-                        $item->save();
+                        // Taken back out of the storage locations this order was received into.
+                        $removedByLocation = $this->removeUnreceivedStock($item, $purchaseOrder, $quantityToUnreceive);
 
                         // Create item history entry
                         // Build notes with vendor order number if available
@@ -801,6 +823,8 @@ class PurchaseOrderController extends Controller
                                 'purchase_order_number' => $purchaseOrder->order_number,
                                 'quantity_after' => $item->quantity_on_hand,
                                 'vendor_name' => $purchaseOrder->vendor->name,
+                                // storage location id => quantity taken from it (split items only)
+                                'storage_locations' => $removedByLocation,
                             ],
                         ]);
 
@@ -957,5 +981,85 @@ class PurchaseOrderController extends Controller
         return redirect()
             ->route('locations.purchase-orders.show', [$location, $purchaseOrder])
             ->with('success', 'You have been unsubscribed from this purchase order.');
+    }
+
+    /**
+     * Remove un-received stock from the storage locations this purchase order put it into,
+     * most recent receipt first. Only stock still on the shelf there (not checked out) is
+     * taken; anything left over (stock since moved or used, receipts made before locations
+     * were recorded, items not tracked per location) is taken by Item::adjustQuantity()
+     * from the fullest non-robot locations.
+     *
+     * @return array<int, int> storage location id => quantity taken from it
+     */
+    private function removeUnreceivedStock(Item $item, PurchaseOrder $purchaseOrder, int $quantity): array
+    {
+        $reason = "Un-received on purchase order {$purchaseOrder->order_number}";
+        $removed = [];
+        $remaining = $quantity;
+
+        if ($item->quantity_split_by_location) {
+            foreach ($this->receivedQuantitiesByLocation($item, $purchaseOrder) as $storageLocationId => $receivedThere) {
+                $storageLocation = $item->storageLocations->firstWhere('id', $storageLocationId);
+                if ($storageLocation === null) {
+                    continue;
+                }
+
+                $take = min($remaining, $receivedThere, max(0, $item->lowStockQuantityAt($storageLocation)));
+                if ($take <= 0) {
+                    continue;
+                }
+
+                $item->adjustLocationQuantity($storageLocation, -$take, $reason);
+                $removed[$storageLocationId] = $take;
+                $remaining -= $take;
+
+                if ($remaining === 0) {
+                    break;
+                }
+            }
+        }
+
+        if ($remaining > 0) {
+            $item->adjustQuantity(-$remaining, $reason);
+        }
+
+        return $removed;
+    }
+
+    /**
+     * How much of $item this purchase order received into each storage location and hasn't
+     * since un-received, from item history, ordered most recent receipt first.
+     *
+     * @return array<int, int> storage location id => quantity
+     */
+    private function receivedQuantitiesByLocation(Item $item, PurchaseOrder $purchaseOrder): array
+    {
+        $history = ItemHistory::query()
+            ->where('item_id', $item->id)
+            ->whereIn('event_type', ['purchase_order_received', 'purchase_order_unreceived'])
+            ->latest('id')
+            ->get(['event_type', 'quantity_change', 'metadata'])
+            ->filter(fn ($entry) => ($entry->metadata['purchase_order_id'] ?? null) === $purchaseOrder->id);
+
+        $received = [];
+        foreach ($history as $entry) {
+            if ($entry->event_type === 'purchase_order_received' && ! empty($entry->metadata['storage_location_id'])) {
+                $storageLocationId = (int) $entry->metadata['storage_location_id'];
+                $received[$storageLocationId] = ($received[$storageLocationId] ?? 0) + (int) $entry->quantity_change;
+            }
+        }
+
+        foreach ($history as $entry) {
+            if ($entry->event_type === 'purchase_order_unreceived') {
+                foreach ($entry->metadata['storage_locations'] ?? [] as $storageLocationId => $taken) {
+                    if (isset($received[(int) $storageLocationId])) {
+                        $received[(int) $storageLocationId] -= (int) $taken;
+                    }
+                }
+            }
+        }
+
+        return array_filter($received, fn ($quantity) => $quantity > 0);
     }
 }

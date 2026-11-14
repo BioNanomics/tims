@@ -20,6 +20,7 @@ use App\Http\Controllers\NotificationPreferenceController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PurchaseOrderController;
 use App\Http\Controllers\ShoppingListController;
+use App\Http\Controllers\RobotPartsController;
 use App\Http\Controllers\StorageLocationController;
 use App\Http\Controllers\TransferApprovalController;
 use App\Http\Controllers\TransferCompletionController;
@@ -53,6 +54,13 @@ Route::get('/transfers/join/{token}', [TransferJoinController::class, 'showJoinB
 Route::get('/dashboard', [DashboardController::class, 'index'])
     ->middleware(['auth', 'verified'])
     ->name('dashboard');
+
+// Theme preference: any signed-in user, verified or not. The theme toggle
+// also appears on guest-layout pages used while logged in but unverified
+// (e.g. Verify Email), where 'verified' would reject the save with a 403.
+Route::patch('/profile/theme', [ProfileController::class, 'updateTheme'])
+    ->middleware('auth')
+    ->name('profile.theme.update');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     // Profile routes
@@ -106,11 +114,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('/locations/{location}/invitations/{invitation}', [LocationMemberInvitationController::class, 'destroy'])
         ->name('locations.invitations.destroy');
 
-    // Join location via token (public-ish, but requires auth)
+    // Join location via token (public-ish, but requires auth).
+    // Not gated by 'verified' — a freshly-registered user's email isn't verified yet,
+    // and joining only creates a pending request that a location admin must approve anyway.
     Route::get('/locations/join/{token}', [LocationJoinController::class, 'show'])
-        ->name('locations.join.show');
+        ->name('locations.join.show')
+        ->withoutMiddleware('verified');
     Route::post('/locations/join/{token}', [LocationJoinController::class, 'join'])
-        ->name('locations.join');
+        ->name('locations.join')
+        ->withoutMiddleware('verified');
 
     // Accept invitation via token
     Route::get('/locations/invitations/{token}', [LocationMemberInvitationController::class, 'show'])
@@ -262,6 +274,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Storage location routes
     Route::get('/locations/{location}/storage-locations', [StorageLocationController::class, 'index'])
         ->name('locations.storage-locations.index');
+    Route::get('/locations/{location}/robots', [RobotPartsController::class, 'index'])
+        ->name('locations.robots.index');
+    Route::get('/locations/{location}/robots/{storageLocation}', [RobotPartsController::class, 'show'])
+        ->name('locations.robots.show');
     Route::post('/locations/{location}/storage-locations', [StorageLocationController::class, 'store'])
         ->name('locations.storage-locations.store');
     Route::patch('/locations/{location}/storage-locations/{storageLocation}', [StorageLocationController::class, 'update'])
@@ -306,6 +322,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('locations.items.export');
     Route::get('/locations/{location}/items/create', [ItemController::class, 'create'])
         ->name('locations.items.create');
+    Route::get('/locations/{location}/items/inventory', [ItemController::class, 'inventory'])
+        ->name('locations.items.inventory.index');
+    Route::post('/locations/{location}/items/inventory', [ItemController::class, 'storeInventory'])
+        ->name('locations.items.inventory.store');
     Route::get('/locations/{location}/items/clone-search', [ItemController::class, 'cloneSearch'])
         ->name('locations.items.clone-search');
     Route::post('/locations/{location}/items/duplicate-check', [ItemController::class, 'duplicateCheck'])
@@ -322,6 +342,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('locations.items.destroy');
     Route::post('/locations/{location}/items/{item}/adjust', [ItemController::class, 'adjust'])
         ->name('locations.items.adjust');
+    Route::post('/locations/{location}/items/{item}/move-quantity', [ItemController::class, 'moveQuantity'])
+        ->name('locations.items.move-quantity');
+    Route::post('/locations/{location}/items/{item}/put-on-robot', [ItemController::class, 'putOnRobot'])
+        ->name('locations.items.put-on-robot');
+    Route::post('/locations/{location}/items/{item}/take-off-robot', [ItemController::class, 'takeOffRobot'])
+        ->name('locations.items.take-off-robot');
     Route::post('/locations/{location}/items/{item}/photo', [ItemController::class, 'uploadPhoto'])
         ->name('locations.items.upload-photo');
 
@@ -342,6 +368,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/locations/{location}/shopping-list/import-bom', [ShoppingListController::class, 'importBom'])
         ->middleware(['throttle:10,1'])
         ->name('locations.shopping-list.import-bom');
+    Route::post('/locations/{location}/shopping-list/cart-link', [ShoppingListController::class, 'cartLink'])
+        ->middleware(['throttle:20,1'])
+        ->name('locations.shopping-list.cart-link');
     Route::patch('/locations/{location}/shopping-list/{shoppingListItem}', [ShoppingListController::class, 'update'])
         ->middleware(['throttle:60,1'])
         ->name('locations.shopping-list.update');

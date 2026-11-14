@@ -1,3 +1,37 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+    /*
+     * @tailwindcss/forms hardcodes `background-color: #fff` and (on :focus)
+     * `--tw-ring-offset-color: #fff` on text-like inputs, selects, textareas,
+     * checkboxes and radios (see node_modules/@tailwindcss/forms/src/index.js).
+     * Point them at the `surface` token so form controls aren't stuck white
+     * in dark mode. One rule covers both: the ring-offset variable is only
+     * read by the focus ring, so it doesn't need a :focus selector, and this
+     * rule's specificity ties the plugin's `:focus` rule and comes after it.
+     */
+    .dark input:where([type='text'], [type='email'], [type='url'], [type='password'], [type='number'], [type='date'], [type='datetime-local'], [type='month'], [type='search'], [type='tel'], [type='time'], [type='week'], :not([type]), [type='checkbox'], [type='radio']),
+    .dark select,
+    .dark textarea {
+        background-color: rgb(var(--c-surface));
+        --tw-ring-offset-color: rgb(var(--c-surface));
+    }
+
+    /*
+     * The rule above ties the plugin's `:checked` fill (`background-color:
+     * currentColor`) on specificity and comes later, which would leave a
+     * checked checkbox/radio with a surface background instead of its fill.
+     */
+    .dark input:where([type='checkbox'], [type='radio']):checked,
+    .dark input:where([type='checkbox']):indeterminate {
+        background-color: currentColor;
+    }
+}
+
+/*
+ * `.theme-static-light` (pins a subtree to light-mode palette values, e.g.
+ * for QR codes) is generated from palette.js by the plugin in
+ * tailwind.config.js, so it can't drift from the real light values.
+ */

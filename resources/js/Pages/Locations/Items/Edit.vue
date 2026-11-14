@@ -50,6 +50,8 @@ interface Item {
     notes: string | null;
     storage_location: string | null;
     storage_location_id: number | null;
+    quantity_split_by_location: boolean;
+    storage_locations?: Array<{ id: number; pivot?: { quantity: number; restock_threshold: number | null } }>;
     categories: Category[];
     vendors: Vendor[];
     custom_field_values: Record<string, any> | null;
@@ -83,6 +85,13 @@ const initialVendors = (props.item.vendors || []).map(v => ({
     preference: v.pivot?.preference || '',
 }));
 
+const initialStorageLocationQuantities: Record<number, number> = {};
+const initialStorageLocationThresholds: Record<number, number | null> = {};
+for (const loc of props.item.storage_locations || []) {
+    initialStorageLocationQuantities[loc.id] = loc.pivot?.quantity ?? 0;
+    initialStorageLocationThresholds[loc.id] = loc.pivot?.restock_threshold ?? null;
+}
+
 const form = useForm({
     name: props.item.name,
     sku: props.item.sku || '',
@@ -94,6 +103,9 @@ const form = useForm({
     notes: props.item.notes || '',
     storage_location: props.item.storage_location || '',
     storage_location_ids: props.selectedStorageLocationIds || [] as number[],
+    quantity_split_by_location: props.item.quantity_split_by_location ?? false,
+    storage_location_quantities: initialStorageLocationQuantities,
+    storage_location_thresholds: initialStorageLocationThresholds,
     category_ids: props.item.categories?.map(c => c.id) || [] as number[],
     vendors: initialVendors,
     custom_field_values: transformItemCustomFieldValuesForForm(props.categories, props.item.custom_field_values),
@@ -136,7 +148,7 @@ const deleteItem = () => {
 
         <div class="py-12">
             <div class="mx-auto max-w-2xl sm:px-6 lg:px-8">
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <form @submit.prevent="submit">
                         <ItemFormBody
                             :form="form"

@@ -15,13 +15,16 @@ use App\Services\CustomFieldValidationService;
 use App\Services\FilterMetadataService;
 use App\Services\ItemCloneService;
 use App\Services\ItemImportService;
+use App\Services\ItemStockMoveService;
 use App\Services\SearchSynonymService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use League\Csv\Writer;
@@ -35,6 +38,8 @@ class ItemController extends Controller
      */
     private const MAX_UNIQUE_VALUES_FOR_FILTER_LIST = 15;
 
+    private const INVENTORY_AGE_FILTERS = [30, 90, 180, 365];
+
     public function __construct(
         protected CategoryHierarchyService $categoryHierarchy,
         protected CustomFieldValidationService $customFieldValidation,
@@ -47,58 +52,159 @@ class ItemController extends Controller
     {
         Gate::authorize('view', $location);
 
-        $query = $this->newItemIndexQuery($location);
-        $hideNoAvailable = $this->applyItemIndexFilters($query, $request);
+        return Inertia::render('Locations/Items/Index', $this->getItemIndexProps($request, $location));
+    }
 
-        $categories = $this->categoryHierarchy->forLocation($location);
+    /**
+     * Display the bulk inventory count page for a location.
+     */
+    public function inventory(Request $request, Location $location): Response
+    {
+        Gate::authorize('manageInventory', $location);
 
-        // Filter by custom fields (AND logic - all conditions must match)
-        if ($request->filled('custom_fields')) {
-            $customFieldFilters = CustomFieldFilterService::parseFilters($request->input('custom_fields'));
-            (new CustomFieldFilterService)->apply($query, $customFieldFilters, $location, $categories);
+        return Inertia::render('Locations/Items/Inventory', $this->getItemIndexProps(
+            $request,
+            $location,
+            fn (Builder $query) => $query->with('storageLocations'),
+            false
+        ));
+    }
+
+    /**
+     * Store bulk inventory count results.
+     */
+    public function storeInventory(Request $request, Location $location)
+    {
+        Gate::authorize('manageInventory', $location);
+
+        $validated = $request->validate([
+            'counts' => 'nullable|array',
+            'counts.*' => 'nullable|integer|min:0',
+            'location_counts' => 'nullable|array',
+            'location_counts.*' => 'array',
+            'location_counts.*.*' => 'nullable|integer|min:0',
+        ]);
+
+        $counts = collect($validated['counts'] ?? [])
+            ->filter(fn ($value) => $value !== null && $value !== '')
+            ->mapWithKeys(fn ($value, $itemId) => [(int) $itemId => (int) $value]);
+
+        $locationCounts = collect($validated['location_counts'] ?? [])
+            ->map(fn ($perLocation) => collect($perLocation)
+                ->filter(fn ($value) => $value !== null && $value !== '')
+                ->mapWithKeys(fn ($value, $storageLocationId) => [(int) $storageLocationId => (int) $value]))
+            ->filter(fn ($perLocation) => $perLocation->isNotEmpty())
+            ->mapWithKeys(fn ($perLocation, $itemId) => [(int) $itemId => $perLocation]);
+
+        if ($counts->isEmpty() && $locationCounts->isEmpty()) {
+            throw ValidationException::withMessages([
+                'counts' => 'Enter at least one counted quantity before saving.',
+            ]);
         }
 
-        // Get total count before pagination for "X of Y items" display
-        $totalCount = $location->items()->count();
-        $filteredCount = $query->count();
+        $allItemIds = $counts->keys()->merge($locationCounts->keys())->unique();
 
-        // Compute filtered metadata for dynamic filter options
-        $filterMetadataService = new FilterMetadataService;
-        $filteredMetadata = $filterMetadataService->computeFilteredMetadata($query, $location, $categories);
+        // One combined low-stock alert for the whole count instead of one per item.
+        Item::batchLowStockAlerts($location, 'inventory count', function () use ($counts, $locationCounts, $allItemIds, $location) {
+            $changedItems = collect();
 
-        $items = $query->orderBy('name')->paginate(20)->withQueryString();
+            DB::transaction(function () use ($counts, $locationCounts, $allItemIds, $location, &$changedItems) {
+                $items = Item::query()
+                    ->where('location_id', $location->id)
+                    ->whereIn('id', $allItemIds)
+                    ->with('storageLocations')
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy('id');
 
-        Item::precomputeOnOrderQuantities($items->getCollection());
+                if ($items->count() !== $allItemIds->count()) {
+                    throw ValidationException::withMessages([
+                        'counts' => 'One or more submitted items do not belong to this location.',
+                    ]);
+                }
 
-        // Use filtered metadata for categories, vendors, and storage locations
-        $vendorsWithItems = $filteredMetadata['vendors'];
-        $storageLocations = $filteredMetadata['storageLocations'];
-        $filteredCategories = $filteredMetadata['categories'];
+                foreach ($allItemIds as $itemId) {
+                    /** @var \App\Models\Item $item */
+                    $item = $items->get($itemId);
+                    $previousQuantityOnHand = $item->quantity_on_hand;
+                    $checkedOutQuantity = $item->activeCheckouts()->affectsQuantity()->sum('quantity');
 
-        // Build custom field definitions from filtered categories with metadata
-        $customFieldDefinitions = $filterMetadataService->buildCustomFieldDefinitions(
-            $filteredCategories,
-            $filteredMetadata['customFieldOptions'],
-            self::MAX_UNIQUE_VALUES_FOR_FILTER_LIST
-        );
+                    if ($locationCounts->has($itemId)) {
+                        $perLocation = $locationCounts->get($itemId);
+                        $taggedLocationIds = $item->storageLocations->pluck('id');
 
-        // Build filters array with actual values used
-        $filters = $request->only(['search', 'category_ids', 'vendor_ids', 'storage_location_ids', 'consumable', 'low_stock', 'low_available_stock', 'custom_fields']);
-        $filters['hide_no_available'] = $hideNoAvailable;
+                        if ($perLocation->keys()->diff($taggedLocationIds)->isNotEmpty()) {
+                            throw ValidationException::withMessages([
+                                'location_counts' => "One or more counted storage locations are not tagged on item #{$itemId}.",
+                            ]);
+                        }
 
-        return Inertia::render('Locations/Items/Index', [
-            'location' => $location,
-            'items' => $items,
-            'filters' => $filters,
-            'canManageInventory' => Gate::allows('manageInventory', $location),
-            'categories' => $filteredCategories,
-            'vendors' => $vendorsWithItems,
-            'storageLocations' => $storageLocations,
-            'storageLocationMode' => $location->storage_location_mode,
-            'customFieldDefinitions' => $customFieldDefinitions,
-            'totalCount' => $totalCount,
-            'filteredCount' => $filteredCount,
-        ]);
+                        // Counted = what's physically there now. Stock checked out from a location is
+                        // still counted at that location until it's returned, so add it back.
+                        $before = $item->pivotQuantities();
+                        foreach ($perLocation as $storageLocationId => $countedAtLocation) {
+                            $storageLocation = $item->storageLocations->firstWhere('id', $storageLocationId);
+                            $checkedOutAtLocation = $item->checkedOutQuantityAt($storageLocation);
+
+                            DB::table('item_storage_location')
+                                ->where('item_id', $item->id)
+                                ->where('storage_location_id', $storageLocationId)
+                                ->update(['quantity' => $countedAtLocation + $checkedOutAtLocation, 'updated_at' => now()]);
+                        }
+                        $after = $item->pivotQuantities();
+                        $item->recordPivotQuantityChanges($before, $after, 'Inventory count');
+
+                        // Quantity on hand is the sum of every location, robots included (stock on a
+                        // robot is on hand, just not available).
+                        $countedQuantity = $perLocation->sum();
+                        $newQuantityOnHand = array_sum($after);
+                        $locationBreakdown = $item->storageLocations
+                            ->map(fn ($loc) => "{$loc->path}=".($perLocation->get($loc->id) ?? $loc->pivot->quantity).($loc->isRobot() ? ' (robot)' : ''))
+                            ->implode(', ');
+                        $notes = "Inventory count: Quantity on Hand {$previousQuantityOnHand} -> {$newQuantityOnHand}; Counted Quantity {$countedQuantity}; Checked Out {$checkedOutQuantity}; Locations: {$locationBreakdown}.";
+                    } else {
+                        if ($item->quantity_split_by_location) {
+                            throw ValidationException::withMessages([
+                                'counts' => "\"{$item->name}\" tracks quantity per storage location; count it per location.",
+                            ]);
+                        }
+
+                        $countedQuantity = $counts->get($itemId);
+                        $newQuantityOnHand = $countedQuantity + $checkedOutQuantity;
+                        $notes = "Inventory count: Quantity on Hand {$previousQuantityOnHand} -> {$newQuantityOnHand}; Counted Quantity {$countedQuantity}; Checked Out {$checkedOutQuantity}.";
+                    }
+
+                    $quantityChange = $newQuantityOnHand - $previousQuantityOnHand;
+
+                    $item->update(['quantity_on_hand' => $newQuantityOnHand]);
+
+                    ItemHistory::log(
+                        $item,
+                        'inventory_count',
+                        Auth::user(),
+                        $quantityChange,
+                        $notes,
+                        [
+                            'previous_quantity_on_hand' => $previousQuantityOnHand,
+                            'counted_quantity' => $countedQuantity,
+                            'checked_out_quantity' => $checkedOutQuantity,
+                            'new_quantity_on_hand' => $newQuantityOnHand,
+                            'quantity_change' => $quantityChange,
+                        ]
+                    );
+
+                    // Per-location counts can change a location's low-stock status even when the
+                    // item's total doesn't change.
+                    if ($quantityChange !== 0 || $locationCounts->has($itemId)) {
+                        $changedItems->push($item);
+                    }
+                }
+            });
+
+            $changedItems->each(fn (Item $item) => $item->queueLowStockCheck());
+        }, Auth::user());
+
+        return back()->with('success', 'Inventory counts saved successfully.');
     }
 
     /**
@@ -437,14 +543,15 @@ class ItemController extends Controller
 
         // Validate storage_location_ids belong to this location
         $storageLocationIds = $request->input('storage_location_ids', []);
+        $robotLocationIds = collect();
         if (! empty($storageLocationIds)) {
             $validStorageLocations = \App\Models\StorageLocation::whereIn('id', $storageLocationIds)
                 ->where('location_id', $location->id)
-                ->pluck('id')
-                ->toArray();
-            if (count($validStorageLocations) !== count($storageLocationIds)) {
+                ->get(['id', 'type']);
+            if ($validStorageLocations->count() !== count($storageLocationIds)) {
                 return back()->withErrors(['storage_location_ids' => 'One or more invalid storage locations selected.'])->withInput();
             }
+            $robotLocationIds = $validStorageLocations->where('type', 'robot')->pluck('id');
         }
 
         // Validate custom fields against category definitions
@@ -459,6 +566,14 @@ class ItemController extends Controller
         // Normalize custom field values (e.g., convert boolean-like values to actual booleans)
         $validated['custom_field_values'] = $this->customFieldValidation->normalize($categoryIds, $customFieldValues);
 
+        $storageLocationQuantities = $request->input('storage_location_quantities', []);
+        $storageLocationThresholds = $request->input('storage_location_thresholds', []);
+        // Split tracking is required (not just opted into) whenever a robot location is tagged,
+        // since stock on a robot must be tracked separately: it's on hand but not available.
+        $splitByLocation = count($storageLocationIds) >= 2 || $robotLocationIds->isNotEmpty();
+        $this->validateStorageLocationQuantities($splitByLocation, $storageLocationIds, $storageLocationQuantities, (int) $validated['quantity_on_hand']);
+        $validated['quantity_split_by_location'] = $splitByLocation;
+
         $item = $location->items()->create($validated);
 
         if ($request->filled('category_ids')) {
@@ -469,6 +584,11 @@ class ItemController extends Controller
         if (! empty($storageLocationIds)) {
             $item->storageLocations()->sync($storageLocationIds);
         }
+
+        $this->applyStorageLocationQuantities($item, $storageLocationIds, $storageLocationQuantities, $storageLocationThresholds, $splitByLocation);
+
+        // Only now: the check needs the per-location quantities, robots and thresholds.
+        $item->queueLowStockCheck();
 
         // Sync vendors with pivot data
         if ($request->has('vendors')) {
@@ -559,7 +679,17 @@ class ItemController extends Controller
             'history' => $history,
             'canManageInventory' => Gate::allows('manageInventory', $location),
             'canAdjustStock' => Gate::allows('adjustStock', $location),
+            'canCheckoutItems' => Gate::allows('checkoutItems', $location),
             'canViewHistory' => $canViewHistory,
+            // For "Put on robot": every robot on the team, and (for items not yet tracked per
+            // location) the team's storage locations stock could be coming from.
+            'robots' => $location->storageLocations()->robots()->orderBy('path')->get(['id', 'path'])
+                ->map(fn ($robot) => $robot->only(['id', 'path'])),
+            'spareStorageLocations' => $location->storageLocations()
+                ->where('type', '!=', StorageLocation::TYPE_ROBOT)
+                ->orderBy('path')
+                ->get(['id', 'path'])
+                ->map(fn ($storageLocation) => $storageLocation->only(['id', 'path'])),
             'returnUrl' => $request->query('returnUrl', route('locations.items.index', $location->id)),
             'shoppingListQuantity' => $shoppingListQuantity,
             'onOrderQuantity' => $item->on_order_quantity,
@@ -627,14 +757,15 @@ class ItemController extends Controller
 
         // Validate storage_location_ids belong to this location
         $storageLocationIds = $request->input('storage_location_ids', []);
+        $robotLocationIds = collect();
         if (! empty($storageLocationIds)) {
             $validStorageLocations = \App\Models\StorageLocation::whereIn('id', $storageLocationIds)
                 ->where('location_id', $location->id)
-                ->pluck('id')
-                ->toArray();
-            if (count($validStorageLocations) !== count($storageLocationIds)) {
+                ->get(['id', 'type']);
+            if ($validStorageLocations->count() !== count($storageLocationIds)) {
                 return back()->withErrors(['storage_location_ids' => 'One or more invalid storage locations selected.'])->withInput();
             }
+            $robotLocationIds = $validStorageLocations->where('type', 'robot')->pluck('id');
         }
 
         // Validate custom fields against category definitions
@@ -648,6 +779,15 @@ class ItemController extends Controller
 
         // Normalize custom field values (e.g., convert boolean-like values to actual booleans)
         $validated['custom_field_values'] = $this->customFieldValidation->normalize($categoryIds, $customFieldValues);
+
+        $storageLocationQuantities = $request->input('storage_location_quantities', []);
+        $storageLocationThresholds = $request->input('storage_location_thresholds', []);
+        // Split tracking is required (not just opted into) whenever a robot location is tagged,
+        // since stock on a robot must be tracked separately: it's on hand but not available.
+        $splitByLocation = count($storageLocationIds) >= 2 || $robotLocationIds->isNotEmpty();
+        $this->validateStorageLocationQuantities($splitByLocation, $storageLocationIds, $storageLocationQuantities, (int) $validated['quantity_on_hand']);
+        $this->validateRobotQuantitiesLeaveCheckoutsOut($item, $splitByLocation, $robotLocationIds->all(), $storageLocationQuantities, (int) $validated['quantity_on_hand']);
+        $validated['quantity_split_by_location'] = $splitByLocation;
 
         // Load relationships BEFORE updating to capture old values for change tracking
         $item->load(['categories', 'vendors', 'storageLocations']);
@@ -668,7 +808,11 @@ class ItemController extends Controller
         }
 
         // Sync storage locations
+        $pivotQuantitiesBefore = $item->pivotQuantities();
         $item->storageLocations()->sync($storageLocationIds);
+
+        $this->applyStorageLocationQuantities($item, $storageLocationIds, $storageLocationQuantities, $storageLocationThresholds, $splitByLocation, $pivotQuantitiesBefore);
+        $item->queueLowStockCheck();
 
         // Sync vendors with pivot data
         if ($request->has('vendors')) {
@@ -742,13 +886,31 @@ class ItemController extends Controller
             'amount' => 'required|integer',
             'reason' => 'nullable|string|max:255',
             'confirm_negative' => 'nullable|boolean',
+            'storage_location_id' => $item->quantity_split_by_location ? 'required|exists:storage_locations,id' : 'nullable|exists:storage_locations,id',
         ]);
 
-        // Calculate what the new quantities would be after this adjustment
+        $storageLocation = null;
+        if ($item->quantity_split_by_location) {
+            $storageLocation = $item->storageLocations->firstWhere('id', (int) $validated['storage_location_id']);
+            if ($storageLocation === null) {
+                return back()->withErrors(['storage_location_id' => 'This item is not tagged at the selected storage location.'])->withInput();
+            }
+        }
+
+        // Calculate what the new quantities would be after this adjustment. Every adjustment
+        // changes quantity on hand; one at a robot location also changes what's deployed, so it
+        // leaves available quantity unchanged.
         $newQuantityOnHand = $item->quantity_on_hand + $validated['amount'];
         $checkedOutQuantity = $item->checked_out_quantity;
         $pendingTransferQuantity = $item->pending_transfer_quantity;
-        $newAvailableQuantity = $newQuantityOnHand - $checkedOutQuantity - $pendingTransferQuantity;
+        $newDeployedQuantity = $item->deployed_quantity + ($storageLocation?->isRobot() ? $validated['amount'] : 0);
+        $newAvailableQuantity = $newQuantityOnHand - $checkedOutQuantity - $pendingTransferQuantity - $newDeployedQuantity;
+
+        $newLocationAvailableQuantity = match (true) {
+            $storageLocation === null => null,
+            $storageLocation->isRobot() => $item->quantityAt($storageLocation) + $validated['amount'],
+            default => $item->availableQuantityAt($storageLocation) + $validated['amount'],
+        };
 
         // Check if adjustment would result in negative inventory
         // Require explicit confirmation to proceed
@@ -760,6 +922,14 @@ class ItemController extends Controller
                         "Current quantity on hand: {$item->quantity_on_hand}. ".
                         "Adjustment amount: {$validated['amount']}. ".
                         "This means you'll be recording inventory you don't physically have. ".
+                        'Please confirm you want to proceed.',
+                ])->withInput();
+            }
+
+            // Priority 1b: Warn if the specific storage location would go negative
+            if ($newLocationAvailableQuantity !== null && $newLocationAvailableQuantity < 0) {
+                return back()->withErrors([
+                    'negative_warning' => "⚠️ This adjustment will result in negative quantity at {$storageLocation->path}: {$newLocationAvailableQuantity}. ".
                         'Please confirm you want to proceed.',
                 ])->withInput();
             }
@@ -778,7 +948,12 @@ class ItemController extends Controller
             }
         }
 
-        $item->adjustQuantity($validated['amount'], $validated['reason'] ?? null);
+        // Both schedule a low-stock check.
+        if ($storageLocation) {
+            $item->adjustLocationQuantity($storageLocation, $validated['amount'], $validated['reason'] ?? 'Stock adjustment');
+        } else {
+            $item->adjustQuantity($validated['amount'], $validated['reason'] ?? null);
+        }
 
         // Log stock adjustment in item history
         ItemHistory::log(
@@ -786,11 +961,13 @@ class ItemController extends Controller
             'stock_adjustment',
             Auth::user(),
             $validated['amount'],
-            $validated['reason'] ?? null
+            $validated['reason'] ?? null,
+            $storageLocation ? [
+                'storage_location_id' => $storageLocation->id,
+                'storage_location_path' => $storageLocation->path,
+                'amount' => $validated['amount'],
+            ] : null
         );
-
-        // Check if item is low on stock and send notifications
-        $item->checkAndNotifyLowStock();
 
         // Always redirect to show page, preserving returnUrl query parameter
         $showRoute = route('locations.items.show', [$location, $item]);
@@ -800,6 +977,256 @@ class ItemController extends Controller
 
         return redirect($showRoute)
             ->with('success', 'Quantity adjusted successfully.');
+    }
+
+    /**
+     * Move a quantity of an item from one storage location to another.
+     */
+    public function moveQuantity(Request $request, Location $location, Item $item, ItemStockMoveService $moveService)
+    {
+        Gate::authorize('adjustStock', $location);
+
+        abort_if($item->location_id !== $location->id, 404);
+
+        $validated = $request->validate([
+            'from_storage_location_id' => 'required|exists:storage_locations,id|different:to_storage_location_id',
+            'to_storage_location_id' => 'required|exists:storage_locations,id',
+            'quantity' => 'required|integer|min:1',
+            'reason' => 'nullable|string|max:255',
+        ]);
+
+        $from = StorageLocation::where('id', $validated['from_storage_location_id'])
+            ->where('location_id', $location->id)
+            ->firstOrFail();
+        $to = StorageLocation::where('id', $validated['to_storage_location_id'])
+            ->where('location_id', $location->id)
+            ->firstOrFail();
+
+        $moveService->moveQuantity($item, $from, $to, $validated['quantity'], Auth::user(), $validated['reason'] ?? null);
+
+        $showRoute = route('locations.items.show', [$location, $item]);
+        if ($request->has('returnUrl')) {
+            $showRoute .= '?returnUrl='.urlencode($request->query('returnUrl'));
+        }
+
+        return redirect($showRoute)->with('success', 'Quantity moved successfully.');
+    }
+
+    /**
+     * Put stock on a robot. Open to every member who can check items out, so students
+     * mounting a part can record it in one step: the robot doesn't need to be one of the
+     * item's storage locations yet, and an item with a single total starts tracking
+     * quantity per location (see ItemStockMoveService::putOnRobot()).
+     */
+    public function putOnRobot(Request $request, Location $location, Item $item, ItemStockMoveService $moveService)
+    {
+        Gate::authorize('checkoutItems', $location);
+
+        abort_if($item->location_id !== $location->id, 404);
+
+        $validated = $request->validate([
+            'robot_storage_location_id' => 'required|integer',
+            'from_storage_location_id' => 'nullable|integer',
+            'quantity' => 'required|integer|min:1',
+            'reason' => 'nullable|string|max:255',
+        ]);
+
+        $robot = StorageLocation::where('id', $validated['robot_storage_location_id'])
+            ->where('location_id', $location->id)
+            ->first();
+        if ($robot === null) {
+            throw ValidationException::withMessages(['robot_storage_location_id' => 'Choose one of your team\'s robots.']);
+        }
+
+        $from = null;
+        if (! empty($validated['from_storage_location_id'])) {
+            $from = StorageLocation::where('id', $validated['from_storage_location_id'])
+                ->where('location_id', $location->id)
+                ->first();
+            if ($from === null) {
+                throw ValidationException::withMessages(['from_storage_location_id' => 'Choose one of your team\'s storage locations.']);
+            }
+        }
+
+        $item->load(['storageLocations', 'activeCheckouts', 'outgoingTransferItems' => Item::pendingOutgoingTransferItemsEagerLoadConstraint()]);
+
+        $moveService->putOnRobot($item, $robot, (int) $validated['quantity'], $from, Auth::user(), $validated['reason'] ?? null);
+
+        $showRoute = route('locations.items.show', [$location, $item]);
+        if ($request->has('returnUrl')) {
+            $showRoute .= '?returnUrl='.urlencode($request->query('returnUrl'));
+        }
+
+        return redirect($showRoute)->with('success', "Put {$validated['quantity']} on {$robot->path}.");
+    }
+
+    /**
+     * Take stock off a robot: back to storage, or removed as broken / used up. Open to
+     * every member who can check items out (see ItemStockMoveService::takeOffRobot()).
+     */
+    public function takeOffRobot(Request $request, Location $location, Item $item, ItemStockMoveService $moveService)
+    {
+        Gate::authorize('checkoutItems', $location);
+
+        abort_if($item->location_id !== $location->id, 404);
+
+        $validated = $request->validate([
+            'robot_storage_location_id' => 'required|integer',
+            'outcome' => 'required|in:storage,discard',
+            'to_storage_location_id' => 'nullable|integer',
+            'quantity' => 'required|integer|min:1',
+            'reason' => 'nullable|string|max:255',
+            // 'back': return to the page it was submitted from (the robot parts page)
+            'redirect' => 'nullable|in:back',
+        ]);
+
+        $robot = StorageLocation::where('id', $validated['robot_storage_location_id'])
+            ->where('location_id', $location->id)
+            ->first();
+        if ($robot === null) {
+            throw ValidationException::withMessages(['robot_storage_location_id' => 'Choose one of your team\'s robots.']);
+        }
+
+        $to = null;
+        if ($validated['outcome'] === 'storage' && ! empty($validated['to_storage_location_id'])) {
+            $to = StorageLocation::where('id', $validated['to_storage_location_id'])
+                ->where('location_id', $location->id)
+                ->first();
+            if ($to === null) {
+                throw ValidationException::withMessages(['to_storage_location_id' => 'Choose one of your team\'s storage locations.']);
+            }
+        }
+
+        $item->load('storageLocations');
+
+        $moveService->takeOffRobot(
+            $item,
+            $robot,
+            (int) $validated['quantity'],
+            $validated['outcome'] === 'discard',
+            $to,
+            Auth::user(),
+            $validated['reason'] ?? null
+        );
+
+        $message = $validated['outcome'] === 'discard'
+            ? "Removed {$validated['quantity']} from {$robot->path} as broken or used up."
+            : "Took {$validated['quantity']} off {$robot->path}.";
+
+        if (($validated['redirect'] ?? null) === 'back') {
+            return back()->with('success', $message);
+        }
+
+        $showRoute = route('locations.items.show', [$location, $item]);
+        if ($request->has('returnUrl')) {
+            $showRoute .= '?returnUrl='.urlencode($request->query('returnUrl'));
+        }
+
+        return redirect($showRoute)->with('success', $message);
+    }
+
+    /**
+     * Validate that per-location quantities sum to the item's total when split tracking is
+     * enabled. Every location counts, robots included: stock on a robot is on hand, it just
+     * isn't available.
+     */
+    private function validateStorageLocationQuantities(bool $splitByLocation, array $storageLocationIds, array $storageLocationQuantities, int $quantityOnHand): void
+    {
+        if (! $splitByLocation) {
+            return;
+        }
+
+        $selectedIds = array_map('intval', $storageLocationIds);
+        $sum = (int) collect($storageLocationQuantities)
+            ->filter(fn ($qty, $storageLocationId) => in_array((int) $storageLocationId, $selectedIds, true))
+            ->sum();
+
+        if ($sum !== $quantityOnHand) {
+            throw ValidationException::withMessages([
+                'storage_location_quantities' => "Per-location quantities ({$sum}) must add up to the total quantity on hand ({$quantityOnHand}).",
+            ]);
+        }
+    }
+
+    /**
+     * Stock that's checked out isn't on the shelf, so it can't be mounted on a robot: the
+     * quantities put on robots must leave at least the open checkouts on non-robot
+     * locations. Otherwise those units count as both checked out and deployed, and
+     * available goes negative. (Marking a location as a robot and checking out from a
+     * robot are refused for the same reason.)
+     *
+     * @param  array<int, int>  $robotLocationIds
+     *
+     * @throws ValidationException
+     */
+    private function validateRobotQuantitiesLeaveCheckoutsOut(Item $item, bool $splitByLocation, array $robotLocationIds, array $storageLocationQuantities, int $quantityOnHand): void
+    {
+        if (! $splitByLocation || empty($robotLocationIds)) {
+            return;
+        }
+
+        $onRobots = (int) collect($storageLocationQuantities)
+            ->filter(fn ($qty, $storageLocationId) => in_array((int) $storageLocationId, array_map('intval', $robotLocationIds), true))
+            ->sum();
+        $checkedOut = (int) $item->activeCheckouts()->affectsQuantity()->sum('quantity');
+
+        if ($checkedOut > 0 && $onRobots > $quantityOnHand - $checkedOut) {
+            $maxOnRobots = max(0, $quantityOnHand - $checkedOut);
+            throw ValidationException::withMessages([
+                'storage_location_quantities' => "{$checkedOut} of {$item->name} are checked out, so at most {$maxOnRobots} can be on robots. Keep the checked-out units on a storage location that isn't a robot, or check them in first.",
+            ]);
+        }
+    }
+
+    /**
+     * Persist per-location quantities and restock thresholds onto the item's
+     * storage-location pivot rows, recording a stock movement for each location whose
+     * quantity changed. When not split, zero out quantity and clear thresholds on any
+     * leftover pivot rows so stale numbers don't linger from a previous split that was
+     * turned off.
+     *
+     * Call after syncing storage locations; $before should be read before the sync so
+     * locations that were removed are recorded too.
+     */
+    private function applyStorageLocationQuantities(Item $item, array $storageLocationIds, array $storageLocationQuantities, array $storageLocationThresholds, bool $splitByLocation, array $before = []): void
+    {
+        if (! $splitByLocation) {
+            DB::table('item_storage_location')->where('item_id', $item->id)->update([
+                'quantity' => 0,
+                'restock_threshold' => null,
+                'updated_at' => now(),
+            ]);
+
+            return;
+        }
+
+        foreach (array_map('intval', $storageLocationIds) as $storageLocationId) {
+            $quantity = (int) ($storageLocationQuantities[$storageLocationId] ?? 0);
+            $threshold = $storageLocationThresholds[$storageLocationId] ?? null;
+            $threshold = ($threshold === null || $threshold === '') ? null : (int) $threshold;
+
+            DB::table('item_storage_location')
+                ->where('item_id', $item->id)
+                ->where('storage_location_id', $storageLocationId)
+                ->update([
+                    'quantity' => $quantity,
+                    'restock_threshold' => $threshold,
+                    'updated_at' => now(),
+                ]);
+        }
+
+        $after = $item->pivotQuantities();
+        $item->recordPivotQuantityChanges($before, $after, 'Edited on item form');
+
+        // Checkouts made before the item was split have no location: count them against
+        // its fullest non-robot location so per-location counts and moves don't lose them.
+        $home = $item->storageLocations()->get()
+            ->reject(fn (StorageLocation $location) => $location->isRobot())
+            ->sortByDesc(fn (StorageLocation $location) => $after[$location->id] ?? 0)
+            ->first();
+        if ($home !== null) {
+            $item->assignUnlocatedCheckoutsTo($home);
+        }
     }
 
     /**
@@ -835,9 +1262,76 @@ class ItemController extends Controller
     }
 
     /**
+     * Build shared item listing props for the normal items index and bulk inventory page.
+     */
+    private function getItemIndexProps(Request $request, Location $location, ?callable $configureQuery = null, bool $defaultHideNoAvailable = true): array
+    {
+        $query = $this->newItemIndexQuery($location);
+
+        if ($configureQuery !== null) {
+            $configureQuery($query);
+        }
+
+        $hideNoAvailable = $this->applyItemIndexFilters($query, $request, $defaultHideNoAvailable);
+
+        $categories = $this->categoryHierarchy->forLocation($location);
+
+        // Filter by custom fields (AND logic - all conditions must match)
+        if ($request->filled('custom_fields')) {
+            $customFieldFilters = CustomFieldFilterService::parseFilters($request->input('custom_fields'));
+            (new CustomFieldFilterService)->apply($query, $customFieldFilters, $location, $categories);
+        }
+
+        // Get total count before pagination for "X of Y items" display
+        $totalCount = $location->items()->count();
+        $filteredCount = $query->count();
+
+        // Compute filtered metadata for dynamic filter options
+        $filterMetadataService = new FilterMetadataService;
+        $filteredMetadata = $filterMetadataService->computeFilteredMetadata($query, $location, $categories);
+
+        $items = $query->orderBy('name')->paginate(20)->withQueryString();
+
+        Item::precomputeOnOrderQuantities($items->getCollection());
+
+        // Use filtered metadata for categories, vendors, and storage locations
+        $vendorsWithItems = $filteredMetadata['vendors'];
+        $storageLocations = $filteredMetadata['storageLocations'];
+        $filteredCategories = $filteredMetadata['categories'];
+
+        // Build custom field definitions from filtered categories with metadata
+        $customFieldDefinitions = $filterMetadataService->buildCustomFieldDefinitions(
+            $filteredCategories,
+            $filteredMetadata['customFieldOptions'],
+            self::MAX_UNIQUE_VALUES_FOR_FILTER_LIST
+        );
+
+        // Build filters array with actual values used
+        $filters = $request->only(['search', 'category_ids', 'vendor_ids', 'storage_location_ids', 'consumable', 'low_stock', 'low_available_stock', 'custom_fields']);
+        $filters['hide_no_available'] = $hideNoAvailable;
+        if ($inventoryAge = $this->normalizeInventoryAgeFilter($request)) {
+            $filters['inventory_age'] = (string) $inventoryAge;
+        }
+
+        return [
+            'location' => $location,
+            'items' => $items,
+            'filters' => $filters,
+            'canManageInventory' => Gate::allows('manageInventory', $location),
+            'categories' => $filteredCategories,
+            'vendors' => $vendorsWithItems,
+            'storageLocations' => $storageLocations,
+            'storageLocationMode' => $location->storage_location_mode,
+            'customFieldDefinitions' => $customFieldDefinitions,
+            'totalCount' => $totalCount,
+            'filteredCount' => $filteredCount,
+        ];
+    }
+
+    /**
      * @return bool Value for filters.hide_no_available in the index response
      */
-    private function applyItemIndexFilters(Builder $query, Request $request): bool
+    private function applyItemIndexFilters(Builder $query, Request $request, bool $defaultHideNoAvailable = true): bool
     {
         if ($request->filled('search')) {
             SearchSynonymService::applySearch($query, $request->input('search'), ['name', 'sku', 'notes'], [
@@ -883,13 +1377,32 @@ class ItemController extends Controller
             $query->lowAvailableStockAgainstThreshold();
         }
 
-        $hideNoAvailable = $request->boolean('hide_no_available', true);
+        if ($inventoryAge = $this->normalizeInventoryAgeFilter($request)) {
+            $cutoff = now()->subDays($inventoryAge);
+            $query->whereDoesntHave('history', function ($q) use ($cutoff) {
+                $q->where('event_type', 'inventory_count')
+                    ->where('created_at', '>=', $cutoff);
+            });
+        }
+
+        $hideNoAvailable = $request->boolean('hide_no_available', $defaultHideNoAvailable);
 
         if ($hideNoAvailable) {
             $query->whereHasPositiveAvailableQuantity();
         }
 
         return $hideNoAvailable;
+    }
+
+    private function normalizeInventoryAgeFilter(Request $request): ?int
+    {
+        if (! $request->filled('inventory_age')) {
+            return null;
+        }
+
+        $inventoryAge = (int) $request->input('inventory_age');
+
+        return in_array($inventoryAge, self::INVENTORY_AGE_FILTERS, true) ? $inventoryAge : null;
     }
 
     /**

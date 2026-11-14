@@ -35,6 +35,7 @@ interface Transfer {
     awaiting_price_override_approval?: boolean;
     price_overridden?: boolean;
     price_override_approved?: boolean | null;
+    action_required?: boolean;
 }
 
 interface PaginationLink {
@@ -108,6 +109,7 @@ const props = defineProps<{
     partnerLocations: Location[];
     availableStatuses: string[];
     availableDirections: string[];
+    canManageInventory: boolean;
 }>();
 
 function formatDateDisplay(dateString: string): string {
@@ -131,19 +133,34 @@ const handleRefresh = () => {
 // Filter state
 const showFilters = ref(false);
 const directionFilter = ref(props.filters?.direction || 'all');
-const statusFilter = ref(props.filters?.status || 'all');
+
+function initialStatusFilter(): string {
+    const actionRequired =
+        props.filters?.action_required === true ||
+        props.filters?.action_required === 1 ||
+        props.filters?.action_required === '1';
+    if (props.canManageInventory && actionRequired) {
+        return '__action_required__';
+    }
+    return props.filters?.status || 'all';
+}
+const statusFilter = ref(initialStatusFilter());
+
 const partnerLocationFilter = ref(props.filters?.partner_location || 'all');
 
 // Check if any filters are available
 const hasAvailableFilters = computed(() => {
-    return props.availableDirections.length > 0 ||
+    return props.canManageInventory ||
+           props.availableDirections.length > 0 ||
            props.availableStatuses.length > 0 ||
            props.partnerLocations.length > 0;
 });
 
 // Check if any filters are active
 const hasActiveFilters = computed(() => {
-    return directionFilter.value !== 'all' || statusFilter.value !== 'all' || partnerLocationFilter.value !== 'all';
+    return directionFilter.value !== 'all' ||
+           statusFilter.value !== 'all' ||
+           partnerLocationFilter.value !== 'all';
 });
 
 // Apply filters
@@ -153,7 +170,9 @@ const applyFilters = () => {
     if (directionFilter.value !== 'all') {
         params.direction = directionFilter.value;
     }
-    if (statusFilter.value !== 'all') {
+    if (statusFilter.value === '__action_required__') {
+        params.action_required = '1';
+    } else if (statusFilter.value !== 'all') {
         params.status = statusFilter.value;
     }
     if (partnerLocationFilter.value !== 'all') {
@@ -198,7 +217,7 @@ const goToPage = (url: string | null) => {
         <template #header>
             <div class="flex items-center justify-between">
                 <div class="flex items-center gap-4">
-                    <Link :href="route('locations.show', location.id)" class="text-gray-500 hover:text-gray-700">
+                    <Link aria-label="Back to location" :href="route('locations.show', location.id)" class="text-gray-500 hover:text-gray-700">
                         <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
                         </svg>
@@ -227,27 +246,27 @@ const goToPage = (url: string | null) => {
                         <!-- Filter Button -->
                         <button
                             @click="showFilters = !showFilters"
-                            class="inline-flex items-center justify-center gap-2 px-4 py-2 min-h-[44px] border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 active:bg-gray-100 whitespace-nowrap"
+                            class="inline-flex items-center justify-center gap-2 px-4 py-2 min-h-[44px] border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-surface hover:bg-gray-50 active:bg-gray-100 whitespace-nowrap"
                         >
                             <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
                             </svg>
                             Filters
-                            <span v-if="hasActiveFilters" class="bg-indigo-100 text-indigo-800 text-xs font-medium px-2 py-0.5 rounded-full">
+                            <span v-if="hasActiveFilters" class="bg-brand-100 text-brand-800 text-xs font-medium px-2 py-0.5 rounded-full">
                                 Active
                             </span>
                         </button>
                     </div>
 
                     <!-- Filter Panel -->
-                    <div v-if="showFilters" class="mt-4 bg-white rounded-lg shadow-sm border border-gray-200 p-4">
-                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div v-if="showFilters" class="mt-4 bg-surface rounded-lg shadow-sm border border-gray-200 p-4">
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                             <!-- Direction Filter -->
                             <div v-if="availableDirections.length > 0">
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Direction</label>
                                 <select
                                     v-model="directionFilter"
-                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                                    class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                 >
                                     <option value="all">All Transfers</option>
                                     <option v-if="availableDirections.includes('incoming')" value="incoming">Incoming</option>
@@ -255,14 +274,15 @@ const goToPage = (url: string | null) => {
                                 </select>
                             </div>
 
-                            <!-- Status Filter -->
-                            <div v-if="availableStatuses.length > 0">
+                            <!-- Status Filter (includes Action required for inventory managers) -->
+                            <div v-if="availableStatuses.length > 0 || canManageInventory">
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Status</label>
                                 <select
                                     v-model="statusFilter"
-                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                                    class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                 >
                                     <option value="all">All Statuses</option>
+                                    <option v-if="canManageInventory" value="__action_required__">Action required</option>
                                     <option v-if="availableStatuses.includes('pending')" value="pending">Pending</option>
                                     <option v-if="availableStatuses.includes('approved')" value="approved">Approved</option>
                                     <option v-if="availableStatuses.includes('completed')" value="completed">Completed</option>
@@ -276,7 +296,7 @@ const goToPage = (url: string | null) => {
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Partner Location</label>
                                 <select
                                     v-model="partnerLocationFilter"
-                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                                    class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                 >
                                     <option value="all">All Locations</option>
                                     <option v-for="partnerLocation in partnerLocations" :key="partnerLocation.id" :value="partnerLocation.id">
@@ -290,7 +310,7 @@ const goToPage = (url: string | null) => {
                         <div v-if="hasActiveFilters" class="mt-4 flex justify-end">
                             <button
                                 @click="clearFilters"
-                                class="inline-flex items-center gap-2 px-4 py-2 min-h-[44px] text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 active:bg-gray-100"
+                                class="inline-flex items-center gap-2 px-4 py-2 min-h-[44px] text-sm font-medium text-gray-700 bg-surface border border-gray-300 rounded-md hover:bg-gray-50 active:bg-gray-100"
                             >
                                 <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -314,10 +334,10 @@ const goToPage = (url: string | null) => {
                     </span>
                 </div>
 
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <div v-if="transfers.data.length === 0" class="text-center py-12">
-                            <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg class="mx-auto h-12 w-12 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
                             </svg>
                             <h3 class="mt-2 text-sm font-medium text-gray-900">No transfers</h3>
@@ -341,7 +361,7 @@ const goToPage = (url: string | null) => {
                                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
                                     </tr>
                                 </thead>
-                                <tbody class="bg-white divide-y divide-gray-200">
+                                <tbody class="bg-surface divide-y divide-gray-200">
                                     <tr
                                         v-for="transfer in transfers.data"
                                         :key="transfer.id"
@@ -353,16 +373,24 @@ const goToPage = (url: string | null) => {
                                             {{ transfer.source_location?.name ?? 'Awaiting pairing' }} → {{ transfer.destination_location?.name ?? 'Awaiting pairing' }}
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-right text-gray-900">{{ getTotalQuantity(transfer) }}</td>
-                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-right" :class="transfer.source_location?.id === location.id ? 'text-green-600' : 'text-red-600'">
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-right" :class="transfer.source_location?.id === location.id ? 'text-green-fg' : 'text-red-fg'">
                                             <span v-if="transfer.source_location?.id === location.id">+</span>
                                             <span v-else>-</span>
                                             {{ formatCurrency(getTransferValue(transfer)) }}
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap">
                                             <div class="flex flex-col gap-1">
-                                                <span :class="['inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium capitalize', getTransferStatusBadgeClass(transfer.status)]">
-                                                    {{ transfer.status }}
-                                                </span>
+                                                <div class="flex flex-row flex-wrap items-center gap-1">
+                                                    <span :class="['inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium capitalize', getTransferStatusBadgeClass(transfer.status)]">
+                                                        {{ transfer.status }}
+                                                    </span>
+                                                    <span
+                                                        v-if="transfer.action_required"
+                                                        class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium bg-emerald-100 text-emerald-800"
+                                                    >
+                                                        Action required
+                                                    </span>
+                                                </div>
                                                 <span v-if="transfer.awaiting_price_override_approval" class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-amber-100 text-amber-800">
                                                     <svg class="h-3 w-3 mr-1 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -383,7 +411,7 @@ const goToPage = (url: string | null) => {
                                 v-for="transfer in transfers.data"
                                 :key="transfer.id"
                                 @click="navigateToTransfer(transfer)"
-                                class="bg-white border border-gray-200 rounded-lg p-4 cursor-pointer hover:shadow-md transition-shadow active:bg-gray-50"
+                                class="bg-surface border border-gray-200 rounded-lg p-4 cursor-pointer hover:shadow-md transition-shadow active:bg-gray-50"
                             >
                                 <!-- Header with Transfer ID and Status -->
                                 <div class="flex items-start justify-between mb-3">
@@ -396,9 +424,17 @@ const goToPage = (url: string | null) => {
                                         </p>
                                     </div>
                                     <div class="flex flex-col items-end gap-1 ml-2 flex-shrink-0">
-                                        <span :class="['inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium capitalize', getTransferStatusBadgeClass(transfer.status)]">
-                                            {{ transfer.status }}
-                                        </span>
+                                        <div class="flex flex-row flex-wrap justify-end gap-1">
+                                            <span :class="['inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium capitalize', getTransferStatusBadgeClass(transfer.status)]">
+                                                {{ transfer.status }}
+                                            </span>
+                                            <span
+                                                v-if="transfer.action_required"
+                                                class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium bg-emerald-100 text-emerald-800"
+                                            >
+                                                Action required
+                                            </span>
+                                        </div>
                                         <span v-if="transfer.awaiting_price_override_approval" class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-amber-100 text-amber-800">
                                             <svg class="h-3 w-3 mr-1 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -416,7 +452,7 @@ const goToPage = (url: string | null) => {
                                     </div>
                                     <div>
                                         <span class="text-gray-500 text-xs">Value</span>
-                                        <p class="font-medium" :class="transfer.source_location?.id === location.id ? 'text-green-600' : 'text-red-600'">
+                                        <p class="font-medium" :class="transfer.source_location?.id === location.id ? 'text-green-fg' : 'text-red-fg'">
                                             <span v-if="transfer.source_location?.id === location.id">+</span>
                                             <span v-else>-</span>
                                             {{ formatCurrency(getTransferValue(transfer)) }}
@@ -430,7 +466,7 @@ const goToPage = (url: string | null) => {
 
                                 <!-- Chevron indicator -->
                                 <div class="flex justify-end mt-2">
-                                    <svg class="h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <svg class="h-5 w-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                                     </svg>
                                 </div>
@@ -444,14 +480,14 @@ const goToPage = (url: string | null) => {
                                 <button
                                     @click="goToPage(transfers.links[0]?.url)"
                                     :disabled="!transfers.links[0]?.url"
-                                    class="relative inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 min-h-[44px] text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                                    class="relative inline-flex items-center rounded-md border border-gray-300 bg-surface px-4 py-2 min-h-[44px] text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
                                     Previous
                                 </button>
                                 <button
                                     @click="goToPage(transfers.links[transfers.links.length - 1]?.url)"
                                     :disabled="!transfers.links[transfers.links.length - 1]?.url"
-                                    class="relative ml-3 inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 min-h-[44px] text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                                    class="relative ml-3 inline-flex items-center rounded-md border border-gray-300 bg-surface px-4 py-2 min-h-[44px] text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
                                     Next
                                 </button>
@@ -476,7 +512,7 @@ const goToPage = (url: string | null) => {
                                         <button
                                             @click="goToPage(transfers.links[0]?.url)"
                                             :disabled="!transfers.links[0]?.url"
-                                            class="relative inline-flex items-center rounded-l-md px-2 py-2 text-gray-400 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:z-20 focus:outline-offset-0 disabled:opacity-50 disabled:cursor-not-allowed"
+                                            class="relative inline-flex items-center rounded-l-md px-2 py-2 text-gray-500 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:z-20 focus:outline-offset-0 disabled:opacity-50 disabled:cursor-not-allowed"
                                         >
                                             <span class="sr-only">Previous</span>
                                             <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
@@ -492,7 +528,7 @@ const goToPage = (url: string | null) => {
                                                 :class="[
                                                     'relative inline-flex items-center px-4 py-2 text-sm font-semibold',
                                                     link.active
-                                                        ? 'z-10 bg-indigo-600 text-white focus:z-20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600'
+                                                        ? 'z-10 bg-brand-600 text-white focus:z-20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600'
                                                         : 'text-gray-900 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:z-20 focus:outline-offset-0'
                                                 ]"
                                                 v-html="link.label"
@@ -503,7 +539,7 @@ const goToPage = (url: string | null) => {
                                         <button
                                             @click="goToPage(transfers.links[transfers.links.length - 1]?.url)"
                                             :disabled="!transfers.links[transfers.links.length - 1]?.url"
-                                            class="relative inline-flex items-center rounded-r-md px-2 py-2 text-gray-400 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:z-20 focus:outline-offset-0 disabled:opacity-50 disabled:cursor-not-allowed"
+                                            class="relative inline-flex items-center rounded-r-md px-2 py-2 text-gray-500 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:z-20 focus:outline-offset-0 disabled:opacity-50 disabled:cursor-not-allowed"
                                         >
                                             <span class="sr-only">Next</span>
                                             <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">

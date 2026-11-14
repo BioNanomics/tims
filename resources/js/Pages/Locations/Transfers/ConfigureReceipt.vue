@@ -8,11 +8,18 @@ import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
 import TextInput from '@/Components/TextInput.vue';
 import SearchableSelect from '@/Components/SearchableSelect.vue';
-import { computed, reactive } from 'vue';
+import { computed, reactive, watch } from 'vue';
 import { formatDate } from '@/Utils/dateUtils';
+import ReceiveIntoSelect from '@/Components/Locations/Transfers/ReceiveIntoSelect.vue';
+import { receiptStorageChoices, resolveReceiptStorageLocation, type StorageLocationChoice } from '@/Utils/receiptStorageLocation';
 
 interface Location { id: number; name: string }
-interface Item { id: number; name: string; sku: string | null; quantity_on_hand: number; price?: number | null; vendor_item_numbers?: string[] }
+interface Item {
+  id: number; name: string; sku: string | null; quantity_on_hand: number; price?: number | null; vendor_item_numbers?: string[]
+  // Set for items tracked per storage location: where merged stock can go
+  storage_location_choices?: StorageLocationChoice[]
+  default_storage_location_id?: number | null
+}
 interface SuggestedMatch extends Item { confidence?: number }
 interface TransferItemData {
   id: number
@@ -24,6 +31,7 @@ interface TransferItemData {
   expected_return_at: string | null
   completion_option: string | null
   merge_with_item_id: number | null
+  destination_storage_location_id: number | null
   merge_with_item: Item | null
   new_item_name: string | null
   new_item_sku: string | null
@@ -52,6 +60,7 @@ interface ItemFormState {
   transfer_item_id: number
   completion_option: 'merge_suggested' | 'merge_manual' | 'create_new'
   merge_with_item_id: number | null
+  destination_storage_location_id: number | null
   new_item_name: string
   new_item_sku: string
   new_item_price: number | null
@@ -73,11 +82,30 @@ const itemForms = reactive<ItemFormState[]>(
     transfer_item_id: item.id,
     completion_option: getDefaultOption(item),
     merge_with_item_id: item.merge_with_item_id ?? item.suggested_match?.id ?? null,
+    destination_storage_location_id: item.destination_storage_location_id ?? null,
     new_item_name: item.new_item_name ?? item.source_item?.name ?? '',
     new_item_sku: item.new_item_sku ?? item.source_item?.sku ?? '',
     new_item_price: item.new_item_price ?? item.source_item?.price ?? null,
     new_item_notes: item.new_item_notes ?? '',
   }))
+)
+
+// "Receive into" choices for a line (see receiptStorageLocation.ts).
+const storageChoicesFor = (itemForm: ItemFormState): StorageLocationChoice[] =>
+  receiptStorageChoices(itemForm.completion_option, itemForm.merge_with_item_id, props.destinationItems)
+
+// Keep each line's chosen location valid when its option or merge target changes.
+watch(
+  () => itemForms.map(f => `${f.completion_option}:${f.merge_with_item_id}`),
+  () => {
+    for (const itemForm of itemForms) {
+      itemForm.destination_storage_location_id = resolveReceiptStorageLocation(
+        itemForm.destination_storage_location_id, itemForm.completion_option, itemForm.merge_with_item_id,
+        props.destinationItems,
+      )
+    }
+  },
+  { immediate: true },
 )
 
 // Legacy single-item form for backward compatibility
@@ -162,7 +190,7 @@ const willAutoCompleteOnSave = computed(() =>
 
 const getConfidenceColor = (confidence: number) => {
   if (confidence >= 90) return 'bg-green-100 text-green-800';
-  if (confidence >= 70) return 'bg-green-100 text-green-700';
+  if (confidence >= 70) return 'bg-green-100 text-green-fg';
   if (confidence >= 50) return 'bg-yellow-100 text-yellow-800';
   return 'bg-gray-100 text-gray-700';
 };
@@ -197,26 +225,26 @@ const allItemsConfigured = computed(() => {
         <div class="mb-8">
           <div class="flex items-center justify-center px-4">
             <div class="flex items-center flex-wrap justify-center gap-2 sm:gap-0">
-              <div class="flex items-center text-indigo-600">
-                <div class="flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-full bg-indigo-600 text-white font-semibold text-sm sm:text-base">
+              <div class="flex items-center text-link">
+                <div class="flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-full bg-brand-600 text-white font-semibold text-sm sm:text-base">
                   1
                 </div>
                 <span class="ml-2 sm:ml-3 text-xs sm:text-sm font-medium">Review</span>
               </div>
-              <svg class="mx-2 sm:mx-4 h-4 w-4 sm:h-5 sm:w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg class="mx-2 sm:mx-4 h-4 w-4 sm:h-5 sm:w-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
               </svg>
-              <div class="flex items-center text-indigo-600">
-                <div class="flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-full bg-indigo-600 text-white font-semibold text-sm sm:text-base">
+              <div class="flex items-center text-link">
+                <div class="flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-full bg-brand-600 text-white font-semibold text-sm sm:text-base">
                   2
                 </div>
                 <span class="ml-2 sm:ml-3 text-xs sm:text-sm font-medium">Configure</span>
               </div>
-              <svg class="mx-2 sm:mx-4 h-4 w-4 sm:h-5 sm:w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg class="mx-2 sm:mx-4 h-4 w-4 sm:h-5 sm:w-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
               </svg>
-              <div class="flex items-center text-gray-400">
-                <div class="flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-full border-2 border-gray-300 bg-white font-semibold text-sm sm:text-base">
+              <div class="flex items-center text-gray-500">
+                <div class="flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-full border-2 border-gray-300 bg-surface font-semibold text-sm sm:text-base">
                   3
                 </div>
                 <span class="ml-2 sm:ml-3 text-xs sm:text-sm font-medium">Approve</span>
@@ -226,12 +254,12 @@ const allItemsConfigured = computed(() => {
         </div>
 
         <!-- Main Content Card -->
-        <div class="overflow-hidden bg-white shadow-lg sm:rounded-lg border border-gray-200">
-          <div class="bg-gradient-to-r from-indigo-500 to-indigo-600 px-6 py-8 text-white">
+        <div class="overflow-hidden bg-surface shadow-lg sm:rounded-lg border border-gray-200">
+          <div class="bg-brand-600 px-6 py-8 text-white">
             <h3 class="text-2xl font-bold">
               How would you like to receive {{ itemCount > 1 ? `these ${itemCount} items` : 'this item' }}?
             </h3>
-            <p class="mt-2 text-indigo-100">
+            <p class="mt-2 text-white">
               Choose whether to merge with existing items or create new ones at <strong>{{ location.name }}</strong>.
               You can change this later before the transfer completes.
             </p>
@@ -243,7 +271,7 @@ const allItemsConfigured = computed(() => {
               <div v-for="(itemForm, index) in itemForms" :key="itemForm.transfer_item_id" class="space-y-4">
                 <!-- Item Header -->
                 <div class="flex items-center gap-3 pb-2" :class="{ 'border-t pt-6': index > 0 }">
-                  <div class="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-100 text-indigo-700 font-semibold text-sm">
+                  <div class="flex h-8 w-8 items-center justify-center rounded-full bg-brand-100 text-brand-fg font-semibold text-sm">
                     {{ index + 1 }}
                   </div>
                   <div class="flex-1">
@@ -276,14 +304,14 @@ const allItemsConfigured = computed(() => {
                   <div v-if="transferItems?.[index]?.suggested_match"
                        class="border-2 rounded-lg p-4 cursor-pointer transition-all hover:shadow-sm"
                        :class="itemForm.completion_option === 'merge_suggested'
-                           ? 'border-indigo-500 bg-indigo-50'
-                           : 'border-gray-200 hover:border-indigo-300 bg-white'"
+                           ? 'border-brand-500 bg-brand-50'
+                           : 'border-gray-200 hover:border-brand-300 bg-surface'"
                        @click="handleItemOptionChange(index, 'merge_suggested')">
                     <div class="flex items-start gap-3">
                       <input type="radio" :id="`merge_suggested_${index}`" value="merge_suggested"
                              v-model="itemForm.completion_option"
                              @change="handleItemOptionChange(index, 'merge_suggested')"
-                             class="mt-1 h-4 w-4 text-indigo-600 focus:ring-indigo-500" />
+                             class="mt-1 h-4 w-4 text-link focus:ring-brand-500" />
                       <div class="flex-1">
                         <div class="flex items-center gap-2">
                           <label :for="`merge_suggested_${index}`" class="font-medium text-gray-900 cursor-pointer">
@@ -304,14 +332,14 @@ const allItemsConfigured = computed(() => {
                   <!-- Option 2: Manual Merge -->
                   <div class="border-2 rounded-lg p-4 cursor-pointer transition-all hover:shadow-sm"
                        :class="itemForm.completion_option === 'merge_manual'
-                           ? 'border-indigo-500 bg-indigo-50'
-                           : 'border-gray-200 hover:border-indigo-300 bg-white'"
+                           ? 'border-brand-500 bg-brand-50'
+                           : 'border-gray-200 hover:border-brand-300 bg-surface'"
                        @click="handleItemOptionChange(index, 'merge_manual')">
                     <div class="flex items-start gap-3">
                       <input type="radio" :id="`merge_manual_${index}`" value="merge_manual"
                              v-model="itemForm.completion_option"
                              @change="handleItemOptionChange(index, 'merge_manual')"
-                             class="mt-1 h-4 w-4 text-indigo-600 focus:ring-indigo-500" />
+                             class="mt-1 h-4 w-4 text-link focus:ring-brand-500" />
                       <div class="flex-1">
                         <label :for="`merge_manual_${index}`" class="font-medium text-gray-900 cursor-pointer">
                           Merge with Existing Item
@@ -331,14 +359,14 @@ const allItemsConfigured = computed(() => {
                   <!-- Option 3: Create New Item -->
                   <div class="border-2 rounded-lg p-4 cursor-pointer transition-all hover:shadow-sm"
                        :class="itemForm.completion_option === 'create_new'
-                           ? 'border-indigo-500 bg-indigo-50'
-                           : 'border-gray-200 hover:border-indigo-300 bg-white'"
+                           ? 'border-brand-500 bg-brand-50'
+                           : 'border-gray-200 hover:border-brand-300 bg-surface'"
                        @click="handleItemOptionChange(index, 'create_new')">
                     <div class="flex items-start gap-3">
                       <input type="radio" :id="`create_new_${index}`" value="create_new"
                              v-model="itemForm.completion_option"
                              @change="handleItemOptionChange(index, 'create_new')"
-                             class="mt-1 h-4 w-4 text-indigo-600 focus:ring-indigo-500" />
+                             class="mt-1 h-4 w-4 text-link focus:ring-brand-500" />
                       <div class="flex-1">
                         <label :for="`create_new_${index}`" class="font-medium text-gray-900 cursor-pointer">
                           Create New Item
@@ -366,6 +394,14 @@ const allItemsConfigured = computed(() => {
                       </div>
                     </div>
                   </div>
+
+                  <!-- Destination storage location -->
+                  <ReceiveIntoSelect
+                    :id="`destination_storage_location_${index}`"
+                    v-model="itemForm.destination_storage_location_id"
+                    :choices="storageChoicesFor(itemForm)"
+                    :error="(form.errors as Record<string, string>)[`items.${index}.destination_storage_location_id`]"
+                  />
                 </div>
               </div>
 
@@ -397,7 +433,7 @@ const allItemsConfigured = computed(() => {
         <!-- Help Text -->
         <div :class="[willAutoCompleteOnSave ? 'bg-green-50 border-green-200' : 'bg-blue-50 border-blue-200', 'mt-6 rounded-lg border p-4']">
           <div class="flex items-start gap-3">
-            <svg :class="[willAutoCompleteOnSave ? 'text-green-500' : 'text-blue-500', 'h-5 w-5 mt-0.5']" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg :class="[willAutoCompleteOnSave ? 'text-green-fg' : 'text-blue-fg', 'h-5 w-5 mt-0.5']" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
             <div :class="[willAutoCompleteOnSave ? 'text-green-800' : 'text-blue-800', 'text-sm']">

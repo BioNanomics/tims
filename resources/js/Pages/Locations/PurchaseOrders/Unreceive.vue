@@ -80,7 +80,7 @@ const clearAll = () => {
 
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-4 md:p-6">
                         <!-- Warning Banner -->
                         <div class="mb-6 rounded-md bg-yellow-50 border border-yellow-200 p-4">
@@ -94,7 +94,7 @@ const clearAll = () => {
                                     <h3 class="text-sm font-medium text-yellow-800">
                                         Warning: Un-receiving Items
                                     </h3>
-                                    <div class="mt-2 text-sm text-yellow-700">
+                                    <div class="mt-2 text-sm text-yellow-fg">
                                         <p>
                                             Un-receiving items will decrease inventory quantities and update the purchase order status.
                                             This action should only be used to correct receiving errors.
@@ -162,7 +162,7 @@ const clearAll = () => {
                                             </th>
                                         </tr>
                                     </thead>
-                                    <tbody class="bg-white divide-y divide-gray-200">
+                                    <tbody class="bg-surface divide-y divide-gray-200">
                                         <tr v-for="(item, index) in order.items" :key="item.id">
                                             <td class="px-6 py-4 whitespace-nowrap">
                                                 {{ item.item_name }}
@@ -212,7 +212,7 @@ const clearAll = () => {
                                             </div>
                                             <div>
                                                 <p class="text-xs text-gray-500">Received</p>
-                                                <p class="text-sm font-medium text-green-600">{{ item.quantity_received }}</p>
+                                                <p class="text-sm font-medium text-green-fg">{{ item.quantity_received }}</p>
                                             </div>
                                         </div>
 

@@ -118,7 +118,7 @@ onMounted(() => {
 
         <!-- Loading State -->
         <div v-if="isValidating" class="text-center py-12">
-            <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mx-auto"></div>
+            <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-brand-600 mx-auto"></div>
             <p class="mt-4 text-gray-600">Validating your data...</p>
         </div>
 
@@ -133,16 +133,16 @@ onMounted(() => {
                     <div class="text-sm text-gray-600">Total Rows</div>
                 </div>
                 <div class="bg-green-50 rounded-lg p-4 text-center">
-                    <div class="text-2xl font-bold text-green-600">
+                    <div class="text-2xl font-bold text-green-fg">
                         {{ validationResults.valid_count }}
                     </div>
-                    <div class="text-sm text-green-700">Valid Rows</div>
+                    <div class="text-sm text-green-fg">Valid Rows</div>
                 </div>
                 <div class="rounded-lg p-4 text-center" :class="validationResults.invalid_count > 0 ? 'bg-red-50' : 'bg-gray-50'">
-                    <div class="text-2xl font-bold" :class="validationResults.invalid_count > 0 ? 'text-red-600' : 'text-gray-600'">
+                    <div class="text-2xl font-bold" :class="validationResults.invalid_count > 0 ? 'text-red-fg' : 'text-gray-600'">
                         {{ validationResults.invalid_count }}
                     </div>
-                    <div class="text-sm" :class="validationResults.invalid_count > 0 ? 'text-red-700' : 'text-gray-600'">
+                    <div class="text-sm" :class="validationResults.invalid_count > 0 ? 'text-red-fg' : 'text-gray-600'">
                         Invalid Rows
                     </div>
                 </div>
@@ -157,7 +157,7 @@ onMounted(() => {
                 <div class="w-full bg-gray-200 rounded-full h-3">
                     <div
                         class="h-3 rounded-full transition-all duration-500"
-                        :class="validPercentage === 100 ? 'bg-green-500' : 'bg-indigo-600'"
+                        :class="validPercentage === 100 ? 'bg-green-500' : 'bg-brand-600'"
                         :style="{ width: validPercentage + '%' }"
                     ></div>
                 </div>
@@ -169,7 +169,7 @@ onMounted(() => {
                     <h4 class="font-medium text-gray-900">Errors Found</h4>
                     <button
                         @click="downloadErrorReport"
-                        class="text-sm text-indigo-600 hover:text-indigo-800 flex items-center"
+                        class="text-sm text-link hover:text-brand-800 flex items-center"
                     >
                         <svg class="h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
@@ -192,7 +192,7 @@ onMounted(() => {
                                 <tr v-for="(err, idx) in row.errors" :key="`${row.row_index}-${idx}`" class="bg-red-50">
                                     <td class="px-4 py-2 text-sm text-gray-900">{{ row.row_index + 2 }}</td>
                                     <td class="px-4 py-2 text-sm text-gray-600">{{ formatFieldName(typeof err === 'string' ? '-' : err.field) }}</td>
-                                    <td class="px-4 py-2 text-sm text-red-700">{{ typeof err === 'string' ? err : err.message }}</td>
+                                    <td class="px-4 py-2 text-sm text-red-fg">{{ typeof err === 'string' ? err : err.message }}</td>
                                 </tr>
                             </template>
                         </tbody>
@@ -202,7 +202,7 @@ onMounted(() => {
                 <div v-if="hasMoreErrors && !showAllErrors" class="mt-2 text-center">
                     <button
                         @click="showAllErrors = true"
-                        class="text-sm text-indigo-600 hover:text-indigo-800"
+                        class="text-sm text-link hover:text-brand-800"
                     >
                         Show all {{ validationResults.invalid_rows.length }} errors
                     </button>
@@ -212,7 +212,7 @@ onMounted(() => {
             <!-- Success Message -->
             <div v-if="validationResults.invalid_count === 0" class="mb-6 p-4 bg-green-50 border border-green-200 rounded-lg">
                 <div class="flex items-center">
-                    <svg class="h-5 w-5 text-green-500 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg class="h-5 w-5 text-green-fg mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                     </svg>
                     <span class="text-green-800 font-medium">All rows are valid!</span>

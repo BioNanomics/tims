@@ -8,6 +8,7 @@ import InputLabel from '@/Components/InputLabel.vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputError from '@/Components/InputError.vue';
 import PullToRefresh from '@/Components/PullToRefresh.vue';
+import LocationUsersTabNav from '@/Components/Locations/Users/LocationUsersTabNav.vue';
 import { ref, computed } from 'vue';
 import QrcodeVue from 'qrcode.vue';
 import { formatDateTime } from '@/Utils/dateUtils';
@@ -267,7 +268,7 @@ const handleRefresh = () => {
         <template #header>
             <div class="flex items-center justify-between">
                 <div class="flex items-center gap-4">
-                    <Link :href="route('locations.show', location.id)" class="text-gray-500 hover:text-gray-700">
+                    <Link aria-label="Back to location" :href="route('locations.show', location.id)" class="text-gray-500 hover:text-gray-700">
                         <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
                         </svg>
@@ -301,85 +302,18 @@ const handleRefresh = () => {
                     </SecondaryButton>
                 </div>
 
-                <!-- Tabs -->
-                <!-- Mobile Dropdown (visible only on mobile) -->
-                <div class="md:hidden mb-6 px-4">
-                    <label for="tab-select" class="sr-only">Select a tab</label>
-                    <select
-                        id="tab-select"
-                        v-model="activeTab"
-                        class="block w-full rounded-md border-gray-300 py-3 pl-3 pr-10 text-base focus:border-indigo-500 focus:outline-none focus:ring-indigo-500 min-h-[44px]"
-                    >
-                        <option value="members">Members ({{ users.length }})</option>
-                        <option v-if="can.inviteMembers" value="pending-joins">
-                            Pending Joins ({{ pendingInvitations.length + pendingJoinRequests.length }})
-                        </option>
-                        <option v-if="can.manageJoinLinks" value="join-links">
-                            Join Links ({{ joinLinks.length }})
-                        </option>
-                        <option v-if="can.viewMemberAuditLog" value="audit-log">
-                            Audit Log
-                        </option>
-                    </select>
-                </div>
-
-                <!-- Desktop Tabs (hidden on mobile) -->
-                <div class="hidden md:block mb-6 border-b border-gray-200">
-                    <nav class="-mb-px flex space-x-8">
-                        <button
-                            @click="activeTab = 'members'"
-                            :class="[
-                                activeTab === 'members'
-                                    ? 'border-indigo-500 text-indigo-600'
-                                    : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700',
-                                'whitespace-nowrap border-b-2 py-4 px-1 text-sm font-medium'
-                            ]"
-                        >
-                            Members ({{ users.length }})
-                        </button>
-                        <button
-                            v-if="can.inviteMembers"
-                            @click="activeTab = 'pending-joins'"
-                            :class="[
-                                activeTab === 'pending-joins'
-                                    ? 'border-indigo-500 text-indigo-600'
-                                    : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700',
-                                'whitespace-nowrap border-b-2 py-4 px-1 text-sm font-medium'
-                            ]"
-                        >
-                            Pending Joins ({{ pendingInvitations.length + pendingJoinRequests.length }})
-                        </button>
-                        <button
-                            v-if="can.manageJoinLinks"
-                            @click="activeTab = 'join-links'"
-                            :class="[
-                                activeTab === 'join-links'
-                                    ? 'border-indigo-500 text-indigo-600'
-                                    : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700',
-                                'whitespace-nowrap border-b-2 py-4 px-1 text-sm font-medium'
-                            ]"
-                        >
-                            Join Links ({{ joinLinks.length }})
-                        </button>
-                        <button
-                            v-if="can.viewMemberAuditLog"
-                            @click="activeTab = 'audit-log'"
-                            :class="[
-                                activeTab === 'audit-log'
-                                    ? 'border-indigo-500 text-indigo-600'
-                                    : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700',
-                                'whitespace-nowrap border-b-2 py-4 px-1 text-sm font-medium'
-                            ]"
-                        >
-                            Audit Log
-                        </button>
-                    </nav>
-                </div>
+                <LocationUsersTabNav
+                    v-model:active-tab="activeTab"
+                    :users-length="users.length"
+                    :pending-joins-count="pendingInvitations.length + pendingJoinRequests.length"
+                    :join-links-length="joinLinks.length"
+                    :can="can"
+                />
 
                 <!-- Members Tab -->
                 <div v-if="activeTab === 'members'" class="space-y-6">
                     <!-- Active Members -->
-                    <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                         <div class="px-4 py-3 border-b border-gray-200 bg-gray-50">
                             <h3 class="text-sm font-medium text-gray-900">Active Members</h3>
                         </div>
@@ -399,8 +333,9 @@ const handleRefresh = () => {
                                     <select
                                         v-if="can.manageUsers"
                                         :value="user.role"
+                                        :aria-label="`Role for ${user.name}`"
                                         @change="updateRole(user.id, ($event.target as HTMLSelectElement).value)"
-                                        class="text-sm border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                        class="text-sm border-gray-500 rounded-md shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                     >
                                         <option v-for="(label, value) in availableRoles" :key="value" :value="value">
                                             {{ label }}
@@ -412,7 +347,7 @@ const handleRefresh = () => {
                                     <button
                                         v-if="can.suspendMembers"
                                         @click="suspendUser(user.id)"
-                                        class="text-yellow-600 hover:text-yellow-800 text-sm"
+                                        class="text-yellow-800 hover:text-yellow-800 text-sm"
                                     >
                                         Suspend
                                     </button>
@@ -453,8 +388,9 @@ const handleRefresh = () => {
                                             <select
                                                 v-if="can.manageUsers"
                                                 :value="user.role"
+                                                :aria-label="`Role for ${user.name}`"
                                                 @change="updateRole(user.id, ($event.target as HTMLSelectElement).value)"
-                                                class="w-full text-sm border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                                                class="w-full text-sm border-gray-500 rounded-md shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                             >
                                                 <option v-for="(label, value) in availableRoles" :key="value" :value="value">
                                                     {{ label }}
@@ -471,7 +407,7 @@ const handleRefresh = () => {
                                         <button
                                             v-if="can.suspendMembers"
                                             @click="suspendUser(user.id)"
-                                            class="w-full inline-flex items-center justify-center rounded-md bg-yellow-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-yellow-500 min-h-[44px]"
+                                            class="w-full inline-flex items-center justify-center rounded-md bg-yellow-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-yellow-700 min-h-[44px]"
                                         >
                                             Suspend
                                         </button>
@@ -489,7 +425,7 @@ const handleRefresh = () => {
                     </div>
 
                     <!-- Suspended Members -->
-                    <div v-if="suspendedUsers.length > 0" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div v-if="suspendedUsers.length > 0" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                         <div class="px-4 py-3 border-b border-gray-200 bg-red-50">
                             <h3 class="text-sm font-medium text-red-800">Suspended Members</h3>
                         </div>
@@ -502,7 +438,7 @@ const handleRefresh = () => {
                                     <div class="ml-3">
                                         <p class="text-sm font-medium text-gray-900">{{ user.name }}</p>
                                         <p class="text-sm text-gray-500">{{ user.email }}</p>
-                                        <p class="text-xs text-red-600">Suspended {{ formatDate(user.suspended_at!) }}</p>
+                                        <p class="text-xs text-red-fg">Suspended {{ formatDate(user.suspended_at!) }}</p>
                                     </div>
                                 </div>
                                 <div class="flex items-center gap-3">
@@ -512,7 +448,7 @@ const handleRefresh = () => {
                                     <button
                                         v-if="can.suspendMembers"
                                         @click="unsuspendUser(user.id)"
-                                        class="text-green-600 hover:text-green-800 text-sm"
+                                        class="text-green-fg hover:text-green-800 text-sm"
                                     >
                                         Unsuspend
                                     </button>
@@ -536,7 +472,7 @@ const handleRefresh = () => {
                                     <div class="ml-3 flex-1">
                                         <p class="text-sm font-semibold text-gray-900">{{ user.name }}</p>
                                         <p class="text-sm text-gray-500">{{ user.email }}</p>
-                                        <p class="text-xs text-red-600 mt-1">Suspended {{ formatDate(user.suspended_at!) }}</p>
+                                        <p class="text-xs text-red-fg mt-1">Suspended {{ formatDate(user.suspended_at!) }}</p>
                                     </div>
                                 </div>
 
@@ -555,7 +491,7 @@ const handleRefresh = () => {
                                     <button
                                         v-if="can.suspendMembers"
                                         @click="unsuspendUser(user.id)"
-                                        class="w-full inline-flex items-center justify-center rounded-md bg-green-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-green-500 min-h-[44px]"
+                                        class="w-full inline-flex items-center justify-center rounded-md bg-green-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-green-700 min-h-[44px]"
                                     >
                                         Unsuspend
                                     </button>
@@ -575,7 +511,7 @@ const handleRefresh = () => {
                 <!-- Pending Joins Tab -->
                 <div v-if="activeTab === 'pending-joins'" class="space-y-6">
                     <!-- Pending Join Requests (from join links) -->
-                    <div v-if="pendingJoinRequests.length > 0" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div v-if="pendingJoinRequests.length > 0" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                         <div class="px-4 py-3 border-b border-gray-200 bg-gray-50">
                             <h3 class="text-sm font-medium text-gray-900">Pending Join Requests</h3>
                         </div>
@@ -589,7 +525,7 @@ const handleRefresh = () => {
                                         <div>
                                             <p class="text-sm font-medium text-gray-900">{{ request.user.name }}</p>
                                             <p class="text-sm text-gray-500">{{ request.user.email }}</p>
-                                            <p class="text-xs text-gray-400">
+                                            <p class="text-xs text-gray-500">
                                                 Requested {{ formatDate(request.created_at) }} · Expires {{ formatDate(request.expires_at) }}
                                             </p>
                                         </div>
@@ -655,7 +591,7 @@ const handleRefresh = () => {
                     </div>
 
                     <!-- Pending Email Invitations -->
-                    <div v-if="pendingInvitations.length > 0" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div v-if="pendingInvitations.length > 0" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                         <div class="px-4 py-3 border-b border-gray-200 bg-gray-50">
                             <h3 class="text-sm font-medium text-gray-900">Pending Email Invitations</h3>
                         </div>
@@ -717,7 +653,7 @@ const handleRefresh = () => {
                     </div>
 
                     <!-- Empty state -->
-                    <div v-if="pendingInvitations.length === 0 && pendingJoinRequests.length === 0" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div v-if="pendingInvitations.length === 0 && pendingJoinRequests.length === 0" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                         <div class="p-8 text-center text-gray-500">
                             No pending joins or invitations.
                         </div>
@@ -725,7 +661,7 @@ const handleRefresh = () => {
                 </div>
 
                 <!-- Join Links Tab -->
-                <div v-if="activeTab === 'join-links'" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="activeTab === 'join-links'" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <!-- Desktop List View (hidden on mobile) -->
                     <ul class="hidden md:block divide-y divide-gray-200">
                         <li v-for="link in joinLinks" :key="link.id" class="p-4">
@@ -748,7 +684,7 @@ const handleRefresh = () => {
                                     type="text"
                                     :value="link.url"
                                     readonly
-                                    class="flex-1 text-sm bg-gray-50 border-gray-300 rounded-md"
+                                    class="flex-1 text-sm bg-gray-50 border-gray-500 rounded-md"
                                 />
                                 <SecondaryButton @click="copyToClipboard(link.url, link.id)" class="text-xs">
                                     {{ copiedLinkId === link.id ? 'Copied!' : 'Copy' }}
@@ -789,7 +725,7 @@ const handleRefresh = () => {
                                         type="text"
                                         :value="link.url"
                                         readonly
-                                        class="w-full text-sm bg-gray-50 border-gray-300 rounded-md min-h-[44px]"
+                                        class="w-full text-sm bg-gray-50 border-gray-500 rounded-md min-h-[44px]"
                                         @click="($event.target as HTMLInputElement).select()"
                                     />
                                 </div>
@@ -809,7 +745,7 @@ const handleRefresh = () => {
                 </div>
 
                 <!-- Audit Log Tab -->
-                <div v-if="activeTab === 'audit-log'" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="activeTab === 'audit-log'" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <!-- Desktop List View (hidden on mobile) -->
                     <ul class="hidden md:block divide-y divide-gray-200">
                         <li v-for="log in auditLogs" :key="log.id" class="p-4">
@@ -824,7 +760,7 @@ const handleRefresh = () => {
                                         {{ roleLabels[log.old_value.role as string] }} → {{ roleLabels[log.new_value.role as string] }}
                                     </p>
                                 </div>
-                                <span class="text-xs text-gray-400">{{ formatDate(log.created_at) }}</span>
+                                <span class="text-xs text-gray-500">{{ formatDate(log.created_at) }}</span>
                             </div>
                         </li>
                         <li v-if="auditLogs.length === 0" class="p-8 text-center text-gray-500">
@@ -857,7 +793,7 @@ const handleRefresh = () => {
 
                                 <!-- Timestamp -->
                                 <div>
-                                    <p class="text-xs text-gray-400">{{ formatDate(log.created_at) }}</p>
+                                    <p class="text-xs text-gray-500">{{ formatDate(log.created_at) }}</p>
                                 </div>
                             </div>
                         </div>
@@ -875,7 +811,7 @@ const handleRefresh = () => {
                 <!-- Modal Content -->
                 <div class="fixed inset-0 z-10 overflow-y-auto">
                     <div class="flex min-h-screen items-center justify-center p-4">
-                        <div class="bg-white rounded-lg shadow-xl max-w-md w-full p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
+                        <div class="bg-surface rounded-lg shadow-xl max-w-md w-full p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Add Member</h3>
                         <p class="text-sm text-gray-600 mb-4">
                             Enter the email address of the person you want to add. If they have a TIMS account, they'll be added immediately. Otherwise, we'll send them an invitation.
@@ -889,7 +825,7 @@ const handleRefresh = () => {
                                 </div>
                                 <div>
                                     <InputLabel for="role" value="Role" />
-                                    <select id="role" v-model="addMemberForm.role" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm min-h-[44px]">
+                                    <select id="role" v-model="addMemberForm.role" class="mt-1 block w-full border-gray-500 rounded-md shadow-sm min-h-[44px]">
                                         <option value="admin">Admin</option>
                                         <option value="inventory_manager">Inventory Manager</option>
                                         <option value="member">Member</option>
@@ -903,7 +839,7 @@ const handleRefresh = () => {
                                         id="message"
                                         v-model="addMemberForm.custom_message"
                                         rows="3"
-                                        class="mt-1 block w-full border-gray-300 rounded-md shadow-sm min-h-[88px]"
+                                        class="mt-1 block w-full border-gray-500 rounded-md shadow-sm min-h-[88px]"
                                     ></textarea>
                                 </div>
                             </div>
@@ -927,7 +863,7 @@ const handleRefresh = () => {
                 <!-- Modal Content -->
                 <div class="fixed inset-0 z-10 overflow-y-auto">
                     <div class="flex min-h-screen items-center justify-center p-4">
-                        <div class="bg-white rounded-lg shadow-xl max-w-md w-full p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
+                        <div class="bg-surface rounded-lg shadow-xl max-w-md w-full p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
                     <h3 class="text-lg font-medium text-gray-900 mb-4">Create Join Link</h3>
                     <form @submit.prevent="createJoinLink">
                         <div class="space-y-4">
@@ -939,7 +875,7 @@ const handleRefresh = () => {
                                     type="number"
                                     min="1"
                                     max="365"
-                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                                    class="mt-1 block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                     required
                                 />
                                 <InputError :message="joinLinkForm.errors.expires_in_days" class="mt-2" />
@@ -951,13 +887,13 @@ const handleRefresh = () => {
                                     v-model.number="joinLinkForm.max_uses"
                                     type="number"
                                     min="1"
-                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                                    class="mt-1 block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                 />
                                 <InputError :message="joinLinkForm.errors.max_uses" class="mt-2" />
                             </div>
                             <div>
                                 <InputLabel for="default_role" value="Default Role" />
-                                <select id="default_role" v-model="joinLinkForm.default_role" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm min-h-[44px]">
+                                <select id="default_role" v-model="joinLinkForm.default_role" class="mt-1 block w-full border-gray-500 rounded-md shadow-sm min-h-[44px]">
                                     <option value="admin">Admin</option>
                                     <option value="inventory_manager">Inventory Manager</option>
                                     <option value="member">Member</option>
@@ -985,10 +921,10 @@ const handleRefresh = () => {
                 <!-- Modal Content -->
                 <div class="fixed inset-0 z-10 overflow-y-auto">
                     <div class="flex min-h-screen items-center justify-center p-4">
-                        <div class="bg-white rounded-lg shadow-xl max-w-3xl w-full p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
+                        <div class="bg-surface rounded-lg shadow-xl max-w-3xl w-full p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
                     <div class="flex items-center justify-between mb-4">
                         <h3 class="text-lg font-medium text-gray-900">Join Link Created!</h3>
-                        <button @click="showGeneratedLinkModal = false" class="text-gray-400 hover:text-gray-500 min-h-[44px] min-w-[44px] flex items-center justify-center">
+                        <button aria-label="Close" @click="showGeneratedLinkModal = false" class="text-gray-500 hover:text-gray-700 min-h-[44px] min-w-[44px] flex items-center justify-center">
                             <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                             </svg>
@@ -1010,7 +946,7 @@ const handleRefresh = () => {
                                         type="text"
                                         :value="generatedLinkUrl"
                                         readonly
-                                        class="w-full text-sm bg-white border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                                        class="w-full text-sm bg-surface border-gray-500 rounded-md shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                         @click="($event.target as HTMLInputElement).select()"
                                     />
                                     <PrimaryButton @click="copyGeneratedLink" class="w-full justify-center min-h-[44px]">
@@ -1029,7 +965,7 @@ const handleRefresh = () => {
                             <div class="bg-gray-50 rounded-lg p-4 border border-gray-200">
                                 <label class="block text-xs font-medium text-gray-700 mb-2">QR Code</label>
                                 <div class="space-y-3">
-                                    <div class="flex justify-center bg-white p-4 rounded-lg border border-gray-200">
+                                    <div class="theme-static-light flex justify-center bg-surface p-4 rounded-lg border border-gray-200">
                                         <QrcodeVue
                                             :value="generatedLinkUrl"
                                             :size="200"
@@ -1057,7 +993,7 @@ const handleRefresh = () => {
                                 <svg class="h-5 w-5 text-blue-400 mr-2 flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
                                     <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd" />
                                 </svg>
-                                <div class="text-sm text-blue-700">
+                                <div class="text-sm text-blue-fg">
                                     <p class="font-medium mb-1">Sharing Options:</p>
                                     <ul class="list-disc list-inside space-y-1">
                                         <li>Copy the URL to share digitally via email, chat, or social media</li>

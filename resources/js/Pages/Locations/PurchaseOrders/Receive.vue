@@ -6,6 +6,7 @@ import SecondaryButton from '@/Components/SecondaryButton.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputError from '@/Components/InputError.vue';
+import Checkbox from '@/Components/Checkbox.vue';
 
 interface Location {
     id: number;
@@ -26,6 +27,16 @@ interface OrderItem {
     remaining_quantity: number;
     unit_cost: number | null;
     quantity_to_receive: number;
+    // Set for items tracked per storage location: where received stock can go.
+    storage_location_choices: StorageLocationChoice[];
+    default_storage_location_id: number | null;
+}
+
+interface StorageLocationChoice {
+    id: number;
+    path: string;
+    type: 'bin' | 'robot';
+    quantity: number;
 }
 
 interface PurchaseOrder {
@@ -46,6 +57,10 @@ const form = useForm({
     items: props.order.items.map(item => ({
         id: item.id,
         quantity_to_receive: item.quantity_to_receive,
+        // Only chosen when there are 2+ locations; otherwise the server decides.
+        storage_location_id: (item.storage_location_choices.length > 1
+            ? item.default_storage_location_id ?? item.storage_location_choices[0]?.id ?? null
+            : null) as number | null,
     })),
 });
 
@@ -53,18 +68,20 @@ const submit = () => {
     form.post(route('locations.purchase-orders.process-receive', [props.location.id, props.order.id]));
 };
 
-// Quick action: Set all to max remaining
-const receiveAllRemaining = () => {
-    props.order.items.forEach((item, index) => {
-        form.items[index].quantity_to_receive = item.remaining_quantity;
-    });
-};
-
 // Quick action: Clear all
 const clearAll = () => {
     props.order.items.forEach((item, index) => {
         form.items[index].quantity_to_receive = 0;
     });
+};
+
+const isLineFullyReceived = (index: number) => {
+    const item = props.order.items[index];
+    return item.remaining_quantity > 0 && form.items[index].quantity_to_receive === item.remaining_quantity;
+};
+
+const setLineFullyReceived = (index: number, checked: boolean) => {
+    form.items[index].quantity_to_receive = checked ? props.order.items[index].remaining_quantity : 0;
 };
 </script>
 
@@ -80,7 +97,7 @@ const clearAll = () => {
 
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-4 md:p-6">
                         <!-- Order Info -->
                         <div class="mb-6 grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -102,13 +119,6 @@ const clearAll = () => {
                         <form @submit.prevent="submit">
                             <!-- Quick Action Buttons -->
                             <div class="mb-4 flex flex-col sm:flex-row justify-end gap-2">
-                                <SecondaryButton
-                                    type="button"
-                                    @click="receiveAllRemaining"
-                                    class="w-full sm:w-auto justify-center min-h-[44px]"
-                                >
-                                    Receive All Remaining
-                                </SecondaryButton>
                                 <SecondaryButton
                                     type="button"
                                     @click="clearAll"
@@ -136,6 +146,9 @@ const clearAll = () => {
                                                 Remaining
                                             </th>
                                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                                                Received
+                                            </th>
+                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
                                                 Quantity to Receive
                                             </th>
                                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
@@ -143,7 +156,7 @@ const clearAll = () => {
                                             </th>
                                         </tr>
                                     </thead>
-                                    <tbody class="bg-white divide-y divide-gray-200">
+                                    <tbody class="bg-surface divide-y divide-gray-200">
                                         <tr v-for="(item, index) in order.items" :key="item.id">
                                             <td class="px-6 py-4 whitespace-nowrap">
                                                 {{ item.item_name }}
@@ -157,6 +170,13 @@ const clearAll = () => {
                                             <td class="px-6 py-4 whitespace-nowrap">
                                                 {{ item.remaining_quantity }}
                                             </td>
+                                            <td class="px-6 py-4 whitespace-nowrap">
+                                                <Checkbox
+                                                    :checked="isLineFullyReceived(index)"
+                                                    :disabled="item.remaining_quantity <= 0"
+                                                    @update:checked="(checked) => setLineFullyReceived(index, checked)"
+                                                />
+                                            </td>
                                             <td class="px-6 py-4">
                                                 <TextInput
                                                     v-model="form.items[index].quantity_to_receive"
@@ -166,6 +186,19 @@ const clearAll = () => {
                                                     class="w-24 min-h-[44px]"
                                                 />
                                                 <InputError :message="form.errors[`items.${index}.quantity_to_receive`]" class="mt-1" />
+                                                <div v-if="item.storage_location_choices.length > 1" class="mt-2">
+                                                    <label :for="`receive_location_${index}`" class="block text-xs text-gray-500">Receive into</label>
+                                                    <select
+                                                        :id="`receive_location_${index}`"
+                                                        v-model="form.items[index].storage_location_id"
+                                                        class="mt-1 block w-56 min-h-[44px] border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm text-sm"
+                                                    >
+                                                        <option v-for="choice in item.storage_location_choices" :key="choice.id" :value="choice.id">
+                                                            {{ choice.type === 'robot' ? '🤖 ' : '' }}{{ choice.path }} ({{ choice.quantity }})
+                                                        </option>
+                                                    </select>
+                                                    <InputError :message="form.errors[`items.${index}.storage_location_id`]" class="mt-1" />
+                                                </div>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap">
                                                 {{ item.unit_cost ? `$${item.unit_cost}` : '-' }}
@@ -200,7 +233,7 @@ const clearAll = () => {
                                             </div>
                                             <div>
                                                 <p class="text-xs text-gray-500">Remaining</p>
-                                                <p class="text-sm font-medium text-yellow-600">{{ item.remaining_quantity }}</p>
+                                                <p class="text-sm font-medium text-yellow-800">{{ item.remaining_quantity }}</p>
                                             </div>
                                         </div>
 
@@ -209,6 +242,17 @@ const clearAll = () => {
                                             <p class="text-xs text-gray-500">Unit Cost</p>
                                             <p class="text-sm font-medium">${{ item.unit_cost }}</p>
                                         </div>
+
+                                        <!-- Fully Received -->
+                                        <label class="flex items-center gap-2" :for="`received_${index}`">
+                                            <Checkbox
+                                                :id="`received_${index}`"
+                                                :checked="isLineFullyReceived(index)"
+                                                :disabled="item.remaining_quantity <= 0"
+                                                @update:checked="(checked) => setLineFullyReceived(index, checked)"
+                                            />
+                                            <span class="text-sm text-gray-700">Mark fully received</span>
+                                        </label>
 
                                         <!-- Quantity to Receive -->
                                         <div>
@@ -222,6 +266,21 @@ const clearAll = () => {
                                                 class="w-full mt-1 min-h-[44px]"
                                             />
                                             <InputError :message="form.errors[`items.${index}.quantity_to_receive`]" class="mt-1" />
+                                        </div>
+
+                                        <!-- Destination (items tracked per storage location) -->
+                                        <div v-if="item.storage_location_choices.length > 1">
+                                            <InputLabel :for="`receive_location_mobile_${index}`" value="Receive Into" />
+                                            <select
+                                                :id="`receive_location_mobile_${index}`"
+                                                v-model="form.items[index].storage_location_id"
+                                                class="mt-1 block w-full min-h-[44px] border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
+                                            >
+                                                <option v-for="choice in item.storage_location_choices" :key="choice.id" :value="choice.id">
+                                                    {{ choice.type === 'robot' ? '🤖 ' : '' }}{{ choice.path }} ({{ choice.quantity }})
+                                                </option>
+                                            </select>
+                                            <InputError :message="form.errors[`items.${index}.storage_location_id`]" class="mt-1" />
                                         </div>
                                     </div>
                                 </div>

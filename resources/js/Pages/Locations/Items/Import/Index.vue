@@ -158,7 +158,7 @@ const startNewImport = () => {
         <template #header>
             <div class="flex items-center justify-between">
                 <div class="flex items-center gap-4">
-                    <Link :href="route('locations.items.index', location.id)" class="text-gray-500 hover:text-gray-700">
+                    <Link aria-label="Back to items" :href="route('locations.items.index', location.id)" class="text-gray-500 hover:text-gray-700">
                         <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
                         </svg>
@@ -180,9 +180,9 @@ const startNewImport = () => {
                             <!-- Completed step -->
                             <template v-if="isStepComplete(step.key)">
                                 <div class="absolute inset-0 flex items-center" aria-hidden="true" v-if="index !== steps.length - 1">
-                                    <div class="h-0.5 w-full bg-indigo-600"></div>
+                                    <div class="h-0.5 w-full bg-brand-600"></div>
                                 </div>
-                                <div class="relative flex h-8 w-8 items-center justify-center rounded-full bg-indigo-600">
+                                <div class="relative flex h-8 w-8 items-center justify-center rounded-full bg-brand-600">
                                     <svg class="h-5 w-5 text-white" viewBox="0 0 20 20" fill="currentColor">
                                         <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" />
                                     </svg>
@@ -193,8 +193,8 @@ const startNewImport = () => {
                                 <div class="absolute inset-0 flex items-center" aria-hidden="true" v-if="index !== steps.length - 1">
                                     <div class="h-0.5 w-full bg-gray-200"></div>
                                 </div>
-                                <div class="relative flex h-8 w-8 items-center justify-center rounded-full border-2 border-indigo-600 bg-white">
-                                    <span class="h-2.5 w-2.5 rounded-full bg-indigo-600"></span>
+                                <div class="relative flex h-8 w-8 items-center justify-center rounded-full border-2 border-brand-600 bg-surface">
+                                    <span class="h-2.5 w-2.5 rounded-full bg-brand-600"></span>
                                 </div>
                             </template>
                             <!-- Upcoming step -->
@@ -202,12 +202,12 @@ const startNewImport = () => {
                                 <div class="absolute inset-0 flex items-center" aria-hidden="true" v-if="index !== steps.length - 1">
                                     <div class="h-0.5 w-full bg-gray-200"></div>
                                 </div>
-                                <div class="relative flex h-8 w-8 items-center justify-center rounded-full border-2 border-gray-300 bg-white">
+                                <div class="relative flex h-8 w-8 items-center justify-center rounded-full border-2 border-gray-300 bg-surface">
                                     <span class="h-2.5 w-2.5 rounded-full bg-transparent"></span>
                                 </div>
                             </template>
                             <span class="absolute -bottom-6 left-1/2 -translate-x-1/2 whitespace-nowrap text-xs font-medium"
-                                  :class="isStepActive(step.key) || isStepComplete(step.key) ? 'text-indigo-600' : 'text-gray-500'">
+                                  :class="isStepActive(step.key) || isStepComplete(step.key) ? 'text-link' : 'text-gray-500'">
                                 {{ step.label }}
                             </span>
                         </li>
@@ -225,7 +225,7 @@ const startNewImport = () => {
                         </div>
                         <div class="ml-3">
                             <h3 class="text-sm font-medium text-yellow-800">You have {{ activeSessions.length }} in-progress import(s)</h3>
-                            <div class="mt-2 text-sm text-yellow-700">
+                            <div class="mt-2 text-sm text-yellow-fg">
                                 <ul class="list-disc pl-5 space-y-1">
                                     <li v-for="session in activeSessions" :key="session.id">
                                         <button @click="resumeSession(session)" class="text-yellow-800 underline hover:text-yellow-900">
@@ -239,7 +239,7 @@ const startNewImport = () => {
                 </div>
 
                 <!-- Main Content Card -->
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
+                <div class="bg-surface overflow-hidden shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <!-- Upload Step -->
                         <UploadStep

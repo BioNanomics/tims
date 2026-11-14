@@ -222,9 +222,9 @@ test.describe('Create PO', () => {
             btn?.click();
         });
 
-        // Server-side validation must reject the empty vendor — Inertia renders via InputError (<p class="text-sm text-red-600">)
+        // Server-side validation must reject the empty vendor — Inertia renders it via InputError
         await expect(
-            page.locator('p.text-red-600').filter({ hasText: /vendor/i }).first(),
+            page.getByText(/vendor id field is required/i).first(),
         ).toBeVisible({ timeout: 15000 });
     });
 });
@@ -384,7 +384,7 @@ test.describe('PO Lifecycle', () => {
         await expect(page.getByRole('button', { name: 'Mark as Ordered' })).not.toBeVisible();
     });
 
-    test('receive page: "Receive All Remaining" then process receipt', async ({ page }) => {
+    test('receive page: mark line received then process receipt', async ({ page }) => {
         await loginAs(page, SUPPLY_ADMIN);
         await page.goto(`/locations/${LOC}/purchase-orders/${lifecyclePoId}/receive`);
 
@@ -392,7 +392,7 @@ test.describe('PO Lifecycle', () => {
             page.getByRole('heading', { name: /receive order/i }),
         ).toBeVisible();
 
-        await page.getByRole('button', { name: /receive all remaining/i }).click();
+        await page.getByRole('checkbox').check();
         await page.getByRole('button', { name: /process receipt/i }).click();
 
         await page.waitForURL(`**/locations/${LOC}/purchase-orders/${lifecyclePoId}`);

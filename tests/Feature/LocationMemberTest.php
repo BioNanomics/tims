@@ -355,14 +355,26 @@ class LocationMemberTest extends TestCase
         // Simulate the flow: unauthenticated user clicks join link
         $this->get("/locations/join/{$token->token}");
 
-        // User logs in
+        // User logs in (factory's default plaintext password — see UserFactory::definition())
         $response = $this->post('/login', [
             'email' => $existingUser->email,
-            'password' => 'password',
+            'password' => 'Password123!',
         ]);
+
+        // Login must have actually succeeded, not merely redirected back via
+        // back()'s "previous URL" fallback on a failed-validation response
+        $this->assertAuthenticatedAs($existingUser);
 
         // Should redirect back to the join link page
         $response->assertRedirect("/locations/join/{$token->token}");
+
+        // And that redirect must land on the join page itself, not bounce elsewhere
+        $followUp = $this->get("/locations/join/{$token->token}");
+        $followUp->assertOk();
+        $followUp->assertInertia(fn ($page) => $page
+            ->component('Locations/Join')
+            ->where('token', $token->token)
+        );
     }
 
     public function test_user_can_register_and_redirect_to_join_link(): void
@@ -383,16 +395,66 @@ class LocationMemberTest extends TestCase
         // Simulate the flow: unauthenticated user clicks join link
         $this->get("/locations/join/{$token->token}");
 
-        // User registers a new account
+        // User registers a new account (via the real endpoint, so email_verified_at is null,
+        // matching a genuine new registrant)
         $response = $this->post('/register', [
             'name' => 'New User',
             'email' => 'newuser@example.com',
-            'password' => 'password',
-            'password_confirmation' => 'password',
+            'password' => 'Password123!',
+            'password_confirmation' => 'Password123!',
         ]);
 
         // Should redirect back to the join link page
         $response->assertRedirect("/locations/join/{$token->token}");
+
+        $newUser = User::where('email', 'newuser@example.com')->firstOrFail();
+        $this->assertNull($newUser->email_verified_at);
+
+        // Following that redirect must land on the join page, not get intercepted by the
+        // email-verification gate (regression test for issue #199)
+        $followUp = $this->get("/locations/join/{$token->token}");
+        $followUp->assertOk();
+        $followUp->assertInertia(fn ($page) => $page
+            ->component('Locations/Join')
+            ->where('token', $token->token)
+        );
+    }
+
+    public function test_unverified_new_user_can_submit_join_request_via_join_link(): void
+    {
+        $admin = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($admin, 'admin');
+
+        $token = LocationJoinToken::create([
+            'location_id' => $location->id,
+            'token' => LocationJoinToken::generateToken(),
+            'created_by_user_id' => $admin->id,
+            'expires_at' => now()->addDays(7),
+            'default_role' => 'member',
+            'is_active' => true,
+        ]);
+
+        // Register a brand-new (unverified) user directly via the real endpoint
+        $this->post('/register', [
+            'name' => 'New User',
+            'email' => 'newuser2@example.com',
+            'password' => 'Password123!',
+            'password_confirmation' => 'Password123!',
+        ]);
+
+        $newUser = User::where('email', 'newuser2@example.com')->firstOrFail();
+        $this->assertNull($newUser->email_verified_at);
+
+        $response = $this->actingAs($newUser)->post("/locations/join/{$token->token}");
+
+        $response->assertRedirect(route('dashboard'));
+        $this->assertDatabaseHas('location_pending_joins', [
+            'location_id' => $location->id,
+            'user_id' => $newUser->id,
+            'type' => 'join_link_request',
+            'status' => 'pending',
+        ]);
     }
 
     // ========== INVITATION TESTS ==========

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed, watch } from 'vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputError from '@/Components/InputError.vue';
@@ -20,6 +21,9 @@ export type ItemFormBodyForm = {
     notes: string;
     storage_location: string;
     storage_location_ids: number[];
+    quantity_split_by_location: boolean;
+    storage_location_quantities: Record<number, number>;
+    storage_location_thresholds: Record<number, number | null>;
     category_ids: number[];
     vendors: ItemFormVendorAssociation[];
     custom_field_values: Record<string, unknown>;
@@ -48,6 +52,62 @@ function formError(key: string): string | undefined {
     const v = (props.form.errors as Record<string, unknown>)[key];
     return typeof v === 'string' ? v : undefined;
 }
+
+function flattenStorageLocations(nodes: StorageLocationNode[]): StorageLocationNode[] {
+    const result: StorageLocationNode[] = [];
+    const walk = (list: StorageLocationNode[]) => {
+        for (const node of list) {
+            result.push(node);
+            if (node.children && node.children.length > 0) walk(node.children);
+        }
+    };
+    walk(nodes);
+    return result;
+}
+
+const flattenedStorageLocations = computed(() => flattenStorageLocations(props.storageLocations));
+const isLocationRobot = (locationId: number) => flattenedStorageLocations.value.find(l => l.id === locationId)?.type === 'robot';
+
+// Splitting is required (not just triggered by 2+ locations) whenever a robot is tagged,
+// since stock on a robot is tracked separately: it's on hand but not available.
+const isSplitByLocation = computed(() =>
+    props.form.storage_location_ids.length >= 2 || props.form.storage_location_ids.some(isLocationRobot)
+);
+
+// Keep quantity_split_by_location and the total quantity_on_hand (the sum of every location,
+// robots included) in sync with the per-location quantity inputs. Runs immediately (not just
+// on change) so that opening Edit on an already-split item recomputes the authoritative on-hand
+// figure from the current per-location quantities right away.
+let wasSplit: boolean | null = null;
+watch(
+    () => [props.form.storage_location_ids, props.form.storage_location_quantities] as const,
+    ([ids, quantities]) => {
+        const split = ids.length >= 2 || ids.some(isLocationRobot);
+        props.form.quantity_split_by_location = split;
+
+        // When an unsplit item starts being split (a second location or a robot is tagged),
+        // its per-location quantities are all still 0. Seed the stock it already has into
+        // one location first, so the computed total doesn't wipe it to 0. Prefer a
+        // location that was already tagged, and a non-robot one.
+        if (split && wasSplit === false) {
+            const current = Number(props.form.quantity_on_hand) || 0;
+            const perLocation = quantities as Record<number, number>;
+            const allZero = ids.every(id => !(Number(perLocation[id]) || 0));
+            if (current > 0 && allZero && ids.length > 0) {
+                const seedId = ids.find(id => !isLocationRobot(id)) ?? ids[0];
+                perLocation[seedId] = current;
+            }
+        }
+        wasSplit = split;
+
+        if (split) {
+            const sum = ids
+                .reduce((total, id) => total + (Number((quantities as Record<number, number>)[id]) || 0), 0);
+            props.form.quantity_on_hand = sum;
+        }
+    },
+    { deep: true, immediate: true },
+);
 </script>
 
 <template>
@@ -81,7 +141,17 @@ function formError(key: string): string | undefined {
 
             <div>
                 <InputLabel for="quantity_on_hand" value="Quantity on Hand" />
-                <TextInput id="quantity_on_hand" v-model="form.quantity_on_hand" type="number" class="mt-1 block w-full" required />
+                <TextInput
+                    id="quantity_on_hand"
+                    v-model="form.quantity_on_hand"
+                    type="number"
+                    class="mt-1 block w-full"
+                    :disabled="isSplitByLocation"
+                    required
+                />
+                <p v-if="isSplitByLocation" class="mt-1 text-xs text-gray-500">
+                    Computed automatically from the quantities entered per storage location below. Quantity on robots counts as on hand but isn't available.
+                </p>
                 <InputError :message="formError('quantity_on_hand')" class="mt-2" />
             </div>
 
@@ -104,9 +174,14 @@ function formError(key: string): string | undefined {
                     :storage-locations="storageLocations"
                     v-model:freeform-value="form.storage_location"
                     v-model:selected-ids="form.storage_location_ids"
+                    v-model:quantities="form.storage_location_quantities"
+                    v-model:thresholds="form.storage_location_thresholds"
                     :freeform-error="formError('storage_location')"
                     :hierarchy-error="formError('storage_location_ids')"
-                    :cascade-selection="true"
+                    :quantities-error="formError('storage_location_quantities')"
+                    :thresholds-error="formError('storage_location_thresholds')"
+                    :cascade-selection="false"
+                    :show-quantities="true"
                 />
             </div>
         </div>
@@ -151,7 +226,7 @@ function formError(key: string): string | undefined {
             <textarea
                 id="notes"
                 v-model="form.notes"
-                class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                class="mt-1 block w-full border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
                 rows="3"
             ></textarea>
             <InputError :message="formError('notes')" class="mt-2" />
