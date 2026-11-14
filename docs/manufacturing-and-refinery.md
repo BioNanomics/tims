@@ -63,7 +63,7 @@ The REFINERY never sees a team's whole BOM, only the jobs sent to it. The team s
 | `shared` | Whether trusted Locations can queue jobs on it. |
 | `status` | `available`, `busy`, `down` (with a reason). A down machine pauses its queue. |
 | `hourly_rate`, `setup_fee` | Optional and only used when charging is on (§7). |
-| `accepted_file_types` | For example `dxf, step, nc, tap` for the router, `stl, 3mf, step, gcode` for printers. |
+| `accepted_file_types` | For example `step, x_t, nc, tap` for the router, `stl, 3mf, step, gcode` for printers. |
 | `max_stock_size` / `build_volume` | Lets the submit form warn when a part won't fit. |
 
 ### 3.2 Certifications
@@ -135,7 +135,7 @@ Most teams design in Onshape, so linking to Onshape is the default and the path 
 
 **Upload rules:**
 - **Accepted file types per machine kind.** The router takes a CAD file (STEP or Parasolid); no DXF or other 2D file is required, because staff work from the CAD in CAM. Printers take STL, 3MF and STEP.
-- **Units are required.** Each upload asks for inches or millimetres. STL and DXF files don't say which, and a scaling mistake is the most common reason a part comes out wrong.
+- **Units are required.** Each upload asks for inches or millimetres. STL files don't say which, and a scaling mistake is the most common reason a part comes out wrong.
 - **Same rules as CAM files:** versions, checksums, the private disk, and size limits (§3.7). Uploading a new CAD version after the job is accepted sends it back to triage. After material has been cut, it counts as a team change (§7.1).
 - **Encourage Onshape without blocking teams.** If a team that has Onshape connected uploads files, the form shows a short note suggesting a link instead. Nothing stops them.
 
@@ -181,8 +181,10 @@ CAM output (router G-code and toolpaths, sliced 3MF or G-code for printers) live
 - **Who uploads CAM:** the team when submitting, or REFINERY staff doing the CAM work. CAM made by staff is visible to the requesting team, so teams can learn from it and reuse it on reruns.
 - **Access:** files are downloaded through a controller that checks `MachineJobPolicy` and then redirects to a short-lived signed URL. Only the requesting team and REFINERY members can download.
 - **Checks:** each machine has a list of allowed file types and a size limit (default 100 MB, configurable). A SHA-256 checksum is stored for every file, and identical re-uploads are rejected.
-- **Reuse:** when a job is cloned for a rerun or a second batch, its approved CAM is offered on the new job, provided it was made for the same pinned Onshape version.
-- **Retention:** every job file (CAD, exports, CAM, drawings, photos, setup sheets) is deleted 30 days after the job's last manufacture (the last completed run or rerun); a rerun or reorder resets the clock. The job record, file metadata, check results and measurements stay.
+- **Reuse:** when a job is cloned for a rerun or a second batch, its approved CAM is offered on the new job, provided it was made for the same pinned Onshape version and hasn't been deleted under the retention rule below.
+- **Retention:** every job file (CAD, exports, CAM, drawings, photos, setup sheets) is deleted 30 days after the job **closes**. The job record, file metadata, check results and measurements stay.
+  - A job closes at its last manufacture (the last completed run or rerun) or, for a job that ends without a part, when it is rejected, cancelled or closed after a final failure. Reopening it, or a rerun or reorder, resets the clock.
+  - **Rerun after the files are gone:** the clone starts without files. An Onshape job re-exports from its pinned version (if the team's document still has it). An upload job asks the team to upload its CAD again. CAM has to be redone or uploaded again, and goes through approval as usual.
 
 ### 3.8 Optional part drawing, for checking the work
 
@@ -290,7 +292,7 @@ Every printer job, from Onshape or upload, gets a headless slicing run in `fab-c
 
 #### Uploaded CAD: geometry checks in `fab-checker`
 
-Uploaded CAD never reaches Onshape, so its geometry checks run in `fab-checker`. **Decided 2026-11-14 not to build this:** only 1–2 teams use CAD outside Onshape, so uploads get staff review plus slicing. The table below is kept for reference if that changes. If it's only a handful, skip automatic geometry checks for uploads, rely on staff review at triage plus slicing for printers, and keep `fab-checker` to just the slicer.
+Uploaded CAD never reaches Onshape, so its geometry checks run in `fab-checker`. **Decided 2026-11-14 not to build this:** only 1–2 teams use CAD outside Onshape, so uploads get staff review plus slicing. The table below is kept for reference if that changes.
 
 If it is built:
 
@@ -428,11 +430,11 @@ There are two options. The team picks one per job:
 - **Linked transfer (tracked).** Submitting the job offers "send material now", which creates a normal `Transfer` (permanent, or a loan for leftovers) to the REFINERY with `job_id` set. It is received into a "Customer material: Team ####" storage location at the REFINERY. Leftover material can be returned with the existing transfer return flow.
 - **Drop-off (untracked).** The team brings stock in person, and staff tick "material received" on the job. There are no inventory movements; it is just a note.
 
-### 6.3 Units: square inches
+### 6.3 Units: square inches, grams and linear inches
 
 **Decision:** sheet and plate stock is tracked in **square inches**. One unit of `quantity_on_hand` is one square inch, which fits the existing whole-number quantity with no schema change.
 
-- **Per item:** add `unit` (`each` or `sq_in`) plus, for sheet items, `sheet_width_in` and `sheet_length_in`. A 24×48 sheet then becomes 1,152 units when received.
+- **Per item:** add `unit` (`each`, `sq_in`, `g` or `in`) plus the size of the unit people buy and count in: `sheet_width_in` and `sheet_length_in` for sheet items, `spool_grams` for filament, and `stick_length_in` for bar and tube. A 24×48 sheet then becomes 1,152 units when received, a 1 kg spool 1,000 units and a 48 in stick 48 units.
 - **Display:** show sheet items in a way people understand, such as "2 sheets + 340 sq in (24×48)", while storing square inches. Low-stock thresholds and receiving quantities on purchase orders are entered in sheets and converted.
 - **Cost:** `Item.cost` becomes cost per square inch for these items. Receiving a $96 sheet of 1,152 sq in records 0.0833/sq in on the `StockMovement`. Check that `cost` has enough decimal places (it's `decimal:2` today, which isn't enough).
 - **What a job uses:** the job's `material_quantity` is the area of the part's bounding rectangle plus a configurable kerf and margin allowance, rounded up. TIMS calculates it from the CAD bounding box (Onshape or STEP) when it can, and staff can adjust it in triage. In a batched run (§5.4), the run's actual area used is split across its jobs in proportion to each job's area.
@@ -491,7 +493,7 @@ These are team-side features built on parts and steps. Each can be switched on o
 | Material from team stock | In-house steps can deduct the material item when they start, through the normal stock methods. |
 | Finished parts into inventory | When a part is done, it can be placed straight on its robot (the robot deployment already exists) or stocked as a spare `Item`. |
 
-Leave out of scope unless we decide to compete with FRCBOM directly: meeting and attendance planner, Slack/Discord bot, and custom roles. Those are separate projects. FRCBOM already does them, and the integration route from the earlier analysis is still available.
+Leave out of scope unless we decide to compete with FRCBOM directly: meeting and attendance planner, Slack/Discord bot, and custom roles. Those are separate projects. FRCBOM already does them. (No FRCBOM integration is planned: teams don't use it; see §13.)
 
 ## 9. Permissions
 
@@ -568,7 +570,7 @@ machine_runs(id, location_id, machine_id, material_item_id?, status, nested_file
              operator_id?, started_at?, finished_at?, actual_minutes?, material_used?)
 
 trust_relationships + refinery_allow_machine_jobs (REFINERY side only; see #257)
-items + unit (each|sq_in), sheet_width_in?, sheet_length_in?; cost needs more than 2 decimals
+items + unit (each|sq_in|g|in), sheet_width_in?, sheet_length_in?, spool_grams?, stick_length_in?; cost needs more than 2 decimals
 items (reserved_for_jobs is derived from machine_jobs, not stored)
 ```
 
@@ -586,8 +588,8 @@ The queue is the problem shared across teams, and it doesn't need a full BOM to 
 | --- | --- | --- |
 | **0. Onshape connection** | Onshape OAuth (per user, with a Location fallback), `OnshapeClient`, parsing references from Onshape URLs, creating versions, STEP/STL and drawing PDF exports, thumbnails. | Onshape is the preferred CAD path. Because uploads work without it, phase 0 can run **in parallel** with phase 1 instead of blocking it. |
 | **1. Queue MVP** | Machines and pools, the REFINERY's per-team submission switch, the private `fabrication` disk, job submission with CAD from an Onshape link (once phase 0 lands) or an upload (with units), optional drawing and key dimensions, optional CAM upload with versions, triage, CAM states and approval, manual queue with reordering, staff-run start and finish, verification against the drawing at completion, failure reasons, pickup disputes, comments, pickup bins, notifications, team "My jobs" view. | Solves the immediate pain for 10 to 30 teams. |
-| **1b. CAD checks** | Start with a short **prototype**: confirm the Onshape endpoint that runs FeatureScript, and what FeatureScript can measure (§13). Then: rule sets and a rules editor for REFINERY staff, the generated design guide page, TIMS-side checks, the FeatureScript library run at submit with the exact checks first (build volume, 2.5D, plate thickness, inside corner radius, slot width, hole sizes, overhang), acknowledging warnings, overrides, highlighting problems in the preview, and `fab-checker` with the slicer only (locked down, as in §3.9). Then the public custom feature for live feedback in Onshape, and the approximate checks (wall thickness). Geometry checks for uploads only if enough teams use non-Onshape CAD. | Most jobs come from Onshape, so FeatureScript covers the most jobs with the least infrastructure. The slicer is the one server-side piece every printer job needs. |
-| **2. Material, charges, self-serve** | Square-inch sheet items (unit, sheet size, cost precision, sheet-based display), REFINERY-stock reservation and deduction, team-supplied via linked transfer or drop-off, optional material and time charges through trust following the rules in §7.1, certifications, self-serve claiming, machine kiosk screen, per-team caps, "CAD changed in Onshape" detection. | Builds on the stock and trust code that already exists. |
+| **1b. CAD checks** | Start with a short **prototype**: confirm the Onshape endpoint that runs FeatureScript, and what FeatureScript can measure (§13). Then: rule sets and a rules editor for REFINERY staff, the generated design guide page, TIMS-side checks, the FeatureScript library run at submit with the exact checks first (build volume, 2.5D, plate thickness, inside corner radius, slot width, hole sizes, overhang), acknowledging warnings, overrides, highlighting problems in the preview, and `fab-checker` with the slicer only (locked down, as in §3.9). Then the public custom feature for live feedback in Onshape, and the approximate checks (wall thickness). No geometry checks for uploads (decided 2026-11-14). | Most jobs come from Onshape, so FeatureScript covers the most jobs with the least infrastructure. The slicer is the one server-side piece every printer job needs. |
+| **2. Material, charges, self-serve** | Partial-use stock units: square-inch sheet, gram filament and linear-inch bar/tube items (unit, sheet/spool/stick size, cost precision, display in sheets, spools and sticks), REFINERY-stock reservation and deduction, team-supplied via linked transfer or drop-off, optional material and time charges through trust following the rules in §7.1, certifications, self-serve claiming, machine kiosk screen, per-team caps, "CAD changed in Onshape" detection. | Builds on the stock and trust code that already exists. |
 | **3. Team manufacturing tracking** | Parts, subsystems, custom statuses, steps, "Send to REFINERY" from a step, BOM CSV import with diff, part numbers, card, table and Kanban views, deadlines, assignments, My parts, finished parts onto robots. | The FRCBOM-like depth. Reuses machines and certifications from phase 2. |
 | **4. Analytics and batching** | Estimates vs. actuals, burndown and projected finish, REFINERY utilization and wait-time reports, runs (nesting), optional time-slot booking. | Needs real data from phases 1 to 3. |
 | **5. Live Onshape BOM sync** | Replace the CSV import with a live BOM from Onshape assemblies, using the phase 0 connection plus webhooks. (No FRCBOM connector: teams don't use FRCBOM.) | Phase 0 already covers single-part CAD. Syncing whole assemblies is the expensive part. Decide after phase 3. |

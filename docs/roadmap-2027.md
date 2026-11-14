@@ -65,7 +65,7 @@ Almost the whole issue is in. It is low-risk because every existing row gets pac
 
 **Order:** before the finances MVP, because finances records PO lines and should see the final PO quantity and unit-cost model.
 
-### Finances MVP (#264): ≈17.5 dev-days → ≈11 human days
+### Finances MVP (#264): ≈16 dev-days → ≈11 human days (excluding #303, moved to January)
 
 The goal at kickoff: every team can see what it has in each account and how it is doing against a line-item budget, and REFINERY trust activity shows up automatically. The full spreadsheet replacement (reports, export, season rollover) follows in build season.
 
@@ -133,17 +133,20 @@ The goal at kickoff: every team can see what it has in each account and how it i
 
 | Block | Capacity (human days) | Planned (human days) | Utilization |
 |---|---|---|---|
-| A. Kickoff prep (4 wks, Thanksgiving) | ~15 | ~17: Urgent+High audit 3.3, #257/#258 3.7, #255/#256 1.5, pack sizes 2.5, finances F1–F6 + F9 ~8 | **~113%, over** |
-| B. Holiday window (~3 wks, reduced) | ~8 | ~5.8: Medium audit 1.3, finances backfill + release fixes ~2.5, buffer for A's overflow ~2 | ~73% on its own; **~98% with A's overflow** |
-| **A + B together** | **~23** | **~23** | **~100%, no slack** |
-| C. Build season (16 wks × 3) | ~48 | ~32: Low audit 1.3, #267 1.5, #259 0.8, #125/#127 0.9, SSO 1, finances phase 2 ~4, queue phase 1 10, Onshape 5.3, #216 start ~3, support/regressions from the MVPs ~4 | 67% |
+| A. Kickoff prep (4 wks, Thanksgiving) | ~15 | ~19: Urgent+High audit 3.3, #257/#258 3.7, #255/#256 1.5, pack sizes 2.5, finances F1–F6 + F9 ~8.2 | **~128%, over by ~4 days** |
+| B. Holiday window (~3 wks, reduced) | ~8 | ~8: its own work ~3.8 (Medium audit 1.3, finance backfill 1.5, release fixes ~1) plus ~4 of A's overflow | ~48% on its own; **~100% with A's overflow** |
+| **A + B together** | **~23** | **~23** (19 + 3.8) | **~100%, no slack** |
+| C. Build season (16 wks × 3) | ~48 | ~32: Low audit 1.3, #267 1.5, #259 0.8, #125/#127 0.9, SSO 1, #303 REFINERY view 0.75, finances phase 2 ~4, queue phase 1 10, Onshape 5.3, #216 start ~3, support/regressions from the MVPs ~4 | ~69% |
 | D. Off-season (13 wks × 4) | ~52 | ~38: #216 rest 14, #263 2, refactors 1.8, queue phase 2 ~5 (now three stock units), slicing #287 ~2.7, Onshape (if moved) 5.3, rollover test 1, #268 start ~5 | ~73% |
 
-**Pre-kickoff is fully booked.** To make room I moved #267 domain move, #259, #125, #127 and the Low audit fixes to January. It fits only if the agent speed-ups hold and nobody loses time over the holidays. If Block A is running late on **Dec 1**, cut in this order:
+**Pre-kickoff is fully booked, and Block A overflows into the holidays by design.** Block A's work adds up to ~19 days against ~15, so about 4 days of it (most likely the end of the finances MVP) finish in the first part of Block B. A and B together fit only if the agent speed-ups hold and nobody loses time over the holidays. To make room I moved #267 domain move, #259, #125, #127 and the Low audit fixes to January.
+
+**Dec 1 checkpoint:** estimate how much Block A work will spill into Block B. If it's more than the ~4 days planned for, cut in this order (cuts 2–4 together save ~3.25 days):
 1. ~~F7 REFINERY view → January.~~ Done 2026-11-14 (#303 is in `Build Season 2027`).
-2. F5 PO "paid from" → January. POs are then entered as manual transactions until it lands. Saves ~0.75.
-3. Medium audit fixes → January. Saves ~1.3.
-4. Last resort only: release finances at kickoff to a few teams first and the rest in January. Teams are meant to switch mid-season, so avoid this unless #231/#233 or the backfill slip. Saves ~1.5.
+2. F5 PO "paid from" (#301) → January. POs are entered as manual transactions until it lands. Saves ~0.75.
+3. F9 purchases between teams (#307) → January. Teams enter those purchases as manual transactions until it lands; its backfill then brings past transfers in as unassigned. Saves ~1.2.
+4. Medium audit fixes → January. Saves ~1.3.
+5. Last resort only: release finances at kickoff to a few teams first and the rest in January. Teams are meant to switch mid-season, so avoid this unless #231/#233 or the backfill slip. Saves ~1.5.
 
 Pack sizes, the Urgent/High audit fixes and the cutover are not on the cut list.
 
@@ -165,7 +168,7 @@ Pack sizes, the Urgent/High audit fixes and the cutover are not on the cut list.
 
 ## 8. Risks and assumptions
 
-1. **Pre-kickoff has no slack.** With #303 moved to January, two MVPs plus the audit and cutover use ~100% of estimated capacity. Use the Dec 1 checkpoint and the cut list in §6 rather than working through the holidays.
+1. **Pre-kickoff has no slack.** With #303 moved to January, two MVPs plus the audit and cutover use ~100% of blocks A and B together; Block A alone is ~128% and spills ~4 days into the holidays. Use the Dec 1 checkpoint and the cut list in §6 rather than working through the holidays.
 2. **Finances depend on a correct trust ledger.** If #231 or #233 slip, the finances MVP slips with them; don't release automatic transactions on a ledger with known bugs.
 3. **Switching mid-season puts work on teams.** They re-enter every own-account transaction since Aug 1 by hand and assign accounts to past purchases between teams. If #299's entry form is slow, teams won't finish and budget vs actual stays wrong; test it with real volumes before kickoff.
 4. **Two production data jobs in four weeks** (#258 and the finance backfill), run by a person, with time set aside to check the results.
@@ -173,7 +176,7 @@ Pack sizes, the Urgent/High audit fixes and the cutover are not on the cut list.
 6. **Agents miss domain invariants.** The on-hand = sum-of-storage-location-quantities rule, dual approval, PO un-receive by recorded units, and SQLite/MariaDB-compatible SQL. Keep them in `CLAUDE.md` and tested.
 7. **#266 Google sign-in was rewritten** (2026-11-14) to fit invite-only: existing users link by verified email; new users need a valid token, and invitations must match the Google email. Keep it behind #255, #241 and #267.
 8. **Epic sizes are understated.** #216 and #264 are marked "High" but are multi-week. Re-size them, or split #264 into the MVP slices above.
-9. **The speed-ups are a guess.** If Block A shows they're closer to ÷1.5, apply the §6 cut list early; a staged release (cut 4) is the last resort.
+9. **The speed-ups are a guess.** If Block A shows they're closer to ÷1.5, apply the §6 cut list early; a staged release (cut 5) is the last resort.
 
 ## 9. Conflicts between issues, and how they were reconciled (2026-11-14)
 
