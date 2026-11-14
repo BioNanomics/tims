@@ -1,29 +1,49 @@
 export type AmountSign = '+' | '-';
 
-/**
- * Reads what the user typed into an unsigned amount box that sits next to a +/− toggle.
- *
- * The box only holds digits (iOS numeric keypads have no minus key), but people on a
- * keyboard still type or paste "-5" or "+5". A leading sign switches the toggle rather
- * than being dropped, so "-5" never silently becomes +5.
- */
-export function parseSignedInput(raw: string, currentSign: AmountSign): { sign: AmountSign; magnitude: string } {
-    const trimmed = raw.trim();
-    let sign = currentSign;
-    if (/^[-−–]/.test(trimmed)) {
-        sign = '-';
-    } else if (trimmed.startsWith('+')) {
-        sign = '+';
-    }
+// Hyphen, unicode minus and en dash all count as a minus sign (pasted text often has
+// the latter two).
+const LEADING_SIGN = /^\s*([+\-−–])/;
+const SIGNED_WHOLE_NUMBER = /^\s*([+\-−–]?)\s*(\d+)\s*$/;
 
-    // Amounts are whole units: drop any fractional part rather than gluing its digits on.
-    const wholePart = trimmed.split('.')[0];
-
-    return { sign, magnitude: wholePart.replace(/\D/g, '') };
+function normaliseSign(char: string): AmountSign {
+    return char === '+' ? '+' : '-';
 }
 
-/** Combines the toggle and the digits into the signed integer string the server expects. */
-export function toSignedAmount(sign: AmountSign, magnitude: string): string {
-    const value = parseInt(magnitude, 10) || 0;
-    return String(sign === '-' ? -value : value);
+/**
+ * The sign typed at the start of an amount box, if any.
+ *
+ * The box sits next to a +/− toggle because iOS numeric keypads have no minus key
+ * (issue #176), but people on a keyboard still type "-5". A typed sign stays visible
+ * in the box and wins over the toggle, so the toggle never disagrees with the text.
+ */
+export function typedSign(raw: string): AmountSign | null {
+    const match = raw.match(LEADING_SIGN);
+    return match ? normaliseSign(match[1]) : null;
+}
+
+/** The sign the amount will be submitted with: the typed sign if there is one, otherwise the toggle. */
+export function effectiveSign(raw: string, toggleSign: AmountSign): AmountSign {
+    return typedSign(raw) ?? toggleSign;
+}
+
+/** The box text with any leading sign removed, used when the toggle takes the sign over. */
+export function stripTypedSign(raw: string): string {
+    return raw.replace(/^\s*[+\-−–]\s*/, '');
+}
+
+/**
+ * The signed whole number to submit, or null when the box is empty or holds anything
+ * other than an optional leading sign and digits ("2.5", "1,5", "5-"). Invalid input is
+ * rejected rather than cleaned up, so it can never turn into a different number.
+ */
+export function parseSignedAmount(raw: string, toggleSign: AmountSign): number | null {
+    const match = raw.match(SIGNED_WHOLE_NUMBER);
+    if (!match) {
+        return null;
+    }
+
+    const sign = match[1] ? normaliseSign(match[1]) : toggleSign;
+    const value = parseInt(match[2], 10);
+
+    return sign === '-' ? -value : value;
 }
