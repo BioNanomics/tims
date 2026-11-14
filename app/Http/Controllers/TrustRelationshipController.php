@@ -2,11 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Item;
 use App\Models\Location;
+use App\Models\TransferItem;
 use App\Models\TrustBalanceAdjustmentRequest;
 use App\Models\TrustRelationship;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -394,36 +397,56 @@ class TrustRelationshipController extends Controller
             'Performed By', 'Performed By Location',
         ]);
 
+        $categoryPaths = static fn (?Item $item): string => $safe(
+            $item?->categories->map(fn ($c) => $c->getFullPath())->join('; ') ?? ''
+        );
+
         foreach ($transactions as $transaction) {
-            if ($transaction->isTransferCharge() && $transaction->transfer) {
-                $items = $transaction->transfer->transferItems;
-                foreach ($items as $item) {
-                    $qty = $item->quantity_approved ?? $item->quantity;
-                    $unitPrice = $item->sourceItem?->price ?? 0;
-                    $lineTotal = $qty * $unitPrice;
-                    $writer->insertOne([
-                        $transaction->transfer->id,
-                        $transaction->created_at->format('Y-m-d'),
-                        'Transfer Charge',
-                        $safe($item->source_item_name ?? $item->sourceItem?->name ?? ''),
-                        $qty,
-                        number_format($unitPrice, 2),
-                        number_format($lineTotal, 2),
-                        $safe($item->sourceItem?->categories->map(fn ($c) => $c->getFullPath())->join('; ') ?? ''),
-                        $safe($item->destinationItem?->categories->map(fn ($c) => $c->getFullPath())->join('; ') ?? ''),
-                        $safe($transaction->performedBy?->name ?? ''),
-                        $safe($transaction->performedByLocation?->name ?? ''),
-                    ]);
-                }
-            } else {
+            $transfer = $transaction->isTransferCharge() ? $transaction->transfer : null;
+
+            // Only lines that actually moved stock were charged.
+            $lines = $transfer
+                ? $transfer->transferItems
+                    ->filter(fn (TransferItem $item) => ($item->quantity_approved ?? $item->quantity) > 0)
+                    ->values()
+                : collect();
+
+            if ($lines->isEmpty()) {
+                // Credits, debits, audits, and transfer charges with no chargeable lines: one row
+                // carrying the recorded amount, so every balance change appears in the export.
                 $writer->insertOne([
-                    $transaction->id,
+                    $transfer?->id ?? '',
                     $transaction->created_at->format('Y-m-d'),
-                    ucfirst($transaction->type),
+                    Str::headline($transaction->type),
                     $safe($transaction->description ?? ''),
                     '', '',
                     number_format($transaction->amount, 2),
                     '', '',
+                    $safe($transaction->performedBy?->name ?? ''),
+                    $safe($transaction->performedByLocation?->name ?? ''),
+                ]);
+
+                continue;
+            }
+
+            // Split the amount actually charged across the lines, so the Total column always
+            // sums to what hit the trust balance (including price overrides).
+            $lineTotals = $this->allocateChargeAcrossLines((float) $transaction->amount, $lines);
+
+            foreach ($lines as $index => $item) {
+                $qty = $item->quantity_approved ?? $item->quantity;
+                $lineTotal = $lineTotals[$index];
+
+                $writer->insertOne([
+                    $transfer->id,
+                    $transaction->created_at->format('Y-m-d'),
+                    'Transfer Charge',
+                    $safe($item->source_item_name ?? $item->sourceItem?->name ?? ''),
+                    $qty,
+                    number_format($lineTotal / $qty, 2),
+                    number_format($lineTotal, 2),
+                    $categoryPaths($item->sourceItem),
+                    $categoryPaths($item->destinationItem),
                     $safe($transaction->performedBy?->name ?? ''),
                     $safe($transaction->performedByLocation?->name ?? ''),
                 ]);
@@ -439,5 +462,40 @@ class TrustRelationshipController extends Controller
         return response()->streamDownload(fn () => print($writer->toString()), $filename, [
             'Content-Type' => 'text/csv',
         ]);
+    }
+
+    /**
+     * Split a recorded charge across transfer lines in proportion to each line's value
+     * (quantity × source item price), falling back to quantity when no line has a price.
+     * Works in cents and puts the rounding remainder on the last line, so the returned
+     * totals always sum exactly to $amount.
+     *
+     * @param  Collection<int, TransferItem>  $lines  zero-indexed, non-empty
+     * @return array<int, float>
+     */
+    private function allocateChargeAcrossLines(float $amount, Collection $lines): array
+    {
+        $quantities = $lines->map(fn (TransferItem $item) => (float) ($item->quantity_approved ?? $item->quantity))->all();
+        $weights = $lines->map(fn (TransferItem $item, int $i) => $quantities[$i] * (float) ($item->sourceItem?->price ?? 0))->all();
+
+        if (array_sum($weights) <= 0) {
+            $weights = $quantities;
+        }
+
+        $totalCents = (int) round($amount * 100);
+        $weightSum = array_sum($weights);
+        $lastIndex = count($weights) - 1;
+        $allocatedCents = 0;
+        $totals = [];
+
+        foreach ($weights as $i => $weight) {
+            $cents = $i === $lastIndex
+                ? $totalCents - $allocatedCents
+                : (int) round($totalCents * $weight / $weightSum);
+            $allocatedCents += $cents;
+            $totals[$i] = $cents / 100;
+        }
+
+        return $totals;
     }
 }
