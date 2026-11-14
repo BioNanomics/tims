@@ -70,22 +70,40 @@ jobs:
           ')
           echo "percentage=$COVERAGE" >> $GITHUB_OUTPUT
 
-      - name: Update coverage badge Gist
+      # The repo is private, so shields.io can't read a JSON endpoint from it.
+      # Instead, render the badge SVG here and force-push it as the only file
+      # on the `badges` branch; the README links to it via github.com/.../raw/.
+      # Uses the built-in GITHUB_TOKEN (this job has contents: write), so no
+      # personal account or extra secret is involved.
+      - name: Publish coverage badge
+        id: badge
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-        # The badge is cosmetic: a gist or token problem (e.g. a 404 when
-        # GIST_TOKEN can't write the gist) shouldn't fail the PHP Tests job
-        # after every test has passed. The step still shows as failed in the log.
+        # The badge is cosmetic: a problem here shouldn't fail the PHP Tests
+        # job after every test has passed. The next step flags it instead.
         continue-on-error: true
-        uses: schneegans/dynamic-badges-action@v1.7.0
-        with:
-          auth: ${{ secrets.GIST_TOKEN }}
-          gistID: ${{ vars.COVERAGE_GIST_ID }}
-          filename: coverage.json
-          label: coverage
-          message: ${{ steps.coverage.outputs.percentage }}%
-          valColorRange: ${{ steps.coverage.outputs.percentage }}
-          minColorRange: 0
-          maxColorRange: 100
+        env:
+          COVERAGE: ${{ steps.coverage.outputs.percentage }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          COLOR=$(awk -v c="$COVERAGE" 'BEGIN {
+            if (c >= 90) print "brightgreen"; else if (c >= 80) print "green";
+            else if (c >= 70) print "yellowgreen"; else if (c >= 60) print "yellow";
+            else if (c >= 50) print "orange"; else print "red" }')
+          DIR="$RUNNER_TEMP/badges"
+          mkdir -p "$DIR"
+          curl -fsSL --retry 3 -o "$DIR/coverage.svg" \
+            "https://img.shields.io/badge/coverage-${COVERAGE}%25-${COLOR}?style=plastic"
+          cd "$DIR"
+          git init -q -b badges
+          git add coverage.svg
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "Coverage ${COVERAGE}% (${GITHUB_SHA::7})"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:badges
+
+      - name: Warn if the coverage badge wasn't updated
+        if: steps.badge.outcome == 'failure'
+        run: echo "::warning title=Coverage badge::Publishing the coverage badge failed; the README badge is stale. See the Publish coverage badge step."
 
   js-tests:
     name: JS Tests

@@ -6,7 +6,7 @@ TIMS is a multi-tenant inventory management system designed for robotics teams a
 [![Laravel Forge Site Deployment Status](https://img.shields.io/endpoint?url=https%3A%2F%2Fforge.laravel.com%2Fsite-badges%2F5763fbdc-2f46-4839-84f7-32d9bf4c88a1&style=plastic)](https://forge.laravel.com/bionanomics/internaltools-1t3/2990895)
 
 ## Test Coverage:
-![Test Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fgist.githubusercontent.com%2Fmartincarapia%2F26b498fb2fbeb6a700c1e11333ca1612%2Fraw%2Fcoverage.json&style=plastic)
+![Test Coverage](https://github.com/BioNanomics/tims/raw/badges/coverage.svg)
 
 ## Tech Stack
 
