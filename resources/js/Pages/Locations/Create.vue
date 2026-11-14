@@ -30,7 +30,7 @@ const submit = () => {
 
         <div class="py-12">
             <div class="mx-auto max-w-2xl sm:px-6 lg:px-8">
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <form @submit.prevent="submit" class="p-6 space-y-6">
                         <div>
                             <InputLabel for="name" value="Name" />
@@ -50,7 +50,7 @@ const submit = () => {
                             <textarea
                                 id="description"
                                 v-model="form.description"
-                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                class="mt-1 block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                 rows="3"
                             />
                             <InputError :message="form.errors.description" class="mt-2" />

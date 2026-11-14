@@ -35,7 +35,7 @@ defineProps<{
 </script>
 
 <template>
-    <div v-if="history" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+    <div v-if="history" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
         <div class="p-6">
             <h3 class="text-lg font-medium text-gray-900 mb-4">Transaction History</h3>
 
@@ -55,7 +55,7 @@ defineProps<{
                                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Notes</th>
                             </tr>
                         </thead>
-                        <tbody class="bg-white divide-y divide-gray-200">
+                        <tbody class="bg-surface divide-y divide-gray-200">
                             <tr
                                 v-for="entry in history.data"
                                 :key="entry.id"
@@ -92,7 +92,7 @@ defineProps<{
                         v-for="entry in history.data"
                         :key="entry.id"
                         :class="[
-                            'bg-white border border-gray-200 rounded-lg p-4',
+                            'bg-surface border border-gray-200 rounded-lg p-4',
                             isRowClickable(entry) ? 'cursor-pointer hover:bg-gray-50' : '',
                         ]"
                         @click="handleRowClick(entry, $event)"
@@ -137,13 +137,13 @@ defineProps<{
                                 v-if="link.url"
                                 :href="link.url"
                                 class="px-3 py-1 text-sm border rounded"
-                                :class="link.active ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'"
+                                :class="link.active ? 'bg-brand-600 text-white border-brand-600' : 'bg-surface text-gray-700 border-gray-300 hover:bg-gray-50'"
                                 v-html="link.label"
                                 preserve-scroll
                             />
                             <span
                                 v-else
-                                class="px-3 py-1 text-sm border rounded bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed"
+                                class="px-3 py-1 text-sm border rounded bg-gray-100 text-gray-600 border-gray-200 cursor-not-allowed"
                                 v-html="link.label"
                             />
                         </template>

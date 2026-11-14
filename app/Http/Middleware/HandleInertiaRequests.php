@@ -36,6 +36,7 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $request->user(),
                 'isGlobalAdmin' => $request->user()?->isAdmin() ?? false,
+                'theme' => data_get($request->user()?->settings, 'theme'),
             ],
             'locations' => fn () => $this->getUserLocations($request),
             'trustedLocations' => fn () => $this->getTrustedLocations($request),

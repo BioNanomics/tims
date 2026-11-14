@@ -105,8 +105,8 @@ jobs:
 
   e2e-tests:
     name: E2E Tests
-    # Pinned: Playwright 1.58 can't install Chromium on ubuntu-latest (26.04).
-    # Move back to ubuntu-latest after upgrading @playwright/test to a version that supports it.
+    # Pinned: ubuntu-latest is now 26.04, which Playwright 1.58 can't install
+    # browsers on. Move back to ubuntu-latest after upgrading Playwright.
     runs-on: ubuntu-24.04
 
     steps:

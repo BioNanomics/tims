@@ -54,7 +54,7 @@ const handleNotificationClick = (notification: any) => {
         </template>
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <div v-if="notifications.data.length === 0" class="text-center py-12">
                             <p class="text-gray-500">No notifications</p>
@@ -64,7 +64,7 @@ const handleNotificationClick = (notification: any) => {
                                 v-for="notification in notifications.data"
                                 :key="notification.id"
                                 class="border rounded-lg overflow-hidden"
-                                :class="notification.read_at ? 'bg-white' : 'bg-blue-50 border-blue-200'"
+                                :class="notification.read_at ? 'bg-surface' : 'bg-blue-50 border-blue-200'"
                             >
                                 <!-- Desktop Layout -->
                                 <div class="hidden sm:flex items-start justify-between">
@@ -75,17 +75,17 @@ const handleNotificationClick = (notification: any) => {
                                     >
                                         <p class="font-medium text-gray-900">{{ notification.data.title || 'Notification' }}</p>
                                         <p class="text-sm text-gray-600 mt-1">{{ notification.data.message || JSON.stringify(notification.data) }}</p>
-                                        <p class="text-xs text-gray-400 mt-2">{{ new Date(notification.created_at).toLocaleString() }}</p>
+                                        <p class="text-xs text-gray-500 mt-2">{{ new Date(notification.created_at).toLocaleString() }}</p>
                                     </button>
                                     <div v-else class="flex-1 p-4">
                                         <p class="font-medium text-gray-900">{{ notification.data.title || 'Notification' }}</p>
                                         <p class="text-sm text-gray-600 mt-1">{{ notification.data.message || JSON.stringify(notification.data) }}</p>
-                                        <p class="text-xs text-gray-400 mt-2">{{ new Date(notification.created_at).toLocaleString() }}</p>
+                                        <p class="text-xs text-gray-500 mt-2">{{ new Date(notification.created_at).toLocaleString() }}</p>
                                     </div>
                                     <button
                                         v-if="!notification.read_at"
                                         @click="markAsRead(notification.id)"
-                                        class="text-sm text-indigo-600 hover:text-indigo-900 ml-4 min-h-[44px] px-3"
+                                        class="text-sm text-link hover:text-brand-900 ml-4 min-h-[44px] px-3"
                                     >
                                         Mark as Read
                                     </button>
@@ -100,18 +100,18 @@ const handleNotificationClick = (notification: any) => {
                                     >
                                         <p class="font-medium text-gray-900">{{ notification.data.title || 'Notification' }}</p>
                                         <p class="text-sm text-gray-600 mt-1">{{ notification.data.message || JSON.stringify(notification.data) }}</p>
-                                        <p class="text-xs text-gray-400 mt-2">{{ new Date(notification.created_at).toLocaleString() }}</p>
+                                        <p class="text-xs text-gray-500 mt-2">{{ new Date(notification.created_at).toLocaleString() }}</p>
                                     </button>
                                     <div v-else class="p-4">
                                         <p class="font-medium text-gray-900">{{ notification.data.title || 'Notification' }}</p>
                                         <p class="text-sm text-gray-600 mt-1">{{ notification.data.message || JSON.stringify(notification.data) }}</p>
-                                        <p class="text-xs text-gray-400 mt-2">{{ new Date(notification.created_at).toLocaleString() }}</p>
+                                        <p class="text-xs text-gray-500 mt-2">{{ new Date(notification.created_at).toLocaleString() }}</p>
                                     </div>
                                     <div class="px-4 pb-4">
                                         <button
                                             v-if="!notification.read_at"
                                             @click="markAsRead(notification.id)"
-                                            class="w-full min-h-[44px] px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 active:bg-indigo-800 font-medium"
+                                            class="w-full min-h-[44px] px-4 py-2 bg-brand-600 text-white rounded-md hover:bg-brand-700 active:bg-brand-700 font-medium"
                                         >
                                             Mark as Read
                                         </button>

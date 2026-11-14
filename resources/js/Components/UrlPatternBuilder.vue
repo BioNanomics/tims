@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, useId } from 'vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
 
 const model = defineModel<string>({ required: true });
+
+const uid = useId();
 
 const props = defineProps<{
     vendorWebsite?: string | null;
@@ -68,10 +70,11 @@ watch(() => props.vendorWebsite, (website) => {
     <div class="space-y-4">
         <!-- Template Selector -->
         <div>
-            <InputLabel value="URL Pattern Template" class="text-sm" />
+            <InputLabel :for="`${uid}-template`" value="URL Pattern Template" class="text-sm" />
             <select
+                :id="`${uid}-template`"
                 v-model="selectedTemplate"
-                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm min-h-[44px]"
+                class="mt-1 block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 text-sm min-h-[44px]"
             >
                 <option v-for="template in templates" :key="template.value" :value="template.value">
                     {{ template.label }}
@@ -85,8 +88,9 @@ watch(() => props.vendorWebsite, (website) => {
 
         <!-- Pattern Input -->
         <div>
-            <InputLabel value="Regex Pattern" class="text-sm" />
+            <InputLabel :for="`${uid}-pattern`" value="Regex Pattern" class="text-sm" />
             <TextInput
+                :id="`${uid}-pattern`"
                 v-model="model"
                 type="text"
                 class="mt-1 block w-full font-mono text-sm min-h-[44px]"
@@ -100,8 +104,9 @@ watch(() => props.vendorWebsite, (website) => {
 
         <!-- Test Section -->
         <div class="border-t pt-4">
-            <InputLabel value="Test URL (optional)" class="text-sm" />
+            <InputLabel :for="`${uid}-test-url`" value="Test URL (optional)" class="text-sm" />
             <TextInput
+                :id="`${uid}-test-url`"
                 v-model="testUrl"
                 type="url"
                 class="mt-1 block w-full text-sm min-h-[44px]"
@@ -110,7 +115,7 @@ watch(() => props.vendorWebsite, (website) => {
 
             <!-- Test Result -->
             <div v-if="testResult" class="mt-3">
-                <div v-if="testResult.success" class="flex items-start gap-2 text-sm text-green-600 p-3 bg-green-50 rounded-md">
+                <div v-if="testResult.success" class="flex items-start gap-2 text-sm text-green-fg p-3 bg-green-50 rounded-md">
                     <svg class="w-5 h-5 md:w-4 md:h-4 flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
                         <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
                     </svg>
@@ -119,7 +124,7 @@ watch(() => props.vendorWebsite, (website) => {
                         <code class="block bg-green-100 px-2 py-1 rounded font-mono text-xs break-all">{{ testResult.extracted }}</code>
                     </div>
                 </div>
-                <div v-else class="flex items-start gap-2 text-sm text-red-600 p-3 bg-red-50 rounded-md">
+                <div v-else class="flex items-start gap-2 text-sm text-red-fg p-3 bg-red-50 rounded-md">
                     <svg class="w-5 h-5 md:w-4 md:h-4 flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
                         <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd" />
                     </svg>

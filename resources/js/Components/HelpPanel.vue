@@ -100,9 +100,9 @@ onUnmounted(() => {
             aria-labelledby="help-panel-title"
         >
             <div class="w-screen max-w-md sm:max-w-lg">
-                <div class="flex h-full flex-col bg-white shadow-xl">
+                <div class="flex h-full flex-col bg-surface shadow-xl">
                     <!-- Header -->
-                    <div class="bg-indigo-600 px-4 py-6 sm:px-6">
+                    <div class="bg-brand-600 px-4 py-6 sm:px-6">
                         <div class="flex items-center justify-between">
                             <h2
                                 id="help-panel-title"
@@ -112,7 +112,7 @@ onUnmounted(() => {
                             </h2>
                             <button
                                 type="button"
-                                class="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-md text-indigo-200 hover:text-white focus:outline-none focus:ring-2 focus:ring-white transition-colors duration-150"
+                                class="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-md text-white hover:text-white focus:outline-none focus:ring-2 focus:ring-white transition-colors duration-150"
                                 @click="close"
                                 aria-label="Close help panel"
                             >
@@ -131,7 +131,7 @@ onUnmounted(() => {
                                 </svg>
                             </button>
                         </div>
-                        <p class="mt-2 text-sm text-indigo-100">
+                        <p class="mt-2 text-sm text-white">
                             {{ helpContent.description }}
                         </p>
                     </div>
@@ -174,15 +174,15 @@ onUnmounted(() => {
                                         v-for="(link, linkIndex) in helpContent.relatedLinks"
                                         :key="linkIndex"
                                         :href="getRouteUrl(link.routeName)"
-                                        class="block p-3 rounded-md border border-gray-200 hover:border-indigo-500 hover:bg-indigo-50 transition-colors duration-150 group"
+                                        class="block p-3 rounded-md border border-gray-200 hover:border-brand-500 hover:bg-brand-50 transition-colors duration-150 group"
                                         @click="close"
                                     >
                                         <div class="flex items-center justify-between">
-                                            <span class="text-sm font-medium text-gray-900 group-hover:text-indigo-600">
+                                            <span class="text-sm font-medium text-gray-900 group-hover:text-link">
                                                 {{ link.label }}
                                             </span>
                                             <svg
-                                                class="h-4 w-4 text-gray-400 group-hover:text-indigo-600"
+                                                class="h-4 w-4 text-gray-500 group-hover:text-link"
                                                 fill="none"
                                                 viewBox="0 0 24 24"
                                                 stroke="currentColor"

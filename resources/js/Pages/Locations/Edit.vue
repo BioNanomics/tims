@@ -131,7 +131,7 @@ const cancelContactEdit = () => {
 
         <div class="py-12">
             <div class="mx-auto max-w-2xl sm:px-6 lg:px-8">
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <form @submit.prevent="submit" class="p-6 space-y-6">
                         <div>
                             <InputLabel for="name" value="Name" />
@@ -151,7 +151,7 @@ const cancelContactEdit = () => {
                             <textarea
                                 id="description"
                                 v-model="form.description"
-                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                class="mt-1 block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                 rows="3"
                             />
                             <InputError :message="form.errors.description" class="mt-2" />
@@ -185,7 +185,7 @@ const cancelContactEdit = () => {
                                     id="require_transfer_approval"
                                     v-model="form.require_transfer_approval"
                                     type="checkbox"
-                                    class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
+                                    class="rounded text-brand-600 shadow-sm focus:ring-brand-500"
                                 />
                                 <label for="require_transfer_approval" class="ml-2 text-sm text-gray-600">
                                     Require transfer approval from the other party
@@ -211,7 +211,7 @@ const cancelContactEdit = () => {
                 </div>
 
                 <!-- Location Contacts Section -->
-                <div class="mt-6 overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="mt-6 overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <div class="flex items-center justify-between mb-4">
                             <h3 class="text-lg font-medium text-gray-900">
@@ -238,7 +238,7 @@ const cancelContactEdit = () => {
                                         class="mt-1 block w-full"
                                         required
                                     />
-                                    <div v-if="contactForm.errors.name" class="text-sm text-red-600 mt-1">
+                                    <div v-if="contactForm.errors.name" class="text-sm text-red-fg mt-1">
                                         {{ contactForm.errors.name }}
                                     </div>
                                 </div>
@@ -262,7 +262,7 @@ const cancelContactEdit = () => {
                                         type="email"
                                         class="mt-1 block w-full"
                                     />
-                                    <div v-if="contactForm.errors.email" class="text-sm text-red-600 mt-1">
+                                    <div v-if="contactForm.errors.email" class="text-sm text-red-fg mt-1">
                                         {{ contactForm.errors.email }}
                                     </div>
                                 </div>
@@ -275,7 +275,7 @@ const cancelContactEdit = () => {
                                         type="text"
                                         class="mt-1 block w-full"
                                     />
-                                    <div v-if="contactForm.errors.phone" class="text-sm text-red-600 mt-1">
+                                    <div v-if="contactForm.errors.phone" class="text-sm text-red-fg mt-1">
                                         {{ contactForm.errors.phone }}
                                     </div>
                                     <p class="text-sm text-gray-500 mt-1">* Email or Phone is required</p>
@@ -287,7 +287,7 @@ const cancelContactEdit = () => {
                                         id="contact_notes"
                                         v-model="contactForm.notes"
                                         rows="3"
-                                        class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                        class="mt-1 block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                         placeholder="Additional notes about this contact..."
                                     ></textarea>
                                 </div>
@@ -322,7 +322,7 @@ const cancelContactEdit = () => {
                         </div>
 
                         <div v-else class="space-y-4">
-                            <div v-for="contact in contacts" :key="contact.id" class="border-l-4 border-indigo-500 pl-4 py-2 bg-gray-50 rounded">
+                            <div v-for="contact in contacts" :key="contact.id" class="border-l-4 border-brand-500 pl-4 py-2 bg-gray-50 rounded">
                                 <div class="flex items-start justify-between">
                                     <div class="flex-1">
                                         <div class="font-medium text-gray-900">
@@ -330,10 +330,10 @@ const cancelContactEdit = () => {
                                             <span v-if="contact.role" class="ml-2 text-sm font-normal text-gray-500">({{ contact.role }})</span>
                                         </div>
                                         <div v-if="contact.email" class="text-sm text-gray-600 mt-1">
-                                            <a :href="`mailto:${contact.email}`" class="text-indigo-600 hover:text-indigo-900">{{ contact.email }}</a>
+                                            <a :href="`mailto:${contact.email}`" class="text-link hover:text-brand-900">{{ contact.email }}</a>
                                         </div>
                                         <div v-if="contact.phone" class="text-sm text-gray-600 mt-1">
-                                            <a :href="`tel:${formatPhoneForTel(contact.phone)}`" class="text-indigo-600 hover:text-indigo-900">{{ formatPhoneForDisplay(contact.phone) }}</a>
+                                            <a :href="`tel:${formatPhoneForTel(contact.phone)}`" class="text-link hover:text-brand-900">{{ formatPhoneForDisplay(contact.phone) }}</a>
                                         </div>
                                         <div v-if="contact.notes" class="text-sm text-gray-500 mt-2 italic">
                                             {{ contact.notes }}

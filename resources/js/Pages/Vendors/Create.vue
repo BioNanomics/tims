@@ -53,7 +53,7 @@ const submit = () => {
         </template>
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <form @submit.prevent="submit" class="space-y-6">
                             <div>
@@ -154,7 +154,7 @@ const submit = () => {
                                             </template>
                                             <template v-else>
                                                 Request this vendor to be available to all locations. A system administrator will review your request.
-                                                <span class="block mt-1 text-amber-600">
+                                                <span class="block mt-1 text-amber-fg">
                                                     The vendor will be created as a local vendor until approved.
                                                 </span>
                                             </template>

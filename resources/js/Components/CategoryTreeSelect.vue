@@ -172,7 +172,7 @@ const isSelected = (categoryId: number) => {
             No categories available.
         </div>
         
-        <div v-else class="mt-2 border border-gray-200 rounded-lg p-3 md:p-4 max-h-64 overflow-y-auto bg-white">
+        <div v-else class="mt-2 border border-gray-200 rounded-lg p-3 md:p-4 max-h-64 overflow-y-auto bg-surface">
             <template v-for="category in categoryTree" :key="category.id">
                 <div class="category-node">
                     <!-- Root category -->
@@ -181,7 +181,7 @@ const isSelected = (categoryId: number) => {
                             v-if="hasChildren(category)"
                             type="button"
                             @click="toggleExpand(category.id)"
-                            class="mr-2 md:mr-1 p-2 md:p-0.5 text-gray-400 hover:text-gray-600 focus:outline-none min-h-[44px] md:min-h-0 min-w-[44px] md:min-w-0 flex items-center justify-center"
+                            class="mr-2 p-2 md:p-1 rounded text-gray-500 hover:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 min-h-[44px] md:min-h-0 min-w-[44px] md:min-w-0 flex items-center justify-center"
                             :aria-label="`${isExpanded(category.id) ? 'Collapse' : 'Expand'} ${category.name}`"
                         >
                             <svg class="w-5 h-5 md:w-4 md:h-4 transition-transform" :class="{ 'rotate-90': isExpanded(category.id) }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -194,10 +194,10 @@ const isSelected = (categoryId: number) => {
                                 type="checkbox"
                                 :checked="isSelected(category.id)"
                                 @change="toggleCategory(category.id)"
-                                class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500 h-6 w-6 md:h-4 md:w-4"
+                                class="rounded text-brand-600 shadow-sm focus:ring-brand-500 h-6 w-6 md:h-5 md:w-5"
                             />
                             <span class="ml-3 md:ml-2 text-base md:text-sm text-gray-700 font-medium">{{ category.name }}</span>
-                            <span v-if="hasChildren(category)" class="ml-2 md:ml-1 text-sm md:text-xs text-gray-400">
+                            <span v-if="hasChildren(category)" class="ml-2 md:ml-1 text-sm md:text-xs text-gray-500">
                                 ({{ category.children.length }})
                             </span>
                         </label>
@@ -211,7 +211,7 @@ const isSelected = (categoryId: number) => {
                                     v-if="hasChildren(child)"
                                     type="button"
                                     @click="toggleExpand(child.id)"
-                                    class="mr-2 md:mr-1 p-2 md:p-0.5 text-gray-400 hover:text-gray-600 focus:outline-none min-h-[44px] md:min-h-0 min-w-[44px] md:min-w-0 flex items-center justify-center"
+                                    class="mr-2 p-2 md:p-1 rounded text-gray-500 hover:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 min-h-[44px] md:min-h-0 min-w-[44px] md:min-w-0 flex items-center justify-center"
                                     :aria-label="`${isExpanded(child.id) ? 'Collapse' : 'Expand'} ${child.name}`"
                                 >
                                     <svg class="w-5 h-5 md:w-4 md:h-4 transition-transform" :class="{ 'rotate-90': isExpanded(child.id) }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -224,10 +224,10 @@ const isSelected = (categoryId: number) => {
                                         type="checkbox"
                                         :checked="isSelected(child.id)"
                                         @change="toggleCategory(child.id)"
-                                        class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500 h-6 w-6 md:h-4 md:w-4"
+                                        class="rounded text-brand-600 shadow-sm focus:ring-brand-500 h-6 w-6 md:h-5 md:w-5"
                                     />
                                     <span class="ml-3 md:ml-2 text-base md:text-sm text-gray-600">{{ child.name }}</span>
-                                    <span v-if="hasChildren(child)" class="ml-2 md:ml-1 text-sm md:text-xs text-gray-400">
+                                    <span v-if="hasChildren(child)" class="ml-2 md:ml-1 text-sm md:text-xs text-gray-500">
                                         ({{ child.children.length }})
                                     </span>
                                 </label>
@@ -241,7 +241,7 @@ const isSelected = (categoryId: number) => {
                                             v-if="hasChildren(grandchild)"
                                             type="button"
                                             @click="toggleExpand(grandchild.id)"
-                                            class="mr-2 md:mr-1 p-2 md:p-0.5 text-gray-400 hover:text-gray-600 focus:outline-none min-h-[44px] md:min-h-0 min-w-[44px] md:min-w-0 flex items-center justify-center"
+                                            class="mr-2 p-2 md:p-1 rounded text-gray-500 hover:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 min-h-[44px] md:min-h-0 min-w-[44px] md:min-w-0 flex items-center justify-center"
                                             :aria-label="`${isExpanded(grandchild.id) ? 'Collapse' : 'Expand'} ${grandchild.name}`"
                                         >
                                             <svg class="w-5 h-5 md:w-4 md:h-4 transition-transform" :class="{ 'rotate-90': isExpanded(grandchild.id) }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -254,10 +254,10 @@ const isSelected = (categoryId: number) => {
                                                 type="checkbox"
                                                 :checked="isSelected(grandchild.id)"
                                                 @change="toggleCategory(grandchild.id)"
-                                                class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500 h-6 w-6 md:h-4 md:w-4"
+                                                class="rounded text-brand-600 shadow-sm focus:ring-brand-500 h-6 w-6 md:h-5 md:w-5"
                                             />
                                             <span class="ml-3 md:ml-2 text-base md:text-sm text-gray-500">{{ grandchild.name }}</span>
-                                            <span v-if="hasChildren(grandchild)" class="ml-2 md:ml-1 text-sm md:text-xs text-gray-400">
+                                            <span v-if="hasChildren(grandchild)" class="ml-2 md:ml-1 text-sm md:text-xs text-gray-500">
                                                 ({{ grandchild.children.length }})
                                             </span>
                                         </label>
@@ -271,7 +271,7 @@ const isSelected = (categoryId: number) => {
                                                     v-if="hasChildren(ggc)"
                                                     type="button"
                                                     @click="toggleExpand(ggc.id)"
-                                                    class="mr-2 md:mr-1 p-2 md:p-0.5 text-gray-400 hover:text-gray-600 focus:outline-none min-h-[44px] md:min-h-0 min-w-[44px] md:min-w-0 flex items-center justify-center"
+                                                    class="mr-2 p-2 md:p-1 rounded text-gray-500 hover:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 min-h-[44px] md:min-h-0 min-w-[44px] md:min-w-0 flex items-center justify-center"
                                                     :aria-label="`${isExpanded(ggc.id) ? 'Collapse' : 'Expand'} ${ggc.name}`"
                                                 >
                                                     <svg class="w-5 h-5 md:w-4 md:h-4 transition-transform" :class="{ 'rotate-90': isExpanded(ggc.id) }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -284,10 +284,10 @@ const isSelected = (categoryId: number) => {
                                                         type="checkbox"
                                                         :checked="isSelected(ggc.id)"
                                                         @change="toggleCategory(ggc.id)"
-                                                        class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500 h-6 w-6 md:h-4 md:w-4"
+                                                        class="rounded text-brand-600 shadow-sm focus:ring-brand-500 h-6 w-6 md:h-5 md:w-5"
                                                     />
-                                                    <span class="ml-3 md:ml-2 text-base md:text-sm text-gray-400">{{ ggc.name }}</span>
-                                                    <span v-if="hasChildren(ggc)" class="ml-2 md:ml-1 text-sm md:text-xs text-gray-400">
+                                                    <span class="ml-3 md:ml-2 text-base md:text-sm text-gray-500">{{ ggc.name }}</span>
+                                                    <span v-if="hasChildren(ggc)" class="ml-2 md:ml-1 text-sm md:text-xs text-gray-500">
                                                         ({{ ggc.children.length }})
                                                     </span>
                                                 </label>
@@ -302,9 +302,9 @@ const isSelected = (categoryId: number) => {
                                                             type="checkbox"
                                                             :checked="isSelected(gggc.id)"
                                                             @change="toggleCategory(gggc.id)"
-                                                            class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500 h-6 w-6 md:h-4 md:w-4"
+                                                            class="rounded text-brand-600 shadow-sm focus:ring-brand-500 h-6 w-6 md:h-5 md:w-5"
                                                         />
-                                                        <span class="ml-3 md:ml-2 text-base md:text-sm text-gray-300">{{ gggc.name }}</span>
+                                                        <span class="ml-3 md:ml-2 text-base md:text-sm text-gray-500">{{ gggc.name }}</span>
                                                     </label>
                                                 </div>
                                             </div>
@@ -323,13 +323,13 @@ const isSelected = (categoryId: number) => {
             <span
                 v-for="catId in modelValue"
                 :key="catId"
-                class="inline-flex items-center px-3 py-2 md:px-2 md:py-0.5 rounded text-sm md:text-xs font-medium bg-indigo-100 text-indigo-800"
+                class="inline-flex items-center px-3 py-2 md:px-2 md:py-0.5 rounded text-sm md:text-xs font-medium bg-brand-100 text-brand-800"
             >
                 {{ categories.find(c => c.id === catId)?.full_path || 'Unknown' }}
                 <button
                     type="button"
                     @click="toggleCategory(catId)"
-                    class="ml-2 md:ml-1 text-indigo-600 hover:text-indigo-900 min-h-[24px] min-w-[24px] flex items-center justify-center"
+                    class="ml-2 md:ml-1 text-link hover:text-brand-900 min-h-[24px] min-w-[24px] flex items-center justify-center"
                     :aria-label="`Remove ${categories.find(c => c.id === catId)?.full_path || 'category'}`"
                 >
                     <span class="text-lg md:text-base">×</span>

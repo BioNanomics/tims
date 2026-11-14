@@ -208,7 +208,7 @@ const updateFreeform = (value: string | number | null) => {
                 Select from predefined locations:
             </label>
 
-            <div class="border border-gray-200 rounded-lg p-3 max-h-64 overflow-y-auto bg-white">
+            <div class="border border-gray-200 rounded-lg p-3 max-h-64 overflow-y-auto bg-surface">
                 <template v-for="loc in props.storageLocations" :key="loc.id">
                     <div class="storage-node">
                         <!-- Root location -->
@@ -217,23 +217,25 @@ const updateFreeform = (value: string | number | null) => {
                                 v-if="hasChildren(loc)"
                                 type="button"
                                 @click="toggleExpand(loc.id)"
-                                class="mr-1 p-0.5 text-gray-400 hover:text-gray-600 focus:outline-none"
+                                :aria-label="`${isExpanded(loc.id) ? 'Collapse' : 'Expand'} ${loc.name}`"
+                                :aria-expanded="isExpanded(loc.id)"
+                                class="mr-1 p-1 rounded text-gray-500 hover:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
                             >
                                 <svg class="w-4 h-4 transition-transform" :class="{ 'rotate-90': isExpanded(loc.id) }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                                 </svg>
                             </button>
-                            <span v-else class="w-5 mr-1"></span>
+                            <span v-else class="w-6 mr-1"></span>
                             <label class="flex items-center cursor-pointer flex-1">
                                 <input
                                     type="checkbox"
                                     :checked="isSelected(loc.id)"
                                     @change="toggleLocation(loc.id)"
-                                    class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
+                                    class="h-5 w-5 rounded text-brand-600 shadow-sm focus:ring-brand-500"
                                 />
                                 <span v-if="loc.type === 'robot'" class="mr-1">🤖</span>
                                 <span class="ml-2 text-sm text-gray-700 font-medium">{{ loc.name }}</span>
-                                <span v-if="hasChildren(loc)" class="ml-1 text-xs text-gray-400">
+                                <span v-if="hasChildren(loc)" class="ml-1 text-xs text-gray-500">
                                     ({{ loc.children?.length }})
                                 </span>
                             </label>
@@ -247,22 +249,24 @@ const updateFreeform = (value: string | number | null) => {
                                         v-if="hasChildren(child)"
                                         type="button"
                                         @click="toggleExpand(child.id)"
-                                        class="mr-1 p-0.5 text-gray-400 hover:text-gray-600 focus:outline-none"
+                                        :aria-label="`${isExpanded(child.id) ? 'Collapse' : 'Expand'} ${child.name}`"
+                                        :aria-expanded="isExpanded(child.id)"
+                                        class="mr-1 p-1 rounded text-gray-500 hover:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
                                     >
                                         <svg class="w-4 h-4 transition-transform" :class="{ 'rotate-90': isExpanded(child.id) }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                                         </svg>
                                     </button>
-                                    <span v-else class="w-5 mr-1"></span>
+                                    <span v-else class="w-6 mr-1"></span>
                                     <label class="flex items-center cursor-pointer flex-1">
                                         <input
                                             type="checkbox"
                                             :checked="isSelected(child.id)"
                                             @change="toggleLocation(child.id)"
-                                            class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
+                                            class="h-5 w-5 rounded text-brand-600 shadow-sm focus:ring-brand-500"
                                         />
                                         <span class="ml-2 text-sm text-gray-600">{{ child.name }}</span>
-                                        <span v-if="hasChildren(child)" class="ml-1 text-xs text-gray-400">
+                                        <span v-if="hasChildren(child)" class="ml-1 text-xs text-gray-500">
                                             ({{ child.children?.length }})
                                         </span>
                                     </label>
@@ -276,22 +280,24 @@ const updateFreeform = (value: string | number | null) => {
                                                 v-if="hasChildren(grandchild)"
                                                 type="button"
                                                 @click="toggleExpand(grandchild.id)"
-                                                class="mr-1 p-0.5 text-gray-400 hover:text-gray-600 focus:outline-none"
+                                                :aria-label="`${isExpanded(grandchild.id) ? 'Collapse' : 'Expand'} ${grandchild.name}`"
+                                                :aria-expanded="isExpanded(grandchild.id)"
+                                                class="mr-1 p-1 rounded text-gray-500 hover:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
                                             >
                                                 <svg class="w-4 h-4 transition-transform" :class="{ 'rotate-90': isExpanded(grandchild.id) }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                                                 </svg>
                                             </button>
-                                            <span v-else class="w-5 mr-1"></span>
+                                            <span v-else class="w-6 mr-1"></span>
                                             <label class="flex items-center cursor-pointer flex-1">
                                                 <input
                                                     type="checkbox"
                                                     :checked="isSelected(grandchild.id)"
                                                     @change="toggleLocation(grandchild.id)"
-                                                    class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
+                                                    class="h-5 w-5 rounded text-brand-600 shadow-sm focus:ring-brand-500"
                                                 />
                                                 <span class="ml-2 text-sm text-gray-500">{{ grandchild.name }}</span>
-                                                <span v-if="hasChildren(grandchild)" class="ml-1 text-xs text-gray-400">
+                                                <span v-if="hasChildren(grandchild)" class="ml-1 text-xs text-gray-500">
                                                     ({{ grandchild.children?.length }})
                                                 </span>
                                             </label>
@@ -305,22 +311,24 @@ const updateFreeform = (value: string | number | null) => {
                                                         v-if="hasChildren(ggc)"
                                                         type="button"
                                                         @click="toggleExpand(ggc.id)"
-                                                        class="mr-1 p-0.5 text-gray-400 hover:text-gray-600 focus:outline-none"
+                                                        :aria-label="`${isExpanded(ggc.id) ? 'Collapse' : 'Expand'} ${ggc.name}`"
+                                                        :aria-expanded="isExpanded(ggc.id)"
+                                                        class="mr-1 p-1 rounded text-gray-500 hover:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
                                                     >
                                                         <svg class="w-4 h-4 transition-transform" :class="{ 'rotate-90': isExpanded(ggc.id) }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                                                         </svg>
                                                     </button>
-                                                    <span v-else class="w-5 mr-1"></span>
+                                                    <span v-else class="w-6 mr-1"></span>
                                                     <label class="flex items-center cursor-pointer flex-1">
                                                         <input
                                                             type="checkbox"
                                                             :checked="isSelected(ggc.id)"
                                                             @change="toggleLocation(ggc.id)"
-                                                            class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
+                                                            class="h-5 w-5 rounded text-brand-600 shadow-sm focus:ring-brand-500"
                                                         />
-                                                        <span class="ml-2 text-sm text-gray-400">{{ ggc.name }}</span>
-                                                        <span v-if="hasChildren(ggc)" class="ml-1 text-xs text-gray-400">
+                                                        <span class="ml-2 text-sm text-gray-500">{{ ggc.name }}</span>
+                                                        <span v-if="hasChildren(ggc)" class="ml-1 text-xs text-gray-500">
                                                             ({{ ggc.children?.length }})
                                                         </span>
                                                     </label>
@@ -329,15 +337,15 @@ const updateFreeform = (value: string | number | null) => {
                                                 <!-- Fourth level (great-great-grandchildren) - leaf nodes -->
                                                 <div v-if="hasChildren(ggc) && isExpanded(ggc.id)" class="ml-5 border-l border-gray-200 pl-3">
                                                     <div v-for="gggc in ggc.children" :key="gggc.id" class="flex items-center py-1 hover:bg-gray-50 rounded px-1">
-                                                        <span class="w-5 mr-1"></span>
+                                                        <span class="w-6 mr-1"></span>
                                                         <label class="flex items-center cursor-pointer flex-1">
                                                             <input
                                                                 type="checkbox"
                                                                 :checked="isSelected(gggc.id)"
                                                                 @change="toggleLocation(gggc.id)"
-                                                                class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
+                                                                class="h-5 w-5 rounded text-brand-600 shadow-sm focus:ring-brand-500"
                                                             />
-                                                            <span class="ml-2 text-sm text-gray-300">{{ gggc.name }}</span>
+                                                            <span class="ml-2 text-sm text-gray-500">{{ gggc.name }}</span>
                                                         </label>
                                                     </div>
                                                 </div>
@@ -356,14 +364,14 @@ const updateFreeform = (value: string | number | null) => {
                 <span
                     v-for="locId in props.selectedIds"
                     :key="locId"
-                    class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-indigo-100 text-indigo-800"
+                    class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-brand-100 text-brand-800"
                 >
                     <span v-if="flattenedLocations.find(l => l.id === locId)?.type === 'robot'" class="mr-1">🤖</span>
                     {{ flattenedLocations.find(l => l.id === locId)?.path || 'Unknown' }}
                     <button
                         type="button"
                         @click="toggleLocation(locId)"
-                        class="ml-1 text-indigo-600 hover:text-indigo-900"
+                        class="ml-1 text-link hover:text-brand-900"
                     >
                         ×
                     </button>

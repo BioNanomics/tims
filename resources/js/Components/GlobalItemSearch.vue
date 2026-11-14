@@ -249,13 +249,13 @@ onUnmounted(() => {
         v-if="!isMobileDevice"
         @click="openSearch"
         type="button"
-        class="flex items-center gap-2 px-3 py-1.5 text-sm text-gray-500 bg-gray-100 rounded-md hover:bg-gray-200 hover:text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors"
+        class="flex items-center gap-2 px-3 py-1.5 text-sm text-gray-500 bg-gray-100 rounded-md hover:bg-gray-200 hover:text-gray-700 focus:outline-none focus:ring-2 focus:ring-brand-500 transition-colors"
     >
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
         </svg>
         <span class="hidden md:inline">Search items...</span>
-        <kbd class="hidden sm:inline-flex items-center px-1.5 py-0.5 text-xs font-medium text-gray-400 bg-gray-200 rounded">
+        <kbd class="hidden sm:inline-flex items-center px-1.5 py-0.5 text-xs font-medium text-gray-600 bg-gray-200 rounded">
             {{ shortcutKey }}
         </kbd>
     </button>
@@ -265,7 +265,7 @@ onUnmounted(() => {
         v-else
         @click="openSearch"
         type="button"
-        class="inline-flex items-center justify-center rounded-md p-2 text-gray-400 transition duration-150 ease-in-out hover:bg-gray-100 hover:text-gray-500 focus:bg-gray-100 focus:text-gray-500 focus:outline-none"
+        class="inline-flex items-center justify-center rounded-md p-2 text-gray-500 transition duration-150 ease-in-out hover:bg-gray-100 hover:text-gray-700 focus:bg-gray-100 focus:text-gray-700 focus:outline-none"
         title="Search items"
     >
         <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -286,16 +286,16 @@ onUnmounted(() => {
 
                 <!-- Modal Content -->
                 <div class="flex min-h-full items-start justify-center p-4 pt-16 sm:pt-24">
-                    <div class="relative w-full max-w-xl bg-white rounded-xl shadow-2xl overflow-hidden">
+                    <div class="relative w-full max-w-xl bg-surface rounded-xl shadow-2xl overflow-hidden">
                         <!-- Barcode Error Banner -->
                         <div
                             v-if="barcodeError"
                             class="px-4 py-2 bg-red-50 border-b border-red-200 flex items-center justify-between"
                         >
-                            <span class="text-sm text-red-600">{{ barcodeError }}</span>
-                            <button
+                            <span class="text-sm text-red-fg">{{ barcodeError }}</span>
+                            <button aria-label="Dismiss error"
                                 @click="barcodeError = ''"
-                                class="text-red-400 hover:text-red-600"
+                                class="text-red-fg hover:text-red-800"
                             >
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -305,7 +305,7 @@ onUnmounted(() => {
 
                         <!-- Search Input -->
                         <div class="flex items-center px-4 border-b border-gray-200">
-                            <svg class="w-5 h-5 text-gray-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg class="w-5 h-5 text-gray-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                             </svg>
                             <input
@@ -316,10 +316,10 @@ onUnmounted(() => {
                                 class="w-full px-4 py-4 text-gray-900 placeholder-gray-500 bg-transparent border-0 focus:outline-none focus:ring-0"
                                 @keydown="handleResultKeydown"
                             />
-                            <button
+                            <button aria-label="Clear search"
                                 v-if="searchQuery"
                                 @click="searchQuery = ''"
-                                class="p-1 text-gray-400 hover:text-gray-600"
+                                class="p-1 text-gray-500 hover:text-gray-700"
                             >
                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -330,7 +330,7 @@ onUnmounted(() => {
                                 v-if="isMobileDevice"
                                 @click="openBarcodeScanner"
                                 type="button"
-                                class="ml-2 p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-md"
+                                class="ml-2 p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-md"
                                 title="Scan barcode"
                             >
                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -343,7 +343,7 @@ onUnmounted(() => {
                         <div class="max-h-96 overflow-y-auto">
                             <!-- Loading -->
                             <div v-if="isLoading" class="px-4 py-8 text-center text-gray-500">
-                                <svg class="w-6 h-6 mx-auto animate-spin text-indigo-600" fill="none" viewBox="0 0 24 24">
+                                <svg class="w-6 h-6 mx-auto animate-spin text-link" fill="none" viewBox="0 0 24 24">
                                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                                     <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                                 </svg>
@@ -367,7 +367,7 @@ onUnmounted(() => {
                                     @mouseenter="selectedIndex = index"
                                     :class="[
                                         'flex items-center px-4 py-3 cursor-pointer',
-                                        index === selectedIndex ? 'bg-indigo-50' : 'hover:bg-gray-50'
+                                        index === selectedIndex ? 'bg-brand-50' : 'hover:bg-gray-50'
                                     ]"
                                 >
                                     <div class="flex-1 min-w-0">
@@ -395,7 +395,7 @@ onUnmounted(() => {
                                             <span>Qty: {{ result.quantity_on_hand }}</span>
                                         </div>
                                     </div>
-                                    <svg class="w-5 h-5 text-gray-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <svg class="w-5 h-5 text-gray-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                                     </svg>
                                 </li>
@@ -414,17 +414,17 @@ onUnmounted(() => {
                         <div class="flex items-center justify-between px-4 py-2 text-xs text-gray-500 border-t border-gray-200 bg-gray-50">
                             <div class="flex items-center gap-3">
                                 <span class="flex items-center gap-1">
-                                    <kbd class="px-1.5 py-0.5 bg-white rounded border border-gray-300">↑</kbd>
-                                    <kbd class="px-1.5 py-0.5 bg-white rounded border border-gray-300">↓</kbd>
+                                    <kbd class="px-1.5 py-0.5 bg-surface rounded border border-gray-300">↑</kbd>
+                                    <kbd class="px-1.5 py-0.5 bg-surface rounded border border-gray-300">↓</kbd>
                                     to navigate
                                 </span>
                                 <span class="flex items-center gap-1">
-                                    <kbd class="px-1.5 py-0.5 bg-white rounded border border-gray-300">Enter</kbd>
+                                    <kbd class="px-1.5 py-0.5 bg-surface rounded border border-gray-300">Enter</kbd>
                                     to select
                                 </span>
                             </div>
                             <span class="flex items-center gap-1">
-                                <kbd class="px-1.5 py-0.5 bg-white rounded border border-gray-300">Esc</kbd>
+                                <kbd class="px-1.5 py-0.5 bg-surface rounded border border-gray-300">Esc</kbd>
                                 to close
                             </span>
                         </div>

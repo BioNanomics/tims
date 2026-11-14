@@ -6,6 +6,7 @@ use App\Http\Requests\ProfileUpdateRequest;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Redirect;
 use Inertia\Inertia;
@@ -38,6 +39,25 @@ class ProfileController extends Controller
         $request->user()->save();
 
         return Redirect::route('profile.edit');
+    }
+
+    /**
+     * Update the user's site theme preference (light/dark/system).
+     */
+    public function updateTheme(Request $request): HttpResponse
+    {
+        $validated = $request->validate([
+            'theme' => ['required', 'string', 'in:light,dark,system'],
+        ]);
+
+        $user = $request->user();
+        $user->settings = [
+            ...($user->settings ?? []),
+            'theme' => $validated['theme'],
+        ];
+        $user->save();
+
+        return response()->noContent();
     }
 
     /**

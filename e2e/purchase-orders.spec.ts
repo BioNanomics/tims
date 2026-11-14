@@ -222,9 +222,9 @@ test.describe('Create PO', () => {
             btn?.click();
         });
 
-        // Server-side validation must reject the empty vendor — Inertia renders via InputError (<p class="text-sm text-red-600">)
+        // Server-side validation must reject the empty vendor — Inertia renders it via InputError
         await expect(
-            page.locator('p.text-red-600').filter({ hasText: /vendor/i }).first(),
+            page.getByText(/vendor id field is required/i).first(),
         ).toBeVisible({ timeout: 15000 });
     });
 });

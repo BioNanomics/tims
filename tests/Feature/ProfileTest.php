@@ -114,4 +114,87 @@ class ProfileTest extends TestCase
 
         $this->assertNotNull($user->fresh());
     }
+
+    public function test_theme_preference_can_be_saved_for_each_valid_value(): void
+    {
+        $user = User::factory()->create();
+
+        foreach (['light', 'dark', 'system'] as $theme) {
+            $response = $this
+                ->actingAs($user)
+                ->patch('/profile/theme', ['theme' => $theme]);
+
+            $response->assertNoContent();
+
+            $this->assertSame($theme, $user->refresh()->settings['theme']);
+        }
+    }
+
+    public function test_theme_preference_can_be_saved_by_an_unverified_user(): void
+    {
+        $user = User::factory()->unverified()->create();
+
+        $this
+            ->actingAs($user)
+            ->patchJson('/profile/theme', ['theme' => 'dark'])
+            ->assertNoContent();
+
+        $this->assertSame('dark', $user->refresh()->settings['theme']);
+    }
+
+    public function test_theme_preference_update_preserves_other_settings_keys(): void
+    {
+        $user = User::factory()->create(['settings' => ['other_pref' => 'keep-me']]);
+
+        $this
+            ->actingAs($user)
+            ->patch('/profile/theme', ['theme' => 'dark'])
+            ->assertNoContent();
+
+        $user->refresh();
+
+        $this->assertSame('dark', $user->settings['theme']);
+        $this->assertSame('keep-me', $user->settings['other_pref']);
+    }
+
+    public function test_theme_preference_rejects_an_invalid_value(): void
+    {
+        $user = User::factory()->create();
+
+        $response = $this
+            ->actingAs($user)
+            ->patch('/profile/theme', ['theme' => 'not-a-real-theme']);
+
+        $response->assertSessionHasErrors('theme');
+        $this->assertNull($user->fresh()->settings['theme'] ?? null);
+    }
+
+    public function test_theme_preference_requires_authentication(): void
+    {
+        $response = $this->patch('/profile/theme', ['theme' => 'dark']);
+
+        $response->assertRedirect('/login');
+    }
+
+    public function test_theme_is_shared_with_inertia_when_set(): void
+    {
+        $user = User::factory()->create(['settings' => ['theme' => 'dark']]);
+
+        $response = $this->actingAs($user)->get('/profile');
+
+        $response->assertInertia(fn ($page) => $page
+            ->where('auth.theme', 'dark')
+        );
+    }
+
+    public function test_theme_is_null_in_inertia_props_when_unset(): void
+    {
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->get('/profile');
+
+        $response->assertInertia(fn ($page) => $page
+            ->where('auth.theme', null)
+        );
+    }
 }
