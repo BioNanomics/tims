@@ -237,16 +237,17 @@
                 <td class="text-center">
                     <span class="badge badge-{{ $item->transfer_type }}">{{ ucfirst($item->transfer_type) }}</span>@if($item->transfer_type === 'loan' && $item->expected_return_at) <span style="color: #6B7280; font-size: 10px;">Return: {{ \Carbon\Carbon::parse($item->expected_return_at)->format('M j, Y') }}</span>@endif
                 </td>
+                {{-- Same unit price as the Total Value: the price recorded for the charge, else the current price --}}
                 <td class="text-right">
-                    @if($item->sourceItem && $item->sourceItem->price && $item->transfer_type === 'permanent')
-                        ${{ number_format($item->sourceItem->price, 2) }}
+                    @if($item->transfer_type === 'permanent' && $item->chargeableUnitPrice() > 0)
+                        ${{ number_format($item->chargeableUnitPrice(), 2) }}
                     @else
                         <span style="color: #9CA3AF;">N/A</span>
                     @endif
                 </td>
                 <td class="text-right">
-                    @if($item->sourceItem && $item->sourceItem->price && $item->transfer_type === 'permanent')
-                        ${{ number_format($item->sourceItem->price * ($item->quantity_approved ?? $item->quantity), 2) }}
+                    @if($item->transfer_type === 'permanent' && $item->chargeableUnitPrice() > 0)
+                        ${{ number_format($item->chargeableValue(), 2) }}
                     @else
                         <span style="color: #9CA3AF;">N/A</span>
                     @endif

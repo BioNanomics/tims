@@ -181,10 +181,10 @@ class TransferServiceTest extends TestCase
     }
 
     // ---------------------------------------------------------------
-    // calculateTransferValue
+    // Transfer::calculateTotalValue
     // ---------------------------------------------------------------
 
-    public function test_calculate_transfer_value_with_single_item(): void
+    public function test_calculate_total_value_with_single_item(): void
     {
         $location = Location::factory()->create();
 
@@ -207,12 +207,12 @@ class TransferServiceTest extends TestCase
 
         $transfer->load('transferItems.sourceItem');
 
-        $result = $this->service->calculateTransferValue($transfer);
+        $result = $transfer->calculateTotalValue();
 
         $this->assertEquals(102.00, $result); // 4 * 25.50
     }
 
-    public function test_calculate_transfer_value_with_multiple_items(): void
+    public function test_calculate_total_value_with_multiple_items(): void
     {
         $location = Location::factory()->create();
 
@@ -248,12 +248,12 @@ class TransferServiceTest extends TestCase
 
         $transfer->load('transferItems.sourceItem');
 
-        $result = $this->service->calculateTransferValue($transfer);
+        $result = $transfer->calculateTotalValue();
 
         $this->assertEquals(41.00, $result); // (3 * 10.00) + (2 * 5.50)
     }
 
-    public function test_calculate_transfer_value_prefers_approved_quantity(): void
+    public function test_calculate_total_value_prefers_approved_quantity(): void
     {
         $location = Location::factory()->create();
 
@@ -276,12 +276,12 @@ class TransferServiceTest extends TestCase
 
         $transfer->load('transferItems.sourceItem');
 
-        $result = $this->service->calculateTransferValue($transfer);
+        $result = $transfer->calculateTotalValue();
 
         $this->assertEquals(100.00, $result); // 5 * 20.00 (approved qty used)
     }
 
-    public function test_calculate_transfer_value_handles_null_price(): void
+    public function test_calculate_total_value_handles_null_price(): void
     {
         $location = Location::factory()->create();
 
@@ -304,22 +304,22 @@ class TransferServiceTest extends TestCase
 
         $transfer->load('transferItems.sourceItem');
 
-        $result = $this->service->calculateTransferValue($transfer);
+        $result = $transfer->calculateTotalValue();
 
         $this->assertEquals(0.0, $result);
     }
 
-    public function test_calculate_transfer_value_handles_no_items(): void
+    public function test_calculate_total_value_handles_no_items(): void
     {
         $transfer = Transfer::factory()->create();
         $transfer->load('transferItems.sourceItem');
 
-        $result = $this->service->calculateTransferValue($transfer);
+        $result = $transfer->calculateTotalValue();
 
         $this->assertEquals(0.0, $result);
     }
 
-    public function test_calculate_transfer_value_excludes_loans(): void
+    public function test_calculate_total_value_excludes_loans(): void
     {
         $location = Location::factory()->create();
         $transfer = Transfer::factory()->create(['source_location_id' => $location->id]);
@@ -336,7 +336,7 @@ class TransferServiceTest extends TestCase
 
         $transfer->load('transferItems.sourceItem');
 
-        $this->assertEquals(20.00, $this->service->calculateTransferValue($transfer));
+        $this->assertEquals(20.00, $transfer->calculateTotalValue());
     }
 
     // ---------------------------------------------------------------
@@ -1200,6 +1200,20 @@ class TransferServiceTest extends TestCase
         $this->assertSame('2.50', $bolts->fresh()->charged_unit_price);
         $this->assertNull($loan->fresh()->charged_unit_price);
         $this->assertEqualsWithDelta(50.00, $transfer->load('transferItems.sourceItem')->calculateTotalValue(), 0.001);
+    }
+
+    public function test_apply_trust_charge_keeps_unit_prices_recorded_when_the_amount_was_calculated(): void
+    {
+        [$user, $transfer, $drill, $bolts] = $this->createChargeableTransfer();
+        $transfer->recordChargeUnitPrices();
+
+        Item::whereKey($drill->source_item_id)->update(['price' => 100.00]);
+        $transfer->load('transferItems.sourceItem');
+
+        $this->assertTrue($this->service->applyTrustCharge($transfer, $user, 50.00));
+
+        $this->assertSame('40.00', $drill->fresh()->charged_unit_price);
+        $this->assertSame('2.50', $bolts->fresh()->charged_unit_price);
     }
 
     public function test_charge_not_applied_leaves_unit_prices_unrecorded(): void

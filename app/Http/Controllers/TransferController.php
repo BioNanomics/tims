@@ -1254,6 +1254,10 @@ class TransferController extends Controller
                     );
                 }
 
+                // Save the prices calculated_charge_amount was based on, so the charge is split
+                // across lines with these prices even if they change before it's applied.
+                $transfer->recordChargeUnitPrices();
+
                 // If transfer is auto-approved, apply trust charge and adjust inventory immediately
                 if (! $requireApproval) {
                     $transfer->refresh();

@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 class Transfer extends Model
 {
@@ -437,6 +438,36 @@ class Transfer extends Model
     public function calculateTotalValue(): float
     {
         return (float) $this->transferItems->sum(fn (TransferItem $item) => $item->chargeableValue());
+    }
+
+    /**
+     * Save each non-loan line's source item price as its charged_unit_price, in one query.
+     *
+     * Called when the charge amount is worked out (trusted transfer creation, sender approval),
+     * so the prices stored match the prices that amount was based on. With $onlyMissing, lines
+     * that already have a price are left alone (used when the charge is applied, to cover
+     * transfers whose amount was worked out before prices were recorded).
+     */
+    public function recordChargeUnitPrices(bool $onlyMissing = false): void
+    {
+        $query = DB::table('transfer_items')
+            ->where('transfer_id', $this->id)
+            ->where(fn ($q) => $q->whereNull('transfer_type')->orWhere('transfer_type', '!=', 'loan'));
+
+        if ($onlyMissing) {
+            $query->whereNull('charged_unit_price');
+        }
+
+        $query->update([
+            'charged_unit_price' => DB::raw(
+                '(SELECT COALESCE(items.price, 0) FROM items WHERE items.id = transfer_items.source_item_id)'
+            ),
+            'updated_at' => now(),
+        ]);
+
+        if ($this->relationLoaded('transferItems')) {
+            $this->load('transferItems.sourceItem');
+        }
     }
 
     /**

@@ -11,6 +11,7 @@ use App\Models\TransferItem;
 use App\Models\TrustRelationship;
 use App\Models\User;
 use App\Notifications\TransferRequestNotification;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
@@ -77,51 +78,35 @@ class TransferService
             $itemCount = $transfer->transferItems->count();
             $itemText = $itemCount > 1 ? "{$itemCount} items" : '1 item';
 
-            $transaction = $trustRelationship->credit(
-                $chargeAmount,
-                $user,
-                $transfer->sourceLocation,
-                "Transfer #{$transfer->id}: {$itemText} to {$transfer->destinationLocation->name}",
-                $transfer
-            );
+            // Credit, transfer update and line prices succeed or fail together, so a charge is
+            // never left applied with a failure reported (or the other way round).
+            DB::transaction(function () use ($transfer, $trustRelationship, $chargeAmount, $user, $itemText) {
+                $transaction = $trustRelationship->credit(
+                    $chargeAmount,
+                    $user,
+                    $transfer->sourceLocation,
+                    "Transfer #{$transfer->id}: {$itemText} to {$transfer->destinationLocation->name}",
+                    $transfer
+                );
 
-            $updateData = [
-                'trust_relationship_transaction_id' => $transaction->id,
-                'charge_applied' => true,
-            ];
+                $updateData = [
+                    'trust_relationship_transaction_id' => $transaction->id,
+                    'charge_applied' => true,
+                ];
 
-            if (! $transfer->charge_amount) {
-                $updateData['charge_amount'] = $chargeAmount;
-            }
+                if (! $transfer->charge_amount) {
+                    $updateData['charge_amount'] = $chargeAmount;
+                }
 
-            $transfer->update($updateData);
-            $this->recordChargedUnitPrices($transfer);
+                $transfer->update($updateData);
+                $transfer->recordChargeUnitPrices(onlyMissing: true);
+            });
 
             return true;
         } catch (\Exception $e) {
             Log::error("Failed to apply trust charge for transfer #{$transfer->id}: ".$e->getMessage());
 
             return false;
-        }
-    }
-
-    /**
-     * Record each line's unit price at the moment the trust charge is applied, so the charge
-     * can later be split across lines (e.g. in the CSV export) even if item prices change.
-     * Loan lines aren't charged and keep a null price.
-     */
-    protected function recordChargedUnitPrices(Transfer $transfer): void
-    {
-        $transfer->loadMissing('transferItems.sourceItem');
-
-        foreach ($transfer->transferItems as $transferItem) {
-            if ($transferItem->isLoan() || $transferItem->charged_unit_price !== null) {
-                continue;
-            }
-
-            $transferItem->update([
-                'charged_unit_price' => (float) ($transferItem->sourceItem?->price ?? 0),
-            ]);
         }
     }
 
@@ -156,17 +141,6 @@ class TransferService
             'valid' => empty($errors),
             'errors' => $errors,
         ];
-    }
-
-    /**
-     * Calculate total transfer value from transfer items (loans excluded).
-     *
-     * @param  Transfer  $transfer  The transfer
-     * @return float Total value
-     */
-    public function calculateTransferValue(Transfer $transfer): float
-    {
-        return $transfer->calculateTotalValue();
     }
 
     /**
@@ -662,23 +636,25 @@ class TransferService
             $itemText = $itemsProcessed > 1 ? "{$itemsProcessed} items" : '1 item';
 
             try {
-                $transaction = $trustRelationship->credit(
-                    $chargeAmount,
-                    $user,
-                    $transfer->sourceLocation,
-                    "Transfer #{$transfer->id}: {$itemText} to {$transfer->destinationLocation->name}",
-                    $transfer
-                );
+                DB::transaction(function () use ($transfer, $trustRelationship, $chargeAmount, $user, $itemText) {
+                    $transaction = $trustRelationship->credit(
+                        $chargeAmount,
+                        $user,
+                        $transfer->sourceLocation,
+                        "Transfer #{$transfer->id}: {$itemText} to {$transfer->destinationLocation->name}",
+                        $transfer
+                    );
 
-                $updateData = [
-                    'trust_relationship_transaction_id' => $transaction->id,
-                    'charge_applied' => true,
-                ];
-                if (! $transfer->charge_amount) {
-                    $updateData['charge_amount'] = $chargeAmount;
-                }
-                $transfer->update($updateData);
-                $this->recordChargedUnitPrices($transfer);
+                    $updateData = [
+                        'trust_relationship_transaction_id' => $transaction->id,
+                        'charge_applied' => true,
+                    ];
+                    if (! $transfer->charge_amount) {
+                        $updateData['charge_amount'] = $chargeAmount;
+                    }
+                    $transfer->update($updateData);
+                    $transfer->recordChargeUnitPrices(onlyMissing: true);
+                });
             } catch (\Exception $e) {
                 Log::error("Failed to apply trust charge for transfer #{$transfer->id}: ".$e->getMessage());
             }
