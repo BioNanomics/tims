@@ -16,6 +16,7 @@ class ItemCheckout extends Model
         'user_id',
         'borrowing_location_id',
         'transfer_item_id',
+        'storage_location_id',
         'quantity',
         'checked_out_at',
         'expected_return_at',
@@ -64,6 +65,16 @@ class ItemCheckout extends Model
     public function transferItem(): BelongsTo
     {
         return $this->belongsTo(TransferItem::class);
+    }
+
+    /**
+     * Get the storage location this checkout is associated with (the location it was
+     * borrowed from, or received into for a tracking-only loan leg). Only set for
+     * items that use per-location quantity splitting.
+     */
+    public function storageLocation(): BelongsTo
+    {
+        return $this->belongsTo(StorageLocation::class);
     }
 
     /**
@@ -165,7 +176,7 @@ class ItemCheckout extends Model
     {
         return $query->where(function ($q) {
             $q->where('is_tracking_only', false)
-              ->orWhereNull('is_tracking_only');
+                ->orWhereNull('is_tracking_only');
         });
     }
 

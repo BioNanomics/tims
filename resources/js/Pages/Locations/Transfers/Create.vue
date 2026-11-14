@@ -9,6 +9,7 @@ import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
 import SearchableSelect from '@/Components/SearchableSelect.vue';
 import Modal from '@/Components/Modal.vue';
+import TakeFromSelect from '@/Components/Locations/Transfers/TakeFromSelect.vue';
 import { ref, watch, computed, onMounted, nextTick } from 'vue';
 import type {
     EligibleLocation,
@@ -193,6 +194,20 @@ const hasItemsToTransfer = computed(() => {
     return selectedItems.value.length > 0 || hasValidPendingItem.value;
 });
 
+// Default "take from" location for a line: the item's fullest non-robot location. Only chosen
+// when there are 2+ locations; otherwise the server decides.
+const defaultSourceStorageLocationId = (item: TransferCreateItem): number | null =>
+    (item.source_storage_location_choices?.length ?? 0) > 1 ? item.source_storage_location_choices![0].id : null;
+
+// Lines added any way (picker, cart, restored draft) start at the default location.
+watch(selectedItems, (lines) => {
+    for (const line of lines) {
+        if (line.source_storage_location_id === undefined) {
+            line.source_storage_location_id = defaultSourceStorageLocationId(line.item);
+        }
+    }
+}, { deep: true, immediate: true });
+
 // Validation modal state
 const showValidationModal = ref(false);
 const validationRemovedItems = ref<string[]>([]);
@@ -301,7 +316,7 @@ const form = useForm({
     other_location_id: initialOtherLocationId,
     use_pairing_code: false,
     item_id: initialItemId, // Legacy single-item support
-    items: [] as { item_id: number; quantity: number }[], // Multi-item support
+    items: [] as { item_id: number; quantity: number; source_storage_location_id?: number | null }[], // Multi-item support
     quantity: 1, // Legacy single-item support
     transfer_type: 'permanent',
     expected_return_at: '',
@@ -993,6 +1008,7 @@ const submitForm = () => {
             quantity: si.quantity,
             transfer_type: si.transfer_type,
             expected_return_at: si.expected_return_at || null,
+            source_storage_location_id: form.direction === 'outgoing' ? (si.source_storage_location_id ?? null) : null,
         }));
         // Clear legacy single-item fields
         form.item_id = '';
@@ -1395,6 +1411,16 @@ const handleValidationCancel = () => {
                                                 </select>
                                             </div>
                                         </div>
+
+                                        <!-- Source location (outgoing items tracked per storage location) -->
+                                        <TakeFromSelect
+                                            v-if="form.direction === 'outgoing'"
+                                            :id="`source_storage_location_${index}`"
+                                            v-model="selected.source_storage_location_id"
+                                            :choices="selected.item.source_storage_location_choices ?? []"
+                                            :error="(form.errors as Record<string, string>)[`items.${index}.source_storage_location_id`]"
+                                            class="mt-3"
+                                        />
 
                                         <!-- Expected Return Date (only for loans) -->
                                         <div v-if="selected.transfer_type === 'loan'" class="mt-3">

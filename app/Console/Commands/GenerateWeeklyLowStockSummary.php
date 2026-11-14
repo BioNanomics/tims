@@ -41,9 +41,10 @@ class GenerateWeeklyLowStockSummary extends Command
             foreach ($locations as $location) {
                 try {
                     // Find low stock items for this location only
+                    // Same rule as the immediate alert and the inventory list's low-stock
+                    // filter (see Item::scopeLowStock()).
                     $lowStockItems = $location->items()
-                        ->whereColumn('quantity_on_hand', '<=', 'restock_threshold')
-                        ->whereNotNull('restock_threshold')
+                        ->lowStock()
                         ->get();
 
                     if ($lowStockItems->isEmpty()) {

@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Models\Item;
 use App\Models\NotificationPreference;
+use App\Models\StorageLocation;
 use App\Notifications\Concerns\HandlesNotificationFailures;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -13,14 +14,32 @@ use Illuminate\Queue\SerializesModels;
 
 class LowStockNotification extends Notification implements ShouldQueue
 {
-    use Queueable, HandlesNotificationFailures, SerializesModels;
+    use HandlesNotificationFailures, Queueable, SerializesModels;
+
+    /**
+     * The quantity and threshold this alert is about, captured when the alert is created:
+     * spare quantity vs. the item's threshold for an item-wide alert, or the shelf quantity
+     * at $storageLocation (minus check-outs from it) vs. that location's threshold. (Pivot data doesn't survive queue
+     * serialization, so these are stored as plain values.)
+     */
+    public int $alertQuantity;
+
+    public ?int $alertThreshold;
 
     /**
      * Create a new notification instance.
+     *
+     * @param  StorageLocation|null  $storageLocation  Set for a per-location threshold alert (with pivot loaded)
      */
-    public function __construct(public Item $item)
+    public function __construct(public Item $item, public ?StorageLocation $storageLocation = null)
     {
-        //
+        if ($storageLocation !== null && $storageLocation->pivot !== null) {
+            $this->alertQuantity = $item->lowStockQuantityAt($storageLocation);
+            $this->alertThreshold = $storageLocation->pivot->restock_threshold !== null ? (int) $storageLocation->pivot->restock_threshold : null;
+        } else {
+            $this->alertQuantity = $item->spare_quantity;
+            $this->alertThreshold = $item->restock_threshold;
+        }
     }
 
     /**
@@ -51,12 +70,20 @@ class LowStockNotification extends Notification implements ShouldQueue
      */
     public function toMail(object $notifiable): MailMessage
     {
-        return (new MailMessage)
-            ->subject('Low Stock Alert: ' . $this->item->name)
-            ->line('The item "' . $this->item->name . '" is running low on stock.')
-            ->line('Current quantity: ' . $this->item->quantity_on_hand)
-            ->line('Restock threshold: ' . $this->item->restock_threshold)
-            ->action('View Item', url('/locations/' . $this->item->location_id . '/items/' . $this->item->id))
+        $message = (new MailMessage)
+            ->subject('Low Stock Alert: '.$this->item->name)
+            ->line('The item "'.$this->item->name.'" is running low on stock.');
+
+        if ($this->storageLocation) {
+            $message->line('Location: '.$this->storageLocation->path)
+                ->line('Quantity at this location: '.$this->alertQuantity);
+        } else {
+            $message->line('Quantity in storage: '.$this->alertQuantity);
+        }
+
+        return $message
+            ->line('Restock threshold: '.$this->alertThreshold)
+            ->action('View Item', url('/locations/'.$this->item->location_id.'/items/'.$this->item->id))
             ->line('Please restock this item soon.');
     }
 
@@ -67,6 +94,10 @@ class LowStockNotification extends Notification implements ShouldQueue
      */
     public function toArray(object $notifiable): array
     {
+        $message = $this->storageLocation
+            ? "Low stock alert for {$this->item->name} at {$this->storageLocation->path} (Qty: {$this->alertQuantity})"
+            : "Low stock alert for {$this->item->name} (Qty: {$this->alertQuantity})";
+
         return [
             'type' => 'low_stock_immediate',
             'title' => 'Low Stock Alert',
@@ -76,8 +107,12 @@ class LowStockNotification extends Notification implements ShouldQueue
             'location_name' => $this->item->location->name,
             'quantity_on_hand' => $this->item->quantity_on_hand,
             'restock_threshold' => $this->item->restock_threshold,
-            'message' => "Low stock alert for {$this->item->name} (Qty: {$this->item->quantity_on_hand})",
-            'url' => url('/locations/' . $this->item->location_id . '/items/' . $this->item->id),
+            'alert_quantity' => $this->alertQuantity,
+            'alert_threshold' => $this->alertThreshold,
+            'storage_location_id' => $this->storageLocation?->id,
+            'storage_location_path' => $this->storageLocation?->path,
+            'message' => $message,
+            'url' => url('/locations/'.$this->item->location_id.'/items/'.$this->item->id),
         ];
     }
 }

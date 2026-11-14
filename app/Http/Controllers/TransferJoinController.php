@@ -28,7 +28,18 @@ class TransferJoinController extends Controller
         Gate::authorize('manageInventory', $location);
 
         // Get items from this location (for when joining as sender)
-        $items = $location->items()->orderBy('name')->get(['id', 'name', 'sku', 'quantity_on_hand']);
+        $items = $location->items()
+            ->with('storageLocations', 'activeCheckouts')
+            ->orderBy('name')
+            ->get(['id', 'location_id', 'name', 'sku', 'quantity_on_hand', 'quantity_split_by_location'])
+            // Where outgoing stock can be taken from, for items tracked per storage location.
+            ->map(fn (Item $item) => [
+                'id' => $item->id,
+                'name' => $item->name,
+                'sku' => $item->sku,
+                'quantity_on_hand' => $item->quantity_on_hand,
+                'source_storage_location_choices' => $item->sourceStorageLocationChoices(),
+            ]);
 
         // Get token from session flash (for auto-redirect from join link)
         $token = session('token');
@@ -300,6 +311,7 @@ class TransferJoinController extends Controller
             // Receipt configuration (for joining as receiver)
             'completion_option' => 'nullable|in:merge_suggested,merge_manual,create_new',
             'merge_with_item_id' => 'nullable|exists:items,id',
+            'destination_storage_location_id' => 'nullable|integer',
             'new_item_name' => 'nullable|string|max:255',
             'new_item_sku' => 'nullable|string|max:255',
             'new_item_price' => 'nullable|numeric|min:0',
@@ -313,6 +325,8 @@ class TransferJoinController extends Controller
             $rules['items.*.quantity'] = 'required|integer|min:1';
             $rules['items.*.transfer_type'] = 'required|in:permanent,loan';
             $rules['items.*.expected_return_at'] = 'nullable|date|after:now';
+            // Where the sender takes stock from (items tracked per storage location)
+            $rules['items.*.source_storage_location_id'] = 'nullable|integer';
         } else {
             // Legacy single-item format
             $rules['item_id'] = 'nullable|exists:items,id';
@@ -322,6 +336,17 @@ class TransferJoinController extends Controller
         }
 
         $validated = $request->validate($rules);
+
+        // A chosen "receive into" location must be one of this (receiving) team's locations.
+        if (isset($validated['completion_option'])) {
+            $this->transferService->validateDestinationStorageLocation(
+                $location,
+                $validated['completion_option'],
+                isset($validated['merge_with_item_id']) ? (int) $validated['merge_with_item_id'] : null,
+                isset($validated['destination_storage_location_id']) ? (int) $validated['destination_storage_location_id'] : null,
+                'destination_storage_location_id'
+            );
+        }
 
         // Convert legacy format to items array for unified processing
         if (!$isMultiItem && isset($validated['item_id']) && isset($validated['quantity'])) {
@@ -391,11 +416,24 @@ class TransferJoinController extends Controller
                         return back()->withErrors([$quantityKey => "Cannot transfer {$itemData['quantity']} units of '{$item->name}'. Only {$item->available_quantity} units available."]);
                     }
 
+                    try {
+                        $sourceStorageLocation = $item->resolveSourceStorageLocation(
+                            isset($itemData['source_storage_location_id']) ? (int) $itemData['source_storage_location_id'] : null,
+                            (int) $itemData['quantity'],
+                            "items.{$index}.source_storage_location_id"
+                        );
+                    } catch (\Illuminate\Validation\ValidationException $e) {
+                        DB::rollBack();
+
+                        return back()->withErrors($e->errors());
+                    }
+
                     $validatedItems[] = [
                         'item' => $item,
                         'quantity' => $itemData['quantity'],
                         'transfer_type' => $itemData['transfer_type'] ?? 'permanent',
                         'expected_return_at' => $itemData['expected_return_at'] ?? null,
+                        'source_storage_location_id' => $sourceStorageLocation?->id,
                     ];
                     $totalQuantity += $itemData['quantity'];
                 }
@@ -416,6 +454,7 @@ class TransferJoinController extends Controller
                         'quantity' => $validatedItem['quantity'],
                         'transfer_type' => $validatedItem['transfer_type'],
                         'expected_return_at' => $validatedItem['expected_return_at'],
+                        'source_storage_location_id' => $validatedItem['source_storage_location_id'],
                     ]);
 
                     // Log history for each item
@@ -445,6 +484,7 @@ class TransferJoinController extends Controller
                     $receiptConfig = [
                         'completion_option' => $validated['completion_option'],
                         'merge_with_item_id' => $validated['merge_with_item_id'] ?? null,
+                        'destination_storage_location_id' => $validated['destination_storage_location_id'] ?? null,
                         'new_item_name' => $validated['new_item_name'] ?? null,
                         'new_item_sku' => $validated['new_item_sku'] ?? null,
                         'new_item_price' => $validated['new_item_price'] ?? null,
@@ -495,6 +535,7 @@ class TransferJoinController extends Controller
                     $receiptConfig = [
                         'completion_option' => $validated['completion_option'],
                         'merge_with_item_id' => $validated['merge_with_item_id'] ?? null,
+                        'destination_storage_location_id' => $validated['destination_storage_location_id'] ?? null,
                         'new_item_name' => $validated['new_item_name'] ?? null,
                         'new_item_sku' => $validated['new_item_sku'] ?? null,
                         'new_item_price' => $validated['new_item_price'] ?? null,

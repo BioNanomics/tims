@@ -34,8 +34,8 @@ class TransferController extends Controller
             ->with(['vendors' => function ($query) {
                 $query->select('vendors.id', 'vendors.name')
                     ->withPivot('item_number', 'vendor_sku');
-            }])
-            ->select(['id', 'name', 'sku', 'quantity_on_hand', 'price'])
+            }, 'storageLocations'])
+            ->select(['id', 'name', 'sku', 'quantity_on_hand', 'price', 'quantity_split_by_location'])
             ->orderBy('name')
             ->get()
             ->map(function ($item) {
@@ -57,6 +57,8 @@ class TransferController extends Controller
                     'quantity_on_hand' => $item->quantity_on_hand,
                     'price' => $item->price,
                     'vendor_item_numbers' => $vendorNumbers,
+                    // For items tracked per storage location: where merged stock can go.
+                    ...$item->storageLocationChoicePayload(),
                 ];
             })
             ->toArray();
@@ -307,12 +309,13 @@ class TransferController extends Controller
         Gate::authorize('manageInventory', $location);
 
         // Get items from this location (for outgoing transfers) with vendor relationships
-        // Eager load relationships needed for available_quantity calculation to prevent N+1 queries.
-        // storageLocations is omitted: storage_location_display is hidden for transfer payloads, so
-        // Laravel skips that append without resolving the accessor (see makeHidden below).
+        // Eager load relationships needed for available_quantity calculation to prevent N+1 queries
+        // (storageLocations: robot stock is subtracted from available, and items tracked per
+        // storage location offer a "take from" choice).
         $items = $location->items()
             ->with([
                 'vendors',
+                'storageLocations',
                 'activeCheckouts',
                 'outgoingTransferItems' => function ($query) {
                     $query->whereHas('transfer', function ($q) {
@@ -334,6 +337,9 @@ class TransferController extends Controller
         // Hide appended attributes and eager-loaded relations not needed on transfer pages
         // to avoid N+1 queries and prevent internal data from leaking into JSON responses
         $items->each->makeHidden(['on_order_quantity', 'storage_location_display', 'storageLocations']);
+
+        // Where outgoing stock can be taken from, for items tracked per storage location.
+        $items->each(fn (Item $item) => $item->setAttribute('source_storage_location_choices', $item->sourceStorageLocationChoices()));
 
         // Get trusted locations (where we can send/request transfers with auto-approval)
         // Include charge settings for each relationship
@@ -447,12 +453,13 @@ class TransferController extends Controller
             ->toArray();
 
         // Get items from this location (for outgoing transfers) with vendor relationships
-        // Eager load relationships needed for available_quantity calculation to prevent N+1 queries.
-        // storageLocations is omitted: storage_location_display is hidden for transfer payloads, so
-        // Laravel skips that append without resolving the accessor (see makeHidden below).
+        // Eager load relationships needed for available_quantity calculation to prevent N+1 queries
+        // (storageLocations: robot stock is subtracted from available, and items tracked per
+        // storage location offer a "take from" choice).
         $items = $location->items()
             ->with([
                 'vendors',
+                'storageLocations',
                 'activeCheckouts',
                 'outgoingTransferItems' => function ($query) {
                     $query->whereHas('transfer', function ($q) {
@@ -474,6 +481,9 @@ class TransferController extends Controller
         // Hide appended attributes and eager-loaded relations not needed on transfer pages
         // to avoid N+1 queries and prevent internal data from leaking into JSON responses
         $items->each->makeHidden(['on_order_quantity', 'storage_location_display', 'storageLocations']);
+
+        // Where outgoing stock can be taken from, for items tracked per storage location.
+        $items->each(fn (Item $item) => $item->setAttribute('source_storage_location_choices', $item->sourceStorageLocationChoices()));
 
         // Get trusted locations (where we can send/request transfers with auto-approval)
         // Include charge settings for each relationship
@@ -764,6 +774,8 @@ class TransferController extends Controller
                     // Per-item transfer type
                     'items.*.transfer_type' => 'required|in:permanent,loan',
                     'items.*.expected_return_at' => 'nullable|date|after:now',
+                    // Where the sender takes stock from (items tracked per storage location)
+                    'items.*.source_storage_location_id' => 'nullable|integer',
                     'notes' => 'nullable|string',
                 ];
                 $validated = $request->validate($rules);
@@ -801,9 +813,12 @@ class TransferController extends Controller
                     // Per-item transfer type
                     'items.*.transfer_type' => 'required|in:permanent,loan',
                     'items.*.expected_return_at' => 'nullable|date|after:now',
+                    // Where the sender takes stock from (items tracked per storage location)
+                    'items.*.source_storage_location_id' => 'nullable|integer',
                     // Per-item receipt configuration
                     'items.*.completion_option' => 'nullable|in:merge_suggested,merge_manual,create_new',
                     'items.*.merge_with_item_id' => 'nullable|exists:items,id',
+                    'items.*.destination_storage_location_id' => 'nullable|integer',
                     'items.*.new_item_name' => 'nullable|string|max:255',
                     'items.*.new_item_sku' => 'nullable|string|max:255',
                     'items.*.new_item_price' => 'nullable|numeric|min:0',
@@ -830,6 +845,7 @@ class TransferController extends Controller
                     // Receipt configuration (for incoming transfers only) - legacy single item
                     'completion_option' => 'nullable|in:merge_suggested,merge_manual,create_new',
                     'merge_with_item_id' => 'nullable|exists:items,id',
+                    'destination_storage_location_id' => 'nullable|integer',
                     'new_item_name' => 'nullable|string|max:255',
                     'new_item_sku' => 'nullable|string|max:255',
                     'new_item_price' => 'nullable|numeric|min:0',
@@ -857,6 +873,7 @@ class TransferController extends Controller
                     'expected_return_at' => $validated['expected_return_at'] ?? null,
                     'completion_option' => $validated['completion_option'] ?? null,
                     'merge_with_item_id' => $validated['merge_with_item_id'] ?? null,
+                    'destination_storage_location_id' => $validated['destination_storage_location_id'] ?? null,
                     'new_item_name' => $validated['new_item_name'] ?? null,
                     'new_item_sku' => $validated['new_item_sku'] ?? null,
                     'new_item_price' => $validated['new_item_price'] ?? null,
@@ -903,6 +920,18 @@ class TransferController extends Controller
                             return back()->withErrors([$quantityKey => "Cannot transfer {$itemData['quantity']} units of '{$item->name}'. Only {$item->available_quantity} units available."]);
                         }
 
+                        try {
+                            $sourceStorageLocation = $item->resolveSourceStorageLocation(
+                                isset($itemData['source_storage_location_id']) ? (int) $itemData['source_storage_location_id'] : null,
+                                (int) $itemData['quantity'],
+                                "items.{$index}.source_storage_location_id"
+                            );
+                        } catch (\Illuminate\Validation\ValidationException $e) {
+                            DB::rollBack();
+
+                            return back()->withErrors($e->errors());
+                        }
+
                         // Get per-item transfer type (required for each item)
                         $itemTransferType = $itemData['transfer_type'] ?? 'permanent';
                         $itemExpectedReturn = $itemData['expected_return_at'] ?? null;
@@ -912,6 +941,7 @@ class TransferController extends Controller
                             'quantity' => $itemData['quantity'],
                             'transfer_type' => $itemTransferType,
                             'expected_return_at' => $itemExpectedReturn,
+                            'source_storage_location_id' => $sourceStorageLocation?->id,
                         ];
                         $totalQuantity += $itemData['quantity'];
                     }
@@ -939,6 +969,7 @@ class TransferController extends Controller
                             'quantity' => $validatedItem['quantity'],
                             'transfer_type' => $validatedItem['transfer_type'],
                             'expected_return_at' => $validatedItem['expected_return_at'],
+                            'source_storage_location_id' => $validatedItem['source_storage_location_id'],
                         ]);
 
                         // Log history for each item
@@ -1020,6 +1051,37 @@ class TransferController extends Controller
                         return back()->withErrors([$quantityKey => "Cannot transfer {$itemData['quantity']} units of '{$item->name}'. Only {$item->available_quantity} units available."]);
                     }
 
+                    // A chosen source location must be one of the item's non-robot locations with
+                    // enough available there.
+                    try {
+                        $sourceStorageLocation = $item->resolveSourceStorageLocation(
+                            isset($itemData['source_storage_location_id']) ? (int) $itemData['source_storage_location_id'] : null,
+                            (int) $itemData['quantity'],
+                            "items.{$index}.source_storage_location_id"
+                        );
+                    } catch (\Illuminate\Validation\ValidationException $e) {
+                        DB::rollBack();
+
+                        return back()->withErrors($e->errors());
+                    }
+
+                    // A pre-chosen "receive into" location must belong to the destination team.
+                    if (! empty($itemData['completion_option']) && ! empty($itemData['destination_storage_location_id'])) {
+                        try {
+                            $this->transferService->validateDestinationStorageLocation(
+                                $destinationLocation ?? Location::findOrFail($destinationLocationId),
+                                $itemData['completion_option'],
+                                isset($itemData['merge_with_item_id']) ? (int) $itemData['merge_with_item_id'] : null,
+                                (int) $itemData['destination_storage_location_id'],
+                                $usedLegacyFormat ? 'destination_storage_location_id' : "items.{$index}.destination_storage_location_id"
+                            );
+                        } catch (\Illuminate\Validation\ValidationException $e) {
+                            DB::rollBack();
+
+                            return back()->withErrors($e->errors());
+                        }
+                    }
+
                     // Get per-item transfer type (required for each item)
                     $itemTransferType = $itemData['transfer_type'] ?? 'permanent';
                     $itemExpectedReturn = $itemData['expected_return_at'] ?? null;
@@ -1029,8 +1091,10 @@ class TransferController extends Controller
                         'quantity' => $itemData['quantity'],
                         'transfer_type' => $itemTransferType,
                         'expected_return_at' => $itemExpectedReturn,
+                        'source_storage_location_id' => $sourceStorageLocation?->id,
                         'completion_option' => $itemData['completion_option'] ?? null,
                         'merge_with_item_id' => $itemData['merge_with_item_id'] ?? null,
+                        'destination_storage_location_id' => $itemData['destination_storage_location_id'] ?? null,
                         'new_item_name' => $itemData['new_item_name'] ?? null,
                         'new_item_sku' => $itemData['new_item_sku'] ?? null,
                         'new_item_price' => $itemData['new_item_price'] ?? null,
@@ -1155,12 +1219,14 @@ class TransferController extends Controller
                         'quantity' => $validatedItem['quantity'],
                         'transfer_type' => $validatedItem['transfer_type'],
                         'expected_return_at' => $validatedItem['expected_return_at'],
+                        'source_storage_location_id' => $validatedItem['source_storage_location_id'],
                     ];
 
                     // Add per-item receipt configuration if provided
                     if ($validatedItem['completion_option']) {
                         $transferItemData['completion_option'] = $validatedItem['completion_option'];
                         $transferItemData['merge_with_item_id'] = $validatedItem['merge_with_item_id'];
+                        $transferItemData['destination_storage_location_id'] = $validatedItem['destination_storage_location_id'];
                         $transferItemData['new_item_name'] = $validatedItem['new_item_name'];
                         $transferItemData['new_item_sku'] = $validatedItem['new_item_sku'];
                         $transferItemData['new_item_price'] = $validatedItem['new_item_price'];
@@ -1331,6 +1397,7 @@ class TransferController extends Controller
                     'quantity_approved' => $transferItem->quantity_approved,
                     'completion_option' => $transferItem->completion_option,
                     'merge_with_item_id' => $transferItem->merge_with_item_id,
+                    'destination_storage_location_id' => $transferItem->destination_storage_location_id,
                     'new_item_name' => $transferItem->new_item_name,
                     'new_item_sku' => $transferItem->new_item_sku,
                     'new_item_price' => $transferItem->new_item_price,

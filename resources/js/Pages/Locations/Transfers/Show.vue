@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, useForm } from '@inertiajs/vue3';
-import { ref, computed, reactive } from 'vue';
+import { ref, computed, reactive, watch } from 'vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
@@ -19,6 +19,8 @@ import TransferPriceOverride from '@/Components/Locations/Transfers/TransferPric
 import TransferReceiptConfig from '@/Components/Locations/Transfers/TransferReceiptConfig.vue';
 import TransferDetails from '@/Components/Locations/Transfers/TransferDetails.vue';
 import TransferItemsTable from '@/Components/Locations/Transfers/TransferItemsTable.vue';
+import ReceiveIntoSelect from '@/Components/Locations/Transfers/ReceiveIntoSelect.vue';
+import { receiptStorageChoices, resolveReceiptStorageLocation, type StorageLocationChoice } from '@/Utils/receiptStorageLocation';
 import TransferJoinQrSection from '@/Components/Locations/Transfers/TransferJoinQrSection.vue';
 
 import type {
@@ -241,6 +243,8 @@ const getInitialNewItemFields = () => {
 const completeForm = useForm({
     completion_option: getDefaultCompletionOption(),
     merge_with_item_id: props.transfer.merge_with_item_id ?? (props.suggestedMatch?.id ?? null as number | null),
+    destination_storage_location_id: (props.transferItemsData?.[0]?.destination_storage_location_id
+        ?? props.transfer.destination_storage_location_id ?? null) as number | null,
     create_new_item: getDefaultCompletionOption() === 'create_new',
     // Fields for creating new item - pre-filled from existing config or source item
     ...getInitialNewItemFields(),
@@ -265,6 +269,7 @@ const itemForms = reactive<TransferReceiptItemFormState[]>(
         transfer_item_id: item.id,
         completion_option: getDefaultItemOption(item),
         merge_with_item_id: item.merge_with_item_id ?? item.suggested_match?.id ?? null,
+        destination_storage_location_id: item.destination_storage_location_id ?? null,
         new_item_name: item.new_item_name ?? item.source_item?.name ?? '',
         new_item_sku: item.new_item_sku ?? item.source_item?.sku ?? '',
         new_item_price: item.new_item_price ?? item.source_item?.price ?? null,
@@ -311,9 +316,32 @@ const getConfidenceColor = (confidence: number): string => {
 const receiverApprovalForm = useForm({
     completion_option: getDefaultCompletionOption(),
     merge_with_item_id: props.suggestedMatch?.id ?? null as number | null,
+    destination_storage_location_id: null as number | null,
     // Fields for creating new item - pre-filled if create_new is default
     ...getInitialNewItemFields(),
 });
+
+// "Receive into" choices (see receiptStorageLocation.ts)
+const storageChoicesFor = (option: string, mergeWithItemId: number | null): StorageLocationChoice[] =>
+    receiptStorageChoices(option, mergeWithItemId, props.destinationItems);
+
+// Keep every receipt form's chosen location valid when its option or merge target changes.
+watch(
+    () => [
+        `${completeForm.completion_option}:${completeForm.merge_with_item_id}`,
+        `${receiverApprovalForm.completion_option}:${receiverApprovalForm.merge_with_item_id}`,
+        ...itemForms.map(f => `${f.completion_option}:${f.merge_with_item_id}`),
+    ].join('|'),
+    () => {
+        for (const receiptForm of [completeForm, receiverApprovalForm, ...itemForms]) {
+            receiptForm.destination_storage_location_id = resolveReceiptStorageLocation(
+                receiptForm.destination_storage_location_id, receiptForm.completion_option, receiptForm.merge_with_item_id,
+                props.destinationItems,
+            );
+        }
+    },
+    { immediate: true },
+);
 
 // Track whether to show receipt configuration in receiver approval
 const showReceiptConfigInApproval = ref<boolean>(false);
@@ -686,6 +714,7 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                     :get-confidence-color="getConfidenceColor"
                     :handle-completion-option-change="handleCompletionOptionChange"
                     :handle-item-completion-option-change="handleItemCompletionOptionChange"
+                    :storage-choices-for="storageChoicesFor"
                     @complete="complete"
                 />
 
@@ -1014,6 +1043,13 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                                             </div>
                                         </div>
                                     </div>
+
+                                    <ReceiveIntoSelect
+                                        id="receiver_destination_storage_location"
+                                        v-model="receiverApprovalForm.destination_storage_location_id"
+                                        :choices="storageChoicesFor(receiverApprovalForm.completion_option, receiverApprovalForm.merge_with_item_id)"
+                                        :error="(receiverApprovalForm.errors as Record<string, string>).destination_storage_location_id"
+                                    />
                                 </div>
 
                                 <div class="flex justify-end gap-3 mt-6 pt-4 border-t">
