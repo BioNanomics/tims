@@ -70,18 +70,54 @@ jobs:
           ')
           echo "percentage=$COVERAGE" >> $GITHUB_OUTPUT
 
-      - name: Update coverage badge Gist
+      # The repo is private, so shields.io can't read a JSON endpoint from it.
+      # Instead, render the badge SVG here and force-push it as the only file
+      # on the `badges` branch; the README links to it via github.com/.../raw/.
+      # Uses the built-in GITHUB_TOKEN (this job has contents: write), so no
+      # personal account or extra secret is involved.
+      - name: Publish coverage badge
+        id: badge
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-        uses: schneegans/dynamic-badges-action@v1.7.0
-        with:
-          auth: ${{ secrets.GIST_TOKEN }}
-          gistID: ${{ vars.COVERAGE_GIST_ID }}
-          filename: coverage.json
-          label: coverage
-          message: ${{ steps.coverage.outputs.percentage }}%
-          valColorRange: ${{ steps.coverage.outputs.percentage }}
-          minColorRange: 0
-          maxColorRange: 100
+        # The badge is cosmetic: a problem here shouldn't fail the PHP Tests
+        # job after every test has passed. The next step flags it instead.
+        continue-on-error: true
+        env:
+          COVERAGE: ${{ steps.coverage.outputs.percentage }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          COLOR=$(awk -v c="$COVERAGE" 'BEGIN {
+            if (c >= 90) print "brightgreen"; else if (c >= 80) print "green";
+            else if (c >= 70) print "yellowgreen"; else if (c >= 60) print "yellow";
+            else if (c >= 50) print "orange"; else print "red" }')
+          DIR="$RUNNER_TEMP/badges"
+          mkdir -p "$DIR"
+          curl -fsSL --retry 3 -o "$DIR/coverage.svg" \
+            "https://img.shields.io/badge/coverage-${COVERAGE}%25-${COLOR}?style=plastic"
+          cd "$DIR"
+          git init -q -b badges
+          git add coverage.svg
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "Coverage ${COVERAGE}% (${GITHUB_SHA::7})"
+          REMOTE="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          # Runs for back-to-back merges can finish out of order. Only publish
+          # if this commit is still main's head, so an older run can't
+          # overwrite a newer badge; the newer commit's run publishes instead.
+          # (A `concurrency:` group would also cancel queued PHP Tests jobs.)
+          LATEST=$(git ls-remote "$REMOTE" refs/heads/main | cut -f1)
+          if [ -z "$LATEST" ]; then
+            echo "Couldn't read main's head; not publishing." >&2
+            exit 1
+          fi
+          if [ "$LATEST" != "$GITHUB_SHA" ]; then
+            echo "main has moved on to ${LATEST::7}; leaving the badge to that commit's run."
+            exit 0
+          fi
+          git push -q -f "$REMOTE" HEAD:badges
+
+      - name: Warn if the coverage badge wasn't updated
+        if: steps.badge.outcome == 'failure'
+        run: echo "::warning title=Coverage badge::Publishing the coverage badge failed; the README badge is stale. See the Publish coverage badge step."
 
   js-tests:
     name: JS Tests
