@@ -28,3 +28,6 @@ Thumbs.db
 /playwright-report/
 /playwright/.cache/
 /blob-report/
+
+# Claude Code worktrees
+/.claude/worktrees/
