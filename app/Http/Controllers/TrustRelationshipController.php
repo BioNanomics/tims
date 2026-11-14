@@ -313,18 +313,12 @@ class TrustRelationshipController extends Controller
             'requestedByLocation:id,name',
         ])
             ->where('trust_relationship_id', $trustRelationship->id)
+            // The viewer is one side of the relationship (checked above), so a request
+            // made by the other side is one this location has to answer.
+            ->where('requested_by_location_id', '!=', $location->id)
             ->where('status', 'pending')
             ->latest()
-            ->get()
-            ->filter(function ($request) use ($location) {
-                $counterparty = $request->getCounterpartyLocation();
-                // getCounterpartyLocation() loads the relationship and both full locations;
-                // don't send them with the request.
-                $request->unsetRelation('trustRelationship');
-
-                return $counterparty && $counterparty->id === $location->id;
-            })
-            ->values();
+            ->get();
 
         // Get outgoing requests (initiated by this location)
         $pendingOutgoingRequests = TrustBalanceAdjustmentRequest::with([
@@ -437,7 +431,7 @@ class TrustRelationshipController extends Controller
                 $writer->insertOne([
                     $transaction->id,
                     $transaction->created_at->format('Y-m-d'),
-                    ucfirst($transaction->type),
+                    ucfirst($transaction->typeForLocation($location->id)),
                     $safe($transaction->description ?? ''),
                     '', '',
                     number_format($transaction->amount, 2),

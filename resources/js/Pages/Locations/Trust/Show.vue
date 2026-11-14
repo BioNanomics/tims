@@ -121,6 +121,11 @@ const hasPartnerDetails = computed(() => {
     );
 });
 
+// Incoming requests are typed from the partner's side; approving a partner's credit
+// lowers this location's balance. Show the type from this side, like the history does.
+const typeForThisSide = (partnerType: 'credit' | 'debit'): 'credit' | 'debit' =>
+    partnerType === 'credit' ? 'debit' : 'credit';
+
 const showCreditForm = ref(false);
 const showDebitForm = ref(false);
 const showSettingsForm = ref(false);
@@ -615,8 +620,8 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                         <div class="md:flex md:items-start md:justify-between">
                                             <div class="flex-1">
                                                 <div class="flex items-center gap-2">
-                                                    <span :class="['px-2 py-1 text-xs font-semibold rounded-full', request.type === 'credit' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800']">
-                                                        {{ request.type.toUpperCase() }}
+                                                    <span :class="['px-2 py-1 text-xs font-semibold rounded-full', typeForThisSide(request.type) === 'credit' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800']">
+                                                        {{ typeForThisSide(request.type).toUpperCase() }}
                                                     </span>
                                                     <span class="text-lg font-semibold text-gray-900">{{ formatCurrency(Number(request.amount)) }}</span>
                                                 </div>
