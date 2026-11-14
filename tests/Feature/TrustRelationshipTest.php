@@ -8,10 +8,13 @@ use App\Models\Location;
 use App\Models\LocationContact;
 use App\Models\Transfer;
 use App\Models\TransferItem;
+use App\Models\TrustBalanceAdjustmentRequest;
 use App\Models\TrustRelationship;
 use App\Models\TrustRelationshipInvitationToken;
 use App\Models\User;
+use App\Notifications\TrustBalanceAdjustmentRequestNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use League\Csv\Reader;
 use Tests\TestCase;
@@ -715,6 +718,270 @@ class TrustRelationshipTest extends TestCase
             ->component('Locations/Trust/Show')
             ->has('partnerContacts', 0) // Should have no contacts
         );
+    }
+
+    /**
+     * Build an approved relationship where $user is an admin of the requester side,
+     * with $count transactions all written in the same second.
+     *
+     * @return array{0: User, 1: Location, 2: Location, 3: TrustRelationship}
+     */
+    private function relationshipWithHistory(int $count = 1): array
+    {
+        $user = User::factory()->create();
+        $requester = Location::factory()->create();
+        $requested = Location::factory()->create();
+        $requester->addUser($user, 'admin');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $requester->id,
+            'requested_location_id' => $requested->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        $this->travelTo(now()->startOfSecond());
+        for ($i = 0; $i < $count; $i++) {
+            $trustRelationship->transactions()->create([
+                'amount' => 10,
+                'type' => 'credit',
+                'balance_after' => 10 * ($i + 1),
+                'description' => "Transaction {$i}",
+                'performed_by_user_id' => $user->id,
+                'performed_by_location_id' => $requester->id,
+            ]);
+        }
+        $this->travelBack();
+
+        return [$user, $requester, $requested, $trustRelationship];
+    }
+
+    private function getTrustShow(User $user, Location $location, TrustRelationship $trustRelationship, int $page = 1)
+    {
+        return $this->actingAs($user)->get(route('locations.trust-relationships.show', [
+            'location' => $location,
+            'trustRelationship' => $trustRelationship,
+            'page' => $page,
+        ]));
+    }
+
+    public function test_show_page_orders_same_second_history_newest_first_without_repeating_rows(): void
+    {
+        [$user, $requester, , $trustRelationship] = $this->relationshipWithHistory(25);
+        $ids = $trustRelationship->transactions()->orderByDesc('id')->pluck('id')->all();
+
+        $pageIds = [];
+        foreach ([1, 2] as $page) {
+            $response = $this->getTrustShow($user, $requester, $trustRelationship, $page)
+                ->assertInertia(fn ($inertia) => $inertia
+                    ->component('Locations/Trust/Show')
+                    ->where('transactions.current_page', $page)
+                    ->where('transactions.last_page', 2)
+                    ->where('transactions.total', 25)
+                );
+
+            array_push($pageIds, ...array_column($response->inertiaProps('transactions.data'), 'id'));
+        }
+
+        $this->assertSame($ids, $pageIds);
+    }
+
+    public function test_show_page_and_csv_break_same_second_ties_by_id(): void
+    {
+        // SQLite happens to return same-second rows in id order anyway, so assert the
+        // ORDER BY itself: MariaDB gives no tie order without the id tiebreaker.
+        [$user, $requester, , $trustRelationship] = $this->relationshipWithHistory();
+
+        $orderBys = [];
+        DB::listen(function ($query) use (&$orderBys) {
+            if (str_contains($query->sql, 'from "trust_relationship_transactions"') && str_contains($query->sql, 'order by')) {
+                $orderBys[] = substr($query->sql, strpos($query->sql, 'order by'));
+            }
+        });
+
+        $this->getTrustShow($user, $requester, $trustRelationship)->assertOk();
+        $this->actingAs($user)
+            ->get(route('locations.trust-relationships.export-csv', [$requester, $trustRelationship]))
+            ->streamedContent();
+
+        $this->assertCount(2, $orderBys);
+        $this->assertStringStartsWith('order by "created_at" desc, "id" desc', $orderBys[0]);
+        $this->assertStringStartsWith('order by "created_at" asc, "id" asc', $orderBys[1]);
+    }
+
+    public function test_history_and_csv_report_type_and_balance_after_from_the_viewing_locations_side(): void
+    {
+        [$user, $requester, $requested, $trustRelationship] = $this->relationshipWithHistory(0);
+        $requested->update(['allow_negative_trust_balance' => true]);
+        $requestedUser = User::factory()->create();
+        $requested->addUser($requestedUser, 'admin');
+
+        $transfer = Transfer::create([
+            'source_location_id' => $requested->id,
+            'destination_location_id' => $requester->id,
+            'requested_by_user_id' => $user->id,
+            'quantity_requested' => 1,
+            'quantity_approved' => 1,
+            'status' => 'completed',
+        ]);
+
+        // Stored balances are from the requester's side: 0 -> 10 -> 14 -> 11.
+        $requesterCredit = $trustRelationship->credit(10, $user, $requester, 'Requester credit');
+        $partnerDebit = $trustRelationship->debit(4, $requestedUser, $requested, 'Partner debit');
+        $partnerCharge = $trustRelationship->credit(3, $requestedUser, $requested, 'Partner charge', $transfer);
+
+        // [type, balance_after] per transaction, for each viewing side.
+        $expected = [
+            [$requester, $user, [
+                $requesterCredit->id => ['credit', '10.00'],
+                $partnerDebit->id => ['credit', '14.00'],
+                $partnerCharge->id => ['transfer_charge', '11.00'],
+            ]],
+            [$requested, $requestedUser, [
+                $requesterCredit->id => ['debit', '-10.00'],
+                $partnerDebit->id => ['debit', '-14.00'],
+                $partnerCharge->id => ['transfer_charge', '-11.00'],
+            ]],
+        ];
+
+        foreach ($expected as [$viewerLocation, $viewer, $rows]) {
+            $history = collect($this->getTrustShow($viewer, $viewerLocation, $trustRelationship)
+                ->inertiaProps('transactions.data'))->keyBy('id');
+
+            $csv = collect(explode("\n", $this->actingAs($viewer)
+                ->get(route('locations.trust-relationships.export-csv', [$viewerLocation, $trustRelationship]))
+                ->streamedContent()))->map(fn ($line) => str_getcsv($line))->keyBy(0);
+
+            foreach ($rows as $id => [$type, $balanceAfter]) {
+                $this->assertSame([$type, $balanceAfter], [$history[$id]['type'], $history[$id]['balance_after']], "history row {$id} for location {$viewerLocation->id}");
+                if ($type !== 'transfer_charge') {
+                    $this->assertSame(ucfirst($type), $csv[$id][3], "CSV row {$id} for location {$viewerLocation->id}");
+                }
+            }
+        }
+    }
+
+    public function test_show_page_pending_incoming_requests_only_expose_partner_names(): void
+    {
+        [$user, $requester, $requested, $trustRelationship] = $this->relationshipWithHistory(0);
+        $partnerUser = User::factory()->create();
+        $requested->addUser($partnerUser, 'admin');
+
+        TrustBalanceAdjustmentRequest::create([
+            'trust_relationship_id' => $trustRelationship->id,
+            'amount' => 25,
+            'type' => 'credit',
+            'description' => 'Partner request',
+            'requested_by_user_id' => $partnerUser->id,
+            'requested_by_location_id' => $requested->id,
+            'status' => 'pending',
+        ]);
+
+        $this->getTrustShow($user, $requester, $trustRelationship)
+            ->assertInertia(fn ($page) => $page
+                ->has('pendingIncomingRequests', 1)
+                ->where('pendingIncomingRequests.0.requested_by_user', fn ($u) => collect($u)->toArray() === ['id' => $partnerUser->id, 'name' => $partnerUser->name])
+                ->where('pendingIncomingRequests.0.requested_by_location', fn ($l) => collect($l)->toArray() === ['id' => $requested->id, 'name' => $requested->name])
+                ->missing('pendingIncomingRequests.0.trust_relationship'));
+    }
+
+    public function test_incoming_request_card_notification_and_resulting_history_agree_on_type(): void
+    {
+        // The partner (requested side) asks for a credit: approving it lowers the requester's balance.
+        [$user, $requester, $requested, $trustRelationship] = $this->relationshipWithHistory(0);
+        $partnerUser = User::factory()->create();
+        $requested->addUser($partnerUser, 'admin');
+
+        $request = TrustBalanceAdjustmentRequest::create([
+            'trust_relationship_id' => $trustRelationship->id,
+            'amount' => 25,
+            'type' => 'credit',
+            'description' => 'Partner request',
+            'requested_by_user_id' => $partnerUser->id,
+            'requested_by_location_id' => $requested->id,
+            'status' => 'pending',
+        ]);
+
+        $this->assertSame('credit', $request->typeForLocation($requested->id));
+        $this->assertSame('debit', $request->typeForLocation($requester->id));
+
+        $this->getTrustShow($user, $requester, $trustRelationship)
+            ->assertInertia(fn ($page) => $page->where('pendingIncomingRequests.0.type', 'debit'));
+
+        $notification = new TrustBalanceAdjustmentRequestNotification($request);
+        $data = $notification->toArray($user);
+        $this->assertSame('debit', $data['adjustment_type']);
+        $this->assertStringContainsString('Debit of $25.00 for you', $data['message']);
+        $mail = implode("\n", $notification->toMail($user)->introLines);
+        $this->assertStringContainsString("would lower your balance with {$requested->name} by \$25.00", $mail);
+        $this->assertStringContainsString('Type (for you): Debit', $mail);
+
+        $request->approve($user);
+
+        $this->getTrustShow($user, $requester, $trustRelationship)
+            ->assertInertia(fn ($page) => $page->where('transactions.data.0.type', 'debit'));
+    }
+
+    public function test_csv_export_keeps_the_name_of_a_deleted_user(): void
+    {
+        [$user, $requester, , $trustRelationship] = $this->relationshipWithHistory();
+        $viewer = User::factory()->create();
+        $requester->addUser($viewer, 'admin');
+        $user->delete();
+
+        $csv = $this->actingAs($viewer)
+            ->get(route('locations.trust-relationships.export-csv', [$requester, $trustRelationship]))
+            ->streamedContent();
+
+        $this->assertStringContainsString($user->name, $csv);
+    }
+
+    public function test_show_page_history_only_exposes_fields_the_page_renders(): void
+    {
+        [$user, $requester, $requested, $trustRelationship] = $this->relationshipWithHistory(0);
+
+        $transfer = Transfer::create([
+            'source_location_id' => $requester->id,
+            'destination_location_id' => $requested->id,
+            'requested_by_user_id' => $user->id,
+            'quantity_requested' => 1,
+            'quantity_approved' => 1,
+            'status' => 'completed',
+        ]);
+
+        $trustRelationship->transactions()->create([
+            'amount' => 15.5,
+            'type' => 'transfer_charge',
+            'balance_after' => 15.5,
+            'description' => 'Transfer charge',
+            'transfer_id' => $transfer->id,
+            'performed_by_user_id' => $user->id,
+            'performed_by_location_id' => $requester->id,
+        ]);
+
+        $this->getTrustShow($user, $requester, $trustRelationship)
+            ->assertInertia(fn ($page) => $page
+                ->has('transactions.data', 1)
+                ->where('transactions.data.0', function ($row) use ($user, $requester, $transfer) {
+                    $row = collect($row)->toArray();
+
+                    return array_keys($row) === ['id', 'amount', 'type', 'description', 'balance_after', 'created_at', 'performed_by', 'performed_by_location', 'transfer']
+                        && $row['performed_by'] === ['id' => $user->id, 'name' => $user->name]
+                        && $row['performed_by_location'] === ['id' => $requester->id, 'name' => $requester->name]
+                        && $row['transfer'] === ['id' => $transfer->id];
+                })
+            );
+    }
+
+    public function test_show_page_history_keeps_the_name_of_a_deleted_user(): void
+    {
+        [$user, $requester, , $trustRelationship] = $this->relationshipWithHistory();
+        $viewer = User::factory()->create();
+        $requester->addUser($viewer, 'admin');
+        $user->delete();
+
+        $this->getTrustShow($viewer, $requester, $trustRelationship)
+            ->assertInertia(fn ($page) => $page->where('transactions.data.0.performed_by.name', $user->name));
     }
 
     // ==========================================

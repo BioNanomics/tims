@@ -241,6 +241,105 @@ test.describe('Items CRUD', () => {
         await page.getByRole('button', { name: 'Adjust' }).click();
 
         await expect(page.getByText('Quantity adjusted successfully.')).toBeVisible();
+        await expect(page.getByText(/On hand: 25 \|/)).toBeVisible();
+    });
+
+    test('can remove stock with the +/− toggle', async ({
+        authenticatedPage: page,
+    }) => {
+        const itemName = `Adjust Down ${Date.now()}`;
+        const itemId = await createItem(page, locationId, itemName, 20);
+        await page.goto(`/locations/${locationId}/items/${itemId}`);
+
+        // The toggle starts on "+"; tapping it switches to "−" without typing a minus
+        // sign, which iOS numeric keypads don't have.
+        const signToggle = page.locator('#adjust_sign');
+        await expect(signToggle).toHaveText('+');
+        await expect(signToggle).toHaveAccessibleName(/Adding stock/);
+        await signToggle.click();
+        await expect(signToggle).toHaveText('−');
+        await expect(signToggle).toHaveAccessibleName(/Removing stock/);
+
+        await page.locator('#adjust_amount').fill('5');
+        await page.locator('#reason').fill('E2E test consumption');
+        await page.getByRole('button', { name: 'Adjust' }).click();
+
+        await expect(page.getByText('Quantity adjusted successfully.')).toBeVisible();
+        await expect(page.getByText(/On hand: 15 \|/)).toBeVisible();
+        // The form resets to adding stock after a successful submit.
+        await expect(signToggle).toHaveText('+');
+        await expect(page.locator('#adjust_amount')).toHaveValue('');
+    });
+
+    test('a typed minus sign wins over the toggle and is never dropped', async ({
+        authenticatedPage: page,
+    }) => {
+        const itemName = `Adjust Typed Minus ${Date.now()}`;
+        const itemId = await createItem(page, locationId, itemName, 20);
+        await page.goto(`/locations/${locationId}/items/${itemId}`);
+
+        const amount = page.locator('#adjust_amount');
+        const signToggle = page.locator('#adjust_sign');
+
+        // The typed sign stays in the box and the toggle follows it.
+        await amount.pressSequentially('-3');
+        await expect(amount).toHaveValue('-3');
+        await expect(signToggle).toHaveText('−');
+
+        // Replacing the text with an unsigned number goes back to adding stock.
+        await amount.fill('3');
+        await expect(signToggle).toHaveText('+');
+
+        // A minus anywhere but the start is rejected, not silently dropped.
+        await amount.fill('3-');
+        await page.locator('#reason').fill('E2E typed minus');
+        await page.getByRole('button', { name: 'Adjust' }).click();
+        await expect(page.getByText('Enter a whole number, such as 5 or -5.')).toBeVisible();
+        await expect(page.getByText(/On hand: 20 \|/)).toBeVisible();
+
+        await amount.fill('-3');
+        await page.getByRole('button', { name: 'Adjust' }).click();
+
+        await expect(page.getByText('Quantity adjusted successfully.')).toBeVisible();
+        await expect(page.getByText(/On hand: 17 \|/)).toBeVisible();
+    });
+
+    test('rejects decimal and locale-formatted amounts', async ({
+        authenticatedPage: page,
+    }) => {
+        const itemName = `Adjust Decimal ${Date.now()}`;
+        const itemId = await createItem(page, locationId, itemName, 20);
+        await page.goto(`/locations/${locationId}/items/${itemId}`);
+
+        await page.locator('#reason').fill('E2E decimal');
+        for (const value of ['2.5', '1,5']) {
+            await page.locator('#adjust_amount').fill(value);
+            await page.getByRole('button', { name: 'Adjust' }).click();
+            await expect(page.getByText('Enter a whole number, such as 5 or -5.')).toBeVisible();
+        }
+        await expect(page.getByText(/On hand: 20 \|/)).toBeVisible();
+    });
+
+    test('can take stock below zero with the toggle after confirming', async ({
+        authenticatedPage: page,
+    }) => {
+        const itemName = `Adjust Below Zero ${Date.now()}`;
+        const itemId = await createItem(page, locationId, itemName, 20);
+        await page.goto(`/locations/${locationId}/items/${itemId}`);
+
+        await page.locator('#adjust_sign').click();
+        await page.locator('#adjust_amount').fill('25');
+        await page.locator('#reason').fill('E2E below zero');
+        await page.getByRole('button', { name: 'Adjust' }).click();
+
+        // The confirmation re-submits the amount signed before the modal opened.
+        await expect(page.getByText('Confirm Negative Inventory Adjustment')).toBeVisible();
+        await expect(page.getByText(/negative inventory: -5 items on hand/)).toBeVisible();
+        await page.getByRole('button', { name: 'Yes, Proceed Anyway' }).click();
+
+        await expect(page.getByText('Quantity adjusted successfully.')).toBeVisible();
+        await expect(page.getByText(/On hand: -5 \|/)).toBeVisible();
+        await expect(page.locator('#adjust_sign')).toHaveText('+');
     });
 
     // ── 8. Delete item with confirmation ─────────────────────────────────

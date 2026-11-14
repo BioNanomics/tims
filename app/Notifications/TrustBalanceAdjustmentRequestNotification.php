@@ -64,16 +64,17 @@ class TrustBalanceAdjustmentRequestNotification extends Notification implements 
     {
         $requestingLocation = $this->request->requestedByLocation;
         $requestingName = $requestingLocation?->name ?? 'Unknown Location';
-        $typeLabel = $this->request->type === 'credit' ? 'Credit' : 'Debit';
-        $amount = number_format($this->request->amount, 2);
         $counterpartyLocation = $this->request->getCounterpartyLocation();
         $counterpartyId = $counterpartyLocation?->id ?? $this->request->requested_by_location_id;
+        $typeLabel = $this->recipientTypeLabel($counterpartyId);
+        $direction = $typeLabel === 'Credit' ? 'raise' : 'lower';
+        $amount = number_format($this->request->amount, 2);
 
         return (new MailMessage)
             ->subject("Trust Balance Adjustment Request from {$requestingName}")
-            ->line("{$requestingName} has requested a {$typeLabel} adjustment to your trust balance.")
+            ->line("{$requestingName} has requested a trust balance adjustment. Approving it would {$direction} your balance with {$requestingName} by \${$amount}.")
             ->line("Amount: \${$amount}")
-            ->line("Type: {$typeLabel}")
+            ->line("Type (for you): {$typeLabel}")
             ->line("Description: {$this->request->description}")
             ->action('Review Request', route('locations.trust-relationships.show', [
                 'location' => $counterpartyId,
@@ -91,9 +92,9 @@ class TrustBalanceAdjustmentRequestNotification extends Notification implements 
     {
         $requestingLocation = $this->request->requestedByLocation;
         $requestingName = $requestingLocation?->name ?? 'Unknown Location';
-        $typeLabel = $this->request->type === 'credit' ? 'Credit' : 'Debit';
         $counterpartyLocation = $this->request->getCounterpartyLocation();
         $counterpartyId = $counterpartyLocation?->id ?? $this->request->requested_by_location_id;
+        $typeLabel = $this->recipientTypeLabel($counterpartyId);
 
         return [
             'type' => 'trust_balance_adjustment_request',
@@ -101,15 +102,25 @@ class TrustBalanceAdjustmentRequestNotification extends Notification implements 
             'request_id' => $this->request->id,
             'trust_relationship_id' => $this->request->trust_relationship_id,
             'amount' => $this->request->amount,
-            'adjustment_type' => $this->request->type,
+            // From the recipient's side, like the request card on the page.
+            'adjustment_type' => strtolower($typeLabel),
             'description' => $this->request->description,
             'requesting_location_id' => $this->request->requested_by_location_id,
             'requesting_location_name' => $requestingName,
-            'message' => "{$typeLabel} adjustment request for \${$this->request->amount} from {$requestingName}",
+            'message' => "{$requestingName} requested a balance adjustment: {$typeLabel} of \${$this->request->amount} for you",
             'url' => route('locations.trust-relationships.show', [
                 'location' => $counterpartyId,
                 'trustRelationship' => $this->request->trust_relationship_id
             ]),
         ];
+    }
+
+    /**
+     * Credit/Debit label from the recipient location's side (see
+     * TrustBalanceAdjustmentRequest::typeForLocation()).
+     */
+    private function recipientTypeLabel(int $recipientLocationId): string
+    {
+        return ucfirst($this->request->typeForLocation($recipientLocationId));
     }
 }

@@ -18,6 +18,7 @@ import ItemStockByLocation from '@/Components/Locations/Items/ItemStockByLocatio
 import TakeOffRobotModal from '@/Components/Locations/Items/TakeOffRobotModal.vue';
 import { decimalToFraction } from '@/Utils/fractionUtils';
 import { formatDateTime } from '@/Utils/dateUtils';
+import { type AmountSign, effectiveSign, parseSignedAmount, stripTypedSign } from '@/Utils/signedAmount';
 import { formatCurrency } from '@/Utils/currencyUtils';
 
 interface Checkout {
@@ -128,6 +129,25 @@ const adjustForm = useForm({
     confirm_negative: false,
     storage_location_id: '' as number | '',
 });
+
+// iOS numeric keypads have no minus key (issue #176), so the direction can come from
+// the +/− toggle next to the amount box. The box text is never rewritten while typing:
+// a sign typed in it ("-5") stays visible and wins over the toggle, and anything that
+// isn't a whole number is rejected on submit instead of being cleaned up.
+const adjustToggleSign = ref<AmountSign>('+');
+const adjustAmountText = ref('');
+const adjustSign = computed(() => effectiveSign(adjustAmountText.value, adjustToggleSign.value));
+
+const toggleAdjustSign = () => {
+    adjustToggleSign.value = adjustSign.value === '+' ? '-' : '+';
+    // The toggle takes the sign over from the text, so the two can't disagree.
+    adjustAmountText.value = stripTypedSign(adjustAmountText.value);
+};
+
+const resetAdjustAmount = () => {
+    adjustToggleSign.value = '+';
+    adjustAmountText.value = '';
+};
 
 const moveForm = useForm({
     from_storage_location_id: '' as number | '',
@@ -333,8 +353,15 @@ const confirmOverbookCheckout = () => {
 };
 
 const adjust = () => {
+    const amount = parseSignedAmount(adjustAmountText.value, adjustToggleSign.value);
+    if (amount === null) {
+        adjustForm.setError('amount', 'Enter a whole number, such as 5 or -5.');
+        return;
+    }
+    adjustForm.clearErrors('amount');
+    adjustForm.amount = String(amount);
+
     // Client-side validation: Check if adjustment would result in negative inventory
-    const amount = parseInt(adjustForm.amount) || 0;
     const newQuantityOnHand = props.item.quantity_on_hand + amount;
     const checkedOutQuantity = props.item.checked_out_quantity;
     const pendingTransferQuantity = props.item.pending_transfer_quantity;
@@ -379,6 +406,7 @@ const submitAdjustment = () => {
         onSuccess: () => {
             adjustForm.reset();
             adjustForm.confirm_negative = false;
+            resetAdjustAmount();
             showNegativeAdjustmentModal.value = false;
         },
         onError: (errors) => {
@@ -1105,11 +1133,35 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                     <InputError :message="(adjustForm.errors as any).storage_location_id" class="mt-2" />
                                 </div>
                                 <div>
-                                    <InputLabel for="adjust_amount" value="Adjustment (+ or -)" />
-                                    <TextInput id="adjust_amount" v-model="adjustForm.amount" type="text" inputmode="numeric" class="mt-1 block w-full min-h-[44px]" required />
-                                    <InputError :message="adjustForm.errors.amount" class="mt-2" />
-                                    <p class="mt-1 text-xs text-gray-500">
-                                        Use positive numbers to add stock, negative to reduce.
+                                    <InputLabel for="adjust_amount" value="Adjustment Amount" />
+                                    <div class="mt-1 flex items-center gap-2">
+                                        <button
+                                            id="adjust_sign"
+                                            type="button"
+                                            @click="toggleAdjustSign"
+                                            class="inline-flex shrink-0 items-center justify-center w-12 min-h-[44px] rounded-md border text-xl font-bold shadow-sm transition duration-150 ease-in-out focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2"
+                                            :class="adjustSign === '+'
+                                                ? 'border-green-300 bg-green-50 text-green-fg hover:bg-green-100'
+                                                : 'border-red-300 bg-red-50 text-red-fg hover:bg-red-100'"
+                                            :aria-label="adjustSign === '+' ? 'Adding stock. Switch to removing stock' : 'Removing stock. Switch to adding stock'"
+                                        >{{ adjustSign === '+' ? '+' : '−' }}</button>
+                                        <TextInput
+                                            id="adjust_amount"
+                                            v-model="adjustAmountText"
+                                            type="text"
+                                            inputmode="numeric"
+                                            autocomplete="off"
+                                            placeholder="0"
+                                            class="block w-full min-h-[44px]"
+                                            :aria-invalid="adjustForm.errors.amount ? 'true' : undefined"
+                                            aria-describedby="adjust_amount_error adjust_amount_help"
+                                            @input="adjustForm.clearErrors('amount')"
+                                            required
+                                        />
+                                    </div>
+                                    <InputError id="adjust_amount_error" :message="adjustForm.errors.amount" class="mt-2" />
+                                    <p id="adjust_amount_help" class="mt-1 text-xs text-gray-500">
+                                        Tap <strong>+</strong> to add stock or <strong>−</strong> to remove it, then enter a whole number.
                                     </p>
                                 </div>
                                 <div>
