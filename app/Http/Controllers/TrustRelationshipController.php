@@ -306,10 +306,11 @@ class TrustRelationshipController extends Controller
         $chargeSetting = $trustRelationship->getChargeSettingForSender($location->id);
         $allowInventoryBrowsing = $trustRelationship->getAllowInventoryBrowsingForLocation($location->id);
 
-        // Get pending adjustment requests for this relationship
+        // Get pending adjustment requests for this relationship. Incoming requests come from
+        // the partner, so load only the names the page shows, not their full user/location.
         $pendingIncomingRequests = TrustBalanceAdjustmentRequest::with([
-            'requestedByUser',
-            'requestedByLocation'
+            'requestedByUser:id,name',
+            'requestedByLocation:id,name',
         ])
             ->where('trust_relationship_id', $trustRelationship->id)
             ->where('status', 'pending')
@@ -317,13 +318,17 @@ class TrustRelationshipController extends Controller
             ->get()
             ->filter(function ($request) use ($location) {
                 $counterparty = $request->getCounterpartyLocation();
+                // getCounterpartyLocation() loads the relationship and both full locations;
+                // don't send them with the request.
+                $request->unsetRelation('trustRelationship');
+
                 return $counterparty && $counterparty->id === $location->id;
             })
             ->values();
 
         // Get outgoing requests (initiated by this location)
         $pendingOutgoingRequests = TrustBalanceAdjustmentRequest::with([
-            'respondedByUser'
+            'respondedByUser:id,name',
         ])
             ->where('trust_relationship_id', $trustRelationship->id)
             ->where('requested_by_location_id', $location->id)
@@ -333,46 +338,17 @@ class TrustRelationshipController extends Controller
 
         // Get transaction history (paginated). Ordering by id as well as created_at keeps
         // rows written in the same second in a stable order, so pages never repeat or skip rows.
-        // Only the fields the page renders are sent: the partner sees these rows, so full
-        // user/location/transfer models would expose emails, contact details and settings.
         $transactions = $trustRelationship->transactions()
-            ->with([
-                'performedBy' => fn ($query) => $query->withTrashed()->select('id', 'name'),
-                'performedByLocation' => fn ($query) => $query->withTrashed()->select('id', 'name'),
-            ])
+            ->with(['performedBy:id,name', 'performedByLocation:id,name'])
             ->latest()
             ->latest('id')
             ->paginate(20)
             ->withQueryString();
 
-        // balance_after is stored from the requester's side, like the relationship balance.
-        $viewerIsRequester = $trustRelationship->requester_location_id === $location->id;
-
         $transactionHistory = [
-            'data' => $transactions->getCollection()->map(function ($transaction) use ($viewerIsRequester) {
-                $balanceAfter = (float) $transaction->balance_after;
-                $balanceAfter = $viewerIsRequester || $balanceAfter == 0 ? $balanceAfter : -$balanceAfter;
-
-                return [
-                    'id' => $transaction->id,
-                    'amount' => $transaction->amount,
-                    'type' => $transaction->type,
-                    'description' => $transaction->description,
-                    'balance_after' => number_format($balanceAfter, 2, '.', ''),
-                    'created_at' => $transaction->created_at?->toIso8601String(),
-                    'performed_by' => $transaction->performedBy ? [
-                        'id' => $transaction->performedBy->id,
-                        'name' => $transaction->performedBy->name,
-                    ] : null,
-                    'performed_by_location' => $transaction->performedByLocation ? [
-                        'id' => $transaction->performedByLocation->id,
-                        'name' => $transaction->performedByLocation->name,
-                    ] : null,
-                    'transfer' => $transaction->transfer_id ? [
-                        'id' => $transaction->transfer_id,
-                    ] : null,
-                ];
-            })->values(),
+            'data' => $transactions->getCollection()
+                ->map(fn ($transaction) => $transaction->toHistoryArray($trustRelationship, $location->id))
+                ->values(),
             'current_page' => $transactions->currentPage(),
             'last_page' => $transactions->lastPage(),
             'per_page' => $transactions->perPage(),
@@ -421,6 +397,7 @@ class TrustRelationshipController extends Controller
                 'performedByLocation',
             ])
             ->oldest()
+            ->oldest('id')
             ->get();
 
         // Prefix values that start with formula-trigger characters to prevent CSV injection.

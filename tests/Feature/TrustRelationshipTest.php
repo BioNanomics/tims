@@ -7,10 +7,12 @@ use App\Models\Location;
 use App\Models\LocationContact;
 use App\Models\Transfer;
 use App\Models\TransferItem;
+use App\Models\TrustBalanceAdjustmentRequest;
 use App\Models\TrustRelationship;
 use App\Models\TrustRelationshipInvitationToken;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class TrustRelationshipTest extends TestCase
@@ -780,17 +782,83 @@ class TrustRelationshipTest extends TestCase
         $this->assertSame($ids, $pageIds);
     }
 
-    public function test_show_page_reports_balance_after_from_the_viewing_locations_side(): void
+    public function test_show_page_and_csv_break_same_second_ties_by_id(): void
     {
+        // SQLite happens to return same-second rows in id order anyway, so assert the
+        // ORDER BY itself: MariaDB gives no tie order without the id tiebreaker.
+        [$user, $requester, , $trustRelationship] = $this->relationshipWithHistory();
+
+        $orderBys = [];
+        DB::listen(function ($query) use (&$orderBys) {
+            if (str_contains($query->sql, 'from "trust_relationship_transactions"') && str_contains($query->sql, 'order by')) {
+                $orderBys[] = substr($query->sql, strpos($query->sql, 'order by'));
+            }
+        });
+
+        $this->getTrustShow($user, $requester, $trustRelationship)->assertOk();
+        $this->actingAs($user)
+            ->get(route('locations.trust-relationships.export-csv', [$requester, $trustRelationship]))
+            ->streamedContent();
+
+        $this->assertCount(2, $orderBys);
+        $this->assertStringStartsWith('order by "created_at" desc, "id" desc', $orderBys[0]);
+        $this->assertStringStartsWith('order by "created_at" asc, "id" asc', $orderBys[1]);
+    }
+
+    public function test_show_page_reports_balance_after_and_type_from_the_viewing_locations_side(): void
+    {
+        // The requester credits 10: their balance goes up, the requested location's goes down.
         [$user, $requester, $requested, $trustRelationship] = $this->relationshipWithHistory();
         $requestedUser = User::factory()->create();
         $requested->addUser($requestedUser, 'admin');
 
         $this->getTrustShow($user, $requester, $trustRelationship)
-            ->assertInertia(fn ($page) => $page->where('transactions.data.0.balance_after', '10.00'));
+            ->assertInertia(fn ($page) => $page
+                ->where('transactions.data.0.type', 'credit')
+                ->where('transactions.data.0.balance_after', '10.00'));
 
         $this->getTrustShow($requestedUser, $requested, $trustRelationship)
-            ->assertInertia(fn ($page) => $page->where('transactions.data.0.balance_after', '-10.00'));
+            ->assertInertia(fn ($page) => $page
+                ->where('transactions.data.0.type', 'debit')
+                ->where('transactions.data.0.balance_after', '-10.00'));
+    }
+
+    public function test_show_page_pending_incoming_requests_only_expose_partner_names(): void
+    {
+        [$user, $requester, $requested, $trustRelationship] = $this->relationshipWithHistory(0);
+        $partnerUser = User::factory()->create();
+        $requested->addUser($partnerUser, 'admin');
+
+        TrustBalanceAdjustmentRequest::create([
+            'trust_relationship_id' => $trustRelationship->id,
+            'amount' => 25,
+            'type' => 'credit',
+            'description' => 'Partner request',
+            'requested_by_user_id' => $partnerUser->id,
+            'requested_by_location_id' => $requested->id,
+            'status' => 'pending',
+        ]);
+
+        $this->getTrustShow($user, $requester, $trustRelationship)
+            ->assertInertia(fn ($page) => $page
+                ->has('pendingIncomingRequests', 1)
+                ->where('pendingIncomingRequests.0.requested_by_user', fn ($u) => collect($u)->toArray() === ['id' => $partnerUser->id, 'name' => $partnerUser->name])
+                ->where('pendingIncomingRequests.0.requested_by_location', fn ($l) => collect($l)->toArray() === ['id' => $requested->id, 'name' => $requested->name])
+                ->missing('pendingIncomingRequests.0.trust_relationship'));
+    }
+
+    public function test_csv_export_keeps_the_name_of_a_deleted_user(): void
+    {
+        [$user, $requester, , $trustRelationship] = $this->relationshipWithHistory();
+        $viewer = User::factory()->create();
+        $requester->addUser($viewer, 'admin');
+        $user->delete();
+
+        $csv = $this->actingAs($viewer)
+            ->get(route('locations.trust-relationships.export-csv', [$requester, $trustRelationship]))
+            ->streamedContent();
+
+        $this->assertStringContainsString($user->name, $csv);
     }
 
     public function test_show_page_history_only_exposes_fields_the_page_renders(): void
