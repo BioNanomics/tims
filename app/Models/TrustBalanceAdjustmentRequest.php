@@ -69,6 +69,22 @@ class TrustBalanceAdjustmentRequest extends Model
     }
 
     /**
+     * Adjustment type from the given location's side.
+     *
+     * Requests are typed from the requesting location's side, so they swap for the
+     * location that approves them: approving a partner's credit lowers your balance.
+     * This matches TrustRelationshipTransaction::typeForLocation() for the row it creates.
+     */
+    public function typeForLocation(int $locationId): string
+    {
+        if ($this->requested_by_location_id === $locationId) {
+            return $this->type;
+        }
+
+        return $this->type === 'credit' ? 'debit' : 'credit';
+    }
+
+    /**
      * Get the counterparty location (the location that needs to approve this request).
      */
     public function getCounterpartyLocation(): ?Location

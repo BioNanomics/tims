@@ -184,10 +184,21 @@ class TrustRelationship extends Model
      */
     public function getBalanceForLocation(int $locationId): float
     {
+        return $this->balanceSignForLocation($locationId) * (float) $this->balance;
+    }
+
+    /**
+     * Balances (the relationship's and each transaction's balance_after) are stored from
+     * the requester's side. Multiply by this to read them from the given location's side.
+     *
+     * @return int 1 for the requester, -1 for the requested location
+     */
+    public function balanceSignForLocation(int $locationId): int
+    {
         if ($locationId === $this->requester_location_id) {
-            return (float) $this->balance;
+            return 1;
         } elseif ($locationId === $this->requested_location_id) {
-            return (float) -$this->balance;
+            return -1;
         }
 
         throw new \InvalidArgumentException('Location is not part of this trust relationship');
