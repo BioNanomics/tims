@@ -37,6 +37,7 @@ class Transfer extends Model
         // Receipt configuration fields
         'completion_option',
         'merge_with_item_id',
+        'destination_storage_location_id',
         'new_item_name',
         'new_item_sku',
         'new_item_price',
@@ -696,5 +697,18 @@ class Transfer extends Model
     public function isPriceOverrideRejected(): bool
     {
         return $this->price_override_approved === false && $this->price_override_approved_at !== null;
+    }
+
+    /**
+     * A "receive into" location only applies when merging into an existing item; a new
+     * item arrives without a storage location.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (self $model) {
+            if ($model->completion_option === 'create_new') {
+                $model->destination_storage_location_id = null;
+            }
+        });
     }
 }

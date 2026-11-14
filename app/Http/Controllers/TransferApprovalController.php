@@ -307,6 +307,7 @@ class TransferApprovalController extends Controller
         $rules = [
             'completion_option' => 'nullable|in:merge_suggested,merge_manual,create_new',
             'merge_with_item_id' => 'nullable|exists:items,id',
+            'destination_storage_location_id' => 'nullable|integer',
             'new_item_name' => 'nullable|string|max:255',
             'new_item_sku' => 'nullable|string|max:255',
             'new_item_price' => 'nullable|numeric|min:0',
@@ -314,6 +315,16 @@ class TransferApprovalController extends Controller
         ];
 
         $validated = $request->validate($rules);
+
+        if (isset($validated['completion_option'])) {
+            $this->transferService->validateDestinationStorageLocation(
+                $location,
+                $validated['completion_option'],
+                isset($validated['merge_with_item_id']) ? (int) $validated['merge_with_item_id'] : null,
+                isset($validated['destination_storage_location_id']) ? (int) $validated['destination_storage_location_id'] : null,
+                'destination_storage_location_id'
+            );
+        }
 
         DB::beginTransaction();
         try {
@@ -323,6 +334,7 @@ class TransferApprovalController extends Controller
                 $receiptConfig = [
                     'completion_option' => $validated['completion_option'],
                     'merge_with_item_id' => $validated['merge_with_item_id'] ?? null,
+                    'destination_storage_location_id' => $validated['destination_storage_location_id'] ?? null,
                     'new_item_name' => $validated['new_item_name'] ?? null,
                     'new_item_sku' => $validated['new_item_sku'] ?? null,
                     'new_item_price' => $validated['new_item_price'] ?? null,

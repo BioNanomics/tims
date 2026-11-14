@@ -14,6 +14,12 @@ interface ItemCategory {
     name: string;
 }
 
+interface ItemStorageLocation {
+    id: number;
+    path: string;
+    pivot?: { quantity: number };
+}
+
 interface Item {
     id: number;
     name: string;
@@ -22,6 +28,8 @@ interface Item {
     available_quantity: number;
     checked_out_quantity: number;
     storage_location_display: string | null;
+    quantity_split_by_location: boolean;
+    storage_locations?: ItemStorageLocation[];
     categories: ItemCategory[];
 }
 
@@ -145,9 +153,25 @@ const showFilters = ref(false);
 const expandedStorageLocationIds = ref<Set<number>>(new Set());
 const searchInputRef = ref<HTMLInputElement | null>(null);
 const countedQuantities = ref<Record<number, string>>({});
+// Per-(item, storage location) counted quantities, only used for split items: { itemId: { storageLocationId: value } }
+const locationCountedQuantities = ref<Record<number, Record<number, string>>>({});
 const isSaving = ref(false);
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+// Ensure every split item has a (reactive) per-location bucket ready before the
+// inputs below try to v-model into it, so we never have to mutate state mid-render.
+watch(
+    () => props.items.data,
+    (items) => {
+        for (const item of items) {
+            if (item.quantity_split_by_location && !locationCountedQuantities.value[item.id]) {
+                locationCountedQuantities.value[item.id] = {};
+            }
+        }
+    },
+    { immediate: true },
+);
 
 const flattenedStorageLocations = computed(() => {
     const result: FlattenedStorageLocation[] = [];
@@ -181,7 +205,23 @@ const draftCounts = computed(() => {
     return counts;
 });
 
-const draftCountTotal = computed(() => Object.keys(draftCounts.value).length);
+const draftLocationCounts = computed(() => {
+    const counts: Record<number, Record<number, number>> = {};
+    for (const [itemId, perLocation] of Object.entries(locationCountedQuantities.value)) {
+        const entries: Record<number, number> = {};
+        for (const [storageLocationId, value] of Object.entries(perLocation)) {
+            if (value !== '' && value !== null && value !== undefined) {
+                entries[Number(storageLocationId)] = Number(value);
+            }
+        }
+        if (Object.keys(entries).length > 0) {
+            counts[Number(itemId)] = entries;
+        }
+    }
+    return counts;
+});
+
+const draftCountTotal = computed(() => Object.keys(draftCounts.value).length + Object.keys(draftLocationCounts.value).length);
 const canSave = computed(() => draftCountTotal.value > 0 && !isSaving.value);
 const hasUnsavedCounts = computed(() => draftCountTotal.value > 0);
 const unsavedCountsMessage = 'You have entered inventory counts that have not been saved. Leave this page without saving?';
@@ -528,10 +568,12 @@ const saveInventory = () => {
     isSaving.value = true;
     router.post(route('locations.items.inventory.store', props.location.id), {
         counts: draftCounts.value,
+        location_counts: draftLocationCounts.value,
     }, {
         preserveScroll: true,
         onSuccess: () => {
             countedQuantities.value = {};
+            locationCountedQuantities.value = {};
         },
         onFinish: () => {
             isSaving.value = false;
@@ -972,8 +1014,9 @@ const saveInventory = () => {
                                                 <td class="px-6 py-4 text-sm text-gray-700">
                                                     {{ item.storage_location_display || '-' }}
                                                 </td>
-                                                <td class="px-6 py-4 whitespace-nowrap">
+                                                <td class="px-6 py-4">
                                                     <input
+                                                        v-if="!item.quantity_split_by_location"
                                                         v-model="countedQuantities[item.id]"
                                                         type="number"
                                                         min="0"
@@ -982,6 +1025,24 @@ const saveInventory = () => {
                                                         class="w-32 rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                                         :aria-label="`Counted Quantity for ${item.name}`"
                                                     />
+                                                    <div v-else class="space-y-1">
+                                                        <div
+                                                            v-for="loc in item.storage_locations"
+                                                            :key="loc.id"
+                                                            class="flex items-center gap-2"
+                                                        >
+                                                            <span class="text-xs text-gray-500 w-32 truncate" :title="loc.path">{{ loc.path }}</span>
+                                                            <input
+                                                                v-model="locationCountedQuantities[item.id][loc.id]"
+                                                                type="number"
+                                                                min="0"
+                                                                step="1"
+                                                                inputmode="numeric"
+                                                                class="w-24 rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
+                                                                :aria-label="`Counted Quantity for ${item.name} at ${loc.path}`"
+                                                            />
+                                                        </div>
+                                                    </div>
                                                 </td>
                                             </tr>
                                         </tbody>
@@ -999,7 +1060,7 @@ const saveInventory = () => {
                                                 <span class="text-gray-500 text-xs">Storage Location</span>
                                                 <p class="font-medium text-gray-900">{{ item.storage_location_display || '-' }}</p>
                                             </div>
-                                            <div>
+                                            <div v-if="!item.quantity_split_by_location">
                                                 <label :for="`counted-${item.id}`" class="text-gray-500 text-xs">Counted Quantity</label>
                                                 <input
                                                     :id="`counted-${item.id}`"
@@ -1010,6 +1071,25 @@ const saveInventory = () => {
                                                     inputmode="numeric"
                                                     class="mt-1 block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                                 />
+                                            </div>
+                                            <div v-else class="space-y-2">
+                                                <span class="text-gray-500 text-xs">Counted Quantity by Location</span>
+                                                <div
+                                                    v-for="loc in item.storage_locations"
+                                                    :key="loc.id"
+                                                    class="flex items-center gap-2"
+                                                >
+                                                    <label :for="`counted-${item.id}-${loc.id}`" class="text-xs text-gray-600 w-28 truncate" :title="loc.path">{{ loc.path }}</label>
+                                                    <input
+                                                        :id="`counted-${item.id}-${loc.id}`"
+                                                        v-model="locationCountedQuantities[item.id][loc.id]"
+                                                        type="number"
+                                                        min="0"
+                                                        step="1"
+                                                        inputmode="numeric"
+                                                        class="block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
+                                                    />
+                                                </div>
                                             </div>
                                         </div>
                                     </div>

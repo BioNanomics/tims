@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, useForm, router } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import BackButton from '@/Components/BackButton.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
@@ -14,6 +14,8 @@ import ItemShowTransactionHistory, {
     type HistoryEntry,
     type PaginatedHistory,
 } from '@/Components/Locations/Items/ItemShowTransactionHistory.vue';
+import ItemStockByLocation from '@/Components/Locations/Items/ItemStockByLocation.vue';
+import TakeOffRobotModal from '@/Components/Locations/Items/TakeOffRobotModal.vue';
 import { decimalToFraction } from '@/Utils/fractionUtils';
 import { formatDateTime } from '@/Utils/dateUtils';
 import { formatCurrency } from '@/Utils/currencyUtils';
@@ -26,7 +28,9 @@ interface Checkout {
     notes: string | null;
     user: { id: number; name: string };
     borrowing_location: { id: number; name: string } | null;
+    storage_location_id: number | null;
     transfer_item_id: number | null;
+    is_tracking_only?: boolean | null;
     can_checkin: boolean;
 }
 
@@ -60,6 +64,11 @@ interface StorageLocation {
     id: number;
     name: string;
     path: string;
+    type?: 'bin' | 'robot';
+    pivot?: {
+        quantity: number;
+        restock_threshold: number | null;
+    };
 }
 
 interface Item {
@@ -78,6 +87,7 @@ interface Item {
     storage_location: string | null;
     storage_locations: StorageLocation[];
     storage_location_display: string | null;
+    quantity_split_by_location: boolean;
     active_checkouts: Checkout[];
     categories: Category[];
     vendors: Vendor[];
@@ -95,7 +105,10 @@ const props = defineProps<{
     history: PaginatedHistory | null;
     canManageInventory: boolean;
     canAdjustStock: boolean;
+    canCheckoutItems: boolean;
     canViewHistory: boolean;
+    robots: { id: number; path: string }[];
+    spareStorageLocations: { id: number; path: string }[];
     returnUrl: string;
     shoppingListQuantity: number;
     onOrderQuantity: number;
@@ -106,17 +119,45 @@ const checkoutForm = useForm({
     expected_return_at: '',
     notes: '',
     confirm_overbook: false,
+    storage_location_id: '' as number | '',
 });
 
 const adjustForm = useForm({
     amount: '0',
     reason: '',
     confirm_negative: false,
+    storage_location_id: '' as number | '',
+});
+
+const moveForm = useForm({
+    from_storage_location_id: '' as number | '',
+    to_storage_location_id: '' as number | '',
+    quantity: 1,
+    reason: '',
 });
 
 const showAddToShoppingListModal = ref(false);
 const showNegativeAdjustmentModal = ref(false);
 const negativeAdjustmentWarning = ref('');
+const showMoveModal = ref(false);
+const showPutOnRobotModal = ref(false);
+const showTakeOffRobotModal = ref(false);
+const takeOffRobotInitialId = ref<number | null>(null);
+
+// "Put on robot": open to every member who can check items out.
+const putOnRobotForm = useForm({
+    robot_storage_location_id: '' as number | '',
+    from_storage_location_id: '' as number | '',
+    quantity: 1,
+    reason: '',
+});
+
+// Which storage location each active checkout should be returned to; defaults to
+// where it was checked out from, but can be changed to move it elsewhere on check-in.
+const returnLocationSelections = ref<Record<number, number | ''>>({});
+for (const checkout of props.item.active_checkouts ?? []) {
+    returnLocationSelections.value[checkout.id] = checkout.storage_location_id ?? '';
+}
 
 const addToShoppingListForm = useForm({
     quantity: 1,
@@ -124,6 +165,117 @@ const addToShoppingListForm = useForm({
     needed_by: '',
     vendor_id: '',
 });
+
+// Quantity currently on robot locations — counted in quantity_on_hand, but not available.
+const robotQuantityTotal = computed(() => {
+    return (props.item.storage_locations ?? [])
+        .filter(loc => loc.type === 'robot')
+        .reduce((sum, loc) => sum + (loc.pivot?.quantity ?? 0), 0);
+});
+
+// The item-wide restock threshold is compared against spares (on hand minus what's on robots).
+const isBelowItemThreshold = computed(() =>
+    props.item.restock_threshold !== null && props.item.quantity_on_hand - robotQuantityTotal.value <= props.item.restock_threshold
+);
+
+// Shelf quantity at a location: held there minus checked out from there. This is what a
+// location's own restock threshold is compared against.
+const shelfQuantityAt = (loc: { id: number; pivot?: { quantity?: number } }) => {
+    const checkedOut = (props.item.active_checkouts ?? [])
+        .filter(checkout => !checkout.is_tracking_only && checkout.storage_location_id === loc.id)
+        .reduce((sum, checkout) => sum + checkout.quantity, 0);
+    return (loc.pivot?.quantity ?? 0) - checkedOut;
+};
+
+// Stock on a robot can't be checked out, so only offer non-robot locations.
+const checkoutStorageLocations = computed(() => (props.item.storage_locations ?? []).filter(loc => loc.type !== 'robot'));
+
+// With a single place to check out from, pick it.
+if (props.item.quantity_split_by_location && checkoutStorageLocations.value.length === 1) {
+    checkoutForm.storage_location_id = checkoutStorageLocations.value[0].id;
+}
+
+// Bring a form into view and put the cursor in it (used by the Stock by Location actions).
+const focusField = async (cardId: string, fieldId: string) => {
+    await nextTick();
+    document.getElementById(cardId)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    document.getElementById(fieldId)?.focus({ preventScroll: true });
+};
+
+const startCheckoutFrom = (storageLocationId: number) => {
+    checkoutForm.storage_location_id = storageLocationId;
+    focusField('checkout-card', 'checkout_quantity');
+};
+
+const startAdjustAt = (storageLocationId: number) => {
+    adjustForm.storage_location_id = storageLocationId;
+    focusField('adjust-card', 'adjust_amount');
+};
+
+const canPutOnRobot = computed(() => props.canCheckoutItems && props.robots.length > 0 && props.item.available_quantity > 0);
+
+// Locations stock can be taken from when putting it on a robot, and whether to ask.
+// - Tracked per location: its non-robot locations with stock; ask when there are 2+.
+// - Single total with one location: everything is there; don't ask.
+// - Single total with no location, or several: ask (it starts tracking per location).
+const nonRobotItemLocations = computed(() => (props.item.storage_locations ?? []).filter(l => l.type !== 'robot'));
+const putOnRobotFromChoices = computed<{ id: number; label: string }[]>(() => {
+    if (props.item.quantity_split_by_location) {
+        return nonRobotItemLocations.value
+            .map(l => ({ id: l.id, available: shelfQuantityAt(l), path: l.path }))
+            .filter(l => l.available > 0)
+            .sort((a, b) => b.available - a.available)
+            .map(l => ({ id: l.id, label: `${l.path} (${l.available} available)` }));
+    }
+    const tagged = nonRobotItemLocations.value;
+    if (tagged.length === 1) return [];
+    return (tagged.length > 1 ? tagged : props.spareStorageLocations).map(l => ({ id: l.id, label: l.path }));
+});
+const askPutOnRobotFrom = computed(() =>
+    props.item.quantity_split_by_location ? putOnRobotFromChoices.value.length > 1 : putOnRobotFromChoices.value.length > 0
+);
+
+const openPutOnRobotModal = () => {
+    putOnRobotForm.reset();
+    putOnRobotForm.clearErrors();
+    putOnRobotForm.robot_storage_location_id = props.robots.length === 1 ? props.robots[0].id : '';
+    // Pre-pick the fullest location for items already tracked per location; otherwise ask.
+    putOnRobotForm.from_storage_location_id = props.item.quantity_split_by_location
+        ? (putOnRobotFromChoices.value[0]?.id ?? '')
+        : '';
+    showPutOnRobotModal.value = true;
+};
+
+const putOnRobot = () => {
+    putOnRobotForm
+        .transform(data => ({
+            ...data,
+            from_storage_location_id: askPutOnRobotFrom.value ? data.from_storage_location_id || null : null,
+        }))
+        .post(route('locations.items.put-on-robot', [props.location.id, props.item.id]) + `?returnUrl=${encodeURIComponent(props.returnUrl)}`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                showPutOnRobotModal.value = false;
+                putOnRobotForm.reset();
+            },
+        });
+};
+
+// Robots this item is on, with how many.
+const robotsHoldingItem = computed(() =>
+    (props.item.storage_locations ?? []).filter(l => l.type === 'robot' && (l.pivot?.quantity ?? 0) > 0)
+);
+const canTakeOffRobot = computed(() => props.canCheckoutItems && robotsHoldingItem.value.length > 0);
+
+// "Take off robot" (see TakeOffRobotModal): back to storage, or removed as broken / used up.
+const openTakeOffRobotModal = (robotStorageLocationId: number | null = null) => {
+    takeOffRobotInitialId.value = robotStorageLocationId;
+    showTakeOffRobotModal.value = true;
+};
+
+const storageLocationPath = (id: number | null) => props.item.storage_locations?.find(l => l.id === id)?.path ?? '—';
+
+const isRobotLocationId = (id: number | '') => props.item.storage_locations?.find(l => l.id === id)?.type === 'robot';
 
 // Check if item has multiple vendors
 const hasMultipleVendors = computed(() => {
@@ -229,9 +381,16 @@ const submitAdjustment = () => {
             adjustForm.confirm_negative = false;
             showNegativeAdjustmentModal.value = false;
         },
-        onError: () => {
-            // If backend validation fails (safety net), close modal
-            showNegativeAdjustmentModal.value = false;
+        onError: (errors) => {
+            // The server also checks per-location availability (which the client-side
+            // preview above doesn't attempt); surface that warning the same way.
+            const serverWarning = (errors as any).negative_warning;
+            if (serverWarning) {
+                negativeAdjustmentWarning.value = serverWarning;
+                showNegativeAdjustmentModal.value = true;
+            } else {
+                showNegativeAdjustmentModal.value = false;
+            }
         },
     });
 };
@@ -248,7 +407,47 @@ const cancelNegativeAdjustment = () => {
 };
 
 const returnCheckout = (checkoutId: number) => {
-    router.post(route('locations.items.checkin', [props.location.id, props.item.id, checkoutId]) + `?returnUrl=${encodeURIComponent(props.returnUrl)}`);
+    const returnStorageLocationId = returnLocationSelections.value[checkoutId];
+    router.post(
+        route('locations.items.checkin', [props.location.id, props.item.id, checkoutId]) + `?returnUrl=${encodeURIComponent(props.returnUrl)}`,
+        returnStorageLocationId ? { return_storage_location_id: returnStorageLocationId } : {},
+    );
+};
+
+// Open the move form, optionally starting from a given location. Defaults to the location
+// with the most stock that can be moved, and the first other location as the destination
+// (preferring storage over robots).
+const openMoveModal = (fromStorageLocationId: number | null = null) => {
+    moveForm.reset();
+    const locations = props.item.storage_locations ?? [];
+    const from = fromStorageLocationId !== null
+        ? locations.find(l => l.id === fromStorageLocationId)
+        : [...locations].sort((a, b) => shelfQuantityAt(b) - shelfQuantityAt(a))[0];
+    const others = locations.filter(l => l.id !== from?.id);
+    const to = others.find(l => l.type !== 'robot') ?? others[0];
+    moveForm.from_storage_location_id = from?.id ?? '';
+    moveForm.to_storage_location_id = to?.id ?? '';
+    showMoveModal.value = true;
+};
+
+const closeMoveModal = () => {
+    showMoveModal.value = false;
+    moveForm.reset();
+};
+
+// Stock checked out from a location stays counted there until returned, so it can't be moved.
+const availableAtSelectedFromLocation = computed(() => {
+    const loc = props.item.storage_locations?.find(l => l.id === moveForm.from_storage_location_id);
+    return loc ? Math.max(0, shelfQuantityAt(loc)) : 0;
+});
+
+const move = () => {
+    moveForm.post(route('locations.items.move-quantity', [props.location.id, props.item.id]) + `?returnUrl=${encodeURIComponent(props.returnUrl)}`, {
+        onSuccess: () => {
+            showMoveModal.value = false;
+            moveForm.reset();
+        },
+    });
 };
 
 const formatDate = (dateString: string) => formatDateTime(dateString);
@@ -347,6 +546,7 @@ function formatEventType(eventType: string): string {
         'stock_adjustment': 'Stock Adjustment',
         'checkout': 'Checked Out',
         'checkin': 'Checked In',
+        'location_transfer': 'Moved Between Locations',
         'transferred': 'Transferred',
         'merged': 'Merged',
         'loan_returned': 'Loan Returned',
@@ -398,7 +598,8 @@ function getEventTypeClass(eventType: string): string {
         'stock_adjustment',
         'inventory_count',
         'merged',
-        'transfer_requested'
+        'transfer_requested',
+        'location_transfer'
     ];
 
     if (positiveEvents.includes(eventType)) {
@@ -539,10 +740,13 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                             </div>
                             <div>
                                 <dt class="text-sm font-medium text-gray-500">Quantity on Hand</dt>
-                                <dd :class="['mt-1 text-sm font-semibold', item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold ? 'text-red-fg' : 'text-gray-900']">
+                                <dd :class="['mt-1 text-sm font-semibold', isBelowItemThreshold ? 'text-red-fg' : 'text-gray-900']">
                                     {{ item.quantity_on_hand }}
-                                    <span v-if="item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold" class="text-xs">(Low Stock)</span>
+                                    <span v-if="isBelowItemThreshold" class="text-xs">(Low Stock)</span>
                                 </dd>
+                                <p v-if="robotQuantityTotal > 0" class="mt-0.5 text-xs text-gray-500">
+                                    Includes {{ robotQuantityTotal }} on 🤖 robot(s), not available
+                                </p>
                             </div>
                             <div>
                                 <dt class="text-sm font-medium text-gray-500">Checked Out</dt>
@@ -600,10 +804,19 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                 <dd class="mt-1 text-sm text-gray-900">{{ item.consumable ? 'Consumable' : 'Durable' }}</dd>
                             </div>
                             <div v-if="item.storage_locations?.length > 0 || item.storage_location">
-                                <dt class="text-sm font-medium text-gray-500">Storage Location{{ item.storage_locations?.length > 1 ? 's' : '' }}</dt>
+                                <dt class="text-sm font-medium text-gray-500">
+                                    Storage Location{{ item.storage_locations?.length > 1 ? 's' : '' }}
+                                </dt>
                                 <dd class="mt-1">
+                                    <!-- Items tracked per location: names here, quantities in Stock by Location -->
+                                    <div v-if="item.quantity_split_by_location && item.storage_locations?.length > 0" class="text-sm text-gray-900">
+                                        <span v-for="(loc, index) in item.storage_locations" :key="loc.id">
+                                            <span v-if="loc.type === 'robot'">🤖 </span>{{ loc.path }}<span v-if="index < item.storage_locations.length - 1">, </span>
+                                        </span>
+                                        <a href="#stock-by-location" class="ml-1 text-link hover:text-brand-900 whitespace-nowrap">Stock by location ↓</a>
+                                    </div>
                                     <!-- Hierarchical storage locations as badges -->
-                                    <div v-if="item.storage_locations?.length > 0" class="flex flex-wrap gap-1">
+                                    <div v-else-if="item.storage_locations?.length > 0" class="flex flex-wrap gap-1">
                                         <span
                                             v-for="loc in item.storage_locations"
                                             :key="loc.id"
@@ -636,6 +849,25 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                         </dl>
                     </div>
                 </div>
+
+                <!-- Stock by Location (items tracked per storage location) -->
+                <ItemStockByLocation
+                    v-if="item.quantity_split_by_location && item.storage_locations?.length > 0"
+                    :location-id="location.id"
+                    :storage-locations="item.storage_locations"
+                    :active-checkouts="item.active_checkouts ?? []"
+                    :quantity-on-hand="item.quantity_on_hand"
+                    :checked-out-quantity="item.checked_out_quantity"
+                    :available-quantity="item.available_quantity"
+                    :can-adjust-stock="canAdjustStock"
+                    :can-put-on-robot="canPutOnRobot"
+                    :can-take-off-robot="canTakeOffRobot"
+                    @put-on-robot="openPutOnRobotModal"
+                    @take-off-robot="openTakeOffRobotModal"
+                    @checkout="startCheckoutFrom"
+                    @adjust="startAdjustAt"
+                    @move="openMoveModal"
+                />
 
                 <!-- Custom Fields Section -->
                 <div v-if="hasCustomFields" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
@@ -763,9 +995,29 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                 <!-- Quick Actions -->
                 <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
                     <!-- Checkout -->
-                    <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
+                    <div id="checkout-card" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                         <div class="p-6">
-                            <h3 class="text-lg font-medium text-gray-900 mb-4">Checkout Item</h3>
+                            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                                <h3 class="text-lg font-medium text-gray-900">Checkout Item</h3>
+                                <div class="flex flex-wrap gap-2">
+                                    <button
+                                        v-if="canPutOnRobot"
+                                        type="button"
+                                        @click="openPutOnRobotModal"
+                                        class="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-md border border-amber-300 bg-amber-50 text-sm font-medium text-amber-900 hover:bg-amber-100 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2"
+                                    >
+                                        🤖 Put on robot
+                                    </button>
+                                    <button
+                                        v-if="canTakeOffRobot"
+                                        type="button"
+                                        @click="openTakeOffRobotModal()"
+                                        class="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-md border border-gray-500 bg-surface text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2"
+                                    >
+                                        Take off robot
+                                    </button>
+                                </div>
+                            </div>
                             <p v-if="item.available_quantity > 0" class="text-sm text-gray-600 mb-4">
                                 {{ item.available_quantity }} available for checkout
                             </p>
@@ -795,6 +1047,21 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                             </div>
 
                             <form v-if="!(checkoutForm.errors as any).overbook_warning" @submit.prevent="checkout" class="space-y-4">
+                                <div v-if="item.quantity_split_by_location">
+                                    <InputLabel for="checkout_storage_location" value="Check Out From" />
+                                    <select
+                                        id="checkout_storage_location"
+                                        v-model="checkoutForm.storage_location_id"
+                                        class="mt-1 block w-full min-h-[44px] border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
+                                        required
+                                    >
+                                        <option value="" disabled>Select a location...</option>
+                                        <option v-for="loc in checkoutStorageLocations" :key="loc.id" :value="loc.id">
+                                            {{ loc.path }} ({{ Math.max(0, shelfQuantityAt(loc)) }} available)
+                                        </option>
+                                    </select>
+                                    <InputError :message="(checkoutForm.errors as any).storage_location_id" class="mt-2" />
+                                </div>
                                 <div>
                                     <InputLabel for="checkout_quantity" value="Quantity" />
                                     <TextInput id="checkout_quantity" v-model="checkoutForm.quantity" type="number" min="1" class="mt-1 block w-full min-h-[44px]" required />
@@ -814,14 +1081,29 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                     </div>
 
                     <!-- Adjust Quantity - Only visible to admin+ roles -->
-                    <div v-if="canAdjustStock" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
+                    <div v-if="canAdjustStock" id="adjust-card" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                         <div class="p-6">
                             <h3 class="text-lg font-medium text-gray-900 mb-4">Adjust Quantity</h3>
                             <p class="text-sm text-gray-600 mb-4">
-                                On hand: {{ item.quantity_on_hand }} | Checked out: {{ item.checked_out_quantity }} | Pending transfers: {{ item.pending_transfer_quantity }} | Available: {{ item.available_quantity }}
+                                On hand: {{ item.quantity_on_hand }} | Checked out: {{ item.checked_out_quantity }} | Pending transfers: {{ item.pending_transfer_quantity }}<template v-if="robotQuantityTotal > 0"> | On robots: {{ robotQuantityTotal }}</template> | Available: {{ item.available_quantity }}
                             </p>
 
                             <form @submit.prevent="adjust" class="space-y-4">
+                                <div v-if="item.quantity_split_by_location">
+                                    <InputLabel for="adjust_storage_location" value="Storage Location" />
+                                    <select
+                                        id="adjust_storage_location"
+                                        v-model="adjustForm.storage_location_id"
+                                        class="mt-1 block w-full min-h-[44px] border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
+                                        required
+                                    >
+                                        <option value="" disabled>Select a location...</option>
+                                        <option v-for="loc in item.storage_locations" :key="loc.id" :value="loc.id">
+                                            {{ loc.type === 'robot' ? '🤖 ' : '' }}{{ loc.path }} ({{ (loc.pivot?.quantity ?? 0) }} on hand)
+                                        </option>
+                                    </select>
+                                    <InputError :message="(adjustForm.errors as any).storage_location_id" class="mt-2" />
+                                </div>
                                 <div>
                                     <InputLabel for="adjust_amount" value="Adjustment (+ or -)" />
                                     <TextInput id="adjust_amount" v-model="adjustForm.amount" type="text" inputmode="numeric" class="mt-1 block w-full min-h-[44px]" required />
@@ -855,6 +1137,8 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Checked Out</th>
                                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Expected Return</th>
                                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Notes</th>
+                                        <th v-if="item.quantity_split_by_location" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">From</th>
+                                        <th v-if="item.quantity_split_by_location" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Return To</th>
                                         <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
                                     </tr>
                                 </thead>
@@ -872,6 +1156,19 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                         <td class="px-6 py-4 text-sm text-gray-500">
                                             <span v-if="checkout.notes" class="block max-w-xs truncate" :title="checkout.notes">{{ checkout.notes }}</span>
                                             <span v-else class="text-gray-500">—</span>
+                                        </td>
+                                        <td v-if="item.quantity_split_by_location" class="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                                            {{ storageLocationPath(checkout.storage_location_id) }}
+                                        </td>
+                                        <td v-if="item.quantity_split_by_location" class="px-6 py-4 whitespace-nowrap text-sm">
+                                            <select
+                                                v-model="returnLocationSelections[checkout.id]"
+                                                class="block w-full text-sm border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
+                                            >
+                                                <option v-for="loc in item.storage_locations" :key="loc.id" :value="loc.id">
+                                                    {{ loc.path }}
+                                                </option>
+                                            </select>
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                                             <DangerButton
@@ -915,6 +1212,10 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                         <span class="text-gray-500 text-xs">Checked Out</span>
                                         <p class="font-medium text-gray-900">{{ formatDate(checkout.checked_out_at) }}</p>
                                     </div>
+                                    <div v-if="item.quantity_split_by_location" class="col-span-2">
+                                        <span class="text-gray-500 text-xs">From</span>
+                                        <p class="font-medium text-gray-900">{{ storageLocationPath(checkout.storage_location_id) }}</p>
+                                    </div>
                                     <div class="col-span-2">
                                         <span class="text-gray-500 text-xs">Expected Return</span>
                                         <p class="font-medium text-gray-900">
@@ -925,6 +1226,20 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                         <span class="text-gray-500 text-xs">Notes</span>
                                         <p class="font-medium text-gray-900">{{ checkout.notes }}</p>
                                     </div>
+                                </div>
+
+                                <!-- Return-to location (split items only) -->
+                                <div v-if="item.quantity_split_by_location" class="mb-3">
+                                    <InputLabel :for="`return_location_${checkout.id}`" value="Return To" />
+                                    <select
+                                        :id="`return_location_${checkout.id}`"
+                                        v-model="returnLocationSelections[checkout.id]"
+                                        class="mt-1 block w-full min-h-[44px] border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
+                                    >
+                                        <option v-for="loc in item.storage_locations" :key="loc.id" :value="loc.id">
+                                            {{ loc.path }}
+                                        </option>
+                                    </select>
                                 </div>
 
                                 <!-- Action Button -->
@@ -1038,6 +1353,169 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                         <PrimaryButton :disabled="addToShoppingListForm.processing">
                             Add to List
                         </PrimaryButton>
+                    </div>
+                </form>
+            </div>
+        </Modal>
+
+        <!-- Put on Robot Modal -->
+        <Modal :show="showPutOnRobotModal" @close="showPutOnRobotModal = false">
+            <div class="p-6">
+                <h2 class="text-lg font-medium text-gray-900">Put {{ item.name }} on a robot</h2>
+                <p class="mt-1 text-sm text-gray-500">
+                    It stays on hand but won't be available to check out until it's moved off the robot.
+                </p>
+
+                <form @submit.prevent="putOnRobot" class="mt-5 space-y-4">
+                    <div>
+                        <InputLabel for="put_on_robot_robot" value="Robot" />
+                        <select
+                            id="put_on_robot_robot"
+                            v-model="putOnRobotForm.robot_storage_location_id"
+                            class="mt-1 block w-full min-h-[44px] border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
+                            required
+                        >
+                            <option value="" disabled>Select a robot...</option>
+                            <option v-for="robot in robots" :key="robot.id" :value="robot.id">🤖 {{ robot.path }}</option>
+                        </select>
+                        <InputError :message="(putOnRobotForm.errors as any).robot_storage_location_id" class="mt-2" />
+                    </div>
+
+                    <div>
+                        <InputLabel for="put_on_robot_quantity" value="Quantity" />
+                        <TextInput
+                            id="put_on_robot_quantity"
+                            v-model="putOnRobotForm.quantity"
+                            type="number"
+                            min="1"
+                            :max="item.available_quantity"
+                            class="mt-1 block w-full min-h-[44px]"
+                            required
+                        />
+                        <p class="mt-1 text-xs text-gray-500">{{ item.available_quantity }} available</p>
+                        <InputError :message="putOnRobotForm.errors.quantity" class="mt-2" />
+                    </div>
+
+                    <div v-if="askPutOnRobotFrom">
+                        <InputLabel for="put_on_robot_from" value="Taken from" />
+                        <select
+                            id="put_on_robot_from"
+                            v-model="putOnRobotForm.from_storage_location_id"
+                            class="mt-1 block w-full min-h-[44px] border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
+                            required
+                        >
+                            <option value="" disabled>Where was it?</option>
+                            <option v-for="choice in putOnRobotFromChoices" :key="choice.id" :value="choice.id">{{ choice.label }}</option>
+                        </select>
+                        <InputError :message="(putOnRobotForm.errors as any).from_storage_location_id" class="mt-2" />
+                    </div>
+                    <InputError v-else :message="(putOnRobotForm.errors as any).from_storage_location_id" />
+
+                    <p v-if="!item.quantity_split_by_location" class="text-xs text-gray-500">
+                        {{ item.name }} will start tracking stock by location<template v-if="nonRobotItemLocations.length === 1">:
+                        all {{ item.quantity_on_hand }} are counted at {{ nonRobotItemLocations[0].path }} until moved</template><template v-else-if="nonRobotItemLocations.length > 1">;
+                        the rest of its stock is counted at the location you pick (fix with an inventory count if that's off)</template>.
+                    </p>
+
+                    <div>
+                        <InputLabel for="put_on_robot_reason" value="Note (Optional)" />
+                        <TextInput id="put_on_robot_reason" v-model="putOnRobotForm.reason" type="text" class="mt-1 block w-full min-h-[44px]" placeholder="e.g. replaced worn belt" />
+                    </div>
+
+                    <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 pt-2">
+                        <SecondaryButton type="button" @click="showPutOnRobotModal = false" class="justify-center min-h-[44px]">Cancel</SecondaryButton>
+                        <PrimaryButton :disabled="putOnRobotForm.processing" class="justify-center min-h-[44px]">Put on robot</PrimaryButton>
+                    </div>
+                </form>
+            </div>
+        </Modal>
+
+        <!-- Take off Robot Modal -->
+        <TakeOffRobotModal
+            :show="showTakeOffRobotModal"
+            :location-id="location.id"
+            :item="{ id: item.id, name: item.name }"
+            :robots="robotsHoldingItem.map(r => ({ id: r.id, path: r.path, quantity: r.pivot?.quantity ?? 0 }))"
+            :initial-robot-id="takeOffRobotInitialId"
+            :own-locations="nonRobotItemLocations.map(l => ({ id: l.id, path: l.path, quantity: l.pivot?.quantity ?? 0 }))"
+            :other-locations="spareStorageLocations"
+            :return-url="returnUrl"
+            @close="showTakeOffRobotModal = false"
+        />
+
+        <!-- Move Quantity Modal -->
+        <Modal :show="showMoveModal" @close="closeMoveModal">
+            <div class="p-6">
+                <h2 class="text-lg font-medium text-gray-900 mb-4">
+                    Move Quantity Between Locations
+                </h2>
+
+                <form @submit.prevent="move" class="space-y-4">
+                    <div>
+                        <InputLabel for="move_from" value="From" />
+                        <select
+                            id="move_from"
+                            v-model="moveForm.from_storage_location_id"
+                            class="mt-1 block w-full border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
+                            required
+                        >
+                            <option value="" disabled>Select a location...</option>
+                            <option v-for="loc in item.storage_locations" :key="loc.id" :value="loc.id">
+                                {{ loc.type === 'robot' ? '🤖 ' : '' }}{{ loc.path }} ({{ Math.max(0, shelfQuantityAt(loc)) }} can move)
+                            </option>
+                        </select>
+                        <InputError :message="moveForm.errors.from_storage_location_id" class="mt-2" />
+                    </div>
+
+                    <div>
+                        <InputLabel for="move_to" value="To" />
+                        <select
+                            id="move_to"
+                            v-model="moveForm.to_storage_location_id"
+                            class="mt-1 block w-full border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
+                            required
+                        >
+                            <option value="" disabled>Select a location...</option>
+                            <option
+                                v-for="loc in item.storage_locations"
+                                :key="loc.id"
+                                :value="loc.id"
+                                :disabled="loc.id === moveForm.from_storage_location_id"
+                            >
+                                {{ loc.type === 'robot' ? '🤖 ' : '' }}{{ loc.path }}
+                            </option>
+                        </select>
+                        <InputError :message="moveForm.errors.to_storage_location_id" class="mt-2" />
+                        <p v-if="isRobotLocationId(moveForm.to_storage_location_id) && !isRobotLocationId(moveForm.from_storage_location_id)" class="mt-2 text-xs text-amber-fg">
+                            Stock on a robot stays on hand but isn't available to check out or transfer.
+                        </p>
+                        <p v-else-if="isRobotLocationId(moveForm.from_storage_location_id) && !isRobotLocationId(moveForm.to_storage_location_id)" class="mt-2 text-xs text-gray-500">
+                            Moving it off the robot makes it available again.
+                        </p>
+                    </div>
+
+                    <div>
+                        <InputLabel for="move_quantity" value="Quantity" />
+                        <TextInput
+                            id="move_quantity"
+                            v-model="moveForm.quantity"
+                            type="number"
+                            min="1"
+                            :max="availableAtSelectedFromLocation"
+                            class="mt-1 block w-full"
+                            required
+                        />
+                        <InputError :message="moveForm.errors.quantity" class="mt-2" />
+                    </div>
+
+                    <div>
+                        <InputLabel for="move_reason" value="Reason (Optional)" />
+                        <TextInput id="move_reason" v-model="moveForm.reason" type="text" class="mt-1 block w-full" />
+                    </div>
+
+                    <div class="mt-6 flex justify-end space-x-3">
+                        <SecondaryButton type="button" @click="closeMoveModal">Cancel</SecondaryButton>
+                        <PrimaryButton :disabled="moveForm.processing">Move Quantity</PrimaryButton>
                     </div>
                 </form>
             </div>

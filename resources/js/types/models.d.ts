@@ -95,6 +95,7 @@ export interface Transfer {
     awaiting_price_override_approval: boolean;
     completion_option: string | null;
     merge_with_item_id: number | null;
+    destination_storage_location_id?: number | null;
     new_item_name: string | null;
     new_item_sku: string | null;
     new_item_price: string | null;
@@ -111,6 +112,9 @@ export interface TransferDestinationItem {
     quantity_on_hand: number;
     price?: number | null;
     vendor_item_numbers?: string[];
+    /** Set for items tracked per storage location: where merged stock can go. */
+    storage_location_choices?: import('@/Utils/receiptStorageLocation').StorageLocationChoice[];
+    default_storage_location_id?: number | null;
 }
 
 export interface SuggestedMatch extends TransferDestinationItem {
@@ -131,6 +135,7 @@ export interface TransferItemData {
     quantity_approved: number | null;
     completion_option: string | null;
     merge_with_item_id: number | null;
+    destination_storage_location_id?: number | null;
     new_item_name: string | null;
     new_item_sku: string | null;
     new_item_price: number | null;
@@ -143,6 +148,7 @@ export interface TransferReceiptItemFormState {
     transfer_item_id: number;
     completion_option: 'merge_suggested' | 'merge_manual' | 'create_new';
     merge_with_item_id: number | null;
+    destination_storage_location_id: number | null;
     new_item_name: string;
     new_item_sku: string;
     new_item_price: number | null;
@@ -168,6 +174,8 @@ export interface TransferCreateItem {
     consumable?: boolean;
     vendors?: TransferCreateItemVendor[];
     vendor_item_numbers?: string[];
+    /** For items tracked per storage location: where outgoing stock can be taken from. */
+    source_storage_location_choices?: import('@/Utils/receiptStorageLocation').StorageLocationChoice[];
 }
 
 export interface TransferCreateItemVendor {
@@ -182,6 +190,8 @@ export interface TransferSelectedLine {
     item: TransferCreateItem;
     transfer_type: 'permanent' | 'loan';
     expected_return_at: string;
+    /** Where the stock is taken from (items tracked per storage location) */
+    source_storage_location_id?: number | null;
 }
 
 export interface TransferDraftPendingItem {

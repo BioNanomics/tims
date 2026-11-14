@@ -20,6 +20,7 @@ use App\Http\Controllers\NotificationPreferenceController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PurchaseOrderController;
 use App\Http\Controllers\ShoppingListController;
+use App\Http\Controllers\RobotPartsController;
 use App\Http\Controllers\StorageLocationController;
 use App\Http\Controllers\TransferApprovalController;
 use App\Http\Controllers\TransferCompletionController;
@@ -273,6 +274,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Storage location routes
     Route::get('/locations/{location}/storage-locations', [StorageLocationController::class, 'index'])
         ->name('locations.storage-locations.index');
+    Route::get('/locations/{location}/robots', [RobotPartsController::class, 'index'])
+        ->name('locations.robots.index');
+    Route::get('/locations/{location}/robots/{storageLocation}', [RobotPartsController::class, 'show'])
+        ->name('locations.robots.show');
     Route::post('/locations/{location}/storage-locations', [StorageLocationController::class, 'store'])
         ->name('locations.storage-locations.store');
     Route::patch('/locations/{location}/storage-locations/{storageLocation}', [StorageLocationController::class, 'update'])
@@ -337,6 +342,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('locations.items.destroy');
     Route::post('/locations/{location}/items/{item}/adjust', [ItemController::class, 'adjust'])
         ->name('locations.items.adjust');
+    Route::post('/locations/{location}/items/{item}/move-quantity', [ItemController::class, 'moveQuantity'])
+        ->name('locations.items.move-quantity');
+    Route::post('/locations/{location}/items/{item}/put-on-robot', [ItemController::class, 'putOnRobot'])
+        ->name('locations.items.put-on-robot');
+    Route::post('/locations/{location}/items/{item}/take-off-robot', [ItemController::class, 'takeOffRobot'])
+        ->name('locations.items.take-off-robot');
     Route::post('/locations/{location}/items/{item}/photo', [ItemController::class, 'uploadPhoto'])
         ->name('locations.items.upload-photo');
 
