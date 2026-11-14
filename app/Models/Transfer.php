@@ -436,17 +436,66 @@ class Transfer extends Model
      */
     public function calculateTotalValue(): float
     {
-        $total = 0;
-        foreach ($this->transferItems as $item) {
-            // Skip loan items - they are not charged since they will be returned
-            if ($item->transfer_type === 'loan') {
-                continue;
-            }
-            $quantity = $item->quantity_approved ?? $item->quantity;
-            $price = $item->sourceItem?->price ?? 0;
-            $total += $quantity * $price;
+        return (float) $this->transferItems->sum(fn (TransferItem $item) => $item->chargeableValue());
+    }
+
+    /**
+     * Split a recorded charge amount across this transfer's lines.
+     *
+     * Each chargeable line (non-loan, quantity > 0) gets a share in proportion to its
+     * chargeableValue(), falling back to quantity when no line has a price. Loan lines get 0.
+     * Uses a largest-remainder split in cents, so every share is >= 0 and the shares sum
+     * exactly to $amount.
+     *
+     * Note: weights use the items' current prices, because per-line prices at charge time
+     * are not stored. The total is always the recorded amount; only the split can shift.
+     *
+     * @return array<int, float> share per transfer item id
+     */
+    public function allocateCharge(float $amount): array
+    {
+        $lines = $this->transferItems->filter(fn (TransferItem $item) => $item->effective_quantity > 0);
+
+        $chargeable = $lines->reject(fn (TransferItem $item) => $item->isLoan());
+        if ($chargeable->isEmpty()) {
+            // A charge with only loan lines shouldn't happen; spread it over everything so it isn't lost.
+            $chargeable = $lines;
         }
-        return $total;
+
+        $weights = $chargeable->mapWithKeys(fn (TransferItem $item) => [$item->id => $item->chargeableValue()]);
+        if ($weights->sum() <= 0) {
+            $weights = $chargeable->mapWithKeys(fn (TransferItem $item) => [$item->id => (float) $item->effective_quantity]);
+        }
+
+        $shares = $lines->mapWithKeys(fn (TransferItem $item) => [$item->id => 0.0])->all();
+        $weightSum = $weights->sum();
+        if ($weightSum <= 0) {
+            return $shares;
+        }
+
+        $sign = $amount < 0 ? -1 : 1;
+        $totalCents = (int) round(abs($amount) * 100);
+
+        $cents = [];
+        $remainders = [];
+        foreach ($weights as $id => $weight) {
+            $exact = $totalCents * $weight / $weightSum;
+            $cents[$id] = (int) floor($exact);
+            $remainders[$id] = $exact - $cents[$id];
+        }
+
+        // Hand leftover cents to the lines with the largest fractional parts.
+        arsort($remainders);
+        $leftover = $totalCents - array_sum($cents);
+        foreach (array_slice(array_keys($remainders), 0, $leftover) as $id) {
+            $cents[$id]++;
+        }
+
+        foreach ($cents as $id => $value) {
+            $shares[$id] = $sign * $value / 100;
+        }
+
+        return $shares;
     }
 
     /**

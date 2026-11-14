@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Item;
 use App\Models\Location;
+use App\Models\TransferItem;
 use App\Models\TrustBalanceAdjustmentRequest;
 use App\Models\TrustRelationship;
 use Illuminate\Http\RedirectResponse;
@@ -389,40 +391,60 @@ class TrustRelationshipController extends Controller
         $writer = Writer::createFromString();
         $writer->setOutputBOM(Writer::BOM_UTF8);
         $writer->insertOne([
-            'Transaction ID', 'Date', 'Type', 'Item Name', 'Quantity', 'Unit Price',
-            'Charge Amount', 'Source Item Categories', 'Receiver Item Categories',
+            'Transaction ID', 'Transfer #', 'Date', 'Type', 'Item Name', 'Quantity', 'Unit Price',
+            'Total', 'Sender Item Categories', 'Receiver Item Categories',
             'Performed By', 'Performed By Location',
         ]);
 
+        $categoryPaths = static fn (?Item $item): string => $safe(
+            $item?->categories->map(fn ($c) => $c->getFullPath())->join('; ') ?? ''
+        );
+
         foreach ($transactions as $transaction) {
-            if ($transaction->isTransferCharge() && $transaction->transfer) {
-                $items = $transaction->transfer->transferItems;
-                foreach ($items as $index => $item) {
-                    $qty = $item->quantity_approved ?? $item->quantity;
-                    $unitPrice = $item->sourceItem?->price ?? 0;
-                    $writer->insertOne([
-                        $index === 0 ? $transaction->id : '',
-                        $index === 0 ? $transaction->created_at->format('Y-m-d') : '',
-                        $index === 0 ? 'Transfer Charge' : '',
-                        $safe($item->source_item_name ?? $item->sourceItem?->name ?? ''),
-                        $qty,
-                        number_format($unitPrice, 2),
-                        $index === 0 ? number_format($transaction->amount, 2) : '',
-                        $safe($item->sourceItem?->categories->map(fn ($c) => $c->getFullPath())->join('; ') ?? ''),
-                        $safe($item->destinationItem?->categories->map(fn ($c) => $c->getFullPath())->join('; ') ?? ''),
-                        $index === 0 ? $safe($transaction->performedBy?->name ?? '') : '',
-                        $index === 0 ? $safe($transaction->performedByLocation?->name ?? '') : '',
-                    ]);
-                }
-            } else {
+            $transfer = $transaction->isTransferCharge() ? $transaction->transfer : null;
+
+            // Only lines that actually moved stock appear; loan lines are listed with a 0.00 share.
+            $lines = $transfer
+                ? $transfer->transferItems->filter(fn (TransferItem $item) => $item->effective_quantity > 0)
+                : collect();
+
+            if ($lines->isEmpty()) {
+                // Credits, debits, audits, and transfer charges with no lines (or whose transfer
+                // can't be loaded): one row carrying the recorded amount, so every balance change
+                // appears in the export.
                 $writer->insertOne([
                     $transaction->id,
+                    $transaction->transfer_id ?? '',
                     $transaction->created_at->format('Y-m-d'),
-                    ucfirst($transaction->type),
+                    Str::headline($transaction->type),
                     $safe($transaction->description ?? ''),
                     '', '',
                     number_format($transaction->amount, 2),
                     '', '',
+                    $safe($transaction->performedBy?->name ?? ''),
+                    $safe($transaction->performedByLocation?->name ?? ''),
+                ]);
+
+                continue;
+            }
+
+            // Total is each line's share of the amount actually charged, so the lines always sum
+            // to what hit the trust balance (including price overrides). Unit Price is the item's
+            // price, so Quantity × Unit Price differs from Total when the charge was overridden.
+            $lineTotals = $transfer->allocateCharge((float) $transaction->amount);
+
+            foreach ($lines as $item) {
+                $writer->insertOne([
+                    $transaction->id,
+                    $transfer->id,
+                    $transaction->created_at->format('Y-m-d'),
+                    'Transfer Charge',
+                    $safe($item->source_item_name ?? $item->sourceItem?->name ?? ''),
+                    $item->effective_quantity,
+                    $item->sourceItem ? number_format((float) $item->sourceItem->price, 2) : '',
+                    number_format($lineTotals[$item->id], 2),
+                    $categoryPaths($item->sourceItem),
+                    $categoryPaths($item->destinationItem),
                     $safe($transaction->performedBy?->name ?? ''),
                     $safe($transaction->performedByLocation?->name ?? ''),
                 ]);

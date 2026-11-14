@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Category;
 use App\Models\Item;
 use App\Models\Location;
 use App\Models\LocationContact;
@@ -11,6 +12,8 @@ use App\Models\TrustRelationship;
 use App\Models\TrustRelationshipInvitationToken;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
+use League\Csv\Reader;
 use Tests\TestCase;
 
 class TrustRelationshipTest extends TestCase
@@ -1615,13 +1618,15 @@ class TrustRelationshipTest extends TestCase
         $firstLine = explode("\n", $withoutBom)[0];
         $headers = str_getcsv($firstLine);
 
-        $this->assertContains('Transaction ID', $headers);
+        $this->assertContains('Transfer #', $headers);
         $this->assertContains('Date', $headers);
         $this->assertContains('Type', $headers);
         $this->assertContains('Item Name', $headers);
         $this->assertContains('Quantity', $headers);
         $this->assertContains('Unit Price', $headers);
-        $this->assertContains('Charge Amount', $headers);
+        $this->assertContains('Total', $headers);
+        $this->assertContains('Sender Item Categories', $headers);
+        $this->assertContains('Receiver Item Categories', $headers);
         $this->assertContains('Performed By', $headers);
         $this->assertContains('Performed By Location', $headers);
     }
@@ -1726,15 +1731,280 @@ class TrustRelationshipTest extends TestCase
             route('locations.trust-relationships.export-csv', [$location1, $trustRelationship])
         );
 
-        $content = $response->streamedContent();
-        $this->assertStringContainsString('Drill Bit Set', $content);
-        $this->assertStringContainsString('Safety Goggles', $content);
-        $this->assertStringContainsString('102.50', $content);
+        $rows = $this->parseCsvExport($response);
 
-        // Header + 2 item rows = 3 rows
-        $withoutBom = ltrim($content, "\xEF\xBB\xBF");
-        $dataRows = array_filter(explode("\n", trim($withoutBom)));
-        $this->assertCount(3, $dataRows); // 1 header + 2 item rows
+        $this->assertCount(2, $rows);
+        $this->assertSame(['Drill Bit Set', 'Safety Goggles'], array_column($rows, 'Item Name'));
+        // Per-line totals: 2 * 45.00 = 90.00, 1 * 12.50 = 12.50
+        $this->assertSame(['90.00', '12.50'], array_column($rows, 'Total'));
+        $this->assertSame(['45.00', '12.50'], array_column($rows, 'Unit Price'));
+
+        // Transfer-level fields are repeated on every line, using the transfer ID (not the transaction ID).
+        foreach ($rows as $row) {
+            $this->assertSame((string) $transfer->id, $row['Transfer #']);
+            $this->assertNotSame('', $row['Date']);
+            $this->assertSame('Transfer Charge', $row['Type']);
+            $this->assertSame($user->name, $row['Performed By']);
+            $this->assertSame($location1->name, $row['Performed By Location']);
+        }
+    }
+
+    public function test_csv_export_line_totals_sum_to_amount_actually_charged(): void
+    {
+        [$user, $location1, $trustRelationship] = $this->createCsvExportTransfer([
+            ['name' => 'Drill Bit Set', 'price' => 45.00, 'quantity' => 2],
+            ['name' => 'Safety Goggles', 'price' => 12.50, 'quantity' => 1],
+        ], chargedAmount: 50.00); // price override: items are worth 102.50
+
+        // Changing a price after the fact must not change what the export says was charged.
+        Item::where('name', 'Drill Bit Set')->update(['price' => 60.00]);
+
+        $rows = $this->parseCsvExport($this->actingAs($user)->get(
+            route('locations.trust-relationships.export-csv', [$location1, $trustRelationship])
+        ));
+
+        $this->assertCount(2, $rows);
+        $this->assertEqualsWithDelta(50.00, array_sum(array_map('floatval', array_column($rows, 'Total'))), 0.001);
+    }
+
+    public function test_csv_export_skips_lines_with_zero_approved_quantity(): void
+    {
+        [$user, $location1, $trustRelationship] = $this->createCsvExportTransfer([
+            ['name' => 'Drill Bit Set', 'price' => 45.00, 'quantity' => 2],
+            ['name' => 'Rejected Widget', 'price' => 10.00, 'quantity' => 3, 'quantity_approved' => 0],
+        ], chargedAmount: 90.00);
+
+        $rows = $this->parseCsvExport($this->actingAs($user)->get(
+            route('locations.trust-relationships.export-csv', [$location1, $trustRelationship])
+        ));
+
+        $this->assertSame(['Drill Bit Set'], array_column($rows, 'Item Name'));
+        $this->assertSame(['90.00'], array_column($rows, 'Total'));
+    }
+
+    public function test_csv_export_keeps_transfer_charge_without_line_items(): void
+    {
+        [$user, $location1, $trustRelationship, $transfer] = $this->createCsvExportTransfer([], chargedAmount: 40.00);
+
+        $rows = $this->parseCsvExport($this->actingAs($user)->get(
+            route('locations.trust-relationships.export-csv', [$location1, $trustRelationship])
+        ));
+
+        $this->assertCount(1, $rows);
+        $this->assertSame((string) $transfer->id, $rows[0]['Transfer #']);
+        $this->assertSame('Transfer Charge', $rows[0]['Type']);
+        $this->assertSame('40.00', $rows[0]['Total']);
+    }
+
+    public function test_csv_export_leaves_transfer_number_blank_for_non_transfer_rows(): void
+    {
+        [$user, $location1, $trustRelationship] = $this->createCsvExportTransfer([
+            ['name' => 'Drill Bit Set', 'price' => 45.00, 'quantity' => 2],
+        ], chargedAmount: 90.00);
+
+        $trustRelationship->transactions()->create([
+            'amount' => 25.00,
+            'type' => 'credit',
+            'balance_after' => 115.00,
+            'description' => 'Manual top-up',
+            'performed_by_user_id' => $user->id,
+            'performed_by_location_id' => $location1->id,
+        ]);
+
+        $rows = $this->parseCsvExport($this->actingAs($user)->get(
+            route('locations.trust-relationships.export-csv', [$location1, $trustRelationship])
+        ));
+
+        $credit = collect($rows)->firstWhere('Type', 'Credit');
+        $this->assertNotNull($credit);
+        $this->assertSame('', $credit['Transfer #']);
+        $this->assertSame('25.00', $credit['Total']);
+
+        // Every row keeps its transaction ID, so identical manual credits can be told apart.
+        $creditTransaction = $trustRelationship->transactions()->where('type', 'credit')->first();
+        $this->assertSame((string) $creditTransaction->id, $credit['Transaction ID']);
+    }
+
+    public function test_csv_export_gives_loan_lines_no_share_of_the_charge(): void
+    {
+        [$user, $location1, $trustRelationship] = $this->createCsvExportTransfer([
+            ['name' => 'Sold Part', 'price' => 10.00, 'quantity' => 2],
+            ['name' => 'Loaned Tool', 'price' => 30.00, 'quantity' => 1, 'transfer_type' => 'loan'],
+        ], chargedAmount: 20.00);
+
+        $rows = collect($this->parseCsvExport($this->actingAs($user)->get(
+            route('locations.trust-relationships.export-csv', [$location1, $trustRelationship])
+        )))->keyBy('Item Name');
+
+        $this->assertSame('20.00', $rows['Sold Part']['Total']);
+        $this->assertSame('0.00', $rows['Loaned Tool']['Total']);
+        $this->assertSame('30.00', $rows['Loaned Tool']['Unit Price']);
+    }
+
+    public function test_csv_export_splits_odd_cents_without_negative_lines(): void
+    {
+        [$user, $location1, $trustRelationship] = $this->createCsvExportTransfer([
+            ['name' => 'Part A', 'price' => 5.00, 'quantity' => 1],
+            ['name' => 'Part B', 'price' => 5.00, 'quantity' => 1],
+            ['name' => 'Free Sticker', 'price' => 0.00, 'quantity' => 1],
+        ], chargedAmount: 10.01);
+
+        $rows = collect($this->parseCsvExport($this->actingAs($user)->get(
+            route('locations.trust-relationships.export-csv', [$location1, $trustRelationship])
+        )))->keyBy('Item Name');
+
+        $this->assertSame('0.00', $rows['Free Sticker']['Total']);
+        $this->assertEqualsCanonicalizing(['5.01', '5.00'], [$rows['Part A']['Total'], $rows['Part B']['Total']]);
+        // Unit Price is the item's price, not the line's share of the charge.
+        $this->assertSame('5.00', $rows['Part A']['Unit Price']);
+        $this->assertSame('5.00', $rows['Part B']['Unit Price']);
+    }
+
+    /**
+     * Create an approved trust relationship with one completed transfer and a transfer_charge
+     * transaction for it.
+     *
+     * @param  array<int, array{name: string, price: float, quantity: int, quantity_approved?: int, transfer_type?: string}>  $lines
+     * @return array{0: User, 1: Location, 2: TrustRelationship, 3: Transfer}
+     */
+    private function createCsvExportTransfer(array $lines, float $chargedAmount): array
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+        $location1->addUser($user, 'admin');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        $transfer = Transfer::create([
+            'source_location_id' => $location1->id,
+            'destination_location_id' => $location2->id,
+            'requested_by_user_id' => $user->id,
+            'quantity_requested' => 1,
+            'quantity_approved' => 1,
+            'status' => 'completed',
+        ]);
+
+        foreach ($lines as $line) {
+            $item = Item::factory()->create([
+                'location_id' => $location1->id,
+                'name' => $line['name'],
+                'price' => $line['price'],
+            ]);
+
+            TransferItem::create([
+                'transfer_id' => $transfer->id,
+                'source_item_id' => $item->id,
+                'source_item_name' => $item->name,
+                'quantity' => $line['quantity'],
+                'quantity_approved' => $line['quantity_approved'] ?? $line['quantity'],
+                'transfer_type' => $line['transfer_type'] ?? 'permanent',
+                'merged' => false,
+            ]);
+        }
+
+        $trustRelationship->transactions()->create([
+            'amount' => $chargedAmount,
+            'type' => 'transfer_charge',
+            'balance_after' => $chargedAmount,
+            'description' => 'Transfer charge',
+            'transfer_id' => $transfer->id,
+            'performed_by_user_id' => $user->id,
+            'performed_by_location_id' => $location1->id,
+        ]);
+
+        return [$user, $location1, $trustRelationship, $transfer];
+    }
+
+    /**
+     * Parse a CSV export response into rows keyed by header name.
+     *
+     * @return array<int, array<string, string>>
+     */
+    private function parseCsvExport(TestResponse $response): array
+    {
+        $reader = Reader::createFromString($response->streamedContent());
+        $reader->setHeaderOffset(0);
+
+        return array_values(iterator_to_array($reader->getRecords()));
+    }
+
+    public function test_csv_export_sender_and_receiver_categories_are_independent(): void
+    {
+        $user = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+        $location1->addUser($user, 'admin');
+
+        $trustRelationship = TrustRelationship::create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        // Sender category belongs to location1
+        $senderCategory = Category::create([
+            'name' => 'Lab Equipment',
+            'location_id' => $location1->id,
+        ]);
+
+        // Receiver category belongs to location2 (different name)
+        $receiverCategory = Category::create([
+            'name' => 'Borrowed Goods',
+            'location_id' => $location2->id,
+        ]);
+
+        $sourceItem = Item::factory()->create(['location_id' => $location1->id, 'name' => 'Pipette', 'price' => 20.00]);
+        $sourceItem->categories()->attach($senderCategory->id);
+
+        $destinationItem = Item::factory()->create(['location_id' => $location2->id, 'name' => 'Pipette', 'price' => 20.00]);
+        $destinationItem->categories()->attach($receiverCategory->id);
+
+        $transfer = Transfer::create([
+            'source_location_id' => $location1->id,
+            'destination_location_id' => $location2->id,
+            'requested_by_user_id' => $user->id,
+            'quantity_requested' => 1,
+            'quantity_approved' => 1,
+            'status' => 'completed',
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem->id,
+            'destination_item_id' => $destinationItem->id,
+            'source_item_name' => $sourceItem->name,
+            'quantity' => 1,
+            'quantity_approved' => 1,
+            'transfer_type' => 'permanent',
+            'merged' => false,
+        ]);
+
+        $trustRelationship->transactions()->create([
+            'amount' => 20.00,
+            'type' => 'transfer_charge',
+            'balance_after' => 20.00,
+            'description' => 'Transfer charge',
+            'transfer_id' => $transfer->id,
+            'performed_by_user_id' => $user->id,
+            'performed_by_location_id' => $location1->id,
+        ]);
+
+        $response = $this->actingAs($user)->get(
+            route('locations.trust-relationships.export-csv', [$location1, $trustRelationship])
+        );
+
+        $rows = $this->parseCsvExport($response);
+
+        $this->assertCount(1, $rows);
+        $this->assertSame('Lab Equipment', $rows[0]['Sender Item Categories']);
+        $this->assertSame('Borrowed Goods', $rows[0]['Receiver Item Categories']);
     }
 
     public function test_member_cannot_export_csv(): void

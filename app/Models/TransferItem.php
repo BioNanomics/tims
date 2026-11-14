@@ -136,6 +136,19 @@ class TransferItem extends Model
     }
 
     /**
+     * Value this line contributes to a trust charge: effective quantity × the source item's
+     * current price. Loans are never charged because they are expected to come back.
+     */
+    public function chargeableValue(): float
+    {
+        if ($this->isLoan()) {
+            return 0.0;
+        }
+
+        return $this->effective_quantity * (float) ($this->sourceItem?->price ?? 0);
+    }
+
+    /**
      * Check if this is a permanent transfer item.
      */
     public function isPermanent(): bool
