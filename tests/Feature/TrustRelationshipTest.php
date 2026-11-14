@@ -1819,13 +1819,52 @@ class TrustRelationshipTest extends TestCase
         $this->assertNotNull($credit);
         $this->assertSame('', $credit['Transfer #']);
         $this->assertSame('25.00', $credit['Total']);
+
+        // Every row keeps its transaction ID, so identical manual credits can be told apart.
+        $creditTransaction = $trustRelationship->transactions()->where('type', 'credit')->first();
+        $this->assertSame((string) $creditTransaction->id, $credit['Transaction ID']);
+    }
+
+    public function test_csv_export_gives_loan_lines_no_share_of_the_charge(): void
+    {
+        [$user, $location1, $trustRelationship] = $this->createCsvExportTransfer([
+            ['name' => 'Sold Part', 'price' => 10.00, 'quantity' => 2],
+            ['name' => 'Loaned Tool', 'price' => 30.00, 'quantity' => 1, 'transfer_type' => 'loan'],
+        ], chargedAmount: 20.00);
+
+        $rows = collect($this->parseCsvExport($this->actingAs($user)->get(
+            route('locations.trust-relationships.export-csv', [$location1, $trustRelationship])
+        )))->keyBy('Item Name');
+
+        $this->assertSame('20.00', $rows['Sold Part']['Total']);
+        $this->assertSame('0.00', $rows['Loaned Tool']['Total']);
+        $this->assertSame('30.00', $rows['Loaned Tool']['Unit Price']);
+    }
+
+    public function test_csv_export_splits_odd_cents_without_negative_lines(): void
+    {
+        [$user, $location1, $trustRelationship] = $this->createCsvExportTransfer([
+            ['name' => 'Part A', 'price' => 5.00, 'quantity' => 1],
+            ['name' => 'Part B', 'price' => 5.00, 'quantity' => 1],
+            ['name' => 'Free Sticker', 'price' => 0.00, 'quantity' => 1],
+        ], chargedAmount: 10.01);
+
+        $rows = collect($this->parseCsvExport($this->actingAs($user)->get(
+            route('locations.trust-relationships.export-csv', [$location1, $trustRelationship])
+        )))->keyBy('Item Name');
+
+        $this->assertSame('0.00', $rows['Free Sticker']['Total']);
+        $this->assertEqualsCanonicalizing(['5.01', '5.00'], [$rows['Part A']['Total'], $rows['Part B']['Total']]);
+        // Unit Price is the item's price, not the line's share of the charge.
+        $this->assertSame('5.00', $rows['Part A']['Unit Price']);
+        $this->assertSame('5.00', $rows['Part B']['Unit Price']);
     }
 
     /**
      * Create an approved trust relationship with one completed transfer and a transfer_charge
      * transaction for it.
      *
-     * @param  array<int, array{name: string, price: float, quantity: int, quantity_approved?: int}>  $lines
+     * @param  array<int, array{name: string, price: float, quantity: int, quantity_approved?: int, transfer_type?: string}>  $lines
      * @return array{0: User, 1: Location, 2: TrustRelationship, 3: Transfer}
      */
     private function createCsvExportTransfer(array $lines, float $chargedAmount): array
@@ -1864,7 +1903,7 @@ class TrustRelationshipTest extends TestCase
                 'source_item_name' => $item->name,
                 'quantity' => $line['quantity'],
                 'quantity_approved' => $line['quantity_approved'] ?? $line['quantity'],
-                'transfer_type' => 'permanent',
+                'transfer_type' => $line['transfer_type'] ?? 'permanent',
                 'merged' => false,
             ]);
         }

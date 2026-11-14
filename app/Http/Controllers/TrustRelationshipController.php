@@ -9,7 +9,6 @@ use App\Models\TrustBalanceAdjustmentRequest;
 use App\Models\TrustRelationship;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -392,7 +391,7 @@ class TrustRelationshipController extends Controller
         $writer = Writer::createFromString();
         $writer->setOutputBOM(Writer::BOM_UTF8);
         $writer->insertOne([
-            'Transfer #', 'Date', 'Type', 'Item Name', 'Quantity', 'Unit Price',
+            'Transaction ID', 'Transfer #', 'Date', 'Type', 'Item Name', 'Quantity', 'Unit Price',
             'Total', 'Sender Item Categories', 'Receiver Item Categories',
             'Performed By', 'Performed By Location',
         ]);
@@ -404,18 +403,18 @@ class TrustRelationshipController extends Controller
         foreach ($transactions as $transaction) {
             $transfer = $transaction->isTransferCharge() ? $transaction->transfer : null;
 
-            // Only lines that actually moved stock were charged.
+            // Only lines that actually moved stock appear; loan lines are listed with a 0.00 share.
             $lines = $transfer
-                ? $transfer->transferItems
-                    ->filter(fn (TransferItem $item) => ($item->quantity_approved ?? $item->quantity) > 0)
-                    ->values()
+                ? $transfer->transferItems->filter(fn (TransferItem $item) => $item->effective_quantity > 0)
                 : collect();
 
             if ($lines->isEmpty()) {
-                // Credits, debits, audits, and transfer charges with no chargeable lines: one row
-                // carrying the recorded amount, so every balance change appears in the export.
+                // Credits, debits, audits, and transfer charges with no lines (or whose transfer
+                // can't be loaded): one row carrying the recorded amount, so every balance change
+                // appears in the export.
                 $writer->insertOne([
-                    $transfer?->id ?? '',
+                    $transaction->id,
+                    $transaction->transfer_id ?? '',
                     $transaction->created_at->format('Y-m-d'),
                     Str::headline($transaction->type),
                     $safe($transaction->description ?? ''),
@@ -429,22 +428,21 @@ class TrustRelationshipController extends Controller
                 continue;
             }
 
-            // Split the amount actually charged across the lines, so the Total column always
-            // sums to what hit the trust balance (including price overrides).
-            $lineTotals = $this->allocateChargeAcrossLines((float) $transaction->amount, $lines);
+            // Total is each line's share of the amount actually charged, so the lines always sum
+            // to what hit the trust balance (including price overrides). Unit Price is the item's
+            // price, so Quantity × Unit Price differs from Total when the charge was overridden.
+            $lineTotals = $transfer->allocateCharge((float) $transaction->amount);
 
-            foreach ($lines as $index => $item) {
-                $qty = $item->quantity_approved ?? $item->quantity;
-                $lineTotal = $lineTotals[$index];
-
+            foreach ($lines as $item) {
                 $writer->insertOne([
+                    $transaction->id,
                     $transfer->id,
                     $transaction->created_at->format('Y-m-d'),
                     'Transfer Charge',
                     $safe($item->source_item_name ?? $item->sourceItem?->name ?? ''),
-                    $qty,
-                    number_format($lineTotal / $qty, 2),
-                    number_format($lineTotal, 2),
+                    $item->effective_quantity,
+                    $item->sourceItem ? number_format((float) $item->sourceItem->price, 2) : '',
+                    number_format($lineTotals[$item->id], 2),
                     $categoryPaths($item->sourceItem),
                     $categoryPaths($item->destinationItem),
                     $safe($transaction->performedBy?->name ?? ''),
@@ -462,40 +460,5 @@ class TrustRelationshipController extends Controller
         return response()->streamDownload(fn () => print($writer->toString()), $filename, [
             'Content-Type' => 'text/csv',
         ]);
-    }
-
-    /**
-     * Split a recorded charge across transfer lines in proportion to each line's value
-     * (quantity × source item price), falling back to quantity when no line has a price.
-     * Works in cents and puts the rounding remainder on the last line, so the returned
-     * totals always sum exactly to $amount.
-     *
-     * @param  Collection<int, TransferItem>  $lines  zero-indexed, non-empty
-     * @return array<int, float>
-     */
-    private function allocateChargeAcrossLines(float $amount, Collection $lines): array
-    {
-        $quantities = $lines->map(fn (TransferItem $item) => (float) ($item->quantity_approved ?? $item->quantity))->all();
-        $weights = $lines->map(fn (TransferItem $item, int $i) => $quantities[$i] * (float) ($item->sourceItem?->price ?? 0))->all();
-
-        if (array_sum($weights) <= 0) {
-            $weights = $quantities;
-        }
-
-        $totalCents = (int) round($amount * 100);
-        $weightSum = array_sum($weights);
-        $lastIndex = count($weights) - 1;
-        $allocatedCents = 0;
-        $totals = [];
-
-        foreach ($weights as $i => $weight) {
-            $cents = $i === $lastIndex
-                ? $totalCents - $allocatedCents
-                : (int) round($totalCents * $weight / $weightSum);
-            $allocatedCents += $cents;
-            $totals[$i] = $cents / 100;
-        }
-
-        return $totals;
     }
 }
