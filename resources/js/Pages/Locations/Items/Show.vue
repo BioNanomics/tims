@@ -1154,12 +1154,12 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                             placeholder="0"
                                             class="block w-full min-h-[44px]"
                                             :aria-invalid="adjustForm.errors.amount ? 'true' : undefined"
-                                            aria-describedby="adjust_amount_help"
+                                            aria-describedby="adjust_amount_error adjust_amount_help"
                                             @input="adjustForm.clearErrors('amount')"
                                             required
                                         />
                                     </div>
-                                    <InputError :message="adjustForm.errors.amount" class="mt-2" />
+                                    <InputError id="adjust_amount_error" :message="adjustForm.errors.amount" class="mt-2" />
                                     <p id="adjust_amount_help" class="mt-1 text-xs text-gray-500">
                                         Tap <strong>+</strong> to add stock or <strong>−</strong> to remove it, then enter a whole number.
                                     </p>

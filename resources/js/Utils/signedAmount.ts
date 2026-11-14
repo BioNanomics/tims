@@ -3,7 +3,9 @@ export type AmountSign = '+' | '-';
 // Hyphen, unicode minus and en dash all count as a minus sign (pasted text often has
 // the latter two).
 const LEADING_SIGN = /^\s*([+\-−–])/;
-const SIGNED_WHOLE_NUMBER = /^\s*([+\-−–]?)\s*(\d+)\s*$/;
+// Capped at 9 digits: longer pastes (a barcode in the wrong box) would lose precision in
+// parseInt past 2^53 and still pass the server's integer rule as a different number.
+const SIGNED_WHOLE_NUMBER = /^\s*([+\-−–]?)\s*(\d{1,9})\s*$/;
 
 function normaliseSign(char: string): AmountSign {
     return char === '+' ? '+' : '-';
@@ -33,7 +35,7 @@ export function stripTypedSign(raw: string): string {
 
 /**
  * The signed whole number to submit, or null when the box is empty or holds anything
- * other than an optional leading sign and digits ("2.5", "1,5", "5-"). Invalid input is
+ * other than an optional leading sign and up to 9 digits ("2.5", "1,5", "5-"). Invalid input is
  * rejected rather than cleaned up, so it can never turn into a different number.
  */
 export function parseSignedAmount(raw: string, toggleSign: AmountSign): number | null {

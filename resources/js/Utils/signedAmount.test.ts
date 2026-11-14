@@ -84,6 +84,12 @@ describe('parseSignedAmount', () => {
         expect(parseSignedAmount('5+', '-')).toBeNull();
     });
 
+    it('accepts up to 9 digits and rejects longer numbers', () => {
+        expect(parseSignedAmount('999999999', '-')).toBe(-999999999);
+        expect(parseSignedAmount('1234567890', '+')).toBeNull();
+        expect(parseSignedAmount('99999999999999999', '+')).toBeNull();
+    });
+
     it('rejects stray characters', () => {
         expect(parseSignedAmount('1x5', '+')).toBeNull();
         expect(parseSignedAmount('--5', '+')).toBeNull();
