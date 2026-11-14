@@ -154,7 +154,14 @@ class TransferApprovalController extends Controller
                 $updateData['charge_applied'] = $validated['charge_applied'];
             }
 
-            // Handle price confirmation workflow
+            // Handle price confirmation workflow. The amount comes from the prices saved on the
+            // lines at creation: the same figure the Show page offered the sender to confirm.
+            // Trusted transfers created before prices were saved get today's prices here.
+            // Ad-hoc transfers keep using current prices.
+            if ($transfer->is_trusted_transfer && ! $transfer->trust_relationship_transaction_id) {
+                $transfer->recordChargeUnitPrices(onlyMissing: true);
+            }
+            $transfer->loadMissing('transferItems.sourceItem');
             $calculatedPrice = $transfer->calculateTotalValue();
             $updateData['calculated_charge_amount'] = $calculatedPrice;
 

@@ -1,12 +1,28 @@
 <script setup lang="ts">
 import { formatCurrency } from '@/Utils/currencyUtils';
-import type { Transfer } from '@/types';
+import type { Transfer, TransferItem } from '@/types';
 
 defineProps<{
     transfer: Transfer;
     willChargeBeApplied: boolean | null;
     formatDateDisplay: (date: string | null) => string;
 }>();
+
+// Same rule as TransferItem::chargeableUnitPrice() on the server: the price saved when the
+// charge amount was calculated, else the item's current price. Matches the PDF and CSV.
+const unitPrice = (item: TransferItem): number | null => {
+    if (item.charged_unit_price !== null && item.charged_unit_price !== undefined) {
+        return Number(item.charged_unit_price);
+    }
+
+    return item.source_item?.price || null;
+};
+
+const lineTotal = (item: TransferItem): number | null => {
+    const price = unitPrice(item);
+
+    return price ? price * (item.quantity_approved ?? item.quantity) : null;
+};
 </script>
 
 <template>
@@ -89,7 +105,7 @@ defineProps<{
                                     <span class="italic">—</span>
                                 </template>
                                 <template v-else>
-                                    {{ formatCurrency(item.source_item?.price || null) }}
+                                    {{ formatCurrency(unitPrice(item)) }}
                                 </template>
                             </td>
                             <td class="px-6 py-4 whitespace-nowrap text-sm" :class="willChargeBeApplied === false || item.transfer_type === 'loan' ? 'text-gray-500' : 'text-gray-900'">
@@ -100,7 +116,7 @@ defineProps<{
                                     <span class="italic">Not charged</span>
                                 </template>
                                 <template v-else>
-                                    {{ formatCurrency(item.source_item?.price ? item.source_item.price * item.quantity : null) }}
+                                    {{ formatCurrency(lineTotal(item)) }}
                                 </template>
                             </td>
                         </tr>
@@ -166,7 +182,7 @@ defineProps<{
                                     —
                                 </template>
                                 <template v-else>
-                                    {{ formatCurrency(item.source_item?.price || null) }}
+                                    {{ formatCurrency(unitPrice(item)) }}
                                 </template>
                             </p>
                         </div>
@@ -180,7 +196,7 @@ defineProps<{
                                     Not charged
                                 </template>
                                 <template v-else>
-                                    {{ formatCurrency(item.source_item?.price ? item.source_item.price * item.quantity : null) }}
+                                    {{ formatCurrency(lineTotal(item)) }}
                                 </template>
                             </p>
                         </div>

@@ -997,7 +997,16 @@ const submit = () => {
         }
     }
 
+    // No price was confirmed on this path: don't resend a total or override left over from an
+    // earlier attempt (the server checks a sent total against current prices).
+    clearConfirmedPrice();
     submitForm();
+};
+
+const clearConfirmedPrice = () => {
+    form.calculated_charge_amount = null;
+    form.override_charge_amount = null;
+    form.price_confirmed = false;
 };
 
 const submitForm = () => {
@@ -1053,6 +1062,7 @@ const handleChargeChoice = (applyCharge: boolean) => {
         return;
     }
 
+    clearConfirmedPrice();
     submitForm();
 };
 

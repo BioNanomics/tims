@@ -2034,6 +2034,45 @@ class TrustRelationshipTest extends TestCase
         $this->assertEqualsWithDelta(50.00, array_sum(array_map('floatval', array_column($rows, 'Total'))), 0.001);
     }
 
+    public function test_csv_export_uses_unit_price_recorded_at_charge_time(): void
+    {
+        [$user, $location1, $trustRelationship] = $this->createCsvExportTransfer([
+            ['name' => 'Drill Bit Set', 'price' => 45.00, 'quantity' => 2, 'charged_unit_price' => 45.00],
+            ['name' => 'Safety Goggles', 'price' => 12.50, 'quantity' => 1, 'charged_unit_price' => 12.50],
+        ], chargedAmount: 102.50);
+
+        $export = fn () => collect($this->parseCsvExport($this->actingAs($user)->get(
+            route('locations.trust-relationships.export-csv', [$location1, $trustRelationship])
+        )))->keyBy('Item Name');
+
+        $before = $export();
+
+        // A later price change must not move the split between lines or the Unit Price.
+        Item::where('name', 'Drill Bit Set')->update(['price' => 200.00]);
+        $after = $export();
+
+        $this->assertSame('90.00', $after['Drill Bit Set']['Total']);
+        $this->assertSame('12.50', $after['Safety Goggles']['Total']);
+        $this->assertSame('45.00', $after['Drill Bit Set']['Unit Price']);
+        $this->assertEquals($before->all(), $after->all());
+    }
+
+    public function test_csv_export_falls_back_to_current_price_for_transfers_without_recorded_prices(): void
+    {
+        [$user, $location1, $trustRelationship] = $this->createCsvExportTransfer([
+            ['name' => 'Drill Bit Set', 'price' => 45.00, 'quantity' => 2],
+            ['name' => 'Safety Goggles', 'price' => 10.00, 'quantity' => 1],
+        ], chargedAmount: 100.00);
+
+        $rows = collect($this->parseCsvExport($this->actingAs($user)->get(
+            route('locations.trust-relationships.export-csv', [$location1, $trustRelationship])
+        )))->keyBy('Item Name');
+
+        $this->assertSame('45.00', $rows['Drill Bit Set']['Unit Price']);
+        $this->assertSame('90.00', $rows['Drill Bit Set']['Total']);
+        $this->assertSame('10.00', $rows['Safety Goggles']['Total']);
+    }
+
     public function test_csv_export_skips_lines_with_zero_approved_quantity(): void
     {
         [$user, $location1, $trustRelationship] = $this->createCsvExportTransfer([
@@ -2131,7 +2170,7 @@ class TrustRelationshipTest extends TestCase
      * Create an approved trust relationship with one completed transfer and a transfer_charge
      * transaction for it.
      *
-     * @param  array<int, array{name: string, price: float, quantity: int, quantity_approved?: int, transfer_type?: string}>  $lines
+     * @param  array<int, array{name: string, price: float, quantity: int, quantity_approved?: int, transfer_type?: string, charged_unit_price?: float}>  $lines
      * @return array{0: User, 1: Location, 2: TrustRelationship, 3: Transfer}
      */
     private function createCsvExportTransfer(array $lines, float $chargedAmount): array
@@ -2171,6 +2210,7 @@ class TrustRelationshipTest extends TestCase
                 'quantity' => $line['quantity'],
                 'quantity_approved' => $line['quantity_approved'] ?? $line['quantity'],
                 'transfer_type' => $line['transfer_type'] ?? 'permanent',
+                'charged_unit_price' => $line['charged_unit_price'] ?? null,
                 'merged' => false,
             ]);
         }

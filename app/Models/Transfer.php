@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 class Transfer extends Model
 {
@@ -440,6 +441,46 @@ class Transfer extends Model
     }
 
     /**
+     * Save each non-loan line's source item price as its charged_unit_price, in one query.
+     *
+     * Called when a trusted transfer is created (whatever the charge setting), before its
+     * charge amount is worked out from these prices, so the two always agree. With
+     * $onlyMissing, lines that already have a price are left alone: used at sender approval
+     * and when the charge is applied, to cover transfers created before prices were saved
+     * and charged ad-hoc transfers.
+     */
+    public function recordChargeUnitPrices(bool $onlyMissing = false): void
+    {
+        $query = DB::table('transfer_items')
+            ->where('transfer_id', $this->id)
+            ->where(fn ($q) => $q->whereNull('transfer_type')->orWhere('transfer_type', '!=', 'loan'));
+
+        if ($onlyMissing) {
+            $query->whereNull('charged_unit_price');
+        }
+
+        $updated = $query->update([
+            'charged_unit_price' => DB::raw(
+                '(SELECT COALESCE(items.price, 0) FROM items WHERE items.id = transfer_items.source_item_id)'
+            ),
+            'updated_at' => now(),
+        ]);
+
+        // Refresh only the new column on lines already loaded, keeping callers' instances and
+        // any other eager loads on them.
+        if ($updated > 0 && $this->relationLoaded('transferItems')) {
+            $prices = DB::table('transfer_items')
+                ->where('transfer_id', $this->id)
+                ->pluck('charged_unit_price', 'id');
+
+            foreach ($this->transferItems as $transferItem) {
+                $transferItem->charged_unit_price = $prices[$transferItem->id] ?? null;
+                $transferItem->syncOriginalAttribute('charged_unit_price');
+            }
+        }
+    }
+
+    /**
      * Split a recorded charge amount across this transfer's lines.
      *
      * Each chargeable line (non-loan, quantity > 0) gets a share in proportion to its
@@ -447,8 +488,11 @@ class Transfer extends Model
      * Uses a largest-remainder split in cents, so every share is >= 0 and the shares sum
      * exactly to $amount.
      *
-     * Note: weights use the items' current prices, because per-line prices at charge time
-     * are not stored. The total is always the recorded amount; only the split can shift.
+     * Weights use the unit price saved on each line when the charge amount was calculated
+     * (trusted transfer creation), or when the charge was applied for transfers without one.
+     * Lines with no saved price (older transfers, ad-hoc transfers never charged) fall back to
+     * the items' current prices, so their split can shift after a price change; the total is
+     * always the recorded amount.
      *
      * @return array<int, float> share per transfer item id
      */
