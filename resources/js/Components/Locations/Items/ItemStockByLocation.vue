@@ -133,7 +133,7 @@ const barWidth = (held: number) => (totalHeld.value > 0 ? `${(Math.max(0, held) 
                 </div>
                 <div class="rounded-lg bg-gray-50 px-4 py-3">
                     <dt class="text-xs font-medium text-gray-500">Checked out</dt>
-                    <dd class="mt-1 text-2xl font-semibold tabular-nums" :class="checkedOutQuantity > 0 ? 'text-orange-600' : 'text-gray-900'">
+                    <dd class="mt-1 text-2xl font-semibold tabular-nums" :class="checkedOutQuantity > 0 ? 'text-orange-fg' : 'text-gray-900'">
                         {{ checkedOutQuantity }}
                     </dd>
                 </div>
@@ -189,7 +189,7 @@ const barWidth = (held: number) => (totalHeld.value > 0 ? `${(Math.max(0, held) 
                                 </div>
                             </td>
                             <td class="px-4 py-3 text-sm text-right tabular-nums font-semibold text-gray-900">{{ row.held }}</td>
-                            <td class="px-4 py-3 text-sm text-right tabular-nums" :class="row.checkedOut > 0 ? 'text-orange-600' : 'text-gray-500'">
+                            <td class="px-4 py-3 text-sm text-right tabular-nums" :class="row.checkedOut > 0 ? 'text-orange-fg' : 'text-gray-500'">
                                 {{ row.isRobot ? '—' : row.checkedOut || '—' }}
                             </td>
                             <td class="px-4 py-3 text-sm text-right tabular-nums" :class="row.isRobot ? 'text-gray-500' : 'text-gray-900'">
@@ -257,7 +257,7 @@ const barWidth = (held: number) => (totalHeld.value > 0 ? `${(Math.max(0, held) 
                     <p class="mt-1 text-sm text-gray-500">
                         <template v-if="row.isRobot">Deployed — on hand, not available</template>
                         <template v-else>
-                            {{ row.onShelf }} on shelf<template v-if="row.checkedOut > 0"> · <span class="text-orange-600">{{ row.checkedOut }} checked out</span></template>
+                            {{ row.onShelf }} on shelf<template v-if="row.checkedOut > 0"> · <span class="text-orange-fg">{{ row.checkedOut }} checked out</span></template>
                         </template>
                     </p>
                     <p v-if="row.threshold !== null" class="mt-1 text-xs" :class="row.isLow ? 'text-red-fg font-medium' : 'text-gray-500'">

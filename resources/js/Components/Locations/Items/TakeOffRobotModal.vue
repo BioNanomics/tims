@@ -120,7 +120,7 @@ const submit = () => {
                             :class="['flex items-start gap-3 rounded-lg border p-3 cursor-pointer min-h-[44px]',
                                 form.outcome === 'storage' ? 'border-brand-500 bg-brand-50' : 'border-gray-200 hover:border-gray-300']"
                         >
-                            <input type="radio" value="storage" v-model="form.outcome" class="mt-1 text-link focus:ring-brand-500" />
+                            <input type="radio" value="storage" v-model="form.outcome" class="mt-1 text-brand-600 focus:ring-brand-500" />
                             <span>
                                 <span class="block text-sm font-medium text-gray-900">Back to storage</span>
                                 <span class="block text-xs text-gray-500">Still usable; available again</span>
@@ -130,7 +130,7 @@ const submit = () => {
                             :class="['flex items-start gap-3 rounded-lg border p-3 cursor-pointer min-h-[44px]',
                                 form.outcome === 'discard' ? 'border-red-400 bg-red-50' : 'border-gray-200 hover:border-gray-300']"
                         >
-                            <input type="radio" value="discard" v-model="form.outcome" class="mt-1 text-red-fg focus:ring-red-500" />
+                            <input type="radio" value="discard" v-model="form.outcome" class="mt-1 text-red-600 focus:ring-red-500" />
                             <span>
                                 <span class="block text-sm font-medium text-gray-900">Broken or used up</span>
                                 <span class="block text-xs text-gray-500">Removed from inventory</span>
