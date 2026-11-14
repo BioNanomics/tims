@@ -2336,7 +2336,35 @@ class TransferTest extends TestCase
         $this->assertSame('5.00', $transfer->transferItems->first()->charged_unit_price);
     }
 
-    public function test_creation_calculates_charge_from_the_prices_it_saves_not_the_forms_figure(): void
+    public function test_creation_rejects_a_stale_total_from_the_form(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create(['require_transfer_approval' => false]);
+        $locationB = Location::factory()->create(['require_transfer_approval' => false]);
+        $locationA->addUser($user, 'admin');
+        $this->createTrustRelationship($locationA, $locationB);
+        TrustRelationship::query()->update(['requester_charge_setting' => 'always']);
+
+        // The form was loaded at $5 (so it confirmed $50), and the price changed to $8 before submit.
+        $item = Item::factory()->create(['location_id' => $locationA->id, 'price' => 8.00, 'quantity_on_hand' => 20]);
+
+        $response = $this->actingAs($user)->post(route('locations.transfers.store', $locationA), [
+            'direction' => 'outgoing',
+            'other_location_id' => $locationB->id,
+            'item_id' => $item->id,
+            'quantity' => 10,
+            'transfer_type' => 'permanent',
+            'charge_applied' => true,
+            'calculated_charge_amount' => 50.00,
+        ]);
+
+        $response->assertSessionHasErrors('items');
+        $this->assertSame(0, Transfer::count());
+        $this->assertEquals(0, TrustRelationship::first()->balance);
+        $this->assertEquals(20, $item->fresh()->quantity_on_hand);
+    }
+
+    public function test_creation_sets_charge_from_the_prices_it_saves(): void
     {
         $user = User::factory()->create();
         $locationA = Location::factory()->create(['require_transfer_approval' => true]);
@@ -2344,24 +2372,30 @@ class TransferTest extends TestCase
         $locationA->addUser($user, 'admin');
         $this->createTrustRelationship($locationA, $locationB);
 
-        // The form was loaded at $5, and the price changed to $8 before it was submitted.
-        $item = Item::factory()->create(['location_id' => $locationA->id, 'price' => 8.00, 'quantity_on_hand' => 20]);
+        $bolt = Item::factory()->create(['location_id' => $locationA->id, 'price' => 2.50, 'quantity_on_hand' => 20]);
+        $tool = Item::factory()->create(['location_id' => $locationA->id, 'price' => 99.00, 'quantity_on_hand' => 5]);
 
         $this->actingAs($user)->post(route('locations.transfers.store', $locationA), [
             'direction' => 'outgoing',
             'other_location_id' => $locationB->id,
-            'item_id' => $item->id,
-            'quantity' => 10,
-            'transfer_type' => 'permanent',
-            'calculated_charge_amount' => 50.00,
-        ]);
+            'items' => [
+                ['item_id' => $bolt->id, 'quantity' => 4, 'transfer_type' => 'permanent'],
+                ['item_id' => $tool->id, 'quantity' => 1, 'transfer_type' => 'loan', 'expected_return_at' => now()->addWeek()->toDateString()],
+            ],
+            'calculated_charge_amount' => 10.00,
+        ])->assertSessionHasNoErrors();
 
-        $transfer = Transfer::where('source_location_id', $locationA->id)->firstOrFail();
-        $this->assertEquals(80.00, $transfer->calculated_charge_amount);
-        $this->assertSame('8.00', $transfer->transferItems->first()->charged_unit_price);
+        $transfer = Transfer::with('transferItems')->firstOrFail();
+        $this->assertEquals(10.00, $transfer->calculated_charge_amount);
+        $lines = $transfer->transferItems->keyBy('source_item_id');
+        $this->assertSame('2.50', $lines[$bolt->id]->charged_unit_price);
+        $this->assertNull($lines[$tool->id]->charged_unit_price);
     }
 
-    public function test_sender_approval_recalculates_charge_and_unit_prices_from_current_prices(): void
+    /**
+     * @return array{0: User, 1: Location, 2: Transfer, 3: Item}
+     */
+    private function createReceiverInitiatedTransfer(bool $trusted, bool $savePrices): array
     {
         $userA = User::factory()->create();
         $userB = User::factory()->create();
@@ -2370,7 +2404,9 @@ class TransferTest extends TestCase
         $locationA->addUser($userA, 'admin');
         $locationB->addUser($userB, 'admin');
 
-        $this->createTrustRelationship($locationA, $locationB);
+        if ($trusted) {
+            $this->createTrustRelationship($locationA, $locationB);
+        }
 
         $item = Item::factory()->create(['location_id' => $locationA->id, 'price' => 5.00, 'quantity_on_hand' => 20]);
 
@@ -2381,7 +2417,7 @@ class TransferTest extends TestCase
             'status' => 'pending',
             'quantity_requested' => 10,
             'requested_by_user_id' => $userB->id,
-            'is_trusted_transfer' => true,
+            'is_trusted_transfer' => $trusted,
             'receiver_approved_at' => now(),
             'receiver_approved_by_user_id' => $userB->id,
             'calculated_charge_amount' => 50.00,
@@ -2392,7 +2428,31 @@ class TransferTest extends TestCase
             'quantity' => 10,
             'transfer_type' => 'permanent',
         ]);
-        $transfer->recordChargeUnitPrices();
+        if ($savePrices) {
+            $transfer->recordChargeUnitPrices();
+        }
+
+        return [$userA, $locationA, $transfer, $item];
+    }
+
+    public function test_sender_approval_charges_the_prices_saved_at_creation(): void
+    {
+        [$userA, $locationA, $transfer, $item] = $this->createReceiverInitiatedTransfer(trusted: true, savePrices: true);
+
+        // The sender raises the price, then confirms the $50 the Show page offers.
+        $item->update(['price' => 8.00]);
+        $this->actingAs($userA)->post(route('locations.transfers.sender-approve', [$locationA, $transfer]), [
+            'confirm_calculated_price' => true,
+        ]);
+
+        $transfer->refresh();
+        $this->assertEquals(50.00, $transfer->calculated_charge_amount);
+        $this->assertSame('5.00', $transfer->transferItems->first()->charged_unit_price);
+    }
+
+    public function test_sender_approval_fills_prices_for_trusted_transfers_created_before_they_were_saved(): void
+    {
+        [$userA, $locationA, $transfer, $item] = $this->createReceiverInitiatedTransfer(trusted: true, savePrices: false);
 
         $item->update(['price' => 8.00]);
         $this->actingAs($userA)->post(route('locations.transfers.sender-approve', [$locationA, $transfer]));
@@ -2400,6 +2460,32 @@ class TransferTest extends TestCase
         $transfer->refresh();
         $this->assertEquals(80.00, $transfer->calculated_charge_amount);
         $this->assertSame('8.00', $transfer->transferItems->first()->charged_unit_price);
+    }
+
+    public function test_sender_approval_does_not_save_prices_on_ad_hoc_transfers(): void
+    {
+        [$userA, $locationA, $transfer] = $this->createReceiverInitiatedTransfer(trusted: false, savePrices: false);
+
+        $this->actingAs($userA)->post(route('locations.transfers.sender-approve', [$locationA, $transfer]));
+
+        $this->assertNotNull($transfer->fresh()->sender_approved_at);
+        $this->assertNull($transfer->transferItems()->first()->charged_unit_price);
+    }
+
+    public function test_show_page_value_and_lines_use_saved_prices(): void
+    {
+        [, $locationA, $transfer, $item] = $this->createReceiverInitiatedTransfer(trusted: true, savePrices: true);
+        $transfer->update(['calculated_charge_amount' => null]);
+        $item->update(['price' => 8.00]);
+
+        $viewer = User::factory()->create();
+        $locationA->addUser($viewer, 'admin');
+
+        $this->actingAs($viewer)->get(route('locations.transfers.show', [$locationA, $transfer]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('transferValue', 50)
+                ->where('transfer.transfer_items.0.charged_unit_price', '5.00'));
     }
 
     public function test_pdf_invoice_lines_use_the_unit_price_the_transfer_was_charged_at(): void

@@ -152,9 +152,9 @@ class TransferItem extends Model
 
     /**
      * Unit price used for the trust charge: the price saved when the charge amount was
-     * calculated (transfer creation or sender approval), or the source item's current price
-     * for lines without one (loans, ad-hoc transfers, and transfers from before prices were
-     * saved).
+     * calculated (trusted transfer creation) or the charge applied, or the source item's
+     * current price for lines without one (loans, uncharged ad-hoc transfers, and transfers
+     * from before prices were saved).
      */
     public function chargeableUnitPrice(): float
     {

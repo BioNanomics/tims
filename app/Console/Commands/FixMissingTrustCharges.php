@@ -170,10 +170,13 @@ class FixMissingTrustCharges extends Command
 
                     // Apply the charge using TransferService
                     $transferService = new TransferService();
+                    // Don't save today's prices as the charge prices: the charge amount was
+                    // worked out long ago, so these lines keep using current prices.
                     $success = $transferService->applyTrustCharge(
                         $transfer,
                         $user,
-                        $effectiveChargeAmount
+                        $effectiveChargeAmount,
+                        recordUnitPrices: false
                     );
 
                     if ($success) {

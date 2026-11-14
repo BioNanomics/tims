@@ -11,6 +11,7 @@ use App\Models\TransferItem;
 use App\Models\TrustRelationship;
 use App\Models\User;
 use App\Notifications\TransferRequestNotification;
+use Illuminate\Database\DetectsConcurrencyErrors;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -23,6 +24,8 @@ use Illuminate\Validation\ValidationException;
  */
 class TransferService
 {
+    use DetectsConcurrencyErrors;
+
     /**
      * Find an active trust relationship between two locations.
      */
@@ -48,9 +51,12 @@ class TransferService
      * @param  Transfer  $transfer  The completed transfer
      * @param  User  $user  The user completing the transfer
      * @param  float  $chargeAmount  The amount to charge
+     * @param  bool  $recordUnitPrices  Fill lines still missing a charged_unit_price with today's
+     *                                  prices. The FixMissingTrustCharges repair passes false, since
+     *                                  today's prices aren't the ones the old charge was based on.
      * @return bool True if charge was applied successfully
      */
-    public function applyTrustCharge(Transfer $transfer, User $user, float $chargeAmount): bool
+    public function applyTrustCharge(Transfer $transfer, User $user, float $chargeAmount, bool $recordUnitPrices = true): bool
     {
         $trustRelationship = $this->findActiveTrustRelationship(
             $transfer->sourceLocation,
@@ -80,7 +86,7 @@ class TransferService
 
             // Credit, transfer update and line prices succeed or fail together, so a charge is
             // never left applied with a failure reported (or the other way round).
-            DB::transaction(function () use ($transfer, $trustRelationship, $chargeAmount, $user, $itemText) {
+            DB::transaction(function () use ($transfer, $trustRelationship, $chargeAmount, $user, $itemText, $recordUnitPrices) {
                 $transaction = $trustRelationship->credit(
                     $chargeAmount,
                     $user,
@@ -99,16 +105,32 @@ class TransferService
                 }
 
                 $transfer->update($updateData);
-                $transfer->recordChargeUnitPrices(onlyMissing: true);
+                if ($recordUnitPrices) {
+                    $transfer->recordChargeUnitPrices(onlyMissing: true);
+                }
             });
 
             return true;
         } catch (\Exception $e) {
+            $this->rethrowIfConcurrencyError($e);
             Log::error("Failed to apply trust charge for transfer #{$transfer->id}: ".$e->getMessage());
             // The transaction rolled back; drop the in-memory charge state it set.
             $transfer->refresh();
 
             return false;
+        }
+    }
+
+    /**
+     * Charges run inside the caller's transaction (store, approval, completion), so a failure
+     * here is a savepoint failure. After a deadlock or lock timeout Laravel doesn't roll back to
+     * the savepoint, and MariaDB has already rolled back the whole outer transaction, so the
+     * caller must not carry on as if only the charge failed. Let those errors propagate.
+     */
+    private function rethrowIfConcurrencyError(\Throwable $e): void
+    {
+        if ($this->causedByConcurrencyError($e)) {
+            throw $e;
         }
     }
 
@@ -658,6 +680,7 @@ class TransferService
                     $transfer->recordChargeUnitPrices(onlyMissing: true);
                 });
             } catch (\Exception $e) {
+                $this->rethrowIfConcurrencyError($e);
                 Log::error("Failed to apply trust charge for transfer #{$transfer->id}: ".$e->getMessage());
                 // The transaction rolled back; drop the in-memory charge state it set.
                 $transfer->refresh();

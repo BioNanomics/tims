@@ -52,6 +52,9 @@ export interface TransferItemDestinationSnapshot {
 export interface TransferItem {
     id: number;
     quantity: number;
+    quantity_approved?: number | null;
+    /** Unit price saved when the charge amount was calculated (decimal string); null if none. */
+    charged_unit_price?: string | null;
     source_item: TransferItemSourceSnapshot | null;
     destination_item: TransferItemDestinationSnapshot | null;
     source_item_name: string | null;

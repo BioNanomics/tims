@@ -1133,41 +1133,8 @@ class TransferController extends Controller
                     ];
                 }
 
-                // Prepare pricing data for trusted transfers with pricing enabled
-                // Calculate charge amount for BOTH sender-initiated and receiver-initiated transfers
-                // This ensures getEffectiveChargeAmount() returns the correct value
-                $pricingConfig = [];
-
-                // Calculate total from items (only permanent transfers, loans are excluded).
-                // Always worked out here, from the same prices recordChargeUnitPrices() saves
-                // below, rather than trusting the form's figure, which uses the prices that were
-                // loaded in the browser and can be stale.
-                $calculatedAmount = (float) collect($validatedItems)
-                    ->filter(fn ($item) => ($item['transfer_type'] ?? 'permanent') === 'permanent')
-                    ->sum(function ($item) {
-                        return ($item['item']->price ?? 0) * $item['quantity'];
-                    });
-
-                // Always set calculated_charge_amount for both sender and receiver-initiated transfers
-                $pricingConfig['calculated_charge_amount'] = $calculatedAmount;
-
-                // Price override is ONLY allowed for sender-initiated transfers
-                if ($initiatorIsSender && ($validated['charge_applied'] ?? false)) {
-                    // Check if sender provided an override price
-                    if (isset($validated['override_charge_amount']) && $validated['override_charge_amount'] !== null) {
-                        $overrideAmount = (float) $validated['override_charge_amount'];
-                        if (abs($overrideAmount - $calculatedAmount) > 0.01) {
-                            // Price was overridden - receiver must approve the new price
-                            $pricingConfig['override_charge_amount'] = $overrideAmount;
-                            $pricingConfig['price_overridden'] = true;
-                            $pricingConfig['price_overridden_by_user_id'] = $request->user()->id;
-                            $pricingConfig['price_overridden_at'] = now();
-                            // Receiver must approve the price override - do NOT auto-approve
-                            $pricingConfig['awaiting_price_override_approval'] = true;
-                            $pricingConfig['price_override_approved'] = false;
-                        }
-                    }
-                }
+                // Pricing (calculated_charge_amount, any override) is set after the transfer items
+                // exist, from the prices saved on them; see below.
 
                 if ($requireApproval) {
                     // Require approval from the other party
@@ -1185,7 +1152,7 @@ class TransferController extends Controller
                         'sender_approved_by_user_id' => $initiatorIsSender ? $request->user()->id : null,
                         'receiver_approved_at' => $initiatorIsSender ? null : now(),
                         'receiver_approved_by_user_id' => $initiatorIsSender ? null : $request->user()->id,
-                    ], $receiptConfig, $pricingConfig));
+                    ], $receiptConfig));
 
                     $successMessage = $initiatorIsSender
                         ? 'Transfer created! Waiting for the receiver to approve.'
@@ -1207,7 +1174,7 @@ class TransferController extends Controller
                         'sender_approved_by_user_id' => $request->user()->id,
                         'receiver_approved_at' => now(),
                         'receiver_approved_by_user_id' => $request->user()->id,
-                    ], $receiptConfig, $pricingConfig));
+                    ], $receiptConfig));
 
                     $successMessage = 'Transfer auto-approved! The destination can now receive the items.';
                 }
@@ -1255,9 +1222,49 @@ class TransferController extends Controller
                     );
                 }
 
-                // Save the prices calculated_charge_amount was based on, so the charge is split
-                // across lines with these prices even if they change before it's applied.
+                // Save each line's current price, then work out the charge from those saved prices,
+                // so calculated_charge_amount and the per-line prices always agree. Done for
+                // sender- and receiver-initiated transfers, so getEffectiveChargeAmount() is set.
                 $transfer->recordChargeUnitPrices();
+                $transfer->load('transferItems.sourceItem');
+                $calculatedAmount = $transfer->calculateTotalValue();
+
+                // The form sends the total the user saw (and, with a charge, confirmed). If a price
+                // changed since the form was loaded, don't silently charge a different amount.
+                if (isset($validated['calculated_charge_amount'])
+                    && abs((float) $validated['calculated_charge_amount'] - $calculatedAmount) > 0.01) {
+                    DB::rollBack();
+
+                    return back()->withErrors([
+                        'items' => sprintf(
+                            'Item prices changed while this transfer was being created: the total is now $%s, not $%s. Reload the page to review the new prices.',
+                            number_format($calculatedAmount, 2),
+                            number_format((float) $validated['calculated_charge_amount'], 2)
+                        ),
+                    ]);
+                }
+
+                $pricingConfig = ['calculated_charge_amount' => $calculatedAmount];
+
+                // Price override is ONLY allowed for sender-initiated transfers
+                if ($initiatorIsSender && ($validated['charge_applied'] ?? false)) {
+                    // Check if sender provided an override price
+                    if (isset($validated['override_charge_amount']) && $validated['override_charge_amount'] !== null) {
+                        $overrideAmount = (float) $validated['override_charge_amount'];
+                        if (abs($overrideAmount - $calculatedAmount) > 0.01) {
+                            // Price was overridden - receiver must approve the new price
+                            $pricingConfig['override_charge_amount'] = $overrideAmount;
+                            $pricingConfig['price_overridden'] = true;
+                            $pricingConfig['price_overridden_by_user_id'] = $request->user()->id;
+                            $pricingConfig['price_overridden_at'] = now();
+                            // Receiver must approve the price override - do NOT auto-approve
+                            $pricingConfig['awaiting_price_override_approval'] = true;
+                            $pricingConfig['price_override_approved'] = false;
+                        }
+                    }
+                }
+
+                $transfer->update($pricingConfig);
 
                 // If transfer is auto-approved, apply trust charge and adjust inventory immediately
                 if (! $requireApproval) {
@@ -1453,17 +1460,7 @@ class TransferController extends Controller
             $transferValue = (float) $transfer->calculated_charge_amount;
         } else {
             // Fall back to calculating from items (only permanent transfers, not loans)
-            $transferValue = 0;
-            foreach ($transfer->transferItems as $transferItem) {
-                // Skip loan items - they are not charged since they will be returned
-                if ($transferItem->transfer_type === 'loan') {
-                    continue;
-                }
-                $itemPrice = $transferItem->sourceItem?->price ?? 0;
-                // Use item-level quantity, not transfer-level quantity
-                $quantity = $transferItem->quantity_approved ?? $transferItem->quantity;
-                $transferValue += $itemPrice * $quantity;
-            }
+            $transferValue = $transfer->calculateTotalValue();
         }
 
         // Determine approval permissions based on transfer status

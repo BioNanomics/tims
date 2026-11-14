@@ -1249,6 +1249,38 @@ class TransferServiceTest extends TestCase
         $this->assertNull($drill->fresh()->charged_unit_price);
     }
 
+    public function test_apply_trust_charge_rethrows_concurrency_errors(): void
+    {
+        [$user, $transfer] = $this->createChargeableTransfer();
+
+        $fail = true;
+        Transfer::updating(function () use (&$fail) {
+            if ($fail) {
+                throw new \PDOException('Deadlock found when trying to get lock; try restarting transaction');
+            }
+        });
+
+        try {
+            $this->service->applyTrustCharge($transfer, $user, 50.00);
+            $this->fail('Expected the deadlock to propagate.');
+        } catch (\PDOException $e) {
+            $this->assertStringContainsString('Deadlock', $e->getMessage());
+        } finally {
+            $fail = false;
+        }
+    }
+
+    public function test_apply_trust_charge_can_skip_recording_unit_prices(): void
+    {
+        // FixMissingTrustCharges: today's prices aren't the ones an old charge was based on.
+        [$user, $transfer, $drill] = $this->createChargeableTransfer();
+
+        $this->assertTrue($this->service->applyTrustCharge($transfer, $user, 50.00, recordUnitPrices: false));
+
+        $this->assertNotNull($transfer->fresh()->trust_relationship_transaction_id);
+        $this->assertNull($drill->fresh()->charged_unit_price);
+    }
+
     public function test_record_charge_unit_prices_updates_loaded_lines_in_place(): void
     {
         [, $transfer, $drill] = $this->createChargeableTransfer();

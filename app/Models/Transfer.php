@@ -443,10 +443,11 @@ class Transfer extends Model
     /**
      * Save each non-loan line's source item price as its charged_unit_price, in one query.
      *
-     * Called when the charge amount is worked out (every trusted transfer's creation, whatever
-     * the charge setting, and sender approval), so the prices stored match the prices that
-     * amount was based on. With $onlyMissing, lines that already have a price are left alone
-     * (used when the charge is applied, to cover transfers created before prices were saved).
+     * Called when a trusted transfer is created (whatever the charge setting), before its
+     * charge amount is worked out from these prices, so the two always agree. With
+     * $onlyMissing, lines that already have a price are left alone: used at sender approval
+     * and when the charge is applied, to cover transfers created before prices were saved
+     * and charged ad-hoc transfers.
      */
     public function recordChargeUnitPrices(bool $onlyMissing = false): void
     {
@@ -487,9 +488,11 @@ class Transfer extends Model
      * Uses a largest-remainder split in cents, so every share is >= 0 and the shares sum
      * exactly to $amount.
      *
-     * Weights use the unit price recorded on each line when the charge was applied. Transfers
-     * charged before prices were recorded fall back to the items' current prices, so their
-     * split can shift after a price change; the total is always the recorded amount.
+     * Weights use the unit price saved on each line when the charge amount was calculated
+     * (trusted transfer creation), or when the charge was applied for transfers without one.
+     * Lines with no saved price (older transfers, ad-hoc transfers never charged) fall back to
+     * the items' current prices, so their split can shift after a price change; the total is
+     * always the recorded amount.
      *
      * @return array<int, float> share per transfer item id
      */
