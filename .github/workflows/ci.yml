@@ -99,7 +99,21 @@ jobs:
           git -c user.name="github-actions[bot]" \
               -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
               commit -q -m "Coverage ${COVERAGE}% (${GITHUB_SHA::7})"
-          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:badges
+          REMOTE="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          # Runs for back-to-back merges can finish out of order. Only publish
+          # if this commit is still main's head, so an older run can't
+          # overwrite a newer badge; the newer commit's run publishes instead.
+          # (A `concurrency:` group would also cancel queued PHP Tests jobs.)
+          LATEST=$(git ls-remote "$REMOTE" refs/heads/main | cut -f1)
+          if [ -z "$LATEST" ]; then
+            echo "Couldn't read main's head; not publishing." >&2
+            exit 1
+          fi
+          if [ "$LATEST" != "$GITHUB_SHA" ]; then
+            echo "main has moved on to ${LATEST::7}; leaving the badge to that commit's run."
+            exit 0
+          fi
+          git push -q -f "$REMOTE" HEAD:badges
 
       - name: Warn if the coverage badge wasn't updated
         if: steps.badge.outcome == 'failure'
