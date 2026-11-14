@@ -72,6 +72,10 @@ jobs:
 
       - name: Update coverage badge Gist
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        # The badge is cosmetic: a gist or token problem (e.g. a 404 when
+        # GIST_TOKEN can't write the gist) shouldn't fail the PHP Tests job
+        # after every test has passed. The step still shows as failed in the log.
+        continue-on-error: true
         uses: schneegans/dynamic-badges-action@v1.7.0
         with:
           auth: ${{ secrets.GIST_TOKEN }}
