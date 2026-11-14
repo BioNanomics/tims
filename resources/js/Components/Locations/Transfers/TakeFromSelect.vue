@@ -19,12 +19,12 @@ const model = defineModel<number | null | undefined>({ required: true });
         <select
             :id="id"
             v-model="model"
-            class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm"
+            class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 text-sm"
         >
             <option v-for="choice in choices" :key="choice.id" :value="choice.id">
                 {{ choice.path }} ({{ choice.quantity }} available)
             </option>
         </select>
-        <p v-if="error" class="mt-1 text-sm text-red-600">{{ error }}</p>
+        <p v-if="error" class="mt-1 text-sm text-red-fg">{{ error }}</p>
     </div>
 </template>

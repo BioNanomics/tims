@@ -1038,7 +1038,7 @@ const saveInventory = () => {
                                                                 min="0"
                                                                 step="1"
                                                                 inputmode="numeric"
-                                                                class="w-24 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                                                class="w-24 rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                                                 :aria-label="`Counted Quantity for ${item.name} at ${loc.path}`"
                                                             />
                                                         </div>
@@ -1087,7 +1087,7 @@ const saveInventory = () => {
                                                         min="0"
                                                         step="1"
                                                         inputmode="numeric"
-                                                        class="block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                                        class="block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                                     />
                                                 </div>
                                             </div>

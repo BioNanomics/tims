@@ -19,7 +19,7 @@ const model = defineModel<number | null>({ required: true });
         <select
             :id="id"
             v-model="model"
-            class="mt-1 block w-full min-h-[44px] border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+            class="mt-1 block w-full min-h-[44px] border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
         >
             <option v-for="choice in choices" :key="choice.id" :value="choice.id">
                 {{ choice.type === 'robot' ? '🤖 ' : '' }}{{ choice.path }}<template v-if="choice.quantity !== undefined"> ({{ choice.quantity }})</template>

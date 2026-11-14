@@ -44,7 +44,7 @@ const emit = defineEmits<{
 }>();
 
 // Bar colors per location (storage), robots always amber.
-const STORAGE_COLORS = ['bg-indigo-500', 'bg-sky-400', 'bg-violet-400', 'bg-teal-400', 'bg-indigo-300', 'bg-sky-300'];
+const STORAGE_COLORS = ['bg-brand-500', 'bg-cyan-400', 'bg-violet-400', 'bg-teal-400', 'bg-brand-300', 'bg-cyan-300'];
 
 const rows = computed(() => {
     let storageIndex = 0;
@@ -85,7 +85,7 @@ const barWidth = (held: number) => (totalHeld.value > 0 ? `${(Math.max(0, held) 
 </script>
 
 <template>
-    <section id="stock-by-location" class="overflow-hidden bg-white shadow-sm sm:rounded-lg" aria-labelledby="stock-by-location-heading">
+    <section id="stock-by-location" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg" aria-labelledby="stock-by-location-heading">
         <div class="p-6">
             <!-- Header -->
             <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
@@ -93,7 +93,7 @@ const barWidth = (held: number) => (totalHeld.value > 0 ? `${(Math.max(0, held) 
                     <h3 id="stock-by-location-heading" class="text-lg font-medium text-gray-900">Stock by Location</h3>
                     <p class="text-sm text-gray-500">
                         {{ rows.length }} {{ rows.length === 1 ? 'location' : 'locations' }}
-                        <span v-if="lowCount > 0" class="text-red-600 font-medium">· {{ lowCount }} low</span>
+                        <span v-if="lowCount > 0" class="text-red-fg font-medium">· {{ lowCount }} low</span>
                     </p>
                 </div>
                 <div class="flex flex-wrap gap-2">
@@ -109,7 +109,7 @@ const barWidth = (held: number) => (totalHeld.value > 0 ? `${(Math.max(0, held) 
                     v-if="canMove"
                     type="button"
                     @click="emit('move', null)"
-                    class="inline-flex items-center gap-2 px-4 py-2 min-h-[44px] bg-white border border-gray-300 rounded-md text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                    class="inline-flex items-center gap-2 px-4 py-2 min-h-[44px] bg-surface border border-gray-500 rounded-md text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2"
                 >
                     <svg class="h-4 w-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
@@ -127,7 +127,7 @@ const barWidth = (held: number) => (totalHeld.value > 0 ? `${(Math.max(0, held) 
                 </div>
                 <div class="rounded-lg bg-gray-50 px-4 py-3">
                     <dt class="text-xs font-medium text-gray-500">{{ hasRobots ? 'On robots' : 'In storage' }}</dt>
-                    <dd class="mt-1 text-2xl font-semibold tabular-nums" :class="hasRobots ? 'text-amber-700' : 'text-gray-900'">
+                    <dd class="mt-1 text-2xl font-semibold tabular-nums" :class="hasRobots ? 'text-amber-fg' : 'text-gray-900'">
                         {{ hasRobots ? onRobots : quantityOnHand }}
                     </dd>
                 </div>
@@ -139,7 +139,7 @@ const barWidth = (held: number) => (totalHeld.value > 0 ? `${(Math.max(0, held) 
                 </div>
                 <div class="rounded-lg bg-gray-50 px-4 py-3">
                     <dt class="text-xs font-medium text-gray-500">Available</dt>
-                    <dd class="mt-1 text-2xl font-semibold tabular-nums" :class="availableQuantity > 0 ? 'text-green-600' : 'text-red-600'">
+                    <dd class="mt-1 text-2xl font-semibold tabular-nums" :class="availableQuantity > 0 ? 'text-green-fg' : 'text-red-fg'">
                         {{ availableQuantity }}
                     </dd>
                 </div>
@@ -171,7 +171,7 @@ const barWidth = (held: number) => (totalHeld.value > 0 ? `${(Math.max(0, held) 
                             <th scope="col" class="px-4 py-3"><span class="sr-only">Actions</span></th>
                         </tr>
                     </thead>
-                    <tbody class="bg-white divide-y divide-gray-200">
+                    <tbody class="bg-surface divide-y divide-gray-200">
                         <tr v-for="row in rows" :key="row.id" :class="row.isLow ? 'bg-red-50/40' : ''">
                             <td class="px-4 py-3 text-sm">
                                 <div class="flex items-center gap-2">
@@ -179,7 +179,7 @@ const barWidth = (held: number) => (totalHeld.value > 0 ? `${(Math.max(0, held) 
                                     <Link
                                         v-if="row.isRobot"
                                         :href="route('locations.robots.show', [locationId, row.id])"
-                                        class="font-medium text-gray-900 hover:text-indigo-700 hover:underline"
+                                        class="font-medium text-gray-900 hover:text-brand-800 hover:underline"
                                         title="See all parts on this robot"
                                     >🤖 {{ row.path }}</Link>
                                     <span v-else class="font-medium text-gray-900">{{ row.path }}</span>
@@ -189,10 +189,10 @@ const barWidth = (held: number) => (totalHeld.value > 0 ? `${(Math.max(0, held) 
                                 </div>
                             </td>
                             <td class="px-4 py-3 text-sm text-right tabular-nums font-semibold text-gray-900">{{ row.held }}</td>
-                            <td class="px-4 py-3 text-sm text-right tabular-nums" :class="row.checkedOut > 0 ? 'text-orange-600' : 'text-gray-400'">
+                            <td class="px-4 py-3 text-sm text-right tabular-nums" :class="row.checkedOut > 0 ? 'text-orange-600' : 'text-gray-500'">
                                 {{ row.isRobot ? '—' : row.checkedOut || '—' }}
                             </td>
-                            <td class="px-4 py-3 text-sm text-right tabular-nums" :class="row.isRobot ? 'text-gray-400' : 'text-gray-900'">
+                            <td class="px-4 py-3 text-sm text-right tabular-nums" :class="row.isRobot ? 'text-gray-500' : 'text-gray-900'">
                                 {{ row.isRobot ? '—' : row.onShelf }}
                             </td>
                             <td class="px-4 py-3 text-sm whitespace-nowrap">
@@ -200,7 +200,7 @@ const barWidth = (held: number) => (totalHeld.value > 0 ? `${(Math.max(0, held) 
                                     Low · alert at ≤{{ row.threshold }}
                                 </span>
                                 <span v-else-if="row.threshold !== null" class="text-xs text-gray-500">Alert at ≤{{ row.threshold }}</span>
-                                <span v-else class="text-gray-400">—</span>
+                                <span v-else class="text-gray-500">—</span>
                             </td>
                             <td class="px-4 py-3 text-sm text-right whitespace-nowrap">
                                 <div class="inline-flex items-center gap-3">
@@ -208,25 +208,25 @@ const barWidth = (held: number) => (totalHeld.value > 0 ? `${(Math.max(0, held) 
                                         v-if="canTakeOffRobot && row.isRobot && row.held > 0"
                                         type="button"
                                         @click="emit('takeOffRobot', row.id)"
-                                        class="font-medium text-amber-700 hover:text-amber-900"
+                                        class="font-medium text-amber-fg hover:text-amber-900"
                                     >Take off</button>
                                     <button
                                         v-if="!row.isRobot && row.onShelf > 0"
                                         type="button"
                                         @click="emit('checkout', row.id)"
-                                        class="font-medium text-indigo-600 hover:text-indigo-900"
+                                        class="font-medium text-link hover:text-brand-900"
                                     >Check out</button>
                                     <button
                                         v-if="canAdjustStock"
                                         type="button"
                                         @click="emit('adjust', row.id)"
-                                        class="font-medium text-indigo-600 hover:text-indigo-900"
+                                        class="font-medium text-link hover:text-brand-900"
                                     >Adjust</button>
                                     <button
                                         v-if="canMove && (row.isRobot ? row.held : row.onShelf) > 0"
                                         type="button"
                                         @click="emit('move', row.id)"
-                                        class="font-medium text-indigo-600 hover:text-indigo-900"
+                                        class="font-medium text-link hover:text-brand-900"
                                     >Move</button>
                                 </div>
                             </td>
@@ -260,7 +260,7 @@ const barWidth = (held: number) => (totalHeld.value > 0 ? `${(Math.max(0, held) 
                             {{ row.onShelf }} on shelf<template v-if="row.checkedOut > 0"> · <span class="text-orange-600">{{ row.checkedOut }} checked out</span></template>
                         </template>
                     </p>
-                    <p v-if="row.threshold !== null" class="mt-1 text-xs" :class="row.isLow ? 'text-red-700 font-medium' : 'text-gray-500'">
+                    <p v-if="row.threshold !== null" class="mt-1 text-xs" :class="row.isLow ? 'text-red-fg font-medium' : 'text-gray-500'">
                         {{ row.isLow ? 'Low · ' : '' }}Alert at ≤{{ row.threshold }}
                     </p>
                     <div class="mt-3 flex flex-wrap gap-2">
@@ -274,19 +274,19 @@ const barWidth = (held: number) => (totalHeld.value > 0 ? `${(Math.max(0, held) 
                             v-if="!row.isRobot && row.onShelf > 0"
                             type="button"
                             @click="emit('checkout', row.id)"
-                            class="min-h-[44px] px-3 rounded-md border border-gray-300 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                            class="min-h-[44px] px-3 rounded-md border border-gray-500 text-sm font-medium text-gray-700 hover:bg-gray-50"
                         >Check out</button>
                         <button
                             v-if="canAdjustStock"
                             type="button"
                             @click="emit('adjust', row.id)"
-                            class="min-h-[44px] px-3 rounded-md border border-gray-300 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                            class="min-h-[44px] px-3 rounded-md border border-gray-500 text-sm font-medium text-gray-700 hover:bg-gray-50"
                         >Adjust</button>
                         <button
                             v-if="canMove && (row.isRobot ? row.held : row.onShelf) > 0"
                             type="button"
                             @click="emit('move', row.id)"
-                            class="min-h-[44px] px-3 rounded-md border border-gray-300 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                            class="min-h-[44px] px-3 rounded-md border border-gray-500 text-sm font-medium text-gray-700 hover:bg-gray-50"
                         >Move</button>
                     </div>
                 </li>

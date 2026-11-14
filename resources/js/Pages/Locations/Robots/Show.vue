@@ -55,11 +55,11 @@ const startTakeOff = (part: RobotPart) => {
         <div class="py-6 sm:py-12">
             <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-4">
                 <div class="grid grid-cols-2 gap-4">
-                    <div class="bg-white shadow-sm sm:rounded-lg p-4">
+                    <div class="bg-surface shadow-sm sm:rounded-lg p-4">
                         <p class="text-sm text-gray-500">Parts on robot</p>
                         <p class="text-2xl font-semibold text-gray-900 tabular-nums">{{ summary.total_quantity }}</p>
                     </div>
-                    <div class="bg-white shadow-sm sm:rounded-lg p-4">
+                    <div class="bg-surface shadow-sm sm:rounded-lg p-4">
                         <p class="text-sm text-gray-500">Total cost</p>
                         <p class="text-2xl font-semibold text-gray-900 tabular-nums">{{ formatCurrency(summary.total_cost) }}</p>
                         <p v-if="summary.parts_without_cost > 0" class="text-xs text-gray-500">
@@ -68,7 +68,7 @@ const startTakeOff = (part: RobotPart) => {
                     </div>
                 </div>
 
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <p v-if="summary.parts.length === 0" class="p-6 text-gray-600">
                         No parts on this robot. Move stock onto it from an item's page.
                     </p>
@@ -85,10 +85,10 @@ const startTakeOff = (part: RobotPart) => {
                                     <th v-if="canCheckoutItems" class="px-4 sm:px-6 py-3"><span class="sr-only">Actions</span></th>
                                 </tr>
                             </thead>
-                            <tbody class="divide-y divide-gray-200 bg-white">
+                            <tbody class="divide-y divide-gray-200 bg-surface">
                                 <tr v-for="part in summary.parts" :key="`${part.item_id}-${part.storage_location_id}`">
                                     <td class="px-4 sm:px-6 py-3">
-                                        <Link :href="route('locations.items.show', [location.id, part.item_id])" class="text-indigo-600 hover:text-indigo-800 font-medium">
+                                        <Link :href="route('locations.items.show', [location.id, part.item_id])" class="text-link hover:text-brand-800 font-medium">
                                             {{ part.item_name }}
                                         </Link>
                                         <p v-if="part.sku" class="text-xs text-gray-500 font-mono">{{ part.sku }}</p>

@@ -391,7 +391,7 @@ const updateFreeform = (value: string | number | null) => {
                             <span v-if="flattenedLocations.find(l => l.id === locId)?.type === 'robot'" class="mr-1">🤖</span>
                             {{ flattenedLocations.find(l => l.id === locId)?.path || 'Unknown' }}
                         </span>
-                        <button type="button" @click="toggleLocation(locId)" class="text-indigo-600 hover:text-indigo-900">
+                        <button type="button" @click="toggleLocation(locId)" class="text-link hover:text-brand-900">
                             ×
                         </button>
                     </div>

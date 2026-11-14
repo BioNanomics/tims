@@ -260,7 +260,7 @@ const onChildDragEnd = async (parentId: number) => {
                             <InputError :message="addForm.errors.parent_id" class="mt-2" />
                         </div>
                         <label class="flex items-center gap-2 cursor-pointer">
-                            <input type="checkbox" :checked="addForm.type === 'robot'" @change="addForm.type = addForm.type === 'robot' ? 'bin' : 'robot'" class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500" />
+                            <input type="checkbox" :checked="addForm.type === 'robot'" @change="addForm.type = addForm.type === 'robot' ? 'bin' : 'robot'" class="rounded border-gray-500 text-link shadow-sm focus:ring-brand-500" />
                             <span class="text-sm text-gray-700">🤖 This is a robot</span>
                         </label>
                         <div class="flex flex-col sm:flex-row gap-3">
@@ -324,7 +324,7 @@ const onChildDragEnd = async (parentId: number) => {
                                             <form v-else @submit.prevent="submitEdit(loc.id)" class="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 flex-1">
                                                 <TextInput v-model="editForm.name" type="text" class="w-full sm:w-48 min-h-[44px]" required />
                                                 <label class="flex items-center gap-1 text-sm text-gray-700">
-                                                    <input type="checkbox" :checked="editForm.type === 'robot'" @change="editForm.type = editForm.type === 'robot' ? 'bin' : 'robot'" class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500" />
+                                                    <input type="checkbox" :checked="editForm.type === 'robot'" @change="editForm.type = editForm.type === 'robot' ? 'bin' : 'robot'" class="rounded border-gray-500 text-link shadow-sm focus:ring-brand-500" />
                                                     🤖 Robot
                                                 </label>
                                                 <PrimaryButton type="submit" :disabled="editForm.processing" class="w-full sm:w-auto justify-center min-h-[44px]">Save</PrimaryButton>
@@ -409,7 +409,7 @@ const onChildDragEnd = async (parentId: number) => {
                                                             <form v-else @submit.prevent="submitEdit(child.id)" class="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 flex-1">
                                                                 <TextInput v-model="editForm.name" type="text" class="w-full sm:w-48 min-h-[44px]" required />
                                                                 <label class="flex items-center gap-1 text-sm text-gray-700">
-                                                                    <input type="checkbox" :checked="editForm.type === 'robot'" @change="editForm.type = editForm.type === 'robot' ? 'bin' : 'robot'" class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500" />
+                                                                    <input type="checkbox" :checked="editForm.type === 'robot'" @change="editForm.type = editForm.type === 'robot' ? 'bin' : 'robot'" class="rounded border-gray-500 text-link shadow-sm focus:ring-brand-500" />
                                                                     🤖 Robot
                                                                 </label>
                                                                 <PrimaryButton type="submit" :disabled="editForm.processing" class="w-full sm:w-auto justify-center min-h-[44px]">Save</PrimaryButton>
@@ -493,7 +493,7 @@ const onChildDragEnd = async (parentId: number) => {
                                                                         <form v-else @submit.prevent="submitEdit(grandchild.id)" class="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 flex-1">
                                                                             <TextInput v-model="editForm.name" type="text" class="w-full sm:w-48 min-h-[44px]" required />
                                                                             <label class="flex items-center gap-1 text-sm text-gray-700">
-                                                                                <input type="checkbox" :checked="editForm.type === 'robot'" @change="editForm.type = editForm.type === 'robot' ? 'bin' : 'robot'" class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500" />
+                                                                                <input type="checkbox" :checked="editForm.type === 'robot'" @change="editForm.type = editForm.type === 'robot' ? 'bin' : 'robot'" class="rounded border-gray-500 text-link shadow-sm focus:ring-brand-500" />
                                                                                 🤖 Robot
                                                                             </label>
                                                                             <PrimaryButton type="submit" :disabled="editForm.processing" class="w-full sm:w-auto justify-center min-h-[44px]">Save</PrimaryButton>

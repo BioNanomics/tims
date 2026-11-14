@@ -31,7 +31,7 @@ defineProps<{
 
         <div class="py-6 sm:py-12">
             <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div v-if="robots.length === 0" class="p-6 text-gray-600">
                         <p>No robots yet.</p>
                         <p class="mt-1 text-sm text-gray-500">

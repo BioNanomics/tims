@@ -813,7 +813,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                         <span v-for="(loc, index) in item.storage_locations" :key="loc.id">
                                             <span v-if="loc.type === 'robot'">🤖 </span>{{ loc.path }}<span v-if="index < item.storage_locations.length - 1">, </span>
                                         </span>
-                                        <a href="#stock-by-location" class="ml-1 text-indigo-600 hover:text-indigo-900 whitespace-nowrap">Stock by location ↓</a>
+                                        <a href="#stock-by-location" class="ml-1 text-link hover:text-brand-900 whitespace-nowrap">Stock by location ↓</a>
                                     </div>
                                     <!-- Hierarchical storage locations as badges -->
                                     <div v-else-if="item.storage_locations?.length > 0" class="flex flex-wrap gap-1">
@@ -1012,7 +1012,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                         v-if="canTakeOffRobot"
                                         type="button"
                                         @click="openTakeOffRobotModal()"
-                                        class="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-md border border-gray-300 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                                        class="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-md border border-gray-500 bg-surface text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2"
                                     >
                                         Take off robot
                                     </button>
@@ -1052,7 +1052,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                     <select
                                         id="checkout_storage_location"
                                         v-model="checkoutForm.storage_location_id"
-                                        class="mt-1 block w-full min-h-[44px] border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                                        class="mt-1 block w-full min-h-[44px] border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
                                         required
                                     >
                                         <option value="" disabled>Select a location...</option>
@@ -1094,7 +1094,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                     <select
                                         id="adjust_storage_location"
                                         v-model="adjustForm.storage_location_id"
-                                        class="mt-1 block w-full min-h-[44px] border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                                        class="mt-1 block w-full min-h-[44px] border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
                                         required
                                     >
                                         <option value="" disabled>Select a location...</option>
@@ -1163,7 +1163,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                         <td v-if="item.quantity_split_by_location" class="px-6 py-4 whitespace-nowrap text-sm">
                                             <select
                                                 v-model="returnLocationSelections[checkout.id]"
-                                                class="block w-full text-sm border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                                                class="block w-full text-sm border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
                                             >
                                                 <option v-for="loc in item.storage_locations" :key="loc.id" :value="loc.id">
                                                     {{ loc.path }}
@@ -1234,7 +1234,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                     <select
                                         :id="`return_location_${checkout.id}`"
                                         v-model="returnLocationSelections[checkout.id]"
-                                        class="mt-1 block w-full min-h-[44px] border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                                        class="mt-1 block w-full min-h-[44px] border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
                                     >
                                         <option v-for="loc in item.storage_locations" :key="loc.id" :value="loc.id">
                                             {{ loc.path }}
@@ -1372,7 +1372,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                         <select
                             id="put_on_robot_robot"
                             v-model="putOnRobotForm.robot_storage_location_id"
-                            class="mt-1 block w-full min-h-[44px] border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                            class="mt-1 block w-full min-h-[44px] border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
                             required
                         >
                             <option value="" disabled>Select a robot...</option>
@@ -1401,7 +1401,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                         <select
                             id="put_on_robot_from"
                             v-model="putOnRobotForm.from_storage_location_id"
-                            class="mt-1 block w-full min-h-[44px] border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                            class="mt-1 block w-full min-h-[44px] border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
                             required
                         >
                             <option value="" disabled>Where was it?</option>
@@ -1456,7 +1456,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                         <select
                             id="move_from"
                             v-model="moveForm.from_storage_location_id"
-                            class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                            class="mt-1 block w-full border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
                             required
                         >
                             <option value="" disabled>Select a location...</option>
@@ -1472,7 +1472,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                         <select
                             id="move_to"
                             v-model="moveForm.to_storage_location_id"
-                            class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                            class="mt-1 block w-full border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
                             required
                         >
                             <option value="" disabled>Select a location...</option>
@@ -1486,7 +1486,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                             </option>
                         </select>
                         <InputError :message="moveForm.errors.to_storage_location_id" class="mt-2" />
-                        <p v-if="isRobotLocationId(moveForm.to_storage_location_id) && !isRobotLocationId(moveForm.from_storage_location_id)" class="mt-2 text-xs text-amber-700">
+                        <p v-if="isRobotLocationId(moveForm.to_storage_location_id) && !isRobotLocationId(moveForm.from_storage_location_id)" class="mt-2 text-xs text-amber-fg">
                             Stock on a robot stays on hand but isn't available to check out or transfer.
                         </p>
                         <p v-else-if="isRobotLocationId(moveForm.from_storage_location_id) && !isRobotLocationId(moveForm.to_storage_location_id)" class="mt-2 text-xs text-gray-500">

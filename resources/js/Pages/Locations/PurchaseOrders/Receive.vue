@@ -191,7 +191,7 @@ const setLineFullyReceived = (index: number, checked: boolean) => {
                                                     <select
                                                         :id="`receive_location_${index}`"
                                                         v-model="form.items[index].storage_location_id"
-                                                        class="mt-1 block w-56 min-h-[44px] border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm text-sm"
+                                                        class="mt-1 block w-56 min-h-[44px] border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm text-sm"
                                                     >
                                                         <option v-for="choice in item.storage_location_choices" :key="choice.id" :value="choice.id">
                                                             {{ choice.type === 'robot' ? '🤖 ' : '' }}{{ choice.path }} ({{ choice.quantity }})
@@ -274,7 +274,7 @@ const setLineFullyReceived = (index: number, checked: boolean) => {
                                             <select
                                                 :id="`receive_location_mobile_${index}`"
                                                 v-model="form.items[index].storage_location_id"
-                                                class="mt-1 block w-full min-h-[44px] border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                                                class="mt-1 block w-full min-h-[44px] border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
                                             >
                                                 <option v-for="choice in item.storage_location_choices" :key="choice.id" :value="choice.id">
                                                     {{ choice.type === 'robot' ? '🤖 ' : '' }}{{ choice.path }} ({{ choice.quantity }})
