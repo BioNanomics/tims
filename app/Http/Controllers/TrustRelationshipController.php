@@ -331,34 +331,45 @@ class TrustRelationshipController extends Controller
             ->latest()
             ->get();
 
-        // Get transaction history (paginated)
+        // Get transaction history (paginated). Ordering by id as well as created_at keeps
+        // rows written in the same second in a stable order, so pages never repeat or skip rows.
+        // Only the fields the page renders are sent: the partner sees these rows, so full
+        // user/location/transfer models would expose emails, contact details and settings.
         $transactions = $trustRelationship->transactions()
-            ->with(['performedBy', 'performedByLocation', 'transfer'])
+            ->with([
+                'performedBy' => fn ($query) => $query->withTrashed()->select('id', 'name'),
+                'performedByLocation' => fn ($query) => $query->withTrashed()->select('id', 'name'),
+            ])
             ->latest()
+            ->latest('id')
             ->paginate(20)
             ->withQueryString();
 
+        // balance_after is stored from the requester's side, like the relationship balance.
+        $viewerIsRequester = $trustRelationship->requester_location_id === $location->id;
+
         $transactionHistory = [
-            'data' => $transactions->getCollection()->map(function ($transaction) {
+            'data' => $transactions->getCollection()->map(function ($transaction) use ($viewerIsRequester) {
+                $balanceAfter = (float) $transaction->balance_after;
+                $balanceAfter = $viewerIsRequester || $balanceAfter == 0 ? $balanceAfter : -$balanceAfter;
+
                 return [
                     'id' => $transaction->id,
                     'amount' => $transaction->amount,
                     'type' => $transaction->type,
                     'description' => $transaction->description,
-                    'balance_after' => $transaction->balance_after,
+                    'balance_after' => number_format($balanceAfter, 2, '.', ''),
                     'created_at' => $transaction->created_at?->toIso8601String(),
                     'performed_by' => $transaction->performedBy ? [
                         'id' => $transaction->performedBy->id,
                         'name' => $transaction->performedBy->name,
-                        'email' => $transaction->performedBy->email,
                     ] : null,
                     'performed_by_location' => $transaction->performedByLocation ? [
                         'id' => $transaction->performedByLocation->id,
                         'name' => $transaction->performedByLocation->name,
-                        'description' => $transaction->performedByLocation->description,
                     ] : null,
-                    'transfer' => $transaction->transfer ? [
-                        'id' => $transaction->transfer->id,
+                    'transfer' => $transaction->transfer_id ? [
+                        'id' => $transaction->transfer_id,
                     ] : null,
                 ];
             })->values(),

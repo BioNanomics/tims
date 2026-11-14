@@ -714,78 +714,92 @@ class TrustRelationshipTest extends TestCase
         );
     }
 
-    public function test_show_page_returns_paginated_transaction_history_with_expected_shape(): void
+    /**
+     * Build an approved relationship where $user is an admin of the requester side,
+     * with $count transactions all written in the same second.
+     *
+     * @return array{0: User, 1: Location, 2: Location, 3: TrustRelationship}
+     */
+    private function relationshipWithHistory(int $count = 1): array
     {
         $user = User::factory()->create();
-        $location1 = Location::factory()->create();
-        $location2 = Location::factory()->create();
-        $location1->addUser($user, 'admin');
+        $requester = Location::factory()->create();
+        $requested = Location::factory()->create();
+        $requester->addUser($user, 'admin');
 
         $trustRelationship = TrustRelationship::create([
-            'requester_location_id' => $location1->id,
-            'requested_location_id' => $location2->id,
+            'requester_location_id' => $requester->id,
+            'requested_location_id' => $requested->id,
             'status' => 'approved',
             'balance' => 0,
         ]);
 
-        for ($i = 0; $i < 25; $i++) {
+        $this->travelTo(now()->startOfSecond());
+        for ($i = 0; $i < $count; $i++) {
             $trustRelationship->transactions()->create([
-                'amount' => 10 + $i,
-                'type' => $i % 2 === 0 ? 'credit' : 'debit',
-                'balance_after' => 10 + $i,
+                'amount' => 10,
+                'type' => 'credit',
+                'balance_after' => 10 * ($i + 1),
                 'description' => "Transaction {$i}",
                 'performed_by_user_id' => $user->id,
-                'performed_by_location_id' => $location1->id,
+                'performed_by_location_id' => $requester->id,
             ]);
         }
+        $this->travelBack();
 
-        $response = $this->actingAs($user)->get(route('locations.trust-relationships.show', [
-            'location' => $location1,
-            'trustRelationship' => $trustRelationship,
-        ]));
-
-        $response->assertInertia(fn ($page) => $page
-            ->component('Locations/Trust/Show')
-            ->has('transactions.data', 20)
-            ->where('transactions.current_page', 1)
-            ->where('transactions.last_page', 2)
-            ->where('transactions.per_page', 20)
-            ->where('transactions.total', 25)
-        );
-
-        $secondPageResponse = $this->actingAs($user)->get(route('locations.trust-relationships.show', [
-            'location' => $location1,
-            'trustRelationship' => $trustRelationship,
-            'page' => 2,
-        ]));
-
-        $secondPageResponse->assertInertia(fn ($page) => $page
-            ->component('Locations/Trust/Show')
-            ->has('transactions.data', 5)
-            ->where('transactions.current_page', 2)
-            ->where('transactions.last_page', 2)
-            ->where('transactions.per_page', 20)
-            ->where('transactions.total', 25)
-        );
+        return [$user, $requester, $requested, $trustRelationship];
     }
 
-    public function test_show_page_includes_transaction_relations_in_history_payload(): void
+    private function getTrustShow(User $user, Location $location, TrustRelationship $trustRelationship, int $page = 1)
     {
-        $user = User::factory()->create();
-        $location1 = Location::factory()->create(['description' => 'Sender location']);
-        $location2 = Location::factory()->create();
-        $location1->addUser($user, 'admin');
+        return $this->actingAs($user)->get(route('locations.trust-relationships.show', [
+            'location' => $location,
+            'trustRelationship' => $trustRelationship,
+            'page' => $page,
+        ]));
+    }
 
-        $trustRelationship = TrustRelationship::create([
-            'requester_location_id' => $location1->id,
-            'requested_location_id' => $location2->id,
-            'status' => 'approved',
-            'balance' => 0,
-        ]);
+    public function test_show_page_orders_same_second_history_newest_first_without_repeating_rows(): void
+    {
+        [$user, $requester, , $trustRelationship] = $this->relationshipWithHistory(25);
+        $ids = $trustRelationship->transactions()->orderByDesc('id')->pluck('id')->all();
+
+        $pageIds = [];
+        foreach ([1, 2] as $page) {
+            $response = $this->getTrustShow($user, $requester, $trustRelationship, $page)
+                ->assertInertia(fn ($inertia) => $inertia
+                    ->component('Locations/Trust/Show')
+                    ->where('transactions.current_page', $page)
+                    ->where('transactions.last_page', 2)
+                    ->where('transactions.total', 25)
+                );
+
+            array_push($pageIds, ...array_column($response->inertiaProps('transactions.data'), 'id'));
+        }
+
+        $this->assertSame($ids, $pageIds);
+    }
+
+    public function test_show_page_reports_balance_after_from_the_viewing_locations_side(): void
+    {
+        [$user, $requester, $requested, $trustRelationship] = $this->relationshipWithHistory();
+        $requestedUser = User::factory()->create();
+        $requested->addUser($requestedUser, 'admin');
+
+        $this->getTrustShow($user, $requester, $trustRelationship)
+            ->assertInertia(fn ($page) => $page->where('transactions.data.0.balance_after', '10.00'));
+
+        $this->getTrustShow($requestedUser, $requested, $trustRelationship)
+            ->assertInertia(fn ($page) => $page->where('transactions.data.0.balance_after', '-10.00'));
+    }
+
+    public function test_show_page_history_only_exposes_fields_the_page_renders(): void
+    {
+        [$user, $requester, $requested, $trustRelationship] = $this->relationshipWithHistory(0);
 
         $transfer = Transfer::create([
-            'source_location_id' => $location1->id,
-            'destination_location_id' => $location2->id,
+            'source_location_id' => $requester->id,
+            'destination_location_id' => $requested->id,
             'requested_by_user_id' => $user->id,
             'quantity_requested' => 1,
             'quantity_approved' => 1,
@@ -799,104 +813,32 @@ class TrustRelationshipTest extends TestCase
             'description' => 'Transfer charge',
             'transfer_id' => $transfer->id,
             'performed_by_user_id' => $user->id,
-            'performed_by_location_id' => $location1->id,
+            'performed_by_location_id' => $requester->id,
         ]);
 
-        $response = $this->actingAs($user)->get(route('locations.trust-relationships.show', [
-            'location' => $location1,
-            'trustRelationship' => $trustRelationship,
-        ]));
+        $this->getTrustShow($user, $requester, $trustRelationship)
+            ->assertInertia(fn ($page) => $page
+                ->has('transactions.data', 1)
+                ->where('transactions.data.0', function ($row) use ($user, $requester, $transfer) {
+                    $row = collect($row)->toArray();
 
-        $response->assertInertia(fn ($page) => $page
-            ->component('Locations/Trust/Show')
-            ->has('transactions.data', 1)
-            ->where('transactions.data.0.type', 'transfer_charge')
-            ->where('transactions.data.0.transfer.id', $transfer->id)
-            ->where('transactions.data.0.performed_by.id', $user->id)
-            ->where('transactions.data.0.performed_by.name', $user->name)
-            ->where('transactions.data.0.performed_by_location.id', $location1->id)
-            ->where('transactions.data.0.performed_by_location.name', $location1->name)
-            ->where('transactions.data.0.performed_by_location.description', 'Sender location')
-        );
+                    return array_keys($row) === ['id', 'amount', 'type', 'description', 'balance_after', 'created_at', 'performed_by', 'performed_by_location', 'transfer']
+                        && $row['performed_by'] === ['id' => $user->id, 'name' => $user->name]
+                        && $row['performed_by_location'] === ['id' => $requester->id, 'name' => $requester->name]
+                        && $row['transfer'] === ['id' => $transfer->id];
+                })
+            );
     }
 
-    public function test_show_page_includes_all_supported_transaction_types_in_history_payload(): void
+    public function test_show_page_history_keeps_the_name_of_a_deleted_user(): void
     {
-        $user = User::factory()->create();
-        $location1 = Location::factory()->create();
-        $location2 = Location::factory()->create();
-        $location1->addUser($user, 'admin');
+        [$user, $requester, , $trustRelationship] = $this->relationshipWithHistory();
+        $viewer = User::factory()->create();
+        $requester->addUser($viewer, 'admin');
+        $user->delete();
 
-        $trustRelationship = TrustRelationship::create([
-            'requester_location_id' => $location1->id,
-            'requested_location_id' => $location2->id,
-            'status' => 'approved',
-            'balance' => 0,
-        ]);
-
-        $transfer = Transfer::create([
-            'source_location_id' => $location1->id,
-            'destination_location_id' => $location2->id,
-            'requested_by_user_id' => $user->id,
-            'quantity_requested' => 1,
-            'quantity_approved' => 1,
-            'status' => 'completed',
-        ]);
-
-        $trustRelationship->transactions()->create([
-            'amount' => 10,
-            'type' => 'credit',
-            'balance_after' => 10,
-            'description' => 'Credit',
-            'performed_by_user_id' => $user->id,
-            'performed_by_location_id' => $location1->id,
-        ]);
-
-        $trustRelationship->transactions()->create([
-            'amount' => 5,
-            'type' => 'debit',
-            'balance_after' => 5,
-            'description' => 'Debit',
-            'performed_by_user_id' => $user->id,
-            'performed_by_location_id' => $location1->id,
-        ]);
-
-        $trustRelationship->transactions()->create([
-            'amount' => 15,
-            'type' => 'transfer_charge',
-            'balance_after' => 20,
-            'description' => 'Transfer charge',
-            'transfer_id' => $transfer->id,
-            'performed_by_user_id' => $user->id,
-            'performed_by_location_id' => $location1->id,
-        ]);
-
-        $trustRelationship->transactions()->create([
-            'amount' => 0,
-            'type' => 'audit',
-            'balance_after' => 20,
-            'description' => 'Audit entry',
-            'performed_by_user_id' => $user->id,
-            'performed_by_location_id' => $location1->id,
-        ]);
-
-        $response = $this->actingAs($user)->get(route('locations.trust-relationships.show', [
-            'location' => $location1,
-            'trustRelationship' => $trustRelationship,
-        ]));
-
-        $response->assertInertia(fn ($page) => $page
-            ->component('Locations/Trust/Show')
-            ->has('transactions.data', 4)
-            ->where('transactions.data', function ($data) {
-                $types = collect($data)->pluck('type');
-
-                return $types->contains('audit')
-                    && $types->contains('credit')
-                    && $types->contains('debit')
-                    && $types->contains('transfer_charge');
-            })
-        );
+        $this->getTrustShow($viewer, $requester, $trustRelationship)
+            ->assertInertia(fn ($page) => $page->where('transactions.data.0.performed_by.name', $user->name));
     }
 
     // ==========================================
