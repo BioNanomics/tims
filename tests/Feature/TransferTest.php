@@ -2336,6 +2336,31 @@ class TransferTest extends TestCase
         $this->assertSame('5.00', $transfer->transferItems->first()->charged_unit_price);
     }
 
+    public function test_creation_calculates_charge_from_the_prices_it_saves_not_the_forms_figure(): void
+    {
+        $user = User::factory()->create();
+        $locationA = Location::factory()->create(['require_transfer_approval' => true]);
+        $locationB = Location::factory()->create(['require_transfer_approval' => true]);
+        $locationA->addUser($user, 'admin');
+        $this->createTrustRelationship($locationA, $locationB);
+
+        // The form was loaded at $5, and the price changed to $8 before it was submitted.
+        $item = Item::factory()->create(['location_id' => $locationA->id, 'price' => 8.00, 'quantity_on_hand' => 20]);
+
+        $this->actingAs($user)->post(route('locations.transfers.store', $locationA), [
+            'direction' => 'outgoing',
+            'other_location_id' => $locationB->id,
+            'item_id' => $item->id,
+            'quantity' => 10,
+            'transfer_type' => 'permanent',
+            'calculated_charge_amount' => 50.00,
+        ]);
+
+        $transfer = Transfer::where('source_location_id', $locationA->id)->firstOrFail();
+        $this->assertEquals(80.00, $transfer->calculated_charge_amount);
+        $this->assertSame('8.00', $transfer->transferItems->first()->charged_unit_price);
+    }
+
     public function test_sender_approval_recalculates_charge_and_unit_prices_from_current_prices(): void
     {
         $userA = User::factory()->create();

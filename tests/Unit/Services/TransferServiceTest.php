@@ -1216,14 +1216,49 @@ class TransferServiceTest extends TestCase
         $this->assertSame('2.50', $bolts->fresh()->charged_unit_price);
     }
 
-    public function test_charge_not_applied_leaves_unit_prices_unrecorded(): void
+    public function test_skipped_charge_does_not_fill_missing_unit_prices(): void
     {
+        // A transfer created before prices were saved: applyTrustCharge only fills prices when
+        // it actually charges.
         [$user, $transfer, $drill] = $this->createChargeableTransfer();
         TrustRelationship::query()->update(['requester_charge_setting' => 'never']);
 
         $this->assertFalse($this->service->applyTrustCharge($transfer, $user, 50.00));
 
         $this->assertNull($drill->fresh()->charged_unit_price);
+    }
+
+    public function test_failed_charge_rolls_back_and_leaves_no_charge_state_on_the_transfer(): void
+    {
+        [$user, $transfer, $drill] = $this->createChargeableTransfer();
+
+        $fail = true;
+        Transfer::updating(function () use (&$fail) {
+            if ($fail) {
+                throw new \RuntimeException('simulated failure after the credit');
+            }
+        });
+
+        $this->assertFalse($this->service->applyTrustCharge($transfer, $user, 50.00));
+        $fail = false;
+
+        $this->assertNull($transfer->trust_relationship_transaction_id);
+        $this->assertFalse((bool) $transfer->charge_applied);
+        $this->assertSame(0, \App\Models\TrustRelationshipTransaction::count());
+        $this->assertEquals(0, TrustRelationship::first()->balance);
+        $this->assertNull($drill->fresh()->charged_unit_price);
+    }
+
+    public function test_record_charge_unit_prices_updates_loaded_lines_in_place(): void
+    {
+        [, $transfer, $drill] = $this->createChargeableTransfer();
+        $loaded = $transfer->transferItems->firstWhere('id', $drill->id);
+
+        $transfer->recordChargeUnitPrices();
+
+        $this->assertSame($loaded, $transfer->transferItems->firstWhere('id', $drill->id));
+        $this->assertSame('40.00', $loaded->charged_unit_price);
+        $this->assertFalse($loaded->isDirty());
     }
 
     public function test_price_change_after_charge_does_not_change_value_or_split(): void

@@ -9,9 +9,10 @@ return new class extends Migration
     /**
      * Run the migrations.
      *
-     * The source item's unit price at the moment the trust charge was applied, so the
-     * charge can be split across lines later even if item prices change. Null for loan
-     * lines, uncharged transfers, and transfers charged before this column existed.
+     * The source item's unit price when the transfer's charge amount was calculated (trusted
+     * transfer creation or sender approval), so the charge can be split across lines later
+     * even if item prices change. Null for loan lines, ad-hoc transfers, and transfers
+     * created before this column existed.
      */
     public function up(): void
     {

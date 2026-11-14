@@ -1138,14 +1138,15 @@ class TransferController extends Controller
                 // This ensures getEffectiveChargeAmount() returns the correct value
                 $pricingConfig = [];
 
-                // Calculate total from items (only permanent transfers, loans are excluded)
-                $calculatedAmount = isset($validated['calculated_charge_amount'])
-                    ? (float) $validated['calculated_charge_amount']
-                    : collect($validatedItems)
-                        ->filter(fn ($item) => ($item['transfer_type'] ?? 'permanent') === 'permanent')
-                        ->sum(function ($item) {
-                            return ($item['item']->price ?? 0) * $item['quantity'];
-                        });
+                // Calculate total from items (only permanent transfers, loans are excluded).
+                // Always worked out here, from the same prices recordChargeUnitPrices() saves
+                // below, rather than trusting the form's figure, which uses the prices that were
+                // loaded in the browser and can be stale.
+                $calculatedAmount = (float) collect($validatedItems)
+                    ->filter(fn ($item) => ($item['transfer_type'] ?? 'permanent') === 'permanent')
+                    ->sum(function ($item) {
+                        return ($item['item']->price ?? 0) * $item['quantity'];
+                    });
 
                 // Always set calculated_charge_amount for both sender and receiver-initiated transfers
                 $pricingConfig['calculated_charge_amount'] = $calculatedAmount;

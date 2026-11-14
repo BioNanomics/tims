@@ -443,10 +443,10 @@ class Transfer extends Model
     /**
      * Save each non-loan line's source item price as its charged_unit_price, in one query.
      *
-     * Called when the charge amount is worked out (trusted transfer creation, sender approval),
-     * so the prices stored match the prices that amount was based on. With $onlyMissing, lines
-     * that already have a price are left alone (used when the charge is applied, to cover
-     * transfers whose amount was worked out before prices were recorded).
+     * Called when the charge amount is worked out (every trusted transfer's creation, whatever
+     * the charge setting, and sender approval), so the prices stored match the prices that
+     * amount was based on. With $onlyMissing, lines that already have a price are left alone
+     * (used when the charge is applied, to cover transfers created before prices were saved).
      */
     public function recordChargeUnitPrices(bool $onlyMissing = false): void
     {
@@ -458,15 +458,24 @@ class Transfer extends Model
             $query->whereNull('charged_unit_price');
         }
 
-        $query->update([
+        $updated = $query->update([
             'charged_unit_price' => DB::raw(
                 '(SELECT COALESCE(items.price, 0) FROM items WHERE items.id = transfer_items.source_item_id)'
             ),
             'updated_at' => now(),
         ]);
 
-        if ($this->relationLoaded('transferItems')) {
-            $this->load('transferItems.sourceItem');
+        // Refresh only the new column on lines already loaded, keeping callers' instances and
+        // any other eager loads on them.
+        if ($updated > 0 && $this->relationLoaded('transferItems')) {
+            $prices = DB::table('transfer_items')
+                ->where('transfer_id', $this->id)
+                ->pluck('charged_unit_price', 'id');
+
+            foreach ($this->transferItems as $transferItem) {
+                $transferItem->charged_unit_price = $prices[$transferItem->id] ?? null;
+                $transferItem->syncOriginalAttribute('charged_unit_price');
+            }
         }
     }
 

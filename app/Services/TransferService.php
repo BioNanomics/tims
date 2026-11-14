@@ -105,6 +105,8 @@ class TransferService
             return true;
         } catch (\Exception $e) {
             Log::error("Failed to apply trust charge for transfer #{$transfer->id}: ".$e->getMessage());
+            // The transaction rolled back; drop the in-memory charge state it set.
+            $transfer->refresh();
 
             return false;
         }
@@ -657,6 +659,8 @@ class TransferService
                 });
             } catch (\Exception $e) {
                 Log::error("Failed to apply trust charge for transfer #{$transfer->id}: ".$e->getMessage());
+                // The transaction rolled back; drop the in-memory charge state it set.
+                $transfer->refresh();
             }
         }
     }

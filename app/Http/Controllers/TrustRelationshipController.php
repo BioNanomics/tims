@@ -430,8 +430,8 @@ class TrustRelationshipController extends Controller
 
             // Total is each line's share of the amount actually charged, so the lines always sum
             // to what hit the trust balance (including price overrides). Unit Price is the price
-            // recorded when the charge was applied (the item's current price for transfers charged
-            // before that was recorded), so Quantity × Unit Price differs from Total when the
+            // saved when the charge amount was calculated (the item's current price for transfers
+            // from before prices were saved), so Quantity × Unit Price differs from Total when the
             // charge was overridden.
             $lineTotals = $transfer->allocateCharge((float) $transaction->amount);
 
