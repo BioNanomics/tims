@@ -241,6 +241,52 @@ test.describe('Items CRUD', () => {
         await page.getByRole('button', { name: 'Adjust' }).click();
 
         await expect(page.getByText('Quantity adjusted successfully.')).toBeVisible();
+        await expect(page.getByText(/On hand: 25 \|/)).toBeVisible();
+    });
+
+    test('can remove stock with the +/− toggle', async ({
+        authenticatedPage: page,
+    }) => {
+        const itemName = `Adjust Down ${Date.now()}`;
+        const itemId = await createItem(page, locationId, itemName, 20);
+        await page.goto(`/locations/${locationId}/items/${itemId}`);
+
+        // The toggle starts on "+"; tapping it switches to "−" without typing a minus
+        // sign, which iOS numeric keypads don't have.
+        const signToggle = page.locator('#adjust_sign');
+        await expect(signToggle).toHaveText('+');
+        await expect(signToggle).toHaveAccessibleName(/Adding stock/);
+        await signToggle.click();
+        await expect(signToggle).toHaveText('−');
+        await expect(signToggle).toHaveAccessibleName(/Removing stock/);
+
+        await page.locator('#adjust_amount').fill('5');
+        await page.locator('#reason').fill('E2E test consumption');
+        await page.getByRole('button', { name: 'Adjust' }).click();
+
+        await expect(page.getByText('Quantity adjusted successfully.')).toBeVisible();
+        await expect(page.getByText(/On hand: 15 \|/)).toBeVisible();
+        // The form resets to adding stock after a successful submit.
+        await expect(signToggle).toHaveText('+');
+        await expect(page.locator('#adjust_amount')).toHaveValue('');
+    });
+
+    test('typing a minus sign switches the toggle instead of being dropped', async ({
+        authenticatedPage: page,
+    }) => {
+        const itemName = `Adjust Typed Minus ${Date.now()}`;
+        const itemId = await createItem(page, locationId, itemName, 20);
+        await page.goto(`/locations/${locationId}/items/${itemId}`);
+
+        await page.locator('#adjust_amount').pressSequentially('-3');
+        await expect(page.locator('#adjust_amount')).toHaveValue('3');
+        await expect(page.locator('#adjust_sign')).toHaveText('−');
+
+        await page.locator('#reason').fill('E2E typed minus');
+        await page.getByRole('button', { name: 'Adjust' }).click();
+
+        await expect(page.getByText('Quantity adjusted successfully.')).toBeVisible();
+        await expect(page.getByText(/On hand: 17 \|/)).toBeVisible();
     });
 
     // ── 8. Delete item with confirmation ─────────────────────────────────

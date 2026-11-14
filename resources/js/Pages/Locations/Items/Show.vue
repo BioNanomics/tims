@@ -18,6 +18,7 @@ import ItemStockByLocation from '@/Components/Locations/Items/ItemStockByLocatio
 import TakeOffRobotModal from '@/Components/Locations/Items/TakeOffRobotModal.vue';
 import { decimalToFraction } from '@/Utils/fractionUtils';
 import { formatDateTime } from '@/Utils/dateUtils';
+import { type AmountSign, parseSignedInput, toSignedAmount } from '@/Utils/signedAmount';
 import { formatCurrency } from '@/Utils/currencyUtils';
 
 interface Checkout {
@@ -128,6 +129,31 @@ const adjustForm = useForm({
     confirm_negative: false,
     storage_location_id: '' as number | '',
 });
+
+// The amount box only takes digits, because iOS numeric keypads have no minus key
+// (issue #176). The direction comes from the +/− toggle next to it, and the two are
+// combined into adjustForm.amount when the form is submitted.
+const adjustSign = ref<AmountSign>('+');
+const adjustMagnitude = ref('');
+
+const toggleAdjustSign = () => {
+    adjustSign.value = adjustSign.value === '+' ? '-' : '+';
+};
+
+const onAdjustAmountInput = (event: Event) => {
+    const input = event.target as HTMLInputElement;
+    const { sign, magnitude } = parseSignedInput(input.value, adjustSign.value);
+    adjustSign.value = sign;
+    adjustMagnitude.value = magnitude;
+    // Write back directly: if only a sign or stray character was typed, the ref
+    // doesn't change and Vue wouldn't re-render the cleaned-up value.
+    input.value = magnitude;
+};
+
+const resetAdjustAmount = () => {
+    adjustSign.value = '+';
+    adjustMagnitude.value = '';
+};
 
 const moveForm = useForm({
     from_storage_location_id: '' as number | '',
@@ -333,6 +359,8 @@ const confirmOverbookCheckout = () => {
 };
 
 const adjust = () => {
+    adjustForm.amount = toSignedAmount(adjustSign.value, adjustMagnitude.value);
+
     // Client-side validation: Check if adjustment would result in negative inventory
     const amount = parseInt(adjustForm.amount) || 0;
     const newQuantityOnHand = props.item.quantity_on_hand + amount;
@@ -379,6 +407,7 @@ const submitAdjustment = () => {
         onSuccess: () => {
             adjustForm.reset();
             adjustForm.confirm_negative = false;
+            resetAdjustAmount();
             showNegativeAdjustmentModal.value = false;
         },
         onError: (errors) => {
@@ -1105,11 +1134,33 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                     <InputError :message="(adjustForm.errors as any).storage_location_id" class="mt-2" />
                                 </div>
                                 <div>
-                                    <InputLabel for="adjust_amount" value="Adjustment (+ or -)" />
-                                    <TextInput id="adjust_amount" v-model="adjustForm.amount" type="text" inputmode="numeric" class="mt-1 block w-full min-h-[44px]" required />
+                                    <InputLabel for="adjust_amount" value="Adjustment Amount" />
+                                    <div class="mt-1 flex items-center gap-2">
+                                        <button
+                                            id="adjust_sign"
+                                            type="button"
+                                            @click="toggleAdjustSign"
+                                            class="inline-flex shrink-0 items-center justify-center w-12 min-h-[44px] rounded-md border text-xl font-bold shadow-sm transition duration-150 ease-in-out focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2"
+                                            :class="adjustSign === '+'
+                                                ? 'border-green-300 bg-green-50 text-green-fg hover:bg-green-100'
+                                                : 'border-red-300 bg-red-50 text-red-fg hover:bg-red-100'"
+                                            :aria-label="adjustSign === '+' ? 'Adding stock. Switch to removing stock' : 'Removing stock. Switch to adding stock'"
+                                        >{{ adjustSign === '+' ? '+' : '−' }}</button>
+                                        <input
+                                            id="adjust_amount"
+                                            :value="adjustMagnitude"
+                                            @input="onAdjustAmountInput"
+                                            type="text"
+                                            inputmode="numeric"
+                                            autocomplete="off"
+                                            placeholder="0"
+                                            class="block w-full min-h-[44px] rounded-md shadow-sm placeholder-gray-500 focus:border-brand-500 focus:ring-brand-500"
+                                            required
+                                        />
+                                    </div>
                                     <InputError :message="adjustForm.errors.amount" class="mt-2" />
                                     <p class="mt-1 text-xs text-gray-500">
-                                        Use positive numbers to add stock, negative to reduce.
+                                        Tap <strong>+</strong> to add stock or <strong>−</strong> to remove it, then enter the amount.
                                     </p>
                                 </div>
                                 <div>
