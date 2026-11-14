@@ -80,7 +80,7 @@ const applyFilters = () => {
 
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-4 md:p-6">
                         <!-- Actions and Filters -->
                         <div class="mb-6 space-y-4">
@@ -99,7 +99,7 @@ const applyFilters = () => {
                                         id="status"
                                         v-model="statusFilter"
                                         @change="applyFilters"
-                                        class="w-full min-h-[44px] rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                        class="w-full min-h-[44px] rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                     >
                                         <option value="">All Statuses</option>
                                         <option value="draft">Draft</option>
@@ -152,12 +152,12 @@ const applyFilters = () => {
                                         </th>
                                     </tr>
                                 </thead>
-                                <tbody class="bg-white divide-y divide-gray-200">
+                                <tbody class="bg-surface divide-y divide-gray-200">
                                     <tr v-for="order in orders.data" :key="order.id">
                                         <td class="px-6 py-4 whitespace-nowrap">
                                             <Link
                                                 :href="route('locations.purchase-orders.show', [location.id, order.id])"
-                                                class="text-indigo-600 hover:text-indigo-900"
+                                                class="text-link hover:text-brand-900"
                                             >
                                                 {{ order.order_number }}
                                             </Link>
@@ -185,14 +185,14 @@ const applyFilters = () => {
                                         <td class="px-6 py-4 whitespace-nowrap text-sm">
                                             <Link
                                                 :href="route('locations.purchase-orders.show', [location.id, order.id])"
-                                                class="text-indigo-600 hover:text-indigo-900 mr-3"
+                                                class="text-link hover:text-brand-900 mr-3"
                                             >
                                                 View
                                             </Link>
                                             <Link
                                                 v-if="order.status !== 'received' && order.status !== 'cancelled'"
                                                 :href="route('locations.purchase-orders.receive', [location.id, order.id])"
-                                                class="text-green-600 hover:text-green-900"
+                                                class="text-green-fg hover:text-green-900"
                                             >
                                                 Receive
                                             </Link>
@@ -207,13 +207,13 @@ const applyFilters = () => {
                             <div
                                 v-for="order in orders.data"
                                 :key="order.id"
-                                class="bg-white border border-gray-200 rounded-lg p-4"
+                                class="bg-surface border border-gray-200 rounded-lg p-4"
                             >
                                 <!-- Order Number Header -->
                                 <div class="mb-3">
                                     <Link
                                         :href="route('locations.purchase-orders.show', [location.id, order.id])"
-                                        class="text-base font-semibold text-indigo-600 hover:text-indigo-900"
+                                        class="text-base font-semibold text-link hover:text-brand-900"
                                     >
                                         {{ order.order_number }}
                                     </Link>

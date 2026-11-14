@@ -611,6 +611,7 @@
 | **Storage Locations** | `/locations/{location}/storage-locations` | `auth`, `verified` | CRUD + reorder + mode |
 | **Item Import** | `/locations/{location}/items/import` | `auth`, `verified` | Multi-step CSV/XLSX import |
 | **Items** | `/locations/{location}/items` | `auth`, `verified` | Full CRUD + adjust + photo upload + search + export |
+| **Bulk Inventory** | `/locations/{location}/items/inventory` | `auth`, `verified` | Manager-only inventory count workflow |
 | **Checkouts** | `/locations/{location}/checkouts` | `auth`, `verified` | Checkout/checkin items |
 | **Shopping List** | `/locations/{location}/shopping-list` | `auth`, `verified`, `throttle:60,1` | Shopping list CRUD + BOM import |
 | **Purchase Orders** | `/locations/{location}/purchase-orders` | `auth`, `verified`, `throttle:30,1` | Full PO lifecycle (create → receive → unreceive) + subscriptions |
@@ -879,6 +880,7 @@ Pages/
 │   ├── Checkouts/Index.vue              # Checkout management
 │   ├── Items/
 │   │   ├── Index.vue                    # Item inventory list
+│   │   ├── Inventory.vue                # Bulk inventory count workflow
 │   │   ├── Create.vue
 │   │   ├── Edit.vue
 │   │   ├── Show.vue

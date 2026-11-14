@@ -262,6 +262,98 @@ class TransferTest extends TestCase
         ]);
     }
 
+    public function test_destination_can_reject_pending_transfer(): void
+    {
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $locationA->addUser($userA, 'admin');
+        $locationB->addUser($userB, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item = $locationA->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        // LocationA (source) pushes items TO LocationB and has already approved its own side
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'pending',
+            'quantity_requested' => 5,
+            'requested_by_user_id' => $userA->id,
+            'sender_approved_at' => now(),
+            'sender_approved_by_user_id' => $userA->id,
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 5,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // Destination (locationB) rejects the incoming request
+        $response = $this->actingAs($userB)->post(route('locations.transfers.reject', [$locationB, $transfer]), [
+            'notes' => 'Not needed',
+        ]);
+
+        $this->assertDatabaseHas('transfers', [
+            'id' => $transfer->id,
+            'status' => 'rejected',
+        ]);
+    }
+
+    public function test_unrelated_location_cannot_reject_transfer(): void
+    {
+        $userA = User::factory()->create();
+        $userC = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $locationC = Location::factory()->create();
+        $locationA->addUser($userA, 'admin');
+        $locationC->addUser($userC, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+
+        $item = $locationA->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'pending',
+            'quantity_requested' => 5,
+            'requested_by_user_id' => $userA->id,
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $item->id,
+            'quantity' => 5,
+            'transfer_type' => 'permanent',
+        ]);
+
+        // An unrelated location's admin tries to reject a transfer they have no part in
+        $response = $this->actingAs($userC)->post(route('locations.transfers.reject', [$locationC, $transfer]), [
+            'notes' => 'Not my transfer',
+        ]);
+
+        $response->assertSessionHas('error');
+
+        $this->assertDatabaseHas('transfers', [
+            'id' => $transfer->id,
+            'status' => 'pending',
+        ]);
+    }
+
     public function test_source_can_cancel_approved_transfer(): void
     {
         $userA = User::factory()->create();
@@ -3140,8 +3232,13 @@ class TransferTest extends TestCase
         $transfer->refresh();
         $this->assertEquals('rejected', $transfer->status);
 
-        // Verify TransferRejectedNotification was sent to source location managers
+        // Verify TransferRejectedNotification was sent to the counterparty (destination) location's managers,
+        // not back to the rejecting location's own admins/managers.
         \Illuminate\Support\Facades\Notification::assertSentTo(
+            $userB,
+            \App\Notifications\TransferRejectedNotification::class
+        );
+        \Illuminate\Support\Facades\Notification::assertNotSentTo(
             $managerA,
             \App\Notifications\TransferRejectedNotification::class
         );

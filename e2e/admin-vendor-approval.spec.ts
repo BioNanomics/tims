@@ -190,8 +190,8 @@ test.describe('Admin Vendor Approval', () => {
             .filter({ hasText: 'AndyMark' });
         await andyMarkRow.getByRole('button', { name: 'Edit' }).click();
 
-        // Edit modal appears — scope to the dialog content panel
-        const modal = page.locator('.relative.bg-white.shadow-xl');
+        // Edit modal appears — scope to its role="dialog" panel
+        const modal = page.getByRole('dialog', { name: 'Edit Global Vendor' });
         await expect(
             modal.getByRole('heading', { name: 'Edit Global Vendor' }),
         ).toBeVisible();

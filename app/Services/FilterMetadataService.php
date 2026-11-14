@@ -461,6 +461,8 @@ class FilterMetadataService
                 $filteredLocation = [
                     'id' => $location->id,
                     'name' => $location->name,
+                    'path' => $location->path,
+                    'depth' => $location->depth,
                     'parent_id' => $location->parent_id,
                     'sort_order' => $location->sort_order,
                 ];
@@ -480,5 +482,4 @@ class FilterMetadataService
         return $filtered;
     }
 }
-
 

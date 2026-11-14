@@ -70,12 +70,12 @@ const formatDate = (dateString: string) => formatDateUtil(dateString, 'longWithT
 
         <div class="py-12">
             <div class="mx-auto max-w-2xl sm:px-6 lg:px-8">
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <!-- Error State -->
                         <div v-if="error" class="text-center py-8">
                             <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-100">
-                                <svg class="h-6 w-6 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <svg class="h-6 w-6 text-red-fg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                                 </svg>
                             </div>
@@ -86,8 +86,8 @@ const formatDate = (dateString: string) => formatDateUtil(dateString, 'longWithT
                         <!-- Valid Invitation -->
                         <div v-else>
                             <div class="text-center mb-6">
-                                <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-indigo-100">
-                                    <svg class="h-6 w-6 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-brand-100">
+                                    <svg class="h-6 w-6 text-link" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
                                     </svg>
                                 </div>
@@ -134,7 +134,7 @@ const formatDate = (dateString: string) => formatDateUtil(dateString, 'longWithT
                                     <select
                                         id="requesting_location_id"
                                         v-model="form.requesting_location_id"
-                                        class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                        class="mt-1 block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                     >
                                         <option value="">Choose a location...</option>
                                         <option v-for="loc in eligibleLocations" :key="loc.id" :value="loc.id">
@@ -163,7 +163,7 @@ const formatDate = (dateString: string) => formatDateUtil(dateString, 'longWithT
         <div v-if="showSettingsModal" class="fixed inset-0 z-50 overflow-y-auto">
             <div class="flex min-h-screen items-center justify-center p-4">
                 <div class="fixed inset-0 bg-gray-500 bg-opacity-75" @click="showSettingsModal = false"></div>
-                <div class="relative bg-white rounded-lg shadow-xl max-w-md w-full p-6">
+                <div class="relative bg-surface rounded-lg shadow-xl max-w-md w-full p-6">
                     <h3 class="text-lg font-medium text-gray-900 mb-4">Configure Trust Relationship Settings</h3>
                     <p class="text-sm text-gray-500 mb-6">
                         Configure how your location will handle transfers with {{ invitingLocation.name }}.
@@ -182,7 +182,7 @@ const formatDate = (dateString: string) => formatDateUtil(dateString, 'longWithT
                                         type="radio"
                                         v-model="form.charge_setting"
                                         value="always"
-                                        class="mr-2 text-indigo-600 focus:ring-indigo-500"
+                                        class="mr-2 text-link focus:ring-brand-500"
                                     />
                                     <span class="text-sm text-gray-700">Always charge</span>
                                 </label>
@@ -191,7 +191,7 @@ const formatDate = (dateString: string) => formatDateUtil(dateString, 'longWithT
                                         type="radio"
                                         v-model="form.charge_setting"
                                         value="ask"
-                                        class="mr-2 text-indigo-600 focus:ring-indigo-500"
+                                        class="mr-2 text-link focus:ring-brand-500"
                                     />
                                     <span class="text-sm text-gray-700">Ask each time</span>
                                 </label>
@@ -200,7 +200,7 @@ const formatDate = (dateString: string) => formatDateUtil(dateString, 'longWithT
                                         type="radio"
                                         v-model="form.charge_setting"
                                         value="never"
-                                        class="mr-2 text-indigo-600 focus:ring-indigo-500"
+                                        class="mr-2 text-link focus:ring-brand-500"
                                     />
                                     <span class="text-sm text-gray-700">Never charge</span>
                                 </label>
@@ -214,7 +214,7 @@ const formatDate = (dateString: string) => formatDateUtil(dateString, 'longWithT
                                 <input
                                     type="checkbox"
                                     v-model="form.allow_inventory_browsing"
-                                    class="mt-1 mr-3 rounded text-indigo-600 focus:ring-indigo-500"
+                                    class="mt-1 mr-3 rounded text-link focus:ring-brand-500"
                                 />
                                 <div>
                                     <span class="text-sm font-medium text-gray-700">Allow Inventory Browsing</span>

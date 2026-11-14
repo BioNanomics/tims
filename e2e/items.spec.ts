@@ -1,5 +1,18 @@
 import { test, expect } from './fixtures/auth';
 import { type Page } from '@playwright/test';
+import { execSync } from 'node:child_process';
+
+const PROJECT_ROOT = process.cwd();
+
+function artisan(cmd: string): string {
+    const bin = process.env.CI ? 'php' : './vendor/bin/sail';
+    return execSync(`${bin} artisan ${cmd}`, { cwd: PROJECT_ROOT }).toString().trim();
+}
+
+function artisanTinker(code: string): string {
+    const escaped = code.replace(/"/g, '\\"');
+    return artisan(`tinker --execute="${escaped}"`);
+}
 
 /**
  * Helper: create a location via the UI and return its ID from the URL.
@@ -39,6 +52,12 @@ async function createItem(
     return Number(match[1]);
 }
 
+function createInventoryCountHistory(itemId: number, daysAgo: number): void {
+    artisanTinker(
+        `\\App\\Models\\ItemHistory::whereKey(\\App\\Models\\ItemHistory::log(\\App\\Models\\Item::find(${itemId}), 'inventory_count', null, 0, 'E2E inventory count')->id)->update(['created_at' => now()->subDays(${daysAgo})]);`,
+    );
+}
+
 test.describe('Items CRUD', () => {
     let locationId: number;
     const locationName = `Items E2E ${Date.now()}`;
@@ -71,6 +90,9 @@ test.describe('Items CRUD', () => {
         await expect(
             page.getByRole('button', { name: 'Create Item' }).first(),
         ).toBeVisible();
+        await expect(
+            page.getByRole('link', { name: 'Perform Inventory' }).first(),
+        ).toBeVisible();
     });
 
     // ── 2. Search / filter items ─────────────────────────────────────────
@@ -89,6 +111,40 @@ test.describe('Items CRUD', () => {
         await searchInput.fill('zzznonexistent999');
         await page.waitForTimeout(1000);
         await expect(page.getByText(itemName).first()).not.toBeVisible();
+    });
+
+    test('can filter items and inventory by inventory freshness', async ({
+        authenticatedPage: page,
+    }) => {
+        const stamp = Date.now();
+        const neverName = `Freshness Never ${stamp}`;
+        const oldName = `Freshness Old ${stamp}`;
+        const recentName = `Freshness Recent ${stamp}`;
+        const oldId = await createItem(page, locationId, oldName, 10);
+        const recentId = await createItem(page, locationId, recentName, 10);
+        await createItem(page, locationId, neverName, 10);
+
+        createInventoryCountHistory(oldId, 31);
+        createInventoryCountHistory(recentId, 5);
+
+        await page.goto(`/locations/${locationId}/items`);
+        await page.getByRole('button', { name: /^filters$/i }).click();
+        const itemsFreshness = page.getByLabel('Inventory Freshness');
+        await expect(itemsFreshness).toBeVisible();
+        await itemsFreshness.selectOption('30');
+        await page.waitForURL(/inventory_age=30/);
+        await expect(page.getByText(neverName).first()).toBeVisible();
+        await expect(page.getByText(oldName).first()).toBeVisible();
+        await expect(page.getByText(recentName).first()).not.toBeVisible();
+
+        await page.goto(`/locations/${locationId}/items/inventory?inventory_age=30`);
+        await page.getByRole('button', { name: /filters/i }).click();
+        const inventoryFreshness = page.getByLabel('Inventory Freshness');
+        await expect(inventoryFreshness).toBeVisible();
+        await expect(inventoryFreshness).toHaveValue('30');
+        await expect(page.getByText(neverName).first()).toBeVisible();
+        await expect(page.getByText(oldName).first()).toBeVisible();
+        await expect(page.getByText(recentName).first()).not.toBeVisible();
     });
 
     // ── 3. Create a new item ─────────────────────────────────────────────
@@ -227,7 +283,42 @@ test.describe('Items CRUD', () => {
         await expect(exportButton.first()).toBeVisible();
     });
 
-    // ── 11. Dismiss delete confirmation ──────────────────────────────────
+    // ── 11. Bulk inventory across filtered results ───────────────────────
+    test('can save bulk inventory counts entered across filtered results', async ({
+        authenticatedPage: page,
+    }) => {
+        const firstName = `Inventory Alpha ${Date.now()}`;
+        const secondName = `Inventory Beta ${Date.now()}`;
+        const firstId = await createItem(page, locationId, firstName, 50);
+        const secondId = await createItem(page, locationId, secondName, 60);
+
+        await page.goto(`/locations/${locationId}/items`);
+        await page.getByRole('link', { name: 'Perform Inventory' }).first().click();
+        await page.waitForURL(/\/locations\/\d+\/items\/inventory/);
+
+        const searchInput = page.getByPlaceholder(/search/i);
+        await searchInput.fill(firstName);
+        await page.waitForTimeout(1000);
+        await page.getByLabel(`Counted Quantity for ${firstName}`).fill('4');
+
+        await searchInput.fill(secondName);
+        await page.waitForTimeout(1000);
+        await expect(page.getByText(secondName).first()).toBeVisible();
+        await page.getByLabel(`Counted Quantity for ${secondName}`).fill('6');
+
+        await page.getByRole('button', { name: 'Save Counts' }).first().click();
+        await expect(page.getByText('Inventory counts saved successfully.')).toBeVisible();
+
+        await page.goto(`/locations/${locationId}/items/${firstId}`);
+        await expect(page.getByText('Inventory Count').first()).toBeVisible();
+        await expect(page.getByText('Quantity on Hand 50 -> 4').first()).toBeVisible();
+
+        await page.goto(`/locations/${locationId}/items/${secondId}`);
+        await expect(page.getByText('Inventory Count').first()).toBeVisible();
+        await expect(page.getByText('Quantity on Hand 60 -> 6').first()).toBeVisible();
+    });
+
+    // ── 12. Dismiss delete confirmation ──────────────────────────────────
     test('dismissing delete confirmation keeps item intact', async ({
         authenticatedPage: page,
     }) => {

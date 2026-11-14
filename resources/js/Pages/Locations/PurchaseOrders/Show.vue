@@ -215,7 +215,7 @@ const toggleSubscription = () => {
 
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-4 md:p-6">
                         <!-- Order Details -->
                         <div class="mb-6">
@@ -252,7 +252,7 @@ const toggleSubscription = () => {
                                             :href="`https://www.google.com/search?q=${encodeURIComponent(order.tracking_number)}`"
                                             target="_blank"
                                             rel="noopener noreferrer"
-                                            class="text-indigo-600 hover:text-indigo-900 underline"
+                                            class="text-link hover:text-brand-900 underline"
                                         >
                                             {{ order.tracking_number }}
                                         </a>
@@ -271,7 +271,7 @@ const toggleSubscription = () => {
                                     <a
                                         :href="order.confirmation_file_url"
                                         target="_blank"
-                                        class="mt-1 inline-flex items-center text-indigo-600 hover:text-indigo-900"
+                                        class="mt-1 inline-flex items-center text-link hover:text-brand-900"
                                     >
                                         <svg class="w-5 h-5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -315,7 +315,7 @@ const toggleSubscription = () => {
                                             </th>
                                         </tr>
                                     </thead>
-                                    <tbody class="bg-white divide-y divide-gray-200">
+                                    <tbody class="bg-surface divide-y divide-gray-200">
                                         <tr v-for="item in order.items" :key="item.id">
                                             <td class="px-6 py-4 whitespace-nowrap">
                                                 {{ item.item_name }}
@@ -327,7 +327,7 @@ const toggleSubscription = () => {
                                                 {{ item.quantity_received }}
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap">
-                                                <span :class="item.remaining_quantity > 0 ? 'text-yellow-600' : 'text-green-600'">
+                                                <span :class="item.remaining_quantity > 0 ? 'text-yellow-800' : 'text-green-fg'">
                                                     {{ item.remaining_quantity }}
                                                 </span>
                                             </td>
@@ -347,7 +347,7 @@ const toggleSubscription = () => {
                                 <div
                                     v-for="item in order.items"
                                     :key="item.id"
-                                    class="bg-white border border-gray-200 rounded-lg p-4"
+                                    class="bg-surface border border-gray-200 rounded-lg p-4"
                                 >
                                     <div class="space-y-3">
                                         <!-- Item Name -->
@@ -367,7 +367,7 @@ const toggleSubscription = () => {
                                             </div>
                                             <div>
                                                 <p class="text-xs text-gray-500">Remaining</p>
-                                                <p class="text-sm font-medium" :class="item.remaining_quantity > 0 ? 'text-yellow-600' : 'text-green-600'">
+                                                <p class="text-sm font-medium" :class="item.remaining_quantity > 0 ? 'text-yellow-800' : 'text-green-fg'">
                                                     {{ item.remaining_quantity }}
                                                 </p>
                                             </div>

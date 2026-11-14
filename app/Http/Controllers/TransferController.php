@@ -7,7 +7,9 @@ use App\Models\ItemHistory;
 use App\Models\Location;
 use App\Models\Transfer;
 use App\Models\TransferItem;
+use App\Models\TrustRelationship;
 use App\Services\TransferService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -24,7 +26,6 @@ class TransferController extends Controller
      * Get destination items with vendor item numbers and SKUs for searchable dropdown.
      * Returns items with id, name, sku, quantity_on_hand, price, and vendor_item_numbers (includes both item_number and vendor_sku).
      *
-     * @param  int  $locationId
      * @return array<int, array{id: int, name: string, sku: string|null, quantity_on_hand: int, price: string|null, vendor_item_numbers: array<string>}>
      */
     protected function getDestinationItemsWithVendors(int $locationId): array
@@ -32,7 +33,7 @@ class TransferController extends Controller
         return Item::where('location_id', $locationId)
             ->with(['vendors' => function ($query) {
                 $query->select('vendors.id', 'vendors.name')
-                      ->withPivot('item_number', 'vendor_sku');
+                    ->withPivot('item_number', 'vendor_sku');
             }])
             ->select(['id', 'name', 'sku', 'quantity_on_hand', 'price'])
             ->orderBy('name')
@@ -71,12 +72,12 @@ class TransferController extends Controller
         $query = Transfer::query()
             ->where(function ($q) use ($location) {
                 $q->where('source_location_id', $location->id)
-                  ->orWhere('destination_location_id', $location->id);
+                    ->orWhere('destination_location_id', $location->id);
             })
             ->with([
                 'sourceLocation',
                 'destinationLocation',
-                'requestedBy',
+                'requestedBy.locations',
                 'approvedBy',
                 'transferItems.sourceItem',
                 'transferItems.destinationItem',
@@ -110,16 +111,34 @@ class TransferController extends Controller
                 $q->where(function ($subQ) use ($location, $partnerLocationId) {
                     // Outgoing: partner is destination
                     $subQ->where('source_location_id', $location->id)
-                         ->where('destination_location_id', $partnerLocationId);
+                        ->where('destination_location_id', $partnerLocationId);
                 })->orWhere(function ($subQ) use ($location, $partnerLocationId) {
                     // Incoming: partner is source
                     $subQ->where('destination_location_id', $location->id)
-                         ->where('source_location_id', $partnerLocationId);
+                        ->where('source_location_id', $partnerLocationId);
                 });
             });
         }
 
-        $transfers = $query->orderBy('created_at', 'desc')->paginate(20);
+        $canManageInventory = Gate::allows('manageInventory', $location);
+        $isGlobalAdmin = auth()->user()->isAdmin();
+
+        if ($request->boolean('action_required')) {
+            if (! $canManageInventory) {
+                $query->whereRaw('1 = 0');
+            } else {
+                $matchingIds = $this->findTransferIdsRequiringUserAction(clone $query, $location, $canManageInventory, $isGlobalAdmin);
+                $query->whereIn('id', $matchingIds);
+            }
+        }
+
+        $transfers = $query->orderBy('created_at', 'desc')->paginate(20)->withQueryString();
+
+        $transfers->through(function (Transfer $transfer) use ($location, $canManageInventory, $isGlobalAdmin) {
+            return array_merge($transfer->toArray(), [
+                'action_required' => $this->transferRequiresUserAction($transfer, $location, $canManageInventory, $isGlobalAdmin),
+            ]);
+        });
 
         // Get all unique partner locations for filter dropdown
         $partnerLocations = Location::query()
@@ -140,7 +159,7 @@ class TransferController extends Controller
         $baseQuery = Transfer::query()
             ->where(function ($q) use ($location) {
                 $q->where('source_location_id', $location->id)
-                  ->orWhere('destination_location_id', $location->id);
+                    ->orWhere('destination_location_id', $location->id);
             });
 
         // Available statuses
@@ -169,11 +188,114 @@ class TransferController extends Controller
         return Inertia::render('Locations/Transfers/Index', [
             'location' => $location,
             'transfers' => $transfers,
-            'filters' => $request->only(['status', 'type', 'direction', 'partner_location']),
+            'filters' => $request->only(['status', 'type', 'direction', 'partner_location', 'action_required']),
             'partnerLocations' => $partnerLocations,
             'availableStatuses' => $availableStatuses,
             'availableDirections' => $availableDirections,
+            'canManageInventory' => $canManageInventory,
         ]);
+    }
+
+    /**
+     * Collect transfer IDs matching the given query that require an action from the current user
+     * (same rules as the transfer show page banners).
+     *
+     * @return array<int, int>
+     */
+    protected function findTransferIdsRequiringUserAction(Builder $query, Location $location, bool $canManageInventory, bool $isGlobalAdmin): array
+    {
+        $ids = [];
+        (clone $query)->chunkById(100, function ($transfers) use ($location, $canManageInventory, $isGlobalAdmin, &$ids) {
+            foreach ($transfers as $transfer) {
+                if ($this->transferRequiresUserAction($transfer, $location, $canManageInventory, $isGlobalAdmin)) {
+                    $ids[] = $transfer->id;
+                }
+            }
+        });
+
+        return $ids;
+    }
+
+    /**
+     * Whether the transfer show page would show an "action required" style prompt for this user at this location.
+     */
+    protected function transferRequiresUserAction(Transfer $transfer, Location $location, bool $canManageInventory, bool $isGlobalAdmin): bool
+    {
+        if (! $canManageInventory || $transfer->status !== 'pending') {
+            return false;
+        }
+
+        $isSource = $transfer->source_location_id === $location->id;
+        $isDestination = $transfer->destination_location_id === $location->id;
+        if (! $isSource && ! $isDestination) {
+            return false;
+        }
+
+        $receiverHasApproved = $transfer->receiver_approved_at !== null;
+        $sourceItem = $transfer->transferItems->first()?->sourceItem;
+
+        $isSenderInitiated = false;
+        if ($transfer->relationLoaded('requestedBy') && $transfer->requestedBy?->relationLoaded('locations')) {
+            if ($transfer->source_location_id) {
+                $isSenderInitiated = $transfer->requestedBy->locations->contains('id', $transfer->source_location_id);
+            }
+        }
+
+        $canSenderApprove = $isSource && ! $transfer->sender_approved_at
+            && ($transfer->is_trusted_transfer || $transfer->destination_location_id !== null);
+        $canReceiverApprove = $isDestination && ! $transfer->receiver_approved_at
+            && ($transfer->is_trusted_transfer || $transfer->source_location_id !== null);
+
+        $canComplete = $canManageInventory && ($isDestination || $isGlobalAdmin) && (
+            $transfer->status === 'approved'
+            || ($transfer->status === 'pending' && $receiverHasApproved)
+            || ($transfer->status === 'pending' && $isSenderInitiated && $sourceItem)
+            || ($transfer->status === 'pending' && ! $isSenderInitiated && $transfer->sender_approved_at && $sourceItem)
+        );
+
+        $senderChargeSetting = null;
+        if ($transfer->is_trusted_transfer && $transfer->source_location_id && $transfer->destination_location_id) {
+            $trustRelationship = TrustRelationship::betweenLocations($transfer->source_location_id, $transfer->destination_location_id)
+                ->active()->first();
+            if ($trustRelationship) {
+                $senderChargeSetting = $trustRelationship->getChargeSettingForSender($transfer->source_location_id);
+            }
+        }
+        $pricingEnabled = $transfer->is_trusted_transfer && $senderChargeSetting && in_array($senderChargeSetting, ['always', 'ask'], true);
+
+        $shouldShowPriceConfirmation = $transfer->is_trusted_transfer && $pricingEnabled
+            && $transfer->status === 'pending'
+            && $isSource && ! $transfer->sender_approved_at
+            && $transfer->source_location_id && $transfer->destination_location_id;
+
+        $hasPendingPriceOverride = (bool) $transfer->awaiting_price_override_approval;
+        $canApprovePriceOverride = $isDestination && $canManageInventory && $transfer->awaiting_price_override_approval && $transfer->status === 'pending';
+
+        $needsUnifiedReceiverApproval = $canReceiverApprove && $hasPendingPriceOverride && $isDestination && $canApprovePriceOverride && $transfer->status === 'pending';
+
+        $needsReceiptConfig = ! $transfer->is_trusted_transfer && $isDestination && $transfer->status === 'pending'
+            && ! $transfer->receipt_configured_at && $canComplete;
+
+        if ($canSenderApprove && ! $shouldShowPriceConfirmation) {
+            return true;
+        }
+        if ($shouldShowPriceConfirmation) {
+            return true;
+        }
+        if ($needsUnifiedReceiverApproval) {
+            return true;
+        }
+        if ($canReceiverApprove && ! $needsReceiptConfig && ! $needsUnifiedReceiverApproval) {
+            return true;
+        }
+        if ($needsReceiptConfig) {
+            return true;
+        }
+        if ($hasPendingPriceOverride && $isDestination && $canApprovePriceOverride && ! $needsUnifiedReceiverApproval) {
+            return true;
+        }
+
+        return false;
     }
 
     /**
@@ -196,15 +318,15 @@ class TransferController extends Controller
                     $query->whereHas('transfer', function ($q) {
                         $q->where('status', 'pending');
                     })
-                    ->where(function ($q) {
-                        $q->where('transfer_type', 'permanent')
-                          ->orWhere(function ($subQ) {
-                              $subQ->where('transfer_type', 'loan')
-                                   ->whereNull('actual_return_at');
-                          });
-                    })
-                    ->with('transfer:id,status');
-                }
+                        ->where(function ($q) {
+                            $q->where('transfer_type', 'permanent')
+                                ->orWhere(function ($subQ) {
+                                    $subQ->where('transfer_type', 'loan')
+                                        ->whereNull('actual_return_at');
+                                });
+                        })
+                        ->with('transfer:id,status');
+                },
             ])
             ->orderBy('name')
             ->get();
@@ -230,7 +352,7 @@ class TransferController extends Controller
 
         foreach ($outgoingTrustRelationships as $rel) {
             // Skip if the related location has been deleted
-            if (!$rel->requestedLocation) {
+            if (! $rel->requestedLocation) {
                 continue;
             }
 
@@ -245,12 +367,12 @@ class TransferController extends Controller
 
         foreach ($incomingTrustRelationships as $rel) {
             // Skip if the related location has been deleted
-            if (!$rel->requesterLocation) {
+            if (! $rel->requesterLocation) {
                 continue;
             }
 
             $otherLocationId = $rel->requester_location_id;
-            if (!isset($trustedLocationsData[$otherLocationId])) {
+            if (! isset($trustedLocationsData[$otherLocationId])) {
                 $trustedLocationsData[$otherLocationId] = [
                     'id' => $rel->requesterLocation->id,
                     'name' => $rel->requesterLocation->name,
@@ -317,7 +439,7 @@ class TransferController extends Controller
             ->select(['locations.id', 'locations.name'])
             ->orderBy('name')
             ->get()
-            ->map(fn($loc) => [
+            ->map(fn ($loc) => [
                 'id' => $loc->id,
                 'name' => $loc->name,
             ])
@@ -336,15 +458,15 @@ class TransferController extends Controller
                     $query->whereHas('transfer', function ($q) {
                         $q->where('status', 'pending');
                     })
-                    ->where(function ($q) {
-                        $q->where('transfer_type', 'permanent')
-                          ->orWhere(function ($subQ) {
-                              $subQ->where('transfer_type', 'loan')
-                                   ->whereNull('actual_return_at');
-                          });
-                    })
-                    ->with('transfer:id,status');
-                }
+                        ->where(function ($q) {
+                            $q->where('transfer_type', 'permanent')
+                                ->orWhere(function ($subQ) {
+                                    $subQ->where('transfer_type', 'loan')
+                                        ->whereNull('actual_return_at');
+                                });
+                        })
+                        ->with('transfer:id,status');
+                },
             ])
             ->orderBy('name')
             ->get();
@@ -373,7 +495,7 @@ class TransferController extends Controller
 
         foreach ($outgoingTrustRelationships as $rel) {
             // Skip if the related location has been deleted
-            if (!$rel->requestedLocation) {
+            if (! $rel->requestedLocation) {
                 continue;
             }
 
@@ -390,12 +512,12 @@ class TransferController extends Controller
 
         foreach ($incomingTrustRelationships as $rel) {
             // Skip if the related location has been deleted
-            if (!$rel->requesterLocation) {
+            if (! $rel->requesterLocation) {
                 continue;
             }
 
             $otherLocationId = $rel->requester_location_id;
-            if (!isset($trustedLocationsData[$otherLocationId])) {
+            if (! isset($trustedLocationsData[$otherLocationId])) {
                 $trustedLocationsData[$otherLocationId] = [
                     'id' => $rel->requesterLocation->id,
                     'name' => $rel->requesterLocation->name,
@@ -415,7 +537,7 @@ class TransferController extends Controller
 
         // Check for pre-selected item (when coming from item show page - outgoing transfer)
         $preselectedItemId = null;
-        if ($request->has('item_id') && !$request->has('direction')) {
+        if ($request->has('item_id') && ! $request->has('direction')) {
             $itemId = (int) $request->query('item_id');
             // Verify the item belongs to this location
             if ($items->contains('id', $itemId)) {
@@ -446,11 +568,11 @@ class TransferController extends Controller
                         $query->where(function ($q) use ($otherLocationId, $eligibleLocationIds) {
                             // Source is requester, eligible location is requested
                             $q->where('requester_location_id', $otherLocationId)
-                              ->whereIn('requested_location_id', $eligibleLocationIds);
+                                ->whereIn('requested_location_id', $eligibleLocationIds);
                         })->orWhere(function ($q) use ($otherLocationId, $eligibleLocationIds) {
                             // Source is requested, eligible location is requester
                             $q->where('requested_location_id', $otherLocationId)
-                              ->whereIn('requester_location_id', $eligibleLocationIds);
+                                ->whereIn('requester_location_id', $eligibleLocationIds);
                         });
                     })
                     ->get();
@@ -466,7 +588,7 @@ class TransferController extends Controller
                 }
 
                 // If there are eligible locations with trust relationship
-                if (!empty($trustedEligibleLocationIds)) {
+                if (! empty($trustedEligibleLocationIds)) {
                     $preselectedDirection = 'incoming';
                     $preselectedOtherLocationId = $otherLocationId;
 
@@ -505,10 +627,10 @@ class TransferController extends Controller
             $cartItemsJson = json_encode($cartData['cart_items']);
 
             // Override query params with session data if present
-            if (!$preselectedDirection && isset($cartData['direction'])) {
+            if (! $preselectedDirection && isset($cartData['direction'])) {
                 $preselectedDirection = $cartData['direction'];
             }
-            if (!$preselectedOtherLocationId && isset($cartData['other_location_id'])) {
+            if (! $preselectedOtherLocationId && isset($cartData['other_location_id'])) {
                 $preselectedOtherLocationId = $cartData['other_location_id'];
             }
 
@@ -547,7 +669,7 @@ class TransferController extends Controller
         $hasTrust = \App\Models\TrustRelationship::betweenLocations($location, $sourceLocation)
             ->active()->exists();
 
-        if (!$hasTrust) {
+        if (! $hasTrust) {
             return response()->json(['error' => 'No trust relationship with this location.'], 403);
         }
 
@@ -562,15 +684,15 @@ class TransferController extends Controller
                     $query->whereHas('transfer', function ($q) {
                         $q->where('status', 'pending');
                     })
-                    ->where(function ($q) {
-                        $q->where('transfer_type', 'permanent')
-                          ->orWhere(function ($subQ) {
-                              $subQ->where('transfer_type', 'loan')
-                                   ->whereNull('actual_return_at');
-                          });
-                    })
-                    ->with('transfer:id,status');
-                }
+                        ->where(function ($q) {
+                            $q->where('transfer_type', 'permanent')
+                                ->orWhere(function ($subQ) {
+                                    $subQ->where('transfer_type', 'loan')
+                                        ->whereNull('actual_return_at');
+                                });
+                        })
+                        ->with('transfer:id,status');
+                },
             ])
             ->orderBy('name')
             ->get()
@@ -616,7 +738,7 @@ class TransferController extends Controller
 
         $isAdHoc = $request->boolean('use_pairing_code');
         $isMultiItem = $request->has('items') && is_array($request->input('items'));
-        $usedLegacyFormat = !$isMultiItem && ($request->has('item_id') || $request->has('quantity'));
+        $usedLegacyFormat = ! $isMultiItem && ($request->has('item_id') || $request->has('quantity'));
 
         // Different validation rules for trusted vs ad-hoc transfers
         if ($isAdHoc) {
@@ -632,7 +754,7 @@ class TransferController extends Controller
                         'array',
                         function ($attribute, $value, $fail) use ($request) {
                             // Only require min:1 for outgoing transfers
-                            if ($request->input('direction') === 'outgoing' && (!is_array($value) || count($value) < 1)) {
+                            if ($request->input('direction') === 'outgoing' && (! is_array($value) || count($value) < 1)) {
                                 $fail('The items field must have at least 1 items.');
                             }
                         },
@@ -672,7 +794,7 @@ class TransferController extends Controller
                 $rules = [
                     'selected_location_id' => 'nullable|exists:locations,id',
                     'direction' => 'required|in:outgoing,incoming',
-                    'other_location_id' => 'required|exists:locations,id|different:' . $location->id,
+                    'other_location_id' => 'required|exists:locations,id|different:'.$location->id,
                     'items' => 'required|array|min:1',
                     'items.*.item_id' => 'required|exists:items,id',
                     'items.*.quantity' => 'required|integer|min:1',
@@ -698,7 +820,7 @@ class TransferController extends Controller
                 $rules = [
                     'selected_location_id' => 'nullable|exists:locations,id',
                     'direction' => 'required|in:outgoing,incoming',
-                    'other_location_id' => 'required|exists:locations,id|different:' . $location->id,
+                    'other_location_id' => 'required|exists:locations,id|different:'.$location->id,
                     'item_id' => 'required|exists:items,id',
                     'quantity' => 'required|integer|min:1',
                     // Transfer type (legacy single-item or fallback)
@@ -726,7 +848,7 @@ class TransferController extends Controller
             ]);
 
             // Convert legacy format to items array
-            if (!$isMultiItem && isset($validated['item_id']) && isset($validated['quantity'])) {
+            if (! $isMultiItem && isset($validated['item_id']) && isset($validated['quantity'])) {
                 $validated['items'] = [[
                     'item_id' => $validated['item_id'],
                     'quantity' => $validated['quantity'],
@@ -772,10 +894,12 @@ class TransferController extends Controller
 
                         if ($item->location_id !== $initiatingLocationId) {
                             DB::rollBack();
+
                             return back()->withErrors([$itemIdKey => "Item '{$item->name}' does not belong to this location."]);
                         }
                         if ($item->available_quantity < $itemData['quantity']) {
                             DB::rollBack();
+
                             return back()->withErrors([$quantityKey => "Cannot transfer {$itemData['quantity']} units of '{$item->name}'. Only {$item->available_quantity} units available."]);
                         }
 
@@ -831,7 +955,7 @@ class TransferController extends Controller
                     $itemCount = count($validatedItems);
                     $successMessage = $itemCount > 1
                         ? "Transfer created with {$itemCount} items! Share the link with the recipient to complete the transfer."
-                        : "Transfer created! Share the link with the recipient to complete the transfer.";
+                        : 'Transfer created! Share the link with the recipient to complete the transfer.';
                 } else {
                     // Receiver-initiated: we are destination, source unknown
                     // Can't select items since source is unknown
@@ -850,7 +974,7 @@ class TransferController extends Controller
                         'receiver_approved_by_user_id' => null,
                     ]);
 
-                    $successMessage = "Transfer request created! Share the link with the sender to complete the transfer.";
+                    $successMessage = 'Transfer request created! Share the link with the sender to complete the transfer.';
                 }
             } else {
                 // Trusted transfer with known location
@@ -887,10 +1011,12 @@ class TransferController extends Controller
 
                     if ($item->location_id !== $sourceLocationId) {
                         DB::rollBack();
+
                         return back()->withErrors([$itemIdKey => "Item '{$item->name}' does not belong to the source location."]);
                     }
                     if ($item->available_quantity < $itemData['quantity']) {
                         DB::rollBack();
+
                         return back()->withErrors([$quantityKey => "Cannot transfer {$itemData['quantity']} units of '{$item->name}'. Only {$item->available_quantity} units available."]);
                     }
 
@@ -917,8 +1043,9 @@ class TransferController extends Controller
                 $hasTrust = \App\Models\TrustRelationship::betweenLocations($sourceLocationId, $destinationLocationId)
                     ->active()->exists();
 
-                if (!$hasTrust) {
+                if (! $hasTrust) {
                     DB::rollBack();
+
                     return back()->withErrors(['other_location_id' => 'No trust relationship with this location. Use pairing code for ad-hoc transfers.']);
                 }
 
@@ -928,7 +1055,7 @@ class TransferController extends Controller
                 // Initiator is always considered approved (implicit approval by creation)
                 $isOutgoing = $validated['direction'] === 'outgoing';
                 $initiatorIsSender = $isOutgoing;
-                $initiatorIsReceiver = !$isOutgoing;
+                $initiatorIsReceiver = ! $isOutgoing;
 
                 // Check if any items have receipt configuration (for incoming transfers)
                 $hasReceiptConfig = $initiatorIsReceiver && collect($validatedItems)->contains(fn ($i) => $i['completion_option'] !== null);
@@ -1042,7 +1169,7 @@ class TransferController extends Controller
                     }
 
                     // If auto-approved, set quantity_approved
-                    if (!$requireApproval) {
+                    if (! $requireApproval) {
                         $transferItemData['quantity_approved'] = $validatedItem['quantity'];
                     }
 
@@ -1055,14 +1182,14 @@ class TransferController extends Controller
                         $request->user(),
                         null,
                         $requireApproval
-                            ? "Trusted transfer created, awaiting approval from " . ($initiatorIsSender ? $destinationLocation->name : $sourceLocation->name) . " (Transfer #{$transfer->id})"
+                            ? 'Trusted transfer created, awaiting approval from '.($initiatorIsSender ? $destinationLocation->name : $sourceLocation->name)." (Transfer #{$transfer->id})"
                             : "Trusted transfer auto-approved to {$destinationLocation->name} (Transfer #{$transfer->id})",
                         ['transfer_id' => $transfer->id]
                     );
                 }
 
                 // If transfer is auto-approved, apply trust charge and adjust inventory immediately
-                if (!$requireApproval) {
+                if (! $requireApproval) {
                     $transfer->refresh();
                     $this->transferService->applyTrustChargeOnApproval($transfer, $request->user());
                     $this->transferService->adjustInventoryOnApproval($transfer, $request->user());
@@ -1084,10 +1211,10 @@ class TransferController extends Controller
                 if ($requireApproval) {
                     // Determine who needs to approve
                     // Initiator is auto-approved, so notify the other party
-                    if ($initiatorIsSender && !$transfer->receiver_approved_at) {
+                    if ($initiatorIsSender && ! $transfer->receiver_approved_at) {
                         // Sender initiated, notify receiver (destination)
                         $this->transferService->sendApprovalNotification($transfer, 'receiver');
-                    } elseif ($initiatorIsReceiver && !$transfer->sender_approved_at) {
+                    } elseif ($initiatorIsReceiver && ! $transfer->sender_approved_at) {
                         // Receiver initiated, notify sender (source)
                         $this->transferService->sendApprovalNotification($transfer, 'sender');
                     }
@@ -1108,6 +1235,7 @@ class TransferController extends Controller
         } catch (\Exception $e) {
             DB::rollBack();
             \Log::error('Failed to create transfer', ['exception' => $e, 'location_id' => $location->id]);
+
             return back()->withErrors(['error' => 'Failed to create transfer. Please try again.']);
         }
     }
@@ -1124,7 +1252,7 @@ class TransferController extends Controller
         $involvesLocation = $transfer->source_location_id === $location->id
             || $transfer->destination_location_id === $location->id;
 
-        if (!$involvesLocation) {
+        if (! $involvesLocation) {
             abort(403, 'This transfer does not involve your location.');
         }
 
@@ -1213,7 +1341,7 @@ class TransferController extends Controller
             }
 
             // For backward compatibility, set suggestedMatch from first item
-            if (!empty($transferItemsData) && $transferItemsData[0]['suggested_match']) {
+            if (! empty($transferItemsData) && $transferItemsData[0]['suggested_match']) {
                 $suggestedMatch = $transferItemsData[0]['suggested_match'];
             }
         }
@@ -1272,12 +1400,12 @@ class TransferController extends Controller
         if ($transfer->status === 'pending' && $canManageInventory) {
             // The user can approve as sender if they are at source and sender hasn't approved yet
             // For ad-hoc transfers, also require that the receiver has joined (destination_location_id is set)
-            $canSenderApprove = $isSource && !$transfer->sender_approved_at &&
+            $canSenderApprove = $isSource && ! $transfer->sender_approved_at &&
                 ($transfer->is_trusted_transfer || $transfer->destination_location_id !== null);
 
             // The user can approve as receiver if they are at destination and receiver hasn't approved yet
             // For ad-hoc transfers, also require that the sender has joined (source_location_id is set)
-            $canReceiverApprove = $isDestination && !$transfer->receiver_approved_at &&
+            $canReceiverApprove = $isDestination && ! $transfer->receiver_approved_at &&
                 ($transfer->is_trusted_transfer || $transfer->source_location_id !== null);
         } else {
             $canSenderApprove = false;
@@ -1322,7 +1450,7 @@ class TransferController extends Controller
             // For sender-initiated: allow configuration as soon as source item exists (parallel workflow)
             ($transfer->status === 'pending' && $isSenderInitiated && $sourceItem) ||
             // For receiver-initiated: only allow configuration after sender approves (sequential workflow)
-            ($transfer->status === 'pending' && !$isSenderInitiated && $transfer->sender_approved_at && $sourceItem)
+            ($transfer->status === 'pending' && ! $isSenderInitiated && $transfer->sender_approved_at && $sourceItem)
         );
 
         // Add join_url to transfer if it has a join_token
@@ -1400,7 +1528,7 @@ class TransferController extends Controller
         $involvesLocation = $transfer->source_location_id === $location->id
             || $transfer->destination_location_id === $location->id;
 
-        if (!$involvesLocation) {
+        if (! $involvesLocation) {
             abort(403, 'This transfer does not involve your location.');
         }
 

@@ -8,92 +8,29 @@ import TextInput from '@/Components/TextInput.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
 import SearchableSelect from '@/Components/SearchableSelect.vue';
-import type { SearchableOption } from '@/Components/SearchableSelect.vue';
 import Modal from '@/Components/Modal.vue';
 import { ref, watch, computed, onMounted, nextTick } from 'vue';
-import type { PageProps } from '@/types';
+import type {
+    EligibleLocation,
+    Location,
+    PageProps,
+    TransferCreateItem,
+    TransferDraftData,
+    TransferSelectedLine,
+    TrustedLocation,
+} from '@/types';
 import { formatCurrency } from '@/Utils/currencyUtils';
-
-interface Location {
-    id: number;
-    name: string;
-}
-
-interface TrustedLocation {
-    id: number;
-    name: string;
-    charge_setting: 'always' | 'ask' | 'never'; // How this location charges when they send items
-    current_location_charge_setting: 'always' | 'ask' | 'never'; // How current location charges when sending to this location
-}
-
-interface VendorPivot {
-    item_id: number;
-    vendor_id: number;
-    item_number: string | null;
-    vendor_sku: string | null;
-    product_link: string | null;
-    preference: string | null;
-}
-
-interface Vendor {
-    id: number;
-    name: string;
-    pivot: VendorPivot;
-}
-
-interface Item {
-    id: number;
-    name: string;
-    sku: string | null;
-    quantity_on_hand: number;
-    available_quantity?: number;
-    checked_out_quantity?: number;
-    price?: number | null;
-    notes?: string | null;
-    consumable?: boolean;
-    vendors?: Vendor[];
-    vendor_item_numbers?: string[];
-}
-
-interface SelectedItem {
-    item_id: number;
-    quantity: number;
-    item: Item;
-    transfer_type: 'permanent' | 'loan';
-    expected_return_at: string;
-}
-
-interface DraftData {
-    timestamp: number;
-    selected_location_id: number | null;
-    direction: 'incoming' | 'outgoing';
-    use_pairing_code: boolean;
-    other_location_id: number | null;
-    selectedItems: {
-        item_id: number;
-        quantity: number;
-        transfer_type: 'permanent' | 'loan';
-        expected_return_at: string;
-    }[];
-    notes: string;
-    charge_applied: boolean;
-    // Pending item state (item selected but not yet added)
-    pending_item: {
-        item_id: number | string | null;
-        quantity: number;
-        transfer_type: 'permanent' | 'loan';
-        expected_return_at: string;
-    } | null;
-}
-
-interface EligibleLocation {
-    id: number;
-    name: string;
-}
+import { useSearchableTransferItems } from '@/composables/useTransferItems';
+import {
+    buildTransferDraftPayload,
+    useTransferDraftStorage,
+    validateTransferDraftLines,
+} from '@/composables/useTransferDraft';
+import { useTransferPricing } from '@/composables/useTransferPricing';
 
 const props = defineProps<{
     location: Location;
-    items: Item[];
+    items: TransferCreateItem[];
     // Note: This is named differently from the shared 'trustedLocations' prop (for navigation browsing)
     // to avoid prop collision. This contains ALL trusted partners for transfer purposes.
     trustedPartnersForTransfer: TrustedLocation[];
@@ -118,13 +55,15 @@ const isRestoringDraft = ref(false); // Indicates restoration is in progress (pr
 const showDraftNotification = ref(false);
 const draftSaveTimestamp = ref<number | null>(null);
 const showDraftSaveIndicator = ref(false);
-const pendingDraftRestore = ref<DraftData | null>(null); // Track draft waiting for items to load
+const pendingDraftRestore = ref<TransferDraftData | null>(null); // Track draft waiting for items to load
 
 // Compute draft storage key
 const draftStorageKey = computed(() => {
     if (!userId.value) return null;
     return `transfer_draft_${props.location.id}_${userId.value}`;
 });
+
+const draftPersist = useTransferDraftStorage(draftStorageKey);
 
 // Determine if we should pre-select the location based on navigation context
 // Don't pre-select if coming from cross-location context (trusted inventory browsing)
@@ -136,7 +75,7 @@ const shouldPreSelectLocation = !props.preselectedDirection || props.preselected
 // For outgoing transfers with pre-selected location, use props.items from current location
 // For cross-location context without pre-selection, start with empty array
 const initialDirection = props.preselectedDirection ?? (props.preselectedItemId ? 'outgoing' : 'incoming');
-const availableItems = ref<Item[]>(
+const availableItems = ref<TransferCreateItem[]>(
     shouldPreSelectLocation && initialDirection === 'outgoing' ? props.items : []
 );
 const loadingItems = ref(false);
@@ -151,39 +90,10 @@ const trustedPartnersForTransfer = ref<TrustedLocation[]>(
         : (shouldPreSelectLocation ? props.trustedPartnersForTransfer : [])
 );
 
-// Convert items to SearchableOption format with all vendor item numbers
-const searchableItems = computed<SearchableOption[]>(() => {
-    return availableItems.value
-        // Filter out items with 0 available quantity
-        .filter(item => {
-            const availableQty = item.available_quantity ?? item.quantity_on_hand;
-            return availableQty > 0;
-        })
-        .map(item => {
-            // Collect all vendor item numbers and SKUs from the pivot table for this item
-            const vendorItemNumbers: string[] = [];
-            item.vendors?.forEach(v => {
-                if (v.pivot?.item_number) vendorItemNumbers.push(v.pivot.item_number);
-                if (v.pivot?.vendor_sku) vendorItemNumbers.push(v.pivot.vendor_sku);
-            });
-
-            return {
-                id: item.id,
-                name: item.name,
-                sku: item.sku,
-                vendor_item_numbers: vendorItemNumbers, // Array of all vendor item numbers and SKUs
-                quantity_on_hand: item.quantity_on_hand,
-                available_quantity: item.available_quantity,
-                price: item.price,
-                notes: item.notes,
-                consumable: item.consumable,
-                vendors: item.vendors
-            };
-        });
-});
+const searchableItems = useSearchableTransferItems(availableItems);
 
 // Multi-item selection support
-const selectedItems = ref<SelectedItem[]>([]);
+const selectedItems = ref<TransferSelectedLine[]>([]);
 const currentItemId = ref<number | string | null>(props.preselectedItemId ?? null);
 const currentQuantity = ref<number>(1);
 const currentTransferType = ref<'permanent' | 'loan'>('permanent');
@@ -193,7 +103,7 @@ const currentExpectedReturnAt = ref<string>('');
 const hasAppliedCartItems = ref(false);
 
 // Parse cart items from session/query parameter
-const parseCartItems = (): SelectedItem[] => {
+const parseCartItems = (): TransferSelectedLine[] => {
     if (!props.preselectedCartItems || hasAppliedCartItems.value) return [];
 
     try {
@@ -207,7 +117,7 @@ const parseCartItems = (): SelectedItem[] => {
         }
 
         const cartData = JSON.parse(cartDataString);
-        const parsedItems: SelectedItem[] = [];
+        const parsedItems: TransferSelectedLine[] = [];
 
         for (const cartItem of cartData) {
             const item = availableItems.value.find(i => i.id === cartItem.item_id);
@@ -283,54 +193,10 @@ const hasItemsToTransfer = computed(() => {
     return selectedItems.value.length > 0 || hasValidPendingItem.value;
 });
 
-// Charge preference modal
-const showChargeModal = ref(false);
-
-// Price confirmation modal state
-const showPriceConfirmModal = ref(false);
-const priceOverrideEnabled = ref(false);
-const priceOverrideValue = ref('');
-
 // Validation modal state
 const showValidationModal = ref(false);
 const validationRemovedItems = ref<string[]>([]);
 const validationAdjustedItems = ref<string[]>([]);
-
-const selectedTrustedLocation = computed(() => {
-    if (!form.other_location_id) return null;
-    // Use optional chaining to prevent errors if trustedPartnersForTransfer is undefined during loading
-    return trustedPartnersForTransfer.value?.find(loc => loc.id === Number(form.other_location_id)) ?? null;
-});
-
-// Get the sender's charge setting based on transfer direction
-// The sender always controls whether to charge, regardless of who initiated
-const senderChargeSetting = computed(() => {
-    if (form.use_pairing_code) return null;
-
-    if (form.direction === 'outgoing') {
-        // Current location is sending, use current location's charge setting for this specific destination
-        return selectedTrustedLocation.value?.current_location_charge_setting ?? null;
-    } else {
-        // Other location is sending, use their charge setting
-        return selectedTrustedLocation.value?.charge_setting ?? null;
-    }
-});
-
-const shouldPromptForCharge = computed(() => {
-    // Only prompt when current location is the sender (outgoing transfers)
-    // For incoming requests, the sender will be prompted when they process the transfer
-    return !form.use_pairing_code &&
-           form.direction === 'outgoing' &&
-           senderChargeSetting.value === 'ask';
-});
-
-// Check if price confirmation should be shown (sender-initiated with 'always' charge setting)
-const shouldShowPriceConfirmation = computed(() => {
-    return !form.use_pairing_code &&
-           form.direction === 'outgoing' &&
-           senderChargeSetting.value === 'always' &&
-           selectedItemsTotal.value > 0;
-});
 
 // Add item to the selection
 const addItem = () => {
@@ -412,14 +278,6 @@ const selectedItemsTotal = computed(() => {
     return total;
 });
 
-// Check if we should show the running total
-const shouldShowRunningTotal = computed(() => {
-    return !form.use_pairing_code &&
-           senderChargeSetting.value &&
-           (selectedItems.value.length > 0 || hasValidPendingItem.value) &&
-           selectedItemsTotal.value > 0;
-});
-
 // Selected location for multi-location users
 // Conditionally pre-select based on navigation context (determined earlier)
 const selectedLocationId = ref<number | null>(shouldPreSelectLocation ? props.location.id : null);
@@ -455,6 +313,19 @@ const form = useForm({
     price_confirmed: false,
 });
 
+const {
+    showChargeModal,
+    showPriceConfirmModal,
+    priceOverrideEnabled,
+    priceOverrideValue,
+    selectedTrustedLocation,
+    senderChargeSetting,
+    shouldPromptForCharge,
+    shouldShowPriceConfirmation,
+    shouldShowRunningTotal,
+    resetPriceConfirmUi,
+} = useTransferPricing(form, trustedPartnersForTransfer, selectedItemsTotal, hasValidPendingItem, selectedItems);
+
 // ============================================================================
 // Draft/Auto-Save Helper Functions
 // ============================================================================
@@ -465,68 +336,30 @@ const form = useForm({
 const saveDraft = () => {
     if (!draftStorageKey.value) return;
 
-    const draftData: DraftData = {
-        timestamp: Date.now(),
-        selected_location_id: selectedLocationId.value,
-        direction: form.direction,
-        use_pairing_code: form.use_pairing_code,
-        other_location_id: form.other_location_id ? Number(form.other_location_id) : null,
-        selectedItems: selectedItems.value.map(item => ({
-            item_id: item.item_id,
-            quantity: item.quantity,
-            transfer_type: item.transfer_type,
-            expected_return_at: item.expected_return_at,
-        })),
-        notes: form.notes,
-        charge_applied: form.charge_applied,
-        // Save pending item state (item selected but not yet added)
-        pending_item: currentItemId.value ? {
-            item_id: currentItemId.value,
-            quantity: currentQuantity.value,
-            transfer_type: currentTransferType.value,
-            expected_return_at: currentExpectedReturnAt.value,
-        } : null,
-    };
+    const draftData = buildTransferDraftPayload({
+        selectedLocationId,
+        form,
+        selectedItems,
+        currentItemId,
+        currentQuantity,
+        currentTransferType,
+        currentExpectedReturnAt,
+    });
 
-    try {
-        localStorage.setItem(draftStorageKey.value, JSON.stringify(draftData));
-        draftSaveTimestamp.value = Date.now();
+    draftPersist.save(draftData);
+    draftSaveTimestamp.value = Date.now();
 
-        // Show save indicator briefly
-        showDraftSaveIndicator.value = true;
-        setTimeout(() => {
-            showDraftSaveIndicator.value = false;
-        }, 2000);
-    } catch (error) {
-        console.error('Failed to save draft:', error);
-    }
+    showDraftSaveIndicator.value = true;
+    setTimeout(() => {
+        showDraftSaveIndicator.value = false;
+    }, 2000);
 };
 
 /**
  * Load draft from localStorage and validate items
  */
-const loadDraft = (): DraftData | null => {
-    if (!draftStorageKey.value) return null;
-
-    try {
-        const draftJson = localStorage.getItem(draftStorageKey.value);
-        if (!draftJson) return null;
-
-        const draft: DraftData = JSON.parse(draftJson);
-
-        // Check if draft is expired (older than 24 hours)
-        const age = Date.now() - draft.timestamp;
-        const maxAge = 24 * 60 * 60 * 1000; // 24 hours in milliseconds
-        if (age > maxAge) {
-            clearDraft();
-            return null;
-        }
-
-        return draft;
-    } catch (error) {
-        console.error('Failed to load draft:', error);
-        return null;
-    }
+const loadDraft = (): TransferDraftData | null => {
+    return draftPersist.load();
 };
 
 /**
@@ -536,8 +369,7 @@ const clearDraft = () => {
     if (!draftStorageKey.value) return;
 
     try {
-        // Remove draft from localStorage
-        localStorage.removeItem(draftStorageKey.value);
+        draftPersist.clear();
 
         // Reset UI state flags
         showDraftNotification.value = false;
@@ -570,56 +402,15 @@ const clearDraft = () => {
  * Validate draft items against current available items
  * Returns validated items and lists of removed/adjusted items
  */
-const validateDraftItems = (draftItems: DraftData['selectedItems']): {
-    validatedItems: SelectedItem[];
-    removedItems: string[];
-    adjustedItems: string[];
-} => {
-    const validatedItems: SelectedItem[] = [];
-    const removedItems: string[] = [];
-    const adjustedItems: string[] = [];
-
-    for (const draftItem of draftItems) {
-        const item = availableItems.value.find(i => i.id === draftItem.item_id);
-
-        if (!item) {
-            // Item no longer exists
-            removedItems.push(`Item ID ${draftItem.item_id}`);
-            continue;
-        }
-
-        const availableQty = item.available_quantity ?? item.quantity_on_hand;
-
-        if (availableQty <= 0) {
-            // Item no longer available
-            removedItems.push(item.name);
-            continue;
-        }
-
-        let finalQuantity = draftItem.quantity;
-        if (draftItem.quantity > availableQty) {
-            // Quantity exceeds available stock - adjust it
-            finalQuantity = availableQty;
-            adjustedItems.push(`${item.name}: reduced from ${draftItem.quantity} to ${availableQty}`);
-        }
-
-        validatedItems.push({
-            item_id: item.id,
-            quantity: finalQuantity,
-            item: item,
-            transfer_type: draftItem.transfer_type,
-            expected_return_at: draftItem.expected_return_at,
-        });
-    }
-
-    return { validatedItems, removedItems, adjustedItems };
+const validateDraftItems = (draftItems: TransferDraftData['selectedItems']) => {
+    return validateTransferDraftLines(draftItems, availableItems.value);
 };
 
 /**
  * Restore draft to form state (Phase 1: Restore form metadata only)
  * Items will be restored in Phase 2 after availableItems updates
  */
-const restoreDraft = (draft: DraftData) => {
+const restoreDraft = (draft: TransferDraftData) => {
     // Set flag to prevent auto-save during restoration
     isRestoringDraft.value = true;
 
@@ -650,7 +441,7 @@ const restoreDraft = (draft: DraftData) => {
 /**
  * Complete draft restoration (Phase 2: Restore selected items after items are loaded)
  */
-const completeDraftRestore = (draft: DraftData) => {
+const completeDraftRestore = (draft: TransferDraftData) => {
     // Validate and restore selected items
     const { validatedItems, removedItems, adjustedItems } = validateDraftItems(draft.selectedItems);
     selectedItems.value = validatedItems;
@@ -684,17 +475,7 @@ const shouldRestoreDraft = (): boolean => {
            !props.preselectedOtherLocationId;
 };
 
-/**
- * Check if a draft exists in localStorage
- */
-const hasDraft = computed(() => {
-    if (!draftStorageKey.value) return false;
-    try {
-        return localStorage.getItem(draftStorageKey.value) !== null;
-    } catch {
-        return false;
-    }
-});
+const { hasDraft } = draftPersist;
 
 // Check if there are any trusted partners for transfer
 // Either when a location is selected, or when we have a preselected source location
@@ -714,7 +495,7 @@ const hasAppliedPreselectedSourceItem = ref(false);
 
 // Store initial items for reuse when switching back to outgoing
 // Start with empty array if no location is pre-selected (cross-location context)
-const initialItems = ref<Item[]>(shouldPreSelectLocation ? props.items : []);
+const initialItems = ref<TransferCreateItem[]>(shouldPreSelectLocation ? props.items : []);
 
 // Track previous direction to detect direction changes
 const previousDirection = ref<string | null>(null);
@@ -775,7 +556,9 @@ watch([() => form.direction, () => form.other_location_id, () => form.use_pairin
                     props.preselectedOtherLocationId === Number(otherLocationId) &&
                     !hasAppliedPreselectedSourceItem.value) {
                     // Verify the item exists in the fetched items
-                    const preselectedItem = fetchedItems.find((item: Item) => item.id === props.preselectedSourceItemId);
+                    const preselectedItem = fetchedItems.find(
+                        (item: TransferCreateItem) => item.id === props.preselectedSourceItemId,
+                    );
                     if (preselectedItem) {
                         currentItemId.value = props.preselectedSourceItemId;
                         hasAppliedPreselectedSourceItem.value = true;
@@ -1279,9 +1062,7 @@ const handlePriceConfirm = () => {
 
 const handlePriceConfirmCancel = () => {
     showPriceConfirmModal.value = false;
-    // Reset price confirmation state
-    priceOverrideEnabled.value = false;
-    priceOverrideValue.value = '';
+    resetPriceConfirmUi();
 };
 
 // Handle validation modal actions
@@ -1322,7 +1103,7 @@ const handleValidationCancel = () => {
         </template>
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <!-- Draft Restored Notification -->
                         <div v-if="showDraftNotification" class="mb-6 rounded-md bg-blue-50 border border-blue-200 p-4">
@@ -1333,13 +1114,13 @@ const handleValidationCancel = () => {
                                     </svg>
                                     <div class="ml-3">
                                         <h3 class="text-sm font-medium text-blue-800">Draft Restored</h3>
-                                        <p class="mt-1 text-sm text-blue-700">Your previous work has been restored. You can continue where you left off or clear the form to start over.</p>
+                                        <p class="mt-1 text-sm text-blue-fg">Your previous work has been restored. You can continue where you left off or clear the form to start over.</p>
                                     </div>
                                 </div>
-                                <button
+                                <button aria-label="Dismiss"
                                     type="button"
                                     @click="showDraftNotification = false"
-                                    class="ml-4 text-blue-400 hover:text-blue-600"
+                                    class="ml-4 text-blue-fg hover:text-blue-800"
                                 >
                                     <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -1350,7 +1131,7 @@ const handleValidationCancel = () => {
 
                         <!-- Draft Save Indicator -->
                         <div v-if="showDraftSaveIndicator" class="mb-4 flex items-center gap-2 text-sm text-gray-600">
-                            <svg class="h-4 w-4 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg class="h-4 w-4 text-green-fg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
                             </svg>
                             <span>Draft saved</span>
@@ -1364,7 +1145,7 @@ const handleValidationCancel = () => {
                                 </svg>
                                 <div class="ml-3">
                                     <h3 class="text-sm font-medium text-red-800">There were errors with your submission:</h3>
-                                    <ul class="mt-2 text-sm text-red-700 list-disc list-inside">
+                                    <ul class="mt-2 text-sm text-red-fg list-disc list-inside">
                                         <li v-for="(error, field) in form.errors" :key="field">{{ error }}</li>
                                     </ul>
                                 </div>
@@ -1382,7 +1163,7 @@ const handleValidationCancel = () => {
                                         :class="[
                                             'flex items-center justify-center gap-2 p-4 rounded-lg border-2 transition-colors min-h-[80px]',
                                             form.direction === 'incoming'
-                                                ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
+                                                ? 'border-brand-500 bg-brand-50 text-brand-fg'
                                                 : 'border-gray-200 hover:border-gray-300'
                                         ]"
                                     >
@@ -1390,7 +1171,7 @@ const handleValidationCancel = () => {
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
                                         </svg>
                                         <span class="font-medium">Request Items</span>
-                                        <span class="text-sm text-gray-500">(from another location)</span>
+                                        <span class="text-sm text-gray-600">(from another location)</span>
                                     </button>
                                     <button
                                         type="button"
@@ -1398,7 +1179,7 @@ const handleValidationCancel = () => {
                                         :class="[
                                             'flex items-center justify-center gap-2 p-4 rounded-lg border-2 transition-colors min-h-[80px]',
                                             form.direction === 'outgoing'
-                                                ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
+                                                ? 'border-brand-500 bg-brand-50 text-brand-fg'
                                                 : 'border-gray-200 hover:border-gray-300'
                                         ]"
                                     >
@@ -1422,7 +1203,7 @@ const handleValidationCancel = () => {
                                         :class="[
                                             'flex flex-col items-center justify-center gap-1 p-4 rounded-lg border-2 transition-colors min-h-[100px]',
                                             !form.use_pairing_code
-                                                ? 'border-green-500 bg-green-50 text-green-700'
+                                                ? 'border-green-500 bg-green-50 text-green-fg'
                                                 : 'border-gray-200 hover:border-gray-300'
                                         ]"
                                         :disabled="!hasTrustedPartnersForTransfer"
@@ -1431,7 +1212,7 @@ const handleValidationCancel = () => {
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
                                         </svg>
                                         <span class="font-medium">Trusted Location</span>
-                                        <span class="text-xs text-gray-500">Auto-approved transfer</span>
+                                        <span class="text-xs text-gray-600">Auto-approved transfer</span>
                                     </button>
                                     <button
                                         type="button"
@@ -1439,7 +1220,7 @@ const handleValidationCancel = () => {
                                         :class="[
                                             'flex flex-col items-center justify-center gap-1 p-4 rounded-lg border-2 transition-colors min-h-[100px]',
                                             form.use_pairing_code
-                                                ? 'border-amber-500 bg-amber-50 text-amber-700'
+                                                ? 'border-amber-500 bg-amber-50 text-amber-fg'
                                                 : 'border-gray-200 hover:border-gray-300'
                                         ]"
                                     >
@@ -1461,7 +1242,7 @@ const handleValidationCancel = () => {
                                 <select
                                     id="selected_location_id"
                                     v-model="selectedLocationId"
-                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                    class="mt-1 block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                     required
                                 >
                                     <option :value="null">Select a location</option>
@@ -1478,7 +1259,7 @@ const handleValidationCancel = () => {
                                         <svg class="h-5 w-5 text-yellow-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                                         </svg>
-                                        <p class="text-sm text-yellow-700">
+                                        <p class="text-sm text-yellow-fg">
                                             Please select an initiating location to continue
                                         </p>
                                     </div>
@@ -1494,7 +1275,7 @@ const handleValidationCancel = () => {
                                 <select
                                     id="other_location_id"
                                     v-model="form.other_location_id"
-                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                    class="mt-1 block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                     required
                                 >
                                     <option value="">Select a trusted location</option>
@@ -1503,7 +1284,7 @@ const handleValidationCancel = () => {
                                     </option>
                                 </select>
                                 <InputError :message="form.errors.other_location_id" class="mt-2" />
-                                <p class="mt-1 text-sm text-green-600">
+                                <p class="mt-1 text-sm text-green-fg">
                                     <svg class="inline-block h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                                     </svg>
@@ -1511,14 +1292,14 @@ const handleValidationCancel = () => {
                                 </p>
                                 <!-- Charge Setting Indicator -->
                                 <div v-if="senderChargeSetting && (form.direction === 'outgoing' || form.direction === 'incoming')" class="mt-2 text-sm">
-                                    <p v-if="senderChargeSetting === 'always'" class="text-amber-700 bg-amber-50 border border-amber-200 rounded-md p-2">
+                                    <p v-if="senderChargeSetting === 'always'" class="text-amber-fg bg-amber-50 border border-amber-200 rounded-md p-2">
                                         <svg class="inline-block h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                                         </svg>
                                         <span v-if="form.direction === 'outgoing'">You will charge <strong>{{ selectedTrustedLocation?.name }}</strong> for this transfer.</span>
                                         <span v-else><strong>{{ selectedTrustedLocation?.name }}</strong> will charge you when they send the items.</span>
                                     </p>
-                                    <p v-else-if="senderChargeSetting === 'ask'" class="text-blue-700 bg-blue-50 border border-blue-200 rounded-md p-2">
+                                    <p v-else-if="senderChargeSetting === 'ask'" class="text-blue-fg bg-blue-50 border border-blue-200 rounded-md p-2">
                                         <svg class="inline-block h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                                         </svg>
@@ -1533,17 +1314,17 @@ const handleValidationCancel = () => {
                                         <span v-else><strong>{{ selectedTrustedLocation?.name }}</strong> will not charge you when they send the items.</span>
                                     </p>
                                     <!-- Running Total Display -->
-                                    <div v-if="shouldShowRunningTotal" class="mt-2 p-3 bg-indigo-50 border border-indigo-200 rounded-md">
+                                    <div v-if="shouldShowRunningTotal" class="mt-2 p-3 bg-brand-50 border border-brand-200 rounded-md">
                                         <div class="flex items-center justify-between">
                                             <div class="flex items-center gap-2">
-                                                <svg class="h-5 w-5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <svg class="h-5 w-5 text-link" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
                                                 </svg>
-                                                <span class="text-sm font-medium text-indigo-900">Transfer Value:</span>
+                                                <span class="text-sm font-medium text-brand-900">Transfer Value:</span>
                                             </div>
-                                            <span class="text-lg font-bold text-indigo-900">{{ formatCurrency(selectedItemsTotal) }}</span>
+                                            <span class="text-lg font-bold text-brand-900">{{ formatCurrency(selectedItemsTotal) }}</span>
                                         </div>
-                                        <p class="mt-1 text-xs text-indigo-700">
+                                        <p class="mt-1 text-xs text-brand-fg">
                                             Based on {{ selectedItems.length + (hasValidPendingItem ? 1 : 0) }} item(s) with pricing information
                                         </p>
                                     </div>
@@ -1558,7 +1339,7 @@ const handleValidationCancel = () => {
                                     </svg>
                                     <div class="ml-3">
                                         <h3 class="text-sm font-medium text-amber-800">Pairing Code Transfer</h3>
-                                        <div class="mt-2 text-sm text-amber-700">
+                                        <div class="mt-2 text-sm text-amber-fg">
                                             <p v-if="form.direction === 'outgoing'">
                                                 A pairing code (link) will be generated when you create this transfer. Share it with the receiving location so they can join and approve. Receivers can configure how to receive the items (merge with existing or create new) before or during their approval. The transfer completes automatically once both sides approve.
                                             </p>
@@ -1584,8 +1365,8 @@ const handleValidationCancel = () => {
                                                 <span class="font-medium text-gray-900">{{ selected.item.name }}</span>
                                                 <span v-if="selected.item.sku" class="text-gray-500 text-sm"> ({{ selected.item.sku }})</span>
                                             </div>
-                                            <button type="button" @click="removeItem(index)"
-                                                    class="text-red-500 hover:text-red-700 p-1 flex-shrink-0">
+                                            <button aria-label="Remove item" type="button" @click="removeItem(index)"
+                                                    class="text-red-fg hover:text-red-800 p-1 flex-shrink-0">
                                                 <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                                                 </svg>
@@ -1599,7 +1380,7 @@ const handleValidationCancel = () => {
                                                 <label class="block text-xs font-medium text-gray-700 mb-1">Quantity</label>
                                                 <input type="number" v-model.number="selected.quantity" min="1"
                                                        :max="selected.item.available_quantity ?? selected.item.quantity_on_hand"
-                                                       class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm"
+                                                       class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 text-sm"
                                                        @change="updateItemQuantity(index, selected.quantity)" />
                                             </div>
 
@@ -1608,7 +1389,7 @@ const handleValidationCancel = () => {
                                                 <label class="block text-xs font-medium text-gray-700 mb-1">Transfer Type</label>
                                                 <select v-model="selected.transfer_type"
                                                         @change="updateItemTransferType(index, selected.transfer_type)"
-                                                        class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm">
+                                                        class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 text-sm">
                                                     <option value="permanent">Permanent</option>
                                                     <option value="loan">Loan</option>
                                                 </select>
@@ -1619,7 +1400,7 @@ const handleValidationCancel = () => {
                                         <div v-if="selected.transfer_type === 'loan'" class="mt-3">
                                             <label class="block text-xs font-medium text-gray-700 mb-1">Expected Return Date</label>
                                             <input type="date" v-model="selected.expected_return_at"
-                                                   class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm" />
+                                                   class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 text-sm" />
                                         </div>
                                     </div>
                                     <p class="text-sm text-gray-600">
@@ -1647,7 +1428,7 @@ const handleValidationCancel = () => {
                                                 <input type="number" v-model.number="currentQuantity" min="1"
                                                        :max="maxAvailableQuantity ?? undefined"
                                                        placeholder="Qty"
-                                                       class="block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                                                       class="block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                                        :class="{ 'border-red-300': quantityError }" />
                                             </div>
                                         </div>
@@ -1656,7 +1437,7 @@ const handleValidationCancel = () => {
                                             <div class="flex-1">
                                                 <label class="block text-xs text-gray-500 mb-1">Transfer Type</label>
                                                 <select v-model="currentTransferType"
-                                                        class="block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm">
+                                                        class="block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 text-sm">
                                                     <option value="permanent">Permanent</option>
                                                     <option value="loan">Loan (Temporary)</option>
                                                 </select>
@@ -1665,11 +1446,11 @@ const handleValidationCancel = () => {
                                                 <label class="block text-xs text-gray-500 mb-1">Expected Return Date (optional)</label>
                                                 <input type="date" v-model="currentExpectedReturnAt"
                                                        :min="new Date().toISOString().split('T')[0]"
-                                                       class="block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm" />
+                                                       class="block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 text-sm" />
                                             </div>
                                             <button type="button" @click="addItem"
                                                     :disabled="!currentItemId || !currentQuantity || !!quantityError"
-                                                    class="inline-flex items-center justify-center px-4 py-2 bg-indigo-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-indigo-700 focus:bg-indigo-700 active:bg-indigo-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 transition ease-in-out duration-150 disabled:opacity-50 disabled:cursor-not-allowed min-h-[44px] w-full sm:w-auto">
+                                                    class="inline-flex items-center justify-center px-4 py-2 bg-brand-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-brand-700 focus:bg-brand-700 active:bg-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 transition ease-in-out duration-150 disabled:opacity-50 disabled:cursor-not-allowed min-h-[44px] w-full sm:w-auto">
                                                 <svg class="h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
                                                 </svg>
@@ -1692,7 +1473,7 @@ const handleValidationCancel = () => {
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                                     </svg>
                                     <div class="ml-3">
-                                        <p class="text-sm text-blue-700">
+                                        <p class="text-sm text-blue-fg">
                                             Sender will select items and quantities after joining with the pairing code. After the sender approves, you'll be able to configure how to receive the items and then approve.
                                         </p>
                                     </div>
@@ -1705,7 +1486,7 @@ const handleValidationCancel = () => {
                                 <select
                                     id="transfer_type"
                                     v-model="form.transfer_type"
-                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                    class="mt-1 block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                     required
                                 >
                                     <option value="permanent">Permanent</option>
@@ -1731,7 +1512,7 @@ const handleValidationCancel = () => {
                                 <textarea
                                     id="notes"
                                     v-model="form.notes"
-                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                    class="mt-1 block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                     rows="3"
                                 ></textarea>
                                 <InputError :message="form.errors.notes" class="mt-2" />
@@ -1770,7 +1551,7 @@ const handleValidationCancel = () => {
             <div class="p-6">
                 <div class="flex items-start mb-4">
                     <div class="flex-shrink-0">
-                        <svg class="h-6 w-6 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg class="h-6 w-6 text-amber-fg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                         </svg>
                     </div>
@@ -1787,12 +1568,12 @@ const handleValidationCancel = () => {
                         <p class="text-sm text-red-800 font-medium mb-2">
                             All selected items have been removed because they are no longer available from the source location.
                         </p>
-                        <p class="text-sm text-red-700">
+                        <p class="text-sm text-red-fg">
                             Please select different items or change your transfer configuration.
                         </p>
                         <div v-if="validationRemovedItems.length > 0" class="mt-3">
                             <p class="text-sm font-medium text-red-800 mb-1">Removed items:</p>
-                            <ul class="list-disc list-inside text-sm text-red-700 space-y-1">
+                            <ul class="list-disc list-inside text-sm text-red-fg space-y-1">
                                 <li v-for="item in validationRemovedItems" :key="item">{{ item }}</li>
                             </ul>
                         </div>
@@ -1815,7 +1596,7 @@ const handleValidationCancel = () => {
                             <ul class="list-disc list-inside text-sm text-amber-800 space-y-1 ml-5">
                                 <li v-for="item in validationRemovedItems" :key="item">{{ item }}</li>
                             </ul>
-                            <p class="text-xs text-amber-700 mt-2">
+                            <p class="text-xs text-amber-fg mt-2">
                                 These items are not available from the current source location.
                             </p>
                         </div>
@@ -1831,7 +1612,7 @@ const handleValidationCancel = () => {
                             <ul class="list-disc list-inside text-sm text-blue-800 space-y-1 ml-5">
                                 <li v-for="item in validationAdjustedItems" :key="item">{{ item }}</li>
                             </ul>
-                            <p class="text-xs text-blue-700 mt-2">
+                            <p class="text-xs text-blue-fg mt-2">
                                 Quantities reduced to match available stock at the source location.
                             </p>
                         </div>
@@ -1912,7 +1693,7 @@ const handleValidationCancel = () => {
                         </div>
                         <div class="mt-3 pt-3 border-t border-gray-200 flex justify-between">
                             <span class="text-sm font-medium text-gray-700">Calculated Total:</span>
-                            <span class="text-lg font-bold text-indigo-600">{{ formatCurrency(selectedItemsTotal) }}</span>
+                            <span class="text-lg font-bold text-link">{{ formatCurrency(selectedItemsTotal) }}</span>
                         </div>
                     </div>
 
@@ -1923,13 +1704,13 @@ const handleValidationCancel = () => {
                                 type="checkbox"
                                 id="enable-price-override"
                                 v-model="priceOverrideEnabled"
-                                class="mt-1 h-4 w-4 rounded border-gray-300 text-amber-600 focus:ring-amber-500"
+                                class="mt-1 h-4 w-4 rounded border-gray-500 text-amber-600 focus:ring-amber-500"
                             />
                             <div class="flex-1">
                                 <label for="enable-price-override" class="text-sm font-medium text-amber-800 cursor-pointer">
                                     Override the calculated price
                                 </label>
-                                <p class="text-xs text-amber-700 mt-1">
+                                <p class="text-xs text-amber-fg mt-1">
                                     You can adjust the charge amount if needed. The final price will be visible to {{ selectedTrustedLocation?.name }}.
                                 </p>
 
@@ -1950,10 +1731,10 @@ const handleValidationCancel = () => {
                                         />
                                     </div>
                                     <div v-if="priceOverrideValue && parseFloat(priceOverrideValue) !== selectedItemsTotal" class="mt-2 text-sm">
-                                        <span v-if="parseFloat(priceOverrideValue) > selectedItemsTotal" class="text-red-600">
+                                        <span v-if="parseFloat(priceOverrideValue) > selectedItemsTotal" class="text-red-fg">
                                             +{{ formatCurrency(parseFloat(priceOverrideValue) - selectedItemsTotal) }} more than calculated
                                         </span>
-                                        <span v-else-if="parseFloat(priceOverrideValue) < selectedItemsTotal" class="text-green-600">
+                                        <span v-else-if="parseFloat(priceOverrideValue) < selectedItemsTotal" class="text-green-fg">
                                             {{ formatCurrency(selectedItemsTotal - parseFloat(priceOverrideValue)) }} less than calculated
                                         </span>
                                     </div>
@@ -1963,17 +1744,17 @@ const handleValidationCancel = () => {
                     </div>
 
                     <!-- Final Summary -->
-                    <div class="bg-indigo-50 rounded-lg p-4 border border-indigo-200">
+                    <div class="bg-brand-50 rounded-lg p-4 border border-brand-200">
                         <div class="flex justify-between items-center">
-                            <span class="text-sm font-medium text-indigo-800">Final Charge Amount:</span>
-                            <span class="text-xl font-bold text-indigo-900">
+                            <span class="text-sm font-medium text-brand-800">Final Charge Amount:</span>
+                            <span class="text-xl font-bold text-brand-900">
                                 {{ priceOverrideEnabled && priceOverrideValue
                                     ? formatCurrency(parseFloat(priceOverrideValue) || 0)
                                     : formatCurrency(selectedItemsTotal)
                                 }}
                             </span>
                         </div>
-                        <p class="text-xs text-indigo-700 mt-2">
+                        <p class="text-xs text-brand-fg mt-2">
                             This amount will be charged to <strong>{{ selectedTrustedLocation?.name }}</strong> and added to your trust relationship balance.
                         </p>
                     </div>

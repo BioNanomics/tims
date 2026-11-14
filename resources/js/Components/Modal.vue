@@ -117,7 +117,7 @@ const mobileOptimizedClass = 'mx-4 sm:mx-0';
             >
                 <div
                     v-show="show"
-                    class="relative w-full transform overflow-hidden rounded-t-2xl sm:rounded-lg bg-white shadow-xl transition-all sm:mx-auto sm:my-8 sm:w-full max-h-[90vh] sm:max-h-[85vh] overflow-y-auto"
+                    class="relative w-full transform overflow-hidden rounded-t-2xl sm:rounded-lg bg-surface shadow-xl transition-all sm:mx-auto sm:my-8 sm:w-full max-h-[90vh] sm:max-h-[85vh] overflow-y-auto"
                     :class="maxWidthClass"
                 >
                     <slot v-if="showSlot" />

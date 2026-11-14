@@ -87,7 +87,7 @@ const toggleMultiSelectOption = (option: string) => {
     <div>
         <InputLabel :for="fieldId">
             {{ field.name }}<span v-if="!field.required" class="text-gray-500"> (Optional)</span>
-            <span v-if="field.categoryName" class="text-xs text-gray-400 ml-1">({{ field.categoryName }})</span>
+            <span v-if="field.categoryName" class="text-xs text-gray-500 ml-1">({{ field.categoryName }})</span>
         </InputLabel>
 
         <!-- Text Input -->
@@ -110,12 +110,12 @@ const toggleMultiSelectOption = (option: string) => {
                 @blur="handleNumberBlur"
                 type="text"
                 inputmode="decimal"
-                class="block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                class="block w-full border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
                 :class="{ 'border-red-300': numberInputError }"
                 :required="field.required"
                 placeholder="e.g., 1.25 or 1-1/4"
             />
-            <p v-if="numberInputError" class="mt-1 text-xs text-red-600">{{ numberInputError }}</p>
+            <p v-if="numberInputError" class="mt-1 text-xs text-red-fg">{{ numberInputError }}</p>
             <p v-else class="mt-1 text-xs text-gray-500">Accepts decimals (1.25) or fractions (3/4, 1-1/4)</p>
         </div>
 
@@ -146,7 +146,7 @@ const toggleMultiSelectOption = (option: string) => {
             :id="fieldId"
             :value="modelValue || ''"
             @change="updateValue(($event.target as HTMLSelectElement).value)"
-            class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+            class="mt-1 block w-full border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
             :required="field.required"
         >
             <option value="">Select an option...</option>
@@ -166,7 +166,7 @@ const toggleMultiSelectOption = (option: string) => {
                     type="checkbox"
                     :checked="Array.isArray(modelValue) && modelValue.includes(option)"
                     @change="toggleMultiSelectOption(option)"
-                    class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
+                    class="rounded text-brand-600 shadow-sm focus:ring-brand-500"
                 />
                 <span class="ml-2 text-sm text-gray-600">{{ option }}</span>
             </label>

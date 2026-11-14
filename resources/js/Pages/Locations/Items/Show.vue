@@ -10,6 +10,10 @@ import TextInput from '@/Components/TextInput.vue';
 import InputError from '@/Components/InputError.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import Modal from '@/Components/Modal.vue';
+import ItemShowTransactionHistory, {
+    type HistoryEntry,
+    type PaginatedHistory,
+} from '@/Components/Locations/Items/ItemShowTransactionHistory.vue';
 import { decimalToFraction } from '@/Utils/fractionUtils';
 import { formatDateTime } from '@/Utils/dateUtils';
 import { formatCurrency } from '@/Utils/currencyUtils';
@@ -83,27 +87,6 @@ interface Item {
 interface Location {
     id: number;
     name: string;
-}
-
-interface HistoryEntry {
-    id: number;
-    event_type: string;
-    quantity_change: number | null;
-    notes: string | null;
-    metadata: Record<string, any> | null;
-    created_at: string;
-    user: { id: number; name: string } | null;
-    source_type?: string;
-    transfer?: { id: number } | null;
-}
-
-interface PaginatedHistory {
-    data: HistoryEntry[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    links: { url: string | null; label: string; active: boolean }[];
 }
 
 const props = defineProps<{
@@ -367,6 +350,7 @@ function formatEventType(eventType: string): string {
         'transferred': 'Transferred',
         'merged': 'Merged',
         'loan_returned': 'Loan Returned',
+        'inventory_count': 'Inventory Count',
         'imported': 'Imported',
         'transfer_requested': 'Transfer Requested',
         'transfer_rejected': 'Transfer Rejected',
@@ -412,6 +396,7 @@ function getEventTypeClass(eventType: string): string {
     const neutralEvents = [
         'updated',
         'stock_adjustment',
+        'inventory_count',
         'merged',
         'transfer_requested'
     ];
@@ -437,7 +422,7 @@ function formatQuantityChange(change: number | null): string {
 // Get color class for quantity change
 function getQuantityChangeClass(change: number | null): string {
     if (change === null || change === 0) return 'text-gray-500';
-    return change > 0 ? 'text-green-600' : 'text-red-600';
+    return change > 0 ? 'text-green-fg' : 'text-red-fg';
 }
 
 // Check if a history row is clickable (transfer-related)
@@ -528,7 +513,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8 space-y-6">
                 <!-- Item Details -->
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Item Details</h3>
                         <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -540,21 +525,21 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                 <dt class="text-sm font-medium text-gray-500">Price</dt>
                                 <dd class="mt-1 text-sm text-gray-900">
                                     <template v-if="item.price !== null">{{ formatCurrency(item.price) }}</template>
-                                    <span v-else class="text-gray-400">—</span>
+                                    <span v-else class="text-gray-500">—</span>
                                 </dd>
-                                <p class="mt-0.5 text-xs text-gray-500">Transfer price to other locations</p>
+                                <dd class="mt-0.5 text-xs text-gray-500">Transfer price to other locations</dd>
                             </div>
                             <div>
                                 <dt class="text-sm font-medium text-gray-500">Cost</dt>
                                 <dd class="mt-1 text-sm text-gray-900">
                                     <template v-if="item.cost !== null">{{ formatCurrency(item.cost) }}</template>
-                                    <span v-else class="text-gray-400">—</span>
+                                    <span v-else class="text-gray-500">—</span>
                                 </dd>
-                                <p class="mt-0.5 text-xs text-gray-500">Purchase cost from vendors</p>
+                                <dd class="mt-0.5 text-xs text-gray-500">Purchase cost from vendors</dd>
                             </div>
                             <div>
                                 <dt class="text-sm font-medium text-gray-500">Quantity on Hand</dt>
-                                <dd :class="['mt-1 text-sm font-semibold', item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold ? 'text-red-600' : 'text-gray-900']">
+                                <dd :class="['mt-1 text-sm font-semibold', item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold ? 'text-red-fg' : 'text-gray-900']">
                                     {{ item.quantity_on_hand }}
                                     <span v-if="item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold" class="text-xs">(Low Stock)</span>
                                 </dd>
@@ -563,7 +548,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                 <dt class="text-sm font-medium text-gray-500">Checked Out</dt>
                                 <dd class="mt-1 text-sm text-gray-900">
                                     <template v-if="item.checked_out_quantity > 0">
-                                        <span class="text-orange-600 font-semibold">{{ item.checked_out_quantity }}</span>
+                                        <span class="text-orange-fg font-semibold">{{ item.checked_out_quantity }}</span>
                                     </template>
                                     <template v-else>0</template>
                                 </dd>
@@ -572,15 +557,15 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                 <dt class="text-sm font-medium text-gray-500">Pending Transfers</dt>
                                 <dd class="mt-1 text-sm text-gray-900">
                                     <template v-if="item.pending_transfer_quantity > 0">
-                                        <span class="text-blue-600 font-semibold">{{ item.pending_transfer_quantity }}</span>
+                                        <span class="text-blue-fg font-semibold">{{ item.pending_transfer_quantity }}</span>
                                     </template>
                                     <template v-else>0</template>
                                 </dd>
-                                <p class="mt-0.5 text-xs text-gray-500">Committed to outgoing transfers</p>
+                                <dd class="mt-0.5 text-xs text-gray-500">Committed to outgoing transfers</dd>
                             </div>
                             <div>
                                 <dt class="text-sm font-medium text-gray-500">Available for Checkout</dt>
-                                <dd class="mt-1 text-sm font-semibold" :class="item.available_quantity > 0 ? 'text-green-600' : 'text-red-600'">
+                                <dd class="mt-1 text-sm font-semibold" :class="item.available_quantity > 0 ? 'text-green-fg' : 'text-red-fg'">
                                     {{ item.available_quantity }}
                                 </dd>
                             </div>
@@ -589,25 +574,25 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                 <dd class="mt-1 text-sm text-gray-900">
                                     <Link
                                         :href="route('locations.shopping-list.index', location.id)"
-                                        class="text-indigo-600 hover:text-indigo-900 font-semibold"
+                                        class="text-link hover:text-brand-900 font-semibold"
                                     >
                                         {{ shoppingListQuantity }}
                                     </Link>
                                 </dd>
-                                <p class="mt-0.5 text-xs text-gray-500">Needed for purchase</p>
+                                <dd class="mt-0.5 text-xs text-gray-500">Needed for purchase</dd>
                             </div>
                             <div v-if="onOrderQuantity > 0">
                                 <dt class="text-sm font-medium text-gray-500">On Order</dt>
                                 <dd class="mt-1 text-sm text-gray-900">
-                                    <span class="text-purple-600 font-semibold">{{ onOrderQuantity }}</span>
+                                    <span class="text-purple-fg font-semibold">{{ onOrderQuantity }}</span>
                                 </dd>
-                                <p class="mt-0.5 text-xs text-gray-500">From purchase orders and transfers</p>
+                                <dd class="mt-0.5 text-xs text-gray-500">From purchase orders and transfers</dd>
                             </div>
                             <div>
                                 <dt class="text-sm font-medium text-gray-500">Restock Threshold</dt>
                                 <dd class="mt-1 text-sm text-gray-900">
                                     <template v-if="item.restock_threshold !== null">{{ item.restock_threshold }}</template>
-                                    <span v-else class="text-gray-400">Not tracked</span>
+                                    <span v-else class="text-gray-500">Not tracked</span>
                                 </dd>
                             </div>
                             <div>
@@ -622,7 +607,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                         <span
                                             v-for="loc in item.storage_locations"
                                             :key="loc.id"
-                                            class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-indigo-100 text-indigo-800"
+                                            class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-brand-100 text-brand-800"
                                         >
                                             {{ loc.path }}
                                         </span>
@@ -653,7 +638,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                 </div>
 
                 <!-- Custom Fields Section -->
-                <div v-if="hasCustomFields" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="hasCustomFields" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Custom Fields</h3>
                         <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -666,7 +651,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                 </div>
 
                 <!-- Vendors Section -->
-                <div v-if="item.vendors && item.vendors.length > 0" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="item.vendors && item.vendors.length > 0" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Vendors</h3>
 
@@ -682,7 +667,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Product Link</th>
                                     </tr>
                                 </thead>
-                                <tbody class="bg-white divide-y divide-gray-200">
+                                <tbody class="bg-surface divide-y divide-gray-200">
                                     <tr v-for="vendor in sortedVendors" :key="vendor.id">
                                         <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                                             {{ vendor.name }}
@@ -701,7 +686,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                                 </svg>
                                                 Discouraged
                                             </span>
-                                            <span v-else class="text-gray-400 text-xs">—</span>
+                                            <span v-else class="text-gray-500 text-xs">—</span>
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                                             {{ vendor.pivot?.item_number || '—' }}
@@ -710,7 +695,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                             {{ vendor.pivot?.vendor_sku || '—' }}
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm">
-                                            <a v-if="vendor.pivot?.product_link" :href="vendor.pivot.product_link" target="_blank" class="text-indigo-600 hover:text-indigo-900">
+                                            <a v-if="vendor.pivot?.product_link" :href="vendor.pivot.product_link" target="_blank" class="text-link hover:text-brand-900">
                                                 View Product
                                             </a>
                                             <span v-else class="text-gray-500">—</span>
@@ -725,7 +710,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                             <div
                                 v-for="vendor in sortedVendors"
                                 :key="vendor.id"
-                                class="bg-white border border-gray-200 rounded-lg p-4"
+                                class="bg-surface border border-gray-200 rounded-lg p-4"
                             >
                                 <!-- Vendor Name and Global Badge -->
                                 <div class="mb-3">
@@ -764,7 +749,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                     <div v-if="vendor.pivot?.product_link">
                                         <span class="text-gray-500 text-xs">Product Link</span>
                                         <p>
-                                            <a :href="vendor.pivot.product_link" target="_blank" class="text-indigo-600 hover:text-indigo-900 text-sm">
+                                            <a :href="vendor.pivot.product_link" target="_blank" class="text-link hover:text-brand-900 text-sm">
                                                 View Product →
                                             </a>
                                         </p>
@@ -778,25 +763,25 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                 <!-- Quick Actions -->
                 <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
                     <!-- Checkout -->
-                    <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                         <div class="p-6">
                             <h3 class="text-lg font-medium text-gray-900 mb-4">Checkout Item</h3>
                             <p v-if="item.available_quantity > 0" class="text-sm text-gray-600 mb-4">
                                 {{ item.available_quantity }} available for checkout
                             </p>
-                            <p v-else class="text-sm text-orange-600 mb-4">
+                            <p v-else class="text-sm text-orange-fg mb-4">
                                 No items currently available (all checked out)
                             </p>
 
                             <!-- Warning for overbooking -->
                             <div v-if="(checkoutForm.errors as any).overbook_warning" class="mb-4 p-4 bg-amber-50 border border-amber-300 rounded-lg">
                                 <div class="flex items-start">
-                                    <svg class="h-5 w-5 text-amber-600 mt-0.5 mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <svg class="h-5 w-5 text-amber-fg mt-0.5 mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                                     </svg>
                                     <div class="flex-1">
                                         <h4 class="text-sm font-semibold text-amber-800">Warning: Overbooking</h4>
-                                        <p class="mt-1 text-sm text-amber-700">{{ (checkoutForm.errors as any).overbook_warning }}</p>
+                                        <p class="mt-1 text-sm text-amber-fg">{{ (checkoutForm.errors as any).overbook_warning }}</p>
                                         <div class="mt-3 flex gap-3">
                                             <DangerButton @click="confirmOverbookCheckout" :disabled="checkoutForm.processing">
                                                 Yes, Proceed Anyway
@@ -829,7 +814,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                     </div>
 
                     <!-- Adjust Quantity - Only visible to admin+ roles -->
-                    <div v-if="canAdjustStock" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div v-if="canAdjustStock" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                         <div class="p-6">
                             <h3 class="text-lg font-medium text-gray-900 mb-4">Adjust Quantity</h3>
                             <p class="text-sm text-gray-600 mb-4">
@@ -856,7 +841,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                 </div>
 
                 <!-- Active Checkouts -->
-                <div v-if="item.active_checkouts && item.active_checkouts.length > 0" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="item.active_checkouts && item.active_checkouts.length > 0" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Active Checkouts</h3>
 
@@ -873,7 +858,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                         <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
                                     </tr>
                                 </thead>
-                                <tbody class="bg-white divide-y divide-gray-200">
+                                <tbody class="bg-surface divide-y divide-gray-200">
                                     <tr v-for="checkout in item.active_checkouts" :key="checkout.id">
                                         <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                                             {{ checkout.user.name }}
@@ -886,7 +871,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                         </td>
                                         <td class="px-6 py-4 text-sm text-gray-500">
                                             <span v-if="checkout.notes" class="block max-w-xs truncate" :title="checkout.notes">{{ checkout.notes }}</span>
-                                            <span v-else class="text-gray-400">—</span>
+                                            <span v-else class="text-gray-500">—</span>
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                                             <DangerButton
@@ -896,7 +881,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                             >
                                                 Return
                                             </DangerButton>
-                                            <span v-else class="text-gray-400 text-xs">
+                                            <span v-else class="text-gray-500 text-xs">
                                                 No permission
                                             </span>
                                         </td>
@@ -910,7 +895,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                             <div
                                 v-for="checkout in item.active_checkouts"
                                 :key="checkout.id"
-                                class="bg-white border border-gray-200 rounded-lg p-4"
+                                class="bg-surface border border-gray-200 rounded-lg p-4"
                             >
                                 <!-- Header with User -->
                                 <div class="mb-3">
@@ -958,134 +943,17 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                     </div>
                 </div>
 
-                <!-- Transaction History - Only visible to inventory_manager+ roles -->
-                <div v-if="canViewHistory" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
-                    <div class="p-6">
-                        <h3 class="text-lg font-medium text-gray-900 mb-4">Transaction History</h3>
-
-                        <div v-if="!history || history.data.length === 0" class="text-sm text-gray-500">
-                            No transaction history available.
-                        </div>
-
-                        <div v-else>
-                            <!-- Desktop Table View (hidden on mobile) -->
-                            <div class="hidden md:block overflow-x-auto">
-                                <table class="min-w-full divide-y divide-gray-200">
-                                    <thead class="bg-gray-50">
-                                        <tr>
-                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
-                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Event</th>
-                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Quantity</th>
-                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">User</th>
-                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Notes</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody class="bg-white divide-y divide-gray-200">
-                                        <tr
-                                            v-for="entry in history.data"
-                                            :key="entry.id"
-                                            :class="[
-                                                isRowClickable(entry) ? 'cursor-pointer hover:bg-gray-50' : ''
-                                            ]"
-                                            @click="handleRowClick(entry, $event)"
-                                        >
-                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                                {{ formatDate(entry.created_at) }}
-                                            </td>
-                                            <td class="px-6 py-4 whitespace-nowrap">
-                                                <span
-                                                    class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium"
-                                                    :class="getEventTypeClass(entry.event_type)"
-                                                >
-                                                    {{ formatEventType(entry.event_type) }}
-                                                </span>
-                                            </td>
-                                            <td class="px-6 py-4 whitespace-nowrap text-sm font-medium" :class="getQuantityChangeClass(entry.quantity_change)">
-                                                {{ formatQuantityChange(entry.quantity_change) }}
-                                            </td>
-                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                                                {{ entry.user?.name || '—' }}
-                                            </td>
-                                            <td class="px-6 py-4 text-sm text-gray-500 max-w-xs truncate" :title="entry.notes || ''">
-                                                {{ entry.notes || '—' }}
-                                            </td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-
-                            <!-- Mobile Card View (visible only on mobile) -->
-                            <div class="md:hidden space-y-4">
-                                <div
-                                    v-for="entry in history.data"
-                                    :key="entry.id"
-                                    :class="[
-                                        'bg-white border border-gray-200 rounded-lg p-4',
-                                        isRowClickable(entry) ? 'cursor-pointer hover:bg-gray-50' : ''
-                                    ]"
-                                    @click="handleRowClick(entry, $event)"
-                                >
-                                    <!-- Date and Event Type -->
-                                    <div class="flex items-start justify-between mb-3">
-                                        <div>
-                                            <p class="text-xs text-gray-500">{{ formatDate(entry.created_at) }}</p>
-                                            <span
-                                                class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium mt-1"
-                                                :class="getEventTypeClass(entry.event_type)"
-                                            >
-                                                {{ formatEventType(entry.event_type) }}
-                                            </span>
-                                        </div>
-                                        <div class="text-right">
-                                            <span class="text-xs text-gray-500">Quantity</span>
-                                            <p class="text-sm font-medium" :class="getQuantityChangeClass(entry.quantity_change)">
-                                                {{ formatQuantityChange(entry.quantity_change) }}
-                                            </p>
-                                        </div>
-                                    </div>
-
-                                    <!-- User -->
-                                    <div class="mb-2">
-                                        <span class="text-xs text-gray-500">User</span>
-                                        <p class="text-sm font-medium text-gray-900">{{ entry.user?.name || '—' }}</p>
-                                    </div>
-
-                                    <!-- Notes -->
-                                    <div v-if="entry.notes">
-                                        <span class="text-xs text-gray-500">Notes</span>
-                                        <p class="text-sm text-gray-700 mt-1">{{ entry.notes }}</p>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Pagination -->
-                            <div v-if="history.last_page > 1" class="mt-4 flex items-center justify-between border-t border-gray-200 pt-4">
-                                <div class="text-sm text-gray-700">
-                                    Showing {{ (history.current_page - 1) * history.per_page + 1 }} to
-                                    {{ Math.min(history.current_page * history.per_page, history.total) }} of
-                                    {{ history.total }} entries
-                                </div>
-                                <div class="flex gap-1">
-                                    <template v-for="link in history.links" :key="link.label">
-                                        <Link
-                                            v-if="link.url"
-                                            :href="link.url"
-                                            class="px-3 py-1 text-sm border rounded"
-                                            :class="link.active ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'"
-                                            v-html="link.label"
-                                            preserve-scroll
-                                        />
-                                        <span
-                                            v-else
-                                            class="px-3 py-1 text-sm border rounded bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed"
-                                            v-html="link.label"
-                                        />
-                                    </template>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+                <ItemShowTransactionHistory
+                    v-if="canViewHistory"
+                    :history="history"
+                    :format-date="formatDate"
+                    :format-event-type="formatEventType"
+                    :get-event-type-class="getEventTypeClass"
+                    :format-quantity-change="formatQuantityChange"
+                    :get-quantity-change-class="getQuantityChangeClass"
+                    :is-row-clickable="isRowClickable"
+                    :handle-row-click="handleRowClick"
+                />
             </div>
         </div>
 
@@ -1104,7 +972,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                             <select
                                 id="shopping_vendor"
                                 v-model="addToShoppingListForm.vendor_id"
-                                class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                                class="mt-1 block w-full border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
                                 required
                             >
                                 <option value="">Select a vendor...</option>
@@ -1156,7 +1024,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                             <textarea
                                 id="shopping_notes"
                                 v-model="addToShoppingListForm.notes"
-                                class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                                class="mt-1 block w-full border-gray-500 focus:border-brand-500 focus:ring-brand-500 rounded-md shadow-sm"
                                 rows="3"
                             ></textarea>
                             <InputError :message="addToShoppingListForm.errors.notes" class="mt-2" />
@@ -1180,7 +1048,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
             <div class="p-6">
                 <div class="flex items-start mb-4">
                     <div class="flex-shrink-0">
-                        <svg class="h-6 w-6 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg class="h-6 w-6 text-amber-fg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                         </svg>
                     </div>
@@ -1206,4 +1074,3 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
         </Modal>
     </AuthenticatedLayout>
 </template>
-

@@ -12,6 +12,20 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import { decimalToFraction } from '@/Utils/fractionUtils';
 import { formatCurrency } from '@/Utils/currencyUtils';
+import { buildItemsIndexFilterQuery } from '@/composables/itemsIndexFilterQuery';
+import { useItemsIndexApplyFilters } from '@/composables/useItemsIndexApplyFilters';
+import type {
+    CustomFieldDefinition,
+    CustomFieldFilters,
+    ItemCategory,
+    Location,
+    NumberValueInfo,
+    PaginatedItems,
+    StorageLocationNode,
+    StorageLocationRow,
+    VendorSummary,
+} from '@/types';
+
 interface CartItem {
     item_id: number;
     quantity: number;
@@ -28,29 +42,6 @@ interface CurrentUserLocation {
     name: string;
 }
 
-interface ItemCategory {
-    id: number;
-    name: string;
-}
-
-interface StorageLocation {
-    id: number;
-    name: string;
-    path: string;
-}
-
-interface Vendor {
-    id: number;
-    name: string;
-    is_global: boolean;
-    pivot?: {
-        item_number: string | null;
-        vendor_sku: string | null;
-        product_link: string | null;
-        preference: 'preferred' | 'discouraged' | null;
-    };
-}
-
 interface Item {
     id: number;
     name: string;
@@ -65,65 +56,20 @@ interface Item {
     available_quantity: number;
     on_order_quantity: number;
     storage_location: string | null;
-    storage_locations: StorageLocation[];
+    storage_locations: StorageLocationRow[];
     storage_location_display: string | null;
-    vendors: Vendor[];
-}
-
-interface Location {
-    id: number;
-    name: string;
+    vendors: VendorSummary[];
 }
 
 interface Category extends CategoryWithHierarchy {
     custom_fields: CustomFieldDefinition[];
 }
 
-interface Vendor {
-    id: number;
-    name: string;
-}
-
-interface StorageLocationNode {
-    id: number;
-    name: string;
-    path: string;
-    depth: number;
-    children?: StorageLocationNode[];
-}
-
-interface NumberValueInfo {
-    decimal: number;
-    display: string;
-    representations: string[];
-}
-
-interface CustomFieldDefinition {
-    name: string;
-    type: 'text' | 'number' | 'date' | 'boolean' | 'select' | 'multiselect';
-    required: boolean;
-    options?: string[];
-    filtered_options?: string[]; // Dynamically filtered options based on current results
-    filtered_text_values?: string[]; // Dynamically filtered text values for autocomplete
-    sort_order?: number;
-    unique_values?: NumberValueInfo[];
-}
-
-interface CustomFieldFilters {
-    [key: string]: string | boolean | { min?: string; max?: string; values?: string[] };
-}
-
-interface PaginatedItems {
-    data: Item[];
-    links: { url: string | null; label: string; active: boolean }[];
-    current_page: number;
-    last_page: number;
-    total: number;
-}
+type TrustedPaginatedItems = PaginatedItems<Item>;
 
 const props = defineProps<{
     trustedLocation: Location;
-    items: PaginatedItems;
+    items: TrustedPaginatedItems;
     filters: {
         search?: string;
         category_ids?: number[];
@@ -135,7 +81,7 @@ const props = defineProps<{
         custom_fields?: CustomFieldFilters;
     };
     categories: Category[];
-    vendors: Vendor[];
+    vendors: VendorSummary[];
     storageLocations?: StorageLocationNode[];
     storageLocationMode?: 'freeform' | 'hierarchy' | 'both';
     customFieldDefinitions: CustomFieldDefinition[];
@@ -450,9 +396,6 @@ const detectMobileDevice = () => {
 };
 const isMobileDevice = ref(detectMobileDevice());
 
-// Debounce timer
-let debounceTimer: ReturnType<typeof setTimeout> | null = null;
-
 // On mount, if search query is present (from global search), scroll to and highlight the search input
 onMounted(() => {
     // Load cart from localStorage
@@ -467,76 +410,25 @@ onMounted(() => {
     }
 });
 
-// Build filter params for the request
-const buildFilterParams = () => {
-    const params: Record<string, any> = {};
+const buildFilterParams = () =>
+    buildItemsIndexFilterQuery({
+        searchQuery: searchQuery.value,
+        lowStockOnly: lowStockOnly.value,
+        hideNoAvailable: hideNoAvailable.value,
+        consumableFilter: consumableFilter.value,
+        selectedCategoryIds: selectedCategoryIds.value,
+        selectedVendorIds: selectedVendorIds.value,
+        selectedStorageLocationIds: selectedStorageLocationIds.value,
+        customFieldFilters: customFieldFilters.value,
+    });
 
-    // Always include search parameter to ensure proper clearing
-    // Trim whitespace to avoid sending empty spaces as search terms
-    const trimmedSearch = searchQuery.value.trim();
-    if (trimmedSearch) {
-        params.search = trimmedSearch;
-    }
-
-    if (lowStockOnly.value) params.low_stock = true;
-    params.hide_no_available = hideNoAvailable.value;
-    if (consumableFilter.value !== 'all') params.consumable = consumableFilter.value;
-    if (selectedCategoryIds.value.length > 0) params.category_ids = selectedCategoryIds.value;
-    if (selectedVendorIds.value.length > 0) params.vendor_ids = selectedVendorIds.value;
-    if (selectedStorageLocationIds.value.length > 0) params.storage_location_ids = selectedStorageLocationIds.value;
-
-    // Custom field filters
-    const activeCustomFields: CustomFieldFilters = {};
-    for (const [key, value] of Object.entries(customFieldFilters.value)) {
-        if (value !== '' && value !== null && value !== undefined) {
-            if (typeof value === 'object' && !Array.isArray(value)) {
-                const hasValue = Object.values(value).some(v =>
-                    v !== '' && v !== null && v !== undefined &&
-                    (!Array.isArray(v) || v.length > 0)
-                );
-                if (hasValue) activeCustomFields[key] = value;
-            } else {
-                activeCustomFields[key] = value;
-            }
-        }
-    }
-    if (Object.keys(activeCustomFields).length > 0) {
-        params.custom_fields = activeCustomFields;
-    }
-
-    return params;
-};
-
-// Apply filters with debouncing for text inputs
-const applyFilters = (immediate = false) => {
-    if (debounceTimer) clearTimeout(debounceTimer);
-
-    const doApply = () => {
-        // Check if search input is currently focused before making the request
-        const wasSearchFocused = document.activeElement === searchInputRef.value;
-
-        router.get(route('trusted-inventory.index', props.trustedLocation.id), buildFilterParams(), {
-            preserveScroll: true,
-            preserveState: true,
-            replace: true,
-            only: ['items', 'filters', 'filteredCount', 'categories', 'vendors', 'storageLocations', 'customFieldDefinitions'],
-            onFinish: () => {
-                // Restore focus to search input if it was focused before the request
-                if (wasSearchFocused) {
-                    nextTick(() => {
-                        searchInputRef.value?.focus();
-                    });
-                }
-            },
-        });
-    };
-
-    if (immediate) {
-        doApply();
-    } else {
-        debounceTimer = setTimeout(doApply, 500);
-    }
-};
+const { applyFilters } = useItemsIndexApplyFilters({
+    searchInputRef,
+    getRequest: () => ({
+        url: route('trusted-inventory.index', props.trustedLocation.id),
+        params: buildFilterParams(),
+    }),
+});
 
 // Watch search with debouncing
 watch(searchQuery, () => {
@@ -951,7 +843,7 @@ const sortedVendors = computed(() => {
                     <button
                         v-if="canInitiateTransfer && currentUserLocations?.length"
                         @click="showCartModal = true"
-                        class="hidden md:inline-flex relative items-center px-3 py-2 min-h-[44px] min-w-[44px] border border-gray-300 rounded-md text-gray-700 bg-white hover:bg-gray-50 active:bg-gray-100"
+                        class="hidden md:inline-flex relative items-center px-3 py-2 min-h-[44px] min-w-[44px] border border-gray-300 rounded-md text-gray-700 bg-surface hover:bg-gray-50 active:bg-gray-100"
                         title="View cart"
                     >
                         <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -977,7 +869,7 @@ const sortedVendors = computed(() => {
                         <!-- Search Input -->
                         <div class="flex-1 relative">
                             <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                <svg class="h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg class="h-5 w-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                                 </svg>
                             </div>
@@ -986,7 +878,7 @@ const sortedVendors = computed(() => {
                                 v-model="searchQuery"
                                 type="text"
                                 placeholder="Search by name, SKU, notes, or vendor item number..."
-                                class="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-md leading-5 bg-white placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                                class="block w-full pl-10 pr-3 py-2 border border-gray-500 rounded-md leading-5 bg-surface placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-brand-500 focus:border-brand-500 sm:text-sm"
                                 :class="{ 'pr-20': isMobileDevice && searchQuery }"
                             />
                             <!-- Clear button -->
@@ -994,7 +886,7 @@ const sortedVendors = computed(() => {
                                 v-if="searchQuery"
                                 @click="searchQuery = ''"
                                 type="button"
-                                class="absolute inset-y-0 flex items-center text-gray-400 hover:text-gray-600"
+                                class="absolute inset-y-0 flex items-center text-gray-500 hover:text-gray-600"
                                 :class="isMobileDevice ? 'right-12' : 'right-3'"
                                 title="Clear search"
                             >
@@ -1007,7 +899,7 @@ const sortedVendors = computed(() => {
                                 v-if="isMobileDevice"
                                 @click="openBarcodeScanner"
                                 type="button"
-                                class="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-400 hover:text-gray-600 min-h-[44px] min-w-[44px] justify-center"
+                                class="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-500 hover:text-gray-600 min-h-[44px] min-w-[44px] justify-center"
                                 title="Scan barcode"
                             >
                                 <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1019,13 +911,13 @@ const sortedVendors = computed(() => {
                         <!-- Filter Button -->
                         <button
                             @click="showFilters = !showFilters"
-                            class="inline-flex items-center justify-center gap-2 px-4 py-2 min-h-[44px] border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 active:bg-gray-100 whitespace-nowrap"
+                            class="inline-flex items-center justify-center gap-2 px-4 py-2 min-h-[44px] border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-surface hover:bg-gray-50 active:bg-gray-100 whitespace-nowrap"
                         >
                             <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
                             </svg>
                             Filters
-                            <span v-if="hasActiveFilters" class="bg-indigo-100 text-indigo-800 text-xs font-medium px-2 py-0.5 rounded-full">
+                            <span v-if="hasActiveFilters" class="bg-brand-100 text-brand-800 text-xs font-medium px-2 py-0.5 rounded-full">
                                 Active
                             </span>
                         </button>
@@ -1036,10 +928,10 @@ const sortedVendors = computed(() => {
                         v-if="barcodeError"
                         class="mt-3 px-4 py-2 bg-red-50 border border-red-200 rounded-md flex items-center justify-between"
                     >
-                        <span class="text-sm text-red-600">{{ barcodeError }}</span>
-                        <button
+                        <span class="text-sm text-red-fg">{{ barcodeError }}</span>
+                        <button aria-label="Dismiss error"
                             @click="barcodeError = ''"
-                            class="text-red-400 hover:text-red-600"
+                            class="text-red-fg hover:text-red-800"
                         >
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -1059,14 +951,14 @@ const sortedVendors = computed(() => {
                 </div>
 
                 <!-- Filter Panel -->
-                <div v-if="showFilters" class="mb-6 bg-white rounded-lg shadow-sm border border-gray-200 p-4">
+                <div v-if="showFilters" class="mb-6 bg-surface rounded-lg shadow-sm border border-gray-200 p-4">
                     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                         <!-- Item Type Filter -->
                         <div>
                             <label class="block text-sm font-medium text-gray-700 mb-1">Item Type</label>
                             <select
                                 v-model="consumableFilter"
-                                class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                             >
                                 <option value="all">All Items</option>
                                 <option value="true">Consumable</option>
@@ -1081,7 +973,7 @@ const sortedVendors = computed(() => {
                                 <input
                                     v-model="lowStockOnly"
                                     type="checkbox"
-                                    class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
+                                    class="rounded text-brand-600 shadow-sm focus:ring-brand-500"
                                 />
                                 <span class="text-sm text-gray-700">Low Stock Only</span>
                             </label>
@@ -1089,7 +981,7 @@ const sortedVendors = computed(() => {
                                 <input
                                     v-model="hideNoAvailable"
                                     type="checkbox"
-                                    class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
+                                    class="rounded text-brand-600 shadow-sm focus:ring-brand-500"
                                 />
                                 <span class="text-sm text-gray-700">Hide items with no available quantity</span>
                             </label>
@@ -1105,7 +997,7 @@ const sortedVendors = computed(() => {
                         <!-- Vendors Filter -->
                         <div v-if="vendors.length > 0">
                             <label class="block text-sm font-medium text-gray-700 mb-1">Vendors</label>
-                            <div class="max-h-40 overflow-y-auto border border-gray-300 rounded-md p-2 bg-white">
+                            <div class="max-h-40 overflow-y-auto border border-gray-300 rounded-md p-2 bg-surface">
                                 <label
                                     v-for="vendor in vendors"
                                     :key="vendor.id"
@@ -1115,7 +1007,7 @@ const sortedVendors = computed(() => {
                                         type="checkbox"
                                         :checked="selectedVendorIds.includes(vendor.id)"
                                         @change="toggleVendor(vendor.id)"
-                                        class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                        class="rounded text-brand-600 focus:ring-brand-500"
                                     />
                                     <span class="text-sm text-gray-700">{{ vendor.name }}</span>
                                 </label>
@@ -1125,26 +1017,28 @@ const sortedVendors = computed(() => {
                         <!-- Storage Locations Filter -->
                         <div v-if="storageLocations && storageLocations.length > 0 && storageLocationMode !== 'freeform'">
                             <label class="block text-sm font-medium text-gray-700 mb-1">Storage Locations</label>
-                            <div class="max-h-48 overflow-y-auto border border-gray-300 rounded-md p-2 bg-white">
+                            <div class="max-h-48 overflow-y-auto border border-gray-300 rounded-md p-2 bg-surface">
                                 <div v-for="loc in storageLocations" :key="loc.id">
                                     <div class="flex items-center py-1 hover:bg-gray-50 rounded px-1">
                                         <button
                                             v-if="hasStorageLocationChildren(loc)"
                                             type="button"
                                             @click="toggleStorageLocationExpand(loc.id)"
-                                            class="mr-1 p-0.5 text-gray-400 hover:text-gray-600 focus:outline-none"
+                                            :aria-label="`${isStorageLocationExpanded(loc.id) ? 'Collapse' : 'Expand'} ${loc.name}`"
+                                            :aria-expanded="isStorageLocationExpanded(loc.id)"
+                                            class="mr-1 p-1 rounded text-gray-500 hover:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
                                         >
                                             <svg class="w-4 h-4 transition-transform" :class="{ 'rotate-90': isStorageLocationExpanded(loc.id) }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                                             </svg>
                                         </button>
-                                        <span v-else class="w-5 mr-1"></span>
+                                        <span v-else class="w-6 mr-1"></span>
                                         <label class="flex items-center cursor-pointer flex-1">
                                             <input
                                                 type="checkbox"
                                                 :checked="isStorageLocationSelected(loc.id)"
                                                 @change="toggleStorageLocation(loc.id)"
-                                                class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                                class="rounded text-brand-600 focus:ring-brand-500"
                                             />
                                             <span class="ml-2 text-sm text-gray-700">{{ loc.name }}</span>
                                         </label>
@@ -1157,19 +1051,21 @@ const sortedVendors = computed(() => {
                                                     v-if="hasStorageLocationChildren(child)"
                                                     type="button"
                                                     @click="toggleStorageLocationExpand(child.id)"
-                                                    class="mr-1 p-0.5 text-gray-400 hover:text-gray-600 focus:outline-none"
+                                                    :aria-label="`${isStorageLocationExpanded(child.id) ? 'Collapse' : 'Expand'} ${child.name}`"
+                                                    :aria-expanded="isStorageLocationExpanded(child.id)"
+                                                    class="mr-1 p-1 rounded text-gray-500 hover:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
                                                 >
                                                     <svg class="w-4 h-4 transition-transform" :class="{ 'rotate-90': isStorageLocationExpanded(child.id) }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                                                     </svg>
                                                 </button>
-                                                <span v-else class="w-5 mr-1"></span>
+                                                <span v-else class="w-6 mr-1"></span>
                                                 <label class="flex items-center cursor-pointer flex-1">
                                                     <input
                                                         type="checkbox"
                                                         :checked="isStorageLocationSelected(child.id)"
                                                         @change="toggleStorageLocation(child.id)"
-                                                        class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                                        class="rounded text-brand-600 focus:ring-brand-500"
                                                     />
                                                     <span class="ml-2 text-sm text-gray-600">{{ child.name }}</span>
                                                 </label>
@@ -1178,13 +1074,13 @@ const sortedVendors = computed(() => {
                                             <div v-if="hasStorageLocationChildren(child) && isStorageLocationExpanded(child.id)" class="ml-5 border-l border-gray-200 pl-3">
                                                 <div v-for="grandchild in child.children" :key="grandchild.id">
                                                     <div class="flex items-center py-1 hover:bg-gray-50 rounded px-1">
-                                                        <span class="w-5 mr-1"></span>
+                                                        <span class="w-6 mr-1"></span>
                                                         <label class="flex items-center cursor-pointer flex-1">
                                                             <input
                                                                 type="checkbox"
                                                                 :checked="isStorageLocationSelected(grandchild.id)"
                                                                 @change="toggleStorageLocation(grandchild.id)"
-                                                                class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                                                class="rounded text-brand-600 focus:ring-brand-500"
                                                             />
                                                             <span class="ml-2 text-sm text-gray-500">{{ grandchild.name }}</span>
                                                         </label>
@@ -1212,7 +1108,7 @@ const sortedVendors = computed(() => {
                                 />
 
                                 <!-- Number field with value list -->
-                                <div v-else-if="field.type === 'number' && hasNumberValueList(field)" class="max-h-40 overflow-y-auto border border-gray-300 rounded-md p-2 bg-white">
+                                <div v-else-if="field.type === 'number' && hasNumberValueList(field)" class="max-h-40 overflow-y-auto border border-gray-300 rounded-md p-2 bg-surface">
                                     <label
                                         v-for="valueInfo in field.unique_values"
                                         :key="valueInfo.decimal"
@@ -1222,7 +1118,7 @@ const sortedVendors = computed(() => {
                                             type="checkbox"
                                             :checked="isNumberValueSelected(field.name, valueInfo)"
                                             @change="toggleNumberValue(field.name, valueInfo)"
-                                            class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                            class="rounded text-brand-600 focus:ring-brand-500"
                                         />
                                         <span class="text-sm text-gray-700">{{ valueInfo.display }}</span>
                                     </label>
@@ -1235,14 +1131,14 @@ const sortedVendors = computed(() => {
                                         :value="getRangeValue(field.name, 'min')"
                                         @input="setRangeValue(field.name, 'min', ($event.target as HTMLInputElement).value)"
                                         placeholder="Min"
-                                        class="w-1/2 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                        class="w-1/2 rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                     />
                                     <input
                                         type="number"
                                         :value="getRangeValue(field.name, 'max')"
                                         @input="setRangeValue(field.name, 'max', ($event.target as HTMLInputElement).value)"
                                         placeholder="Max"
-                                        class="w-1/2 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                        class="w-1/2 rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                     />
                                 </div>
 
@@ -1252,13 +1148,13 @@ const sortedVendors = computed(() => {
                                         type="date"
                                         :value="getRangeValue(field.name, 'min')"
                                         @input="setRangeValue(field.name, 'min', ($event.target as HTMLInputElement).value)"
-                                        class="w-1/2 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                        class="w-1/2 rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                     />
                                     <input
                                         type="date"
                                         :value="getRangeValue(field.name, 'max')"
                                         @input="setRangeValue(field.name, 'max', ($event.target as HTMLInputElement).value)"
-                                        class="w-1/2 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                        class="w-1/2 rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                     />
                                 </div>
 
@@ -1267,7 +1163,7 @@ const sortedVendors = computed(() => {
                                     v-else-if="field.type === 'boolean'"
                                     :value="getCustomFieldValue(field.name)"
                                     @change="setCustomFieldValue(field.name, ($event.target as HTMLSelectElement).value)"
-                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                    class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                 >
                                     <option value="">Any</option>
                                     <option value="true">Yes</option>
@@ -1279,7 +1175,7 @@ const sortedVendors = computed(() => {
                                     v-else-if="field.type === 'select'"
                                     :value="getCustomFieldValue(field.name)"
                                     @change="setCustomFieldValue(field.name, ($event.target as HTMLSelectElement).value)"
-                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                    class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                 >
                                     <option value="">Any</option>
                                     <option v-for="option in (field.filtered_options || field.options)" :key="option" :value="option">
@@ -1288,7 +1184,7 @@ const sortedVendors = computed(() => {
                                 </select>
 
                                 <!-- Multiselect field -->
-                                <div v-else-if="field.type === 'multiselect'" class="max-h-32 overflow-y-auto border border-gray-300 rounded-md p-2 bg-white">
+                                <div v-else-if="field.type === 'multiselect'" class="max-h-32 overflow-y-auto border border-gray-300 rounded-md p-2 bg-surface">
                                     <label
                                         v-for="option in (field.filtered_options || field.options)"
                                         :key="option"
@@ -1298,7 +1194,7 @@ const sortedVendors = computed(() => {
                                             type="checkbox"
                                             :checked="getMultiselectValues(field.name).includes(option)"
                                             @change="toggleMultiselectOption(field.name, option)"
-                                            class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                            class="rounded text-brand-600 focus:ring-brand-500"
                                         />
                                         <span class="text-sm text-gray-700">{{ option }}</span>
                                     </label>
@@ -1319,38 +1215,38 @@ const sortedVendors = computed(() => {
 
                     <span v-if="lowStockOnly" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">
                         Low Stock
-                        <button @click="removeFilter('low_stock')" class="hover:text-red-600">×</button>
+                        <button @click="removeFilter('low_stock')" class="hover:text-red-800">×</button>
                     </span>
 
                     <span v-if="hideNoAvailable" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-orange-100 text-orange-800">
                         Hiding items with no available quantity
-                        <button @click="removeFilter('hide_no_available')" class="hover:text-orange-600">×</button>
+                        <button @click="removeFilter('hide_no_available')" class="hover:text-orange-800">×</button>
                     </span>
 
                     <span v-if="consumableFilter !== 'all'" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
                         {{ consumableFilter === 'true' ? 'Consumable' : 'Non-Consumable' }}
-                        <button @click="removeFilter('consumable')" class="hover:text-green-600">×</button>
+                        <button @click="removeFilter('consumable')" class="hover:text-green-800">×</button>
                     </span>
 
                     <span v-for="catId in selectedCategoryIds" :key="`cat-${catId}`" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
                         {{ getCategoryName(catId) }}
-                        <button @click="removeFilter('category', catId)" class="hover:text-blue-600">×</button>
+                        <button @click="removeFilter('category', catId)" class="hover:text-blue-800">×</button>
                     </span>
 
                     <span v-for="vendorId in selectedVendorIds" :key="`vendor-${vendorId}`" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
                         {{ getVendorName(vendorId) }}
-                        <button @click="removeFilter('vendor', vendorId)" class="hover:text-purple-600">×</button>
+                        <button @click="removeFilter('vendor', vendorId)" class="hover:text-purple-800">×</button>
                     </span>
 
                     <span v-for="locId in selectedStorageLocationIds" :key="`loc-${locId}`" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-teal-100 text-teal-800">
                         {{ getStorageLocationPath(locId) }}
-                        <button @click="removeFilter('storage_location', locId)" class="hover:text-teal-600">×</button>
+                        <button @click="removeFilter('storage_location', locId)" class="hover:text-teal-800">×</button>
                     </span>
 
                     <template v-for="(value, key) in customFieldFilters" :key="`cf-${key}`">
                         <span v-if="hasCustomFieldValue(value)" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
                             {{ formatCustomFieldDisplay(String(key), value) }}
-                            <button @click="removeFilter('custom_field', key)" class="hover:text-yellow-600">×</button>
+                            <button @click="removeFilter('custom_field', key)" class="hover:text-yellow-800">×</button>
                         </span>
                     </template>
 
@@ -1360,17 +1256,17 @@ const sortedVendors = computed(() => {
                 </div>
 
                 <!-- Items Table/Cards -->
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <div v-if="items.data.length === 0" class="text-center py-12">
-                            <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg class="mx-auto h-12 w-12 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
                             </svg>
                             <h3 class="mt-2 text-sm font-medium text-gray-900">
                                 {{ hasActiveFilters ? 'No items match your filters' : 'No items available' }}
                             </h3>
                             <p v-if="hasActiveFilters" class="mt-1 text-sm text-gray-500">
-                                Try adjusting your filters or <button @click="clearAllFilters" class="text-indigo-600 hover:text-indigo-500 underline">clear all filters</button>.
+                                Try adjusting your filters or <button @click="clearAllFilters" class="text-link hover:text-brand-800 underline">clear all filters</button>.
                             </p>
                         </div>
 
@@ -1389,7 +1285,7 @@ const sortedVendors = computed(() => {
                                             <th v-if="canInitiateTransfer" class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Cart</th>
                                         </tr>
                                     </thead>
-                                    <tbody class="bg-white divide-y divide-gray-200">
+                                    <tbody class="bg-surface divide-y divide-gray-200">
                                         <tr
                                             v-for="item in items.data"
                                             :key="item.id"
@@ -1410,17 +1306,17 @@ const sortedVendors = computed(() => {
                                                         {{ cat.name }}
                                                     </span>
                                                 </div>
-                                                <span v-else class="text-sm text-gray-400">—</span>
+                                                <span v-else class="text-sm text-gray-500">—</span>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">
                                                 <span v-if="item.price !== null">{{ formatCurrency(item.price) }}</span>
-                                                <span v-else class="text-gray-400">—</span>
+                                                <span v-else class="text-gray-500">—</span>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-right">
                                                 <span
                                                     class="text-sm font-medium"
                                                     :class="{
-                                                        'text-red-600': item.restock_threshold !== null && item.available_quantity <= item.restock_threshold,
+                                                        'text-red-fg': item.restock_threshold !== null && item.available_quantity <= item.restock_threshold,
                                                         'text-gray-900': item.restock_threshold === null || item.available_quantity > item.restock_threshold
                                                     }"
                                                 >
@@ -1447,7 +1343,7 @@ const sortedVendors = computed(() => {
                                                     v-if="!isInCart(item.id)"
                                                     @click="increaseCartQuantity(item.id)"
                                                     :disabled="item.available_quantity === 0"
-                                                    class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 text-indigo-600 hover:text-indigo-800 disabled:opacity-50 disabled:cursor-not-allowed"
+                                                    class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 text-link hover:text-brand-800 disabled:opacity-50 disabled:cursor-not-allowed"
                                                     :title="item.available_quantity === 0 ? 'No stock available' : 'Add to cart'"
                                                 >
                                                     <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1459,7 +1355,7 @@ const sortedVendors = computed(() => {
                                                 <div v-else class="inline-flex items-center gap-2">
                                                     <button
                                                         @click="decreaseCartQuantity(item.id)"
-                                                        class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 text-indigo-600 hover:text-indigo-800"
+                                                        class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 text-link hover:text-brand-800"
                                                         title="Decrease quantity"
                                                     >
                                                         <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1472,7 +1368,7 @@ const sortedVendors = computed(() => {
                                                     <button
                                                         @click="increaseCartQuantity(item.id)"
                                                         :disabled="!canIncreaseQuantity(item.id)"
-                                                        class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 text-indigo-600 hover:text-indigo-800 disabled:opacity-50 disabled:cursor-not-allowed"
+                                                        class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 text-link hover:text-brand-800 disabled:opacity-50 disabled:cursor-not-allowed"
                                                         title="Increase quantity"
                                                     >
                                                         <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1492,7 +1388,7 @@ const sortedVendors = computed(() => {
                                     v-for="item in items.data"
                                     :key="item.id"
                                     @click="openItemModal(item)"
-                                    class="bg-white border border-gray-200 rounded-lg p-4 cursor-pointer active:bg-gray-50"
+                                    class="bg-surface border border-gray-200 rounded-lg p-4 cursor-pointer active:bg-gray-50"
                                 >
                                     <!-- Header with Item Name -->
                                     <div class="mb-3">
@@ -1519,14 +1415,14 @@ const sortedVendors = computed(() => {
                                             <span class="text-gray-500 text-xs">Price</span>
                                             <p class="font-medium text-gray-900">
                                                 <span v-if="item.price !== null">{{ formatCurrency(item.price) }}</span>
-                                                <span v-else class="text-gray-400">—</span>
+                                                <span v-else class="text-gray-500">—</span>
                                             </p>
                                         </div>
                                         <div>
                                             <span class="text-gray-500 text-xs">Available</span>
                                             <p class="font-medium flex items-center gap-1"
                                                :class="{
-                                                   'text-red-600': item.restock_threshold !== null && item.available_quantity <= item.restock_threshold,
+                                                   'text-red-fg': item.restock_threshold !== null && item.available_quantity <= item.restock_threshold,
                                                    'text-gray-900': item.restock_threshold === null || item.available_quantity > item.restock_threshold
                                                }"
                                             >
@@ -1559,7 +1455,7 @@ const sortedVendors = computed(() => {
                                             v-if="!isInCart(item.id)"
                                             @click="increaseCartQuantity(item.id)"
                                             :disabled="item.available_quantity === 0"
-                                            class="w-full inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 rounded-md border border-gray-300 bg-white text-indigo-600 hover:bg-gray-50 active:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
+                                            class="w-full inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 rounded-md border border-gray-300 bg-surface text-brand-600 hover:bg-gray-50 active:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
                                             :title="item.available_quantity === 0 ? 'No stock available' : 'Add to cart'"
                                         >
                                             <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1569,10 +1465,10 @@ const sortedVendors = computed(() => {
                                         </button>
 
                                         <!-- Inline quantity adjuster when item is in cart -->
-                                        <div v-else class="flex items-center justify-center gap-3 p-2 rounded-md border border-gray-300 bg-white">
+                                        <div v-else class="flex items-center justify-center gap-3 p-2 rounded-md border border-gray-300 bg-surface">
                                             <button
                                                 @click="decreaseCartQuantity(item.id)"
-                                                class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 text-indigo-600 hover:bg-gray-50 active:bg-gray-100 rounded-md"
+                                                class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 text-link hover:bg-gray-50 active:bg-gray-100 rounded-md"
                                                 title="Decrease quantity"
                                             >
                                                 <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1585,7 +1481,7 @@ const sortedVendors = computed(() => {
                                             <button
                                                 @click="increaseCartQuantity(item.id)"
                                                 :disabled="!canIncreaseQuantity(item.id)"
-                                                class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 text-indigo-600 hover:bg-gray-50 active:bg-gray-100 rounded-md disabled:opacity-50 disabled:cursor-not-allowed"
+                                                class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 text-link hover:bg-gray-50 active:bg-gray-100 rounded-md disabled:opacity-50 disabled:cursor-not-allowed"
                                                 title="Increase quantity"
                                             >
                                                 <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1606,12 +1502,12 @@ const sortedVendors = computed(() => {
                                         v-if="link.url"
                                         @click="router.get(link.url)"
                                         class="px-3 sm:px-4 py-2 min-h-[44px] text-sm rounded-md transition-colors"
-                                        :class="link.active ? 'bg-indigo-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-100 active:bg-gray-200 border border-gray-300'"
+                                        :class="link.active ? 'bg-brand-600 text-white' : 'bg-surface text-gray-700 hover:bg-gray-100 active:bg-gray-200 border border-gray-300'"
                                         v-html="link.label"
                                     />
                                     <span
                                         v-else
-                                        class="px-3 sm:px-4 py-2 text-sm text-gray-400"
+                                        class="px-3 sm:px-4 py-2 text-sm text-gray-500"
                                         v-html="link.label"
                                     />
                                 </template>
@@ -1643,7 +1539,7 @@ const sortedVendors = computed(() => {
                     <button
                         @click="closeItemModal"
                         type="button"
-                        class="ml-4 text-gray-400 hover:text-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded-md p-1"
+                        class="ml-4 text-gray-500 hover:text-gray-700 focus:outline-none focus:ring-2 focus:ring-brand-500 rounded-md p-1"
                         aria-label="Close modal"
                     >
                         <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1662,12 +1558,12 @@ const sortedVendors = computed(() => {
                                 <dt class="text-xs font-medium text-gray-500">Price</dt>
                                 <dd class="mt-1 text-sm text-gray-900">
                                     <span v-if="selectedItem.price !== null">{{ formatCurrency(selectedItem.price) }}</span>
-                                    <span v-else class="text-gray-400">—</span>
+                                    <span v-else class="text-gray-500">—</span>
                                 </dd>
                             </div>
                             <div>
                                 <dt class="text-xs font-medium text-gray-500">Quantity on Hand</dt>
-                                <dd class="mt-1 text-sm font-semibold" :class="selectedItem.restock_threshold !== null && selectedItem.available_quantity <= selectedItem.restock_threshold ? 'text-red-600' : 'text-gray-900'">
+                                <dd class="mt-1 text-sm font-semibold" :class="selectedItem.restock_threshold !== null && selectedItem.available_quantity <= selectedItem.restock_threshold ? 'text-red-fg' : 'text-gray-900'">
                                     {{ selectedItem.quantity_on_hand }}
                                     <span v-if="selectedItem.restock_threshold !== null && selectedItem.available_quantity <= selectedItem.restock_threshold" class="text-xs">(Low Stock)</span>
                                 </dd>
@@ -1675,27 +1571,27 @@ const sortedVendors = computed(() => {
                             <div>
                                 <dt class="text-xs font-medium text-gray-500">Checked Out</dt>
                                 <dd class="mt-1 text-sm text-gray-900">
-                                    <span v-if="selectedItem.checked_out_quantity > 0" class="text-orange-600 font-semibold">{{ selectedItem.checked_out_quantity }}</span>
+                                    <span v-if="selectedItem.checked_out_quantity > 0" class="text-orange-fg font-semibold">{{ selectedItem.checked_out_quantity }}</span>
                                     <span v-else>0</span>
                                 </dd>
                             </div>
                             <div>
                                 <dt class="text-xs font-medium text-gray-500">Pending Transfers</dt>
                                 <dd class="mt-1 text-sm text-gray-900">
-                                    <span v-if="selectedItem.pending_transfer_quantity > 0" class="text-blue-600 font-semibold">{{ selectedItem.pending_transfer_quantity }}</span>
+                                    <span v-if="selectedItem.pending_transfer_quantity > 0" class="text-blue-fg font-semibold">{{ selectedItem.pending_transfer_quantity }}</span>
                                     <span v-else>0</span>
                                 </dd>
                             </div>
                             <div>
                                 <dt class="text-xs font-medium text-gray-500">Available for Checkout</dt>
-                                <dd class="mt-1 text-sm font-semibold" :class="selectedItem.available_quantity > 0 ? 'text-green-600' : 'text-red-600'">
+                                <dd class="mt-1 text-sm font-semibold" :class="selectedItem.available_quantity > 0 ? 'text-green-fg' : 'text-red-fg'">
                                     {{ selectedItem.available_quantity }}
                                 </dd>
                             </div>
                             <div>
                                 <dt class="text-xs font-medium text-gray-500">On Order</dt>
                                 <dd class="mt-1 text-sm text-gray-900">
-                                    <span v-if="selectedItem.on_order_quantity > 0" class="text-purple-600 font-semibold">{{ selectedItem.on_order_quantity }}</span>
+                                    <span v-if="selectedItem.on_order_quantity > 0" class="text-purple-fg font-semibold">{{ selectedItem.on_order_quantity }}</span>
                                     <span v-else>0</span>
                                 </dd>
                             </div>
@@ -1706,7 +1602,7 @@ const sortedVendors = computed(() => {
                                         <span
                                             v-for="loc in selectedItem.storage_locations"
                                             :key="loc.id"
-                                            class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-indigo-100 text-indigo-800"
+                                            class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-brand-100 text-brand-800"
                                         >
                                             {{ loc.path }}
                                         </span>
@@ -1714,7 +1610,7 @@ const sortedVendors = computed(() => {
                                     <div v-else-if="selectedItem.storage_location" class="text-sm text-gray-900">
                                         {{ selectedItem.storage_location }}
                                     </div>
-                                    <span v-else class="text-sm text-gray-400">—</span>
+                                    <span v-else class="text-sm text-gray-500">—</span>
                                 </dd>
                             </div>
                             <div>
@@ -1759,7 +1655,7 @@ const sortedVendors = computed(() => {
                                         <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Product Link</th>
                                     </tr>
                                 </thead>
-                                <tbody class="bg-white divide-y divide-gray-200">
+                                <tbody class="bg-surface divide-y divide-gray-200">
                                     <tr v-for="vendor in sortedVendors" :key="vendor.id">
                                         <td class="px-4 py-3 text-sm font-medium text-gray-900">
                                             {{ vendor.name }}
@@ -1778,7 +1674,7 @@ const sortedVendors = computed(() => {
                                                 </svg>
                                                 Discouraged
                                             </span>
-                                            <span v-else class="text-gray-400 text-xs">—</span>
+                                            <span v-else class="text-gray-500 text-xs">—</span>
                                         </td>
                                         <td class="px-4 py-3 text-sm text-gray-500">
                                             {{ vendor.pivot?.item_number || '—' }}
@@ -1787,7 +1683,7 @@ const sortedVendors = computed(() => {
                                             {{ vendor.pivot?.vendor_sku || '—' }}
                                         </td>
                                         <td class="px-4 py-3 text-sm">
-                                            <a v-if="vendor.pivot?.product_link" :href="vendor.pivot.product_link" target="_blank" class="text-indigo-600 hover:text-indigo-900">
+                                            <a v-if="vendor.pivot?.product_link" :href="vendor.pivot.product_link" target="_blank" class="text-link hover:text-brand-900">
                                                 View Product
                                             </a>
                                             <span v-else class="text-gray-500">—</span>
@@ -1834,7 +1730,7 @@ const sortedVendors = computed(() => {
                                         <span class="ml-1 font-medium text-gray-900">{{ vendor.pivot.vendor_sku }}</span>
                                     </div>
                                     <div v-if="vendor.pivot?.product_link">
-                                        <a :href="vendor.pivot.product_link" target="_blank" class="text-indigo-600 hover:text-indigo-900 text-sm">
+                                        <a :href="vendor.pivot.product_link" target="_blank" class="text-link hover:text-brand-900 text-sm">
                                             View Product →
                                         </a>
                                     </div>
@@ -1857,9 +1753,9 @@ const sortedVendors = computed(() => {
             <div class="p-6">
                 <div class="flex items-center justify-between mb-6">
                     <h2 class="text-xl font-semibold text-gray-900">Shopping Cart</h2>
-                    <button
+                    <button aria-label="Close"
                         @click="showCartModal = false"
-                        class="text-gray-400 hover:text-gray-500"
+                        class="text-gray-500 hover:text-gray-700"
                     >
                         <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -1869,7 +1765,7 @@ const sortedVendors = computed(() => {
 
                 <!-- Empty State -->
                 <div v-if="cart.length === 0" class="text-center py-12">
-                    <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg class="mx-auto h-12 w-12 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
                     </svg>
                     <h3 class="mt-2 text-sm font-medium text-gray-900">Cart is empty</h3>
@@ -1886,7 +1782,7 @@ const sortedVendors = computed(() => {
                         <div class="flex-1 min-w-0">
                             <p class="font-medium text-gray-900 truncate">{{ cartItem.item?.name }}</p>
                             <p class="text-sm text-gray-500">SKU: {{ cartItem.item?.sku || 'N/A' }}</p>
-                            <p class="text-xs text-gray-400 mt-1">
+                            <p class="text-xs text-gray-500 mt-1">
                                 Available: {{ cartItem.item?.available_quantity ?? 0 }}
                             </p>
                         </div>
@@ -1897,11 +1793,11 @@ const sortedVendors = computed(() => {
                                 type="number"
                                 min="1"
                                 :max="cartItem.item?.available_quantity ?? 1"
-                                class="w-20 rounded-md border-gray-300 min-h-[44px] text-center"
+                                class="w-20 rounded-md border-gray-500 min-h-[44px] text-center"
                             />
                             <button
                                 @click="removeFromCart(cartItem.item_id)"
-                                class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 text-red-600 hover:text-red-800"
+                                class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 text-red-fg hover:text-red-800"
                                 title="Remove from cart"
                             >
                                 <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1934,7 +1830,7 @@ const sortedVendors = computed(() => {
         <button
             v-if="canInitiateTransfer && currentUserLocations?.length"
             @click="showCartModal = true"
-            class="md:hidden fixed bottom-4 right-4 z-40 inline-flex items-center justify-center w-14 h-14 rounded-full bg-indigo-600 text-white shadow-lg hover:bg-indigo-700 active:bg-indigo-800"
+            class="md:hidden fixed bottom-4 right-4 z-40 inline-flex items-center justify-center w-14 h-14 rounded-full bg-brand-600 text-white shadow-lg hover:bg-brand-700 active:bg-brand-700"
             title="View cart"
         >
             <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">

@@ -102,7 +102,7 @@ const formatFieldType = (type: string): string => {
                 </div>
 
                 <!-- Category Details -->
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Category Details</h3>
                         <dl class="grid grid-cols-1 gap-4">
@@ -117,7 +117,7 @@ const formatFieldType = (type: string): string => {
                             <div v-if="category.parent">
                                 <dt class="text-sm font-medium text-gray-500">Parent Category</dt>
                                 <dd class="mt-1 text-sm text-gray-900">
-                                    <Link :href="route('locations.categories.show', [location.id, category.parent.id])" class="text-indigo-600 hover:text-indigo-900">
+                                    <Link :href="route('locations.categories.show', [location.id, category.parent.id])" class="text-link hover:text-brand-900">
                                         {{ category.parent.name }}
                                     </Link>
                                 </dd>
@@ -127,7 +127,7 @@ const formatFieldType = (type: string): string => {
                 </div>
 
                 <!-- Custom Fields -->
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Custom Fields ({{ sortedCustomFields.length }})</h3>
 
@@ -147,7 +147,7 @@ const formatFieldType = (type: string): string => {
                                             <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Options</th>
                                         </tr>
                                     </thead>
-                                    <tbody class="bg-white divide-y divide-gray-200">
+                                    <tbody class="bg-surface divide-y divide-gray-200">
                                         <tr v-for="(field, index) in sortedCustomFields" :key="index">
                                             <td class="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900">
                                                 {{ field.name }}
@@ -168,9 +168,9 @@ const formatFieldType = (type: string): string => {
                                                     <span v-if="field.options && field.options.length > 0" class="text-xs">
                                                         {{ field.options.join(', ') }}
                                                     </span>
-                                                    <span v-else class="text-gray-400 italic">No options defined</span>
+                                                    <span v-else class="text-gray-500 italic">No options defined</span>
                                                 </template>
-                                                <span v-else class="text-gray-400">—</span>
+                                                <span v-else class="text-gray-500">—</span>
                                             </td>
                                         </tr>
                                     </tbody>
@@ -206,7 +206,7 @@ const formatFieldType = (type: string): string => {
                                                 <span v-if="field.options && field.options.length > 0">
                                                     {{ field.options.join(', ') }}
                                                 </span>
-                                                <span v-else class="text-gray-400 italic">No options defined</span>
+                                                <span v-else class="text-gray-500 italic">No options defined</span>
                                             </dd>
                                         </div>
                                     </div>
@@ -217,12 +217,12 @@ const formatFieldType = (type: string): string => {
                 </div>
 
                 <!-- Subcategories -->
-                <div v-if="category.children && category.children.length > 0" class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div v-if="category.children && category.children.length > 0" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Subcategories ({{ category.children.length }})</h3>
                         <ul class="divide-y divide-gray-200">
                             <li v-for="child in category.children" :key="child.id" class="py-4">
-                                <Link :href="route('locations.categories.show', [location.id, child.id])" class="text-indigo-600 hover:text-indigo-900 font-medium block min-h-[44px] flex items-center">
+                                <Link :href="route('locations.categories.show', [location.id, child.id])" class="text-link hover:text-brand-900 font-medium block min-h-[44px] flex items-center">
                                     {{ child.name }}
                                 </Link>
                                 <p v-if="child.description" class="mt-1 text-sm text-gray-500">{{ child.description }}</p>

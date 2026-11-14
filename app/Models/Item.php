@@ -239,7 +239,7 @@ class Item extends Model
     }
 
     /**
-     * Items with any quantity still available after checkouts and in-flight transfers (pending + approved).
+     * Items with any quantity still available after checkouts and pending outgoing transfers.
      */
     public function scopeWhereHasPositiveAvailableQuantity(Builder $query): Builder
     {
@@ -260,7 +260,7 @@ class Item extends Model
                     FROM transfer_items
                     INNER JOIN transfers ON transfer_items.transfer_id = transfers.id
                     WHERE transfer_items.source_item_id = items.id
-                    AND transfers.status IN (?, ?)
+                    AND transfers.status = ?
                     AND (
                         transfer_items.transfer_type = ?
                         OR (
@@ -268,7 +268,7 @@ class Item extends Model
                             AND transfer_items.actual_return_at IS NULL
                         )
                     )
-                ) > 0', ['pending', 'approved', 'permanent', 'loan']);
+                ) > 0', ['pending', 'permanent', 'loan']);
         });
     }
 

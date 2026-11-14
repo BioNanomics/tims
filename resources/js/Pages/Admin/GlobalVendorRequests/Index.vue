@@ -130,7 +130,7 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8 space-y-6">
                 <!-- Pending Approval Requests Section -->
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-semibold text-gray-900 mb-4">
                             Pending Approval Requests
@@ -152,10 +152,10 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                                         <th class="px-6 py-3 text-right text-xs font-medium uppercase tracking-wider text-gray-500">Actions</th>
                                     </tr>
                                 </thead>
-                                <tbody class="bg-white divide-y divide-gray-200">
+                                <tbody class="bg-surface divide-y divide-gray-200">
                                     <tr v-for="vendor in pendingRequests" :key="vendor.id">
                                         <td class="px-6 py-4 whitespace-nowrap">
-                                            <Link :href="route('vendors.show', vendor.id)" class="text-indigo-600 hover:text-indigo-900 font-medium">
+                                            <Link :href="route('vendors.show', vendor.id)" class="text-link hover:text-brand-900 font-medium">
                                                 {{ vendor.name }}
                                             </Link>
                                             <div v-if="vendor.website" class="text-sm text-gray-500">{{ vendor.website }}</div>
@@ -165,7 +165,7 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                                             {{ vendor.created_by?.name || 'Unknown' }}
-                                            <div class="text-xs text-gray-400">{{ vendor.created_by?.email }}</div>
+                                            <div class="text-xs text-gray-500">{{ vendor.created_by?.email }}</div>
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                                             {{ formatDate(vendor.global_approval_requested_at) }}
@@ -184,11 +184,11 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                             <div
                                 v-for="vendor in pendingRequests"
                                 :key="vendor.id"
-                                class="border border-gray-200 rounded-lg p-4 bg-white"
+                                class="border border-gray-200 rounded-lg p-4 bg-surface"
                             >
                                 <!-- Vendor Name -->
                                 <div class="mb-3">
-                                    <Link :href="route('vendors.show', vendor.id)" class="text-lg font-semibold text-indigo-600 hover:text-indigo-900">
+                                    <Link :href="route('vendors.show', vendor.id)" class="text-lg font-semibold text-link hover:text-brand-900">
                                         {{ vendor.name }}
                                     </Link>
                                     <div v-if="vendor.website" class="text-sm text-gray-500 mt-1">{{ vendor.website }}</div>
@@ -228,7 +228,7 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                 </div>
 
                 <!-- Global Vendors Section -->
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-semibold text-gray-900 mb-4">
                             Global Vendors
@@ -248,18 +248,18 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                                         <th class="px-6 py-3 text-right text-xs font-medium uppercase tracking-wider text-gray-500">Actions</th>
                                     </tr>
                                 </thead>
-                                <tbody class="bg-white divide-y divide-gray-200">
+                                <tbody class="bg-surface divide-y divide-gray-200">
                                     <tr v-for="vendor in globalVendors" :key="vendor.id">
                                         <td class="px-6 py-4 whitespace-nowrap">
-                                            <Link :href="route('vendors.show', vendor.id)" class="text-indigo-600 hover:text-indigo-900 font-medium">
+                                            <Link :href="route('vendors.show', vendor.id)" class="text-link hover:text-brand-900 font-medium">
                                                 {{ vendor.name }}
                                             </Link>
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                            <a v-if="vendor.website" :href="vendor.website" target="_blank" class="text-indigo-600 hover:text-indigo-900">
+                                            <a v-if="vendor.website" :href="vendor.website" target="_blank" class="text-link hover:text-brand-900">
                                                 {{ vendor.website }}
                                             </a>
-                                            <span v-else class="text-gray-400">—</span>
+                                            <span v-else class="text-gray-500">—</span>
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium space-x-2">
                                             <SecondaryButton @click="openEditModal(vendor)">Edit</SecondaryButton>
@@ -274,11 +274,11 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                             <div
                                 v-for="vendor in globalVendors"
                                 :key="vendor.id"
-                                class="border border-gray-200 rounded-lg p-4 bg-white"
+                                class="border border-gray-200 rounded-lg p-4 bg-surface"
                             >
                                 <!-- Vendor Name -->
                                 <div class="mb-3">
-                                    <Link :href="route('vendors.show', vendor.id)" class="text-lg font-semibold text-indigo-600 hover:text-indigo-900">
+                                    <Link :href="route('vendors.show', vendor.id)" class="text-lg font-semibold text-link hover:text-brand-900">
                                         {{ vendor.name }}
                                     </Link>
                                 </div>
@@ -287,11 +287,11 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                                 <div class="mb-4 text-sm">
                                     <span class="text-gray-500 text-xs">Website</span>
                                     <p v-if="vendor.website" class="text-gray-900">
-                                        <a :href="vendor.website" target="_blank" class="text-indigo-600 hover:text-indigo-900">
+                                        <a :href="vendor.website" target="_blank" class="text-link hover:text-brand-900">
                                             {{ vendor.website }}
                                         </a>
                                     </p>
-                                    <p v-else class="text-gray-400">—</p>
+                                    <p v-else class="text-gray-500">—</p>
                                 </div>
 
                                 <!-- Action Buttons -->
@@ -311,7 +311,7 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
         <div v-if="showApproveModal" class="fixed inset-0 z-50 overflow-y-auto">
             <div class="flex min-h-screen items-end sm:items-center justify-center p-0 sm:p-4">
                 <div class="fixed inset-0 bg-gray-500 bg-opacity-75" @click="showApproveModal = false"></div>
-                <div class="relative bg-white rounded-t-lg sm:rounded-lg shadow-xl max-w-md w-full p-6">
+                <div class="relative bg-surface rounded-t-lg sm:rounded-lg shadow-xl max-w-md w-full p-6">
                     <h3 class="text-lg font-medium text-gray-900 mb-4">Approve Global Vendor Request</h3>
                     <p class="text-sm text-gray-600 mb-4">
                         Approve <strong>{{ selectedVendor?.name }}</strong> as a global vendor? This will make it available to all locations.
@@ -321,7 +321,7 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                         <textarea
                             v-model="approveForm.notes"
                             rows="3"
-                            class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                            class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                             placeholder="Add any notes for the requester..."
                         ></textarea>
                     </div>
@@ -337,7 +337,7 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
         <div v-if="showRejectModal" class="fixed inset-0 z-50 overflow-y-auto">
             <div class="flex min-h-screen items-end sm:items-center justify-center p-0 sm:p-4">
                 <div class="fixed inset-0 bg-gray-500 bg-opacity-75" @click="showRejectModal = false"></div>
-                <div class="relative bg-white rounded-t-lg sm:rounded-lg shadow-xl max-w-md w-full p-6">
+                <div class="relative bg-surface rounded-t-lg sm:rounded-lg shadow-xl max-w-md w-full p-6">
                     <h3 class="text-lg font-medium text-gray-900 mb-4">Reject Global Vendor Request</h3>
                     <p class="text-sm text-gray-600 mb-4">
                         Reject the global vendor request for <strong>{{ selectedVendor?.name }}</strong>? The vendor will remain as a local vendor.
@@ -347,7 +347,7 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                         <textarea
                             v-model="rejectForm.notes"
                             rows="3"
-                            class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                            class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                             placeholder="Explain why this request is being rejected..."
                         ></textarea>
                     </div>
@@ -363,28 +363,33 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
         <div v-if="showEditModal" class="fixed inset-0 z-50 overflow-y-auto">
             <div class="flex min-h-screen items-end sm:items-center justify-center p-0 sm:p-4">
                 <div class="fixed inset-0 bg-gray-500 bg-opacity-75" @click="showEditModal = false"></div>
-                <div class="relative bg-white rounded-t-lg sm:rounded-lg shadow-xl max-w-2xl w-full p-6 max-h-screen overflow-y-auto">
-                    <h3 class="text-lg font-medium text-gray-900 mb-4">Edit Global Vendor</h3>
+                <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="edit-global-vendor-title"
+                    class="relative bg-surface rounded-t-lg sm:rounded-lg shadow-xl max-w-2xl w-full p-6 max-h-screen overflow-y-auto"
+                >
+                    <h3 id="edit-global-vendor-title" class="text-lg font-medium text-gray-900 mb-4">Edit Global Vendor</h3>
                     <div class="space-y-4">
                         <div>
                             <label class="block text-sm font-medium text-gray-700 mb-1">Vendor Name *</label>
                             <input
                                 v-model="editForm.name"
                                 type="text"
-                                class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                                class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                 required
                             />
-                            <div v-if="editForm.errors.name" class="text-sm text-red-600 mt-1">{{ editForm.errors.name }}</div>
+                            <div v-if="editForm.errors.name" class="text-sm text-red-fg mt-1">{{ editForm.errors.name }}</div>
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-gray-700 mb-1">Website</label>
                             <input
                                 v-model="editForm.website"
                                 type="url"
-                                class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                                class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                 placeholder="https://example.com"
                             />
-                            <div v-if="editForm.errors.website" class="text-sm text-red-600 mt-1">{{ editForm.errors.website }}</div>
+                            <div v-if="editForm.errors.website" class="text-sm text-red-fg mt-1">{{ editForm.errors.website }}</div>
                         </div>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
@@ -392,18 +397,18 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                                 <input
                                     v-model="editForm.customer_service_email"
                                     type="email"
-                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                                    class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                 />
-                                <div v-if="editForm.errors.customer_service_email" class="text-sm text-red-600 mt-1">{{ editForm.errors.customer_service_email }}</div>
+                                <div v-if="editForm.errors.customer_service_email" class="text-sm text-red-fg mt-1">{{ editForm.errors.customer_service_email }}</div>
                             </div>
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Customer Service Phone</label>
                                 <input
                                     v-model="editForm.customer_service_phone"
                                     type="tel"
-                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                                    class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                 />
-                                <div v-if="editForm.errors.customer_service_phone" class="text-sm text-red-600 mt-1">{{ editForm.errors.customer_service_phone }}</div>
+                                <div v-if="editForm.errors.customer_service_phone" class="text-sm text-red-fg mt-1">{{ editForm.errors.customer_service_phone }}</div>
                             </div>
                         </div>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -412,18 +417,18 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
                                 <input
                                     v-model="editForm.sales_email"
                                     type="email"
-                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                                    class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                 />
-                                <div v-if="editForm.errors.sales_email" class="text-sm text-red-600 mt-1">{{ editForm.errors.sales_email }}</div>
+                                <div v-if="editForm.errors.sales_email" class="text-sm text-red-fg mt-1">{{ editForm.errors.sales_email }}</div>
                             </div>
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Sales Phone</label>
                                 <input
                                     v-model="editForm.sales_phone"
                                     type="tel"
-                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 min-h-[44px]"
+                                    class="w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500 min-h-[44px]"
                                 />
-                                <div v-if="editForm.errors.sales_phone" class="text-sm text-red-600 mt-1">{{ editForm.errors.sales_phone }}</div>
+                                <div v-if="editForm.errors.sales_phone" class="text-sm text-red-fg mt-1">{{ editForm.errors.sales_phone }}</div>
                             </div>
                         </div>
 

@@ -81,7 +81,7 @@ const resetToGlobalDefaults = () => {
         </template>
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <!-- No eligible notifications message -->
                     <div v-if="!hasEligibleNotifications" class="p-6">
                         <div class="rounded-md bg-blue-50 p-4">
@@ -93,7 +93,7 @@ const resetToGlobalDefaults = () => {
                                 </div>
                                 <div class="ml-3 flex-1">
                                     <h3 class="text-sm font-medium text-blue-800">No Notification Preferences Available</h3>
-                                    <div class="mt-2 text-sm text-blue-700">
+                                    <div class="mt-2 text-sm text-blue-fg">
                                         <p>Notification preferences are based on your current roles and permissions across your locations.</p>
                                         <p class="mt-2">You currently don't have any roles that receive configurable notifications. If you believe this is incorrect, please contact a location administrator.</p>
                                     </div>
@@ -113,7 +113,7 @@ const resetToGlobalDefaults = () => {
                                     id="location-select"
                                     :value="selectedLocationId ?? 'global'"
                                     @change="(e) => switchToLocation((e.target as HTMLSelectElement).value === 'global' ? null : parseInt((e.target as HTMLSelectElement).value))"
-                                    class="block w-full rounded-md border-gray-300 py-3 pl-3 pr-10 text-base focus:border-indigo-500 focus:outline-none focus:ring-indigo-500 min-h-[44px]"
+                                    class="block w-full rounded-md border-gray-300 py-3 pl-3 pr-10 text-base focus:border-brand-500 focus:outline-none focus:ring-brand-500 min-h-[44px]"
                                 >
                                     <option value="global">Global Defaults</option>
                                     <option v-for="location in userLocations" :key="location.id" :value="location.id">
@@ -130,7 +130,7 @@ const resetToGlobalDefaults = () => {
                                         @click="switchToLocation(null)"
                                         :class="[
                                             isGlobalView
-                                                ? 'border-indigo-500 text-indigo-600'
+                                                ? 'border-brand-500 text-link'
                                                 : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700',
                                             'whitespace-nowrap border-b-2 py-4 px-1 text-sm font-medium'
                                         ]"
@@ -144,7 +144,7 @@ const resetToGlobalDefaults = () => {
                                         @click="switchToLocation(location.id)"
                                         :class="[
                                             selectedLocationId === location.id
-                                                ? 'border-indigo-500 text-indigo-600'
+                                                ? 'border-brand-500 text-link'
                                                 : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700',
                                             'whitespace-nowrap border-b-2 py-4 px-1 text-sm font-medium'
                                         ]"
@@ -173,7 +173,7 @@ const resetToGlobalDefaults = () => {
                                         </svg>
                                     </div>
                                     <div class="ml-3 flex-1">
-                                        <p class="text-sm text-blue-700">
+                                        <p class="text-sm text-blue-fg">
                                             Preferences marked with a badge are using location-specific settings. Others inherit from your global defaults.
                                         </p>
                                     </div>
@@ -208,7 +208,7 @@ const resetToGlobalDefaults = () => {
                                                 <!-- Location override badge -->
                                                 <span
                                                     v-if="!isGlobalView && notification.has_email_override"
-                                                    class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-indigo-100 text-indigo-800"
+                                                    class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-brand-100 text-brand-800"
                                                 >
                                                     Location-specific
                                                 </span>
@@ -255,7 +255,7 @@ const resetToGlobalDefaults = () => {
                                                 <!-- Location override badge -->
                                                 <span
                                                     v-if="!isGlobalView && notification.has_in_app_override"
-                                                    class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-indigo-100 text-indigo-800"
+                                                    class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-brand-100 text-brand-800"
                                                 >
                                                     Location-specific
                                                 </span>

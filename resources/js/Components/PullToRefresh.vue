@@ -139,10 +139,10 @@ defineExpose({
             opacity: Math.min(pullDistance / threshold, 1)
         }"
     >
-        <div class="bg-white rounded-full shadow-lg p-3 mt-4">
+        <div class="bg-surface rounded-full shadow-lg p-3 mt-4">
             <svg 
                 v-if="!isRefreshing"
-                class="w-6 h-6 text-indigo-600 transition-transform duration-300"
+                class="w-6 h-6 text-link transition-transform duration-300"
                 :class="{ 'rotate-180': pullDistance >= threshold }"
                 fill="none" 
                 stroke="currentColor" 
@@ -152,7 +152,7 @@ defineExpose({
             </svg>
             <svg 
                 v-else
-                class="w-6 h-6 text-indigo-600 animate-spin"
+                class="w-6 h-6 text-link animate-spin"
                 fill="none" 
                 stroke="currentColor" 
                 viewBox="0 0 24 24"

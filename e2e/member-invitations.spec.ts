@@ -145,7 +145,8 @@ test.describe('Location Member Invitations', () => {
 
         // Fill the form
         await page.getByLabel('Email Address').fill('new-invitee@tims.local');
-        await page.getByLabel('Role').selectOption('inventory_manager');
+        // exact: member-list selects are labelled "Role for <name>"
+        await page.getByLabel('Role', { exact: true }).selectOption('inventory_manager');
         await page.getByLabel('Custom Message').fill('You are invited!');
 
         // Submit

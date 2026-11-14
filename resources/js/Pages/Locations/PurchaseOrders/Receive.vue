@@ -6,6 +6,7 @@ import SecondaryButton from '@/Components/SecondaryButton.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputError from '@/Components/InputError.vue';
+import Checkbox from '@/Components/Checkbox.vue';
 
 interface Location {
     id: number;
@@ -53,18 +54,20 @@ const submit = () => {
     form.post(route('locations.purchase-orders.process-receive', [props.location.id, props.order.id]));
 };
 
-// Quick action: Set all to max remaining
-const receiveAllRemaining = () => {
-    props.order.items.forEach((item, index) => {
-        form.items[index].quantity_to_receive = item.remaining_quantity;
-    });
-};
-
 // Quick action: Clear all
 const clearAll = () => {
     props.order.items.forEach((item, index) => {
         form.items[index].quantity_to_receive = 0;
     });
+};
+
+const isLineFullyReceived = (index: number) => {
+    const item = props.order.items[index];
+    return item.remaining_quantity > 0 && form.items[index].quantity_to_receive === item.remaining_quantity;
+};
+
+const setLineFullyReceived = (index: number, checked: boolean) => {
+    form.items[index].quantity_to_receive = checked ? props.order.items[index].remaining_quantity : 0;
 };
 </script>
 
@@ -80,7 +83,7 @@ const clearAll = () => {
 
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
-                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-4 md:p-6">
                         <!-- Order Info -->
                         <div class="mb-6 grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -102,13 +105,6 @@ const clearAll = () => {
                         <form @submit.prevent="submit">
                             <!-- Quick Action Buttons -->
                             <div class="mb-4 flex flex-col sm:flex-row justify-end gap-2">
-                                <SecondaryButton
-                                    type="button"
-                                    @click="receiveAllRemaining"
-                                    class="w-full sm:w-auto justify-center min-h-[44px]"
-                                >
-                                    Receive All Remaining
-                                </SecondaryButton>
                                 <SecondaryButton
                                     type="button"
                                     @click="clearAll"
@@ -136,6 +132,9 @@ const clearAll = () => {
                                                 Remaining
                                             </th>
                                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                                                Received
+                                            </th>
+                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
                                                 Quantity to Receive
                                             </th>
                                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
@@ -143,7 +142,7 @@ const clearAll = () => {
                                             </th>
                                         </tr>
                                     </thead>
-                                    <tbody class="bg-white divide-y divide-gray-200">
+                                    <tbody class="bg-surface divide-y divide-gray-200">
                                         <tr v-for="(item, index) in order.items" :key="item.id">
                                             <td class="px-6 py-4 whitespace-nowrap">
                                                 {{ item.item_name }}
@@ -156,6 +155,13 @@ const clearAll = () => {
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap">
                                                 {{ item.remaining_quantity }}
+                                            </td>
+                                            <td class="px-6 py-4 whitespace-nowrap">
+                                                <Checkbox
+                                                    :checked="isLineFullyReceived(index)"
+                                                    :disabled="item.remaining_quantity <= 0"
+                                                    @update:checked="(checked) => setLineFullyReceived(index, checked)"
+                                                />
                                             </td>
                                             <td class="px-6 py-4">
                                                 <TextInput
@@ -200,7 +206,7 @@ const clearAll = () => {
                                             </div>
                                             <div>
                                                 <p class="text-xs text-gray-500">Remaining</p>
-                                                <p class="text-sm font-medium text-yellow-600">{{ item.remaining_quantity }}</p>
+                                                <p class="text-sm font-medium text-yellow-800">{{ item.remaining_quantity }}</p>
                                             </div>
                                         </div>
 
@@ -209,6 +215,17 @@ const clearAll = () => {
                                             <p class="text-xs text-gray-500">Unit Cost</p>
                                             <p class="text-sm font-medium">${{ item.unit_cost }}</p>
                                         </div>
+
+                                        <!-- Fully Received -->
+                                        <label class="flex items-center gap-2" :for="`received_${index}`">
+                                            <Checkbox
+                                                :id="`received_${index}`"
+                                                :checked="isLineFullyReceived(index)"
+                                                :disabled="item.remaining_quantity <= 0"
+                                                @update:checked="(checked) => setLineFullyReceived(index, checked)"
+                                            />
+                                            <span class="text-sm text-gray-700">Mark fully received</span>
+                                        </label>
 
                                         <!-- Quantity to Receive -->
                                         <div>
