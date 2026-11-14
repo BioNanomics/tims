@@ -11,6 +11,7 @@ use App\Models\TrustBalanceAdjustmentRequest;
 use App\Models\TrustRelationship;
 use App\Models\TrustRelationshipInvitationToken;
 use App\Models\User;
+use App\Notifications\TrustBalanceAdjustmentRequestNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -879,6 +880,43 @@ class TrustRelationshipTest extends TestCase
                 ->where('pendingIncomingRequests.0.requested_by_user', fn ($u) => collect($u)->toArray() === ['id' => $partnerUser->id, 'name' => $partnerUser->name])
                 ->where('pendingIncomingRequests.0.requested_by_location', fn ($l) => collect($l)->toArray() === ['id' => $requested->id, 'name' => $requested->name])
                 ->missing('pendingIncomingRequests.0.trust_relationship'));
+    }
+
+    public function test_incoming_request_card_notification_and_resulting_history_agree_on_type(): void
+    {
+        // The partner (requested side) asks for a credit: approving it lowers the requester's balance.
+        [$user, $requester, $requested, $trustRelationship] = $this->relationshipWithHistory(0);
+        $partnerUser = User::factory()->create();
+        $requested->addUser($partnerUser, 'admin');
+
+        $request = TrustBalanceAdjustmentRequest::create([
+            'trust_relationship_id' => $trustRelationship->id,
+            'amount' => 25,
+            'type' => 'credit',
+            'description' => 'Partner request',
+            'requested_by_user_id' => $partnerUser->id,
+            'requested_by_location_id' => $requested->id,
+            'status' => 'pending',
+        ]);
+
+        $this->assertSame('credit', $request->typeForLocation($requested->id));
+        $this->assertSame('debit', $request->typeForLocation($requester->id));
+
+        $this->getTrustShow($user, $requester, $trustRelationship)
+            ->assertInertia(fn ($page) => $page->where('pendingIncomingRequests.0.type', 'debit'));
+
+        $notification = new TrustBalanceAdjustmentRequestNotification($request);
+        $data = $notification->toArray($user);
+        $this->assertSame('debit', $data['adjustment_type']);
+        $this->assertStringContainsString('Debit of $25.00 for you', $data['message']);
+        $mail = implode("\n", $notification->toMail($user)->introLines);
+        $this->assertStringContainsString("would lower your balance with {$requested->name} by \$25.00", $mail);
+        $this->assertStringContainsString('Type (for you): Debit', $mail);
+
+        $request->approve($user);
+
+        $this->getTrustShow($user, $requester, $trustRelationship)
+            ->assertInertia(fn ($page) => $page->where('transactions.data.0.type', 'debit'));
     }
 
     public function test_csv_export_keeps_the_name_of_a_deleted_user(): void

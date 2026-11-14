@@ -318,7 +318,8 @@ class TrustRelationshipController extends Controller
             ->where('requested_by_location_id', '!=', $location->id)
             ->where('status', 'pending')
             ->latest()
-            ->get();
+            ->get()
+            ->map(fn ($request) => [...$request->toArray(), 'type' => $request->typeForLocation($location->id)]);
 
         // Get outgoing requests (initiated by this location)
         $pendingOutgoingRequests = TrustBalanceAdjustmentRequest::with([
