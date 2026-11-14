@@ -677,9 +677,8 @@ class TransferCompletionController extends Controller
                     ['transfer_id' => $transfer->id]
                 );
 
-                // Calculate the transfer value for this item (item price × quantity)
-                $itemValue = ($sourceItem->price ?? 0) * $quantityApproved;
-                $totalTransferValue += $itemValue;
+                // Same per-line rule as Transfer::calculateTotalValue(): loans are never charged.
+                $totalTransferValue += $transferItem->chargeableValue();
                 $itemsProcessed++;
             }
 

@@ -159,22 +159,14 @@ class TransferService
     }
 
     /**
-     * Calculate total transfer value from transfer items.
+     * Calculate total transfer value from transfer items (loans excluded).
      *
      * @param  Transfer  $transfer  The transfer
      * @return float Total value
      */
     public function calculateTransferValue(Transfer $transfer): float
     {
-        $totalValue = 0;
-
-        foreach ($transfer->transferItems as $transferItem) {
-            $quantity = $transferItem->quantity_approved ?? $transferItem->quantity;
-            $price = $transferItem->sourceItem?->price ?? 0;
-            $totalValue += $quantity * (float) $price;
-        }
-
-        return $totalValue;
+        return $transfer->calculateTotalValue();
     }
 
     /**
@@ -612,9 +604,8 @@ class TransferService
                 ['transfer_id' => $transfer->id]
             );
 
-            // Calculate the transfer value for this item
-            $itemValue = ($sourceItem->price ?? 0) * $quantityApproved;
-            $totalTransferValue += $itemValue;
+            // Same per-line rule as Transfer::calculateTotalValue(): loans are never charged.
+            $totalTransferValue += $transferItem->chargeableValue();
             $itemsProcessed++;
         }
 

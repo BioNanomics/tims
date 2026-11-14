@@ -2301,6 +2301,59 @@ class TransferTest extends TestCase
     // Multi-Item Transfer Tests
     // =====================================================
 
+    public function test_completing_free_item_with_priced_loan_does_not_charge_for_the_loan(): void
+    {
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $locationA->addUser($userA, 'admin');
+        $locationB->addUser($userB, 'admin');
+
+        $this->createTrustRelationship($locationA, $locationB);
+        TrustRelationship::query()->update(['requester_charge_setting' => 'always']);
+
+        $freeItem = Item::factory()->create(['location_id' => $locationA->id, 'price' => 0, 'quantity_on_hand' => 5]);
+        $loanedTool = Item::factory()->create(['location_id' => $locationA->id, 'price' => 30.00, 'quantity_on_hand' => 5]);
+
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'approved',
+            'quantity_requested' => 2,
+            'quantity_approved' => 2,
+            'requested_by_user_id' => $userA->id,
+            'approved_by_user_id' => $userB->id,
+        ]);
+
+        $freeLine = TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $freeItem->id,
+            'quantity' => 1,
+            'transfer_type' => 'permanent',
+        ]);
+
+        $loanLine = TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $loanedTool->id,
+            'quantity' => 1,
+            'transfer_type' => 'loan',
+            'expected_return_at' => now()->addWeek(),
+        ]);
+
+        $this->actingAs($userB)->post(route('locations.transfers.complete', [$locationB, $transfer]), [
+            'items' => [
+                ['transfer_item_id' => $freeLine->id, 'completion_option' => 'create_new', 'new_item_name' => 'Free Part'],
+                ['transfer_item_id' => $loanLine->id, 'completion_option' => 'create_new', 'new_item_name' => 'Loaned Tool'],
+            ],
+        ]);
+
+        $transfer->refresh();
+        $this->assertSame('completed', $transfer->status);
+        $this->assertNull($transfer->trust_relationship_transaction_id);
+        $this->assertEquals(0, TrustRelationship::first()->balance);
+    }
+
     public function test_can_complete_multi_item_transfer_with_create_new(): void
     {
         $userA = User::factory()->create();

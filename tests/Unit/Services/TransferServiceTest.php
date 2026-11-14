@@ -319,6 +319,26 @@ class TransferServiceTest extends TestCase
         $this->assertEquals(0.0, $result);
     }
 
+    public function test_calculate_transfer_value_excludes_loans(): void
+    {
+        $location = Location::factory()->create();
+        $transfer = Transfer::factory()->create(['source_location_id' => $location->id]);
+
+        foreach ([['permanent', 10.00, 2], ['loan', 30.00, 1]] as [$type, $price, $quantity]) {
+            TransferItem::factory()->create([
+                'transfer_id' => $transfer->id,
+                'source_item_id' => Item::factory()->create(['location_id' => $location->id, 'price' => $price])->id,
+                'quantity' => $quantity,
+                'quantity_approved' => null,
+                'transfer_type' => $type,
+            ]);
+        }
+
+        $transfer->load('transferItems.sourceItem');
+
+        $this->assertEquals(20.00, $this->service->calculateTransferValue($transfer));
+    }
+
     // ---------------------------------------------------------------
     // validateTransferCompletion
     // ---------------------------------------------------------------
@@ -1148,6 +1168,38 @@ class TransferServiceTest extends TestCase
         $this->assertSame('40.00', $drill->fresh()->charged_unit_price);
         $this->assertSame('2.50', $bolts->fresh()->charged_unit_price);
         $this->assertNull($loan->fresh()->charged_unit_price);
+    }
+
+    public function test_auto_complete_does_not_charge_for_a_priced_loan_next_to_a_free_item(): void
+    {
+        [$user, $transfer, $drill, $bolts, $loan] = $this->createChargeableTransfer();
+        Item::whereKey([$drill->source_item_id, $bolts->source_item_id])->update(['price' => 0]);
+        TransferItem::where('transfer_id', $transfer->id)->update(['completion_option' => 'create_new']);
+        $transfer = Transfer::with(['sourceLocation', 'destinationLocation', 'transferItems.sourceItem'])->find($transfer->id);
+
+        $this->service->autoCompleteWithConfiguration($transfer, $user);
+
+        $transfer->refresh();
+        $this->assertSame('completed', $transfer->status);
+        $this->assertNull($transfer->trust_relationship_transaction_id);
+        $this->assertNull($transfer->charge_amount);
+    }
+
+    public function test_auto_complete_charges_only_permanent_lines_and_records_their_prices(): void
+    {
+        [$user, $transfer, $drill, $bolts, $loan] = $this->createChargeableTransfer();
+        TransferItem::where('transfer_id', $transfer->id)->update(['completion_option' => 'create_new']);
+        $transfer = Transfer::with(['sourceLocation', 'destinationLocation', 'transferItems.sourceItem'])->find($transfer->id);
+
+        $this->service->autoCompleteWithConfiguration($transfer, $user);
+
+        $transfer->refresh();
+        $this->assertNotNull($transfer->trust_relationship_transaction_id);
+        $this->assertEquals(50.00, $transfer->charge_amount); // 40 + 4 × 2.50; the $99 loan is not charged
+        $this->assertSame('40.00', $drill->fresh()->charged_unit_price);
+        $this->assertSame('2.50', $bolts->fresh()->charged_unit_price);
+        $this->assertNull($loan->fresh()->charged_unit_price);
+        $this->assertEqualsWithDelta(50.00, $transfer->load('transferItems.sourceItem')->calculateTotalValue(), 0.001);
     }
 
     public function test_charge_not_applied_leaves_unit_prices_unrecorded(): void
