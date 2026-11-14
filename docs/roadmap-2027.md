@@ -1,0 +1,210 @@
+# TIMS roadmap: November 2026 to the 2027–28 season
+
+_Drafted 2026-11-14 from all 76 open issues in BioNanomics/tims. Updated the same day: pack sizes and a finances MVP pulled in before 2027 kickoff; finances ranked above manufacturing. Review monthly; replan formally at the start of each block below._
+
+## 1. Strategy
+
+TIMS is becoming a closed tool for REFINERY teams (#260). There is no written strategy doc, so the themes below are **inferred from the open epics** and need sign-off from whoever owns TIMS's direction before this plan is shared further.
+
+**Priority order: T1 → T2 → T4 → T3 → T5.** When two pieces of work compete for the same time, the higher theme wins.
+
+| # | Theme | Outcome we want | How we'll know |
+|---|---|---|---|
+| T1 | **Safe to grow** | Team data and trust money can't leak or be corrupted before dozens more teams join. | 0 open Urgent/High security or data-integrity issues; no stock/balance repairs needed (no new `Fix*` commands). |
+| T2 | **REFINERY-only onboarding** | Every team gets in by invitation, on the REFINERY domain, with a working REFINERY trust relationship on day one. | 100% of locations have an active REFINERY relationship; 0 public signups; founders onboard without admin help. |
+| T4 | **Team money and ordering in one place** | Teams order the right quantities and stop keeping the REFINERY accounting spreadsheet. | Orders with the wrong pack quantity (target 0); teams with a budget and balances in TIMS at kickoff and on Aug 1, 2027. |
+| T3 | **The REFINERY machine queue** | Teams submit CNC and 3D-print jobs through TIMS instead of side channels. | Share of REFINERY jobs submitted in TIMS; median submit-to-pickup time. |
+| T5 | **A platform that scales** | TIMS can host more apps and work well from a phone and from agents. | #216 shipped; clicks per target workflow in #268 go down. |
+
+**Calendar constraints:** the `2027 Kickoff` milestone is due **Dec 15, 2026**; FRC kickoff is early January, then build and competition season (Jan–Apr) is when teams use TIMS hardest and tolerate breakage least. Finance seasons start **Aug 1** (#264). The off-season (May–Jul) is the only safe window to *release* big structural changes, though they can be built earlier.
+
+## 2. How agentic development changes the plan
+
+The developers use agentic workflows (Claude Code and similar): agents write most of the code, tests and migrations, and people specify, review, verify and release. That speeds up different kinds of work by very different amounts, so the plan applies a speed-up per type of work instead of one flat factor.
+
+| Type of work | Examples | Speed-up vs. the issue's Effort field | Why |
+|---|---|---|---|
+| **Scoped fix with a clear test** | Audit issues #228–#250, #185, small UX items | **÷3** | The issue already says what's wrong and how to prove it's fixed. Review is the main human cost. |
+| **Well-specified feature** | #253 pack sizes, #264 finances, queue phases, #255/#256, #268 phases | **÷2** | Agents build fast from the detailed specs, but UX decisions, review of larger diffs and manual testing stay human. |
+| **Structural change, data migration, money or security-sensitive code** | #216, #257/#258, #264's automatic transactions, #277 Onshape OAuth, #266 SSO | **÷1.5** | Migrations, ledgers and auth need careful line-by-line review and staged rollout; mistakes are costly to undo. |
+| **Production operations** | #258 and finance backfills, #267 domain/DNS/Forge move | **÷1** | Done by a person in production. Agents can write the runbook and checks, not do the work. |
+| **Blocked on decisions or outside input** | #276 design rules | **÷1 (no speed-up)** | Waiting on REFINERY staff or owners. Agents don't shorten that. |
+
+- **The bottleneck moves from writing code to reviewing it and making decisions.** Capacity below is counted in *human* days (specifying, reviewing, testing, releasing).
+- **Release safety, not build speed, limits build season.** Work can be built during Jan–Apr and held behind a flag, then released in a safe window.
+- **The speed-ups are a hypothesis.** Measure them in Block A (time from start to merge per Effort level) and recalibrate at the Dec 15 replan.
+
+## 3. The plan
+
+| Block | Dates | T1 Safe to grow | T2 Onboarding | T4 Money and ordering | T3 Machine queue | T5 Platform |
+|---|---|---|---|---|---|---|
+| **A. Kickoff prep** | Nov 16 – Dec 15 | **Urgent + High audit fixes** #228–#237 (+#185); #231 and #233 first, since finances depend on them | #257 → #258 backfill (prod) → #255 + #256 | **Release pack sizes MVP** (#253) by ~Dec 1. **Build finances MVP** (#264), pilot behind a flag with the REFINERY + 1–2 teams by Dec 15 | #276 questions answered (2026-11-14) | Remove #216 from the Kickoff milestone |
+| **B. Holiday window** | Dec 16 – kickoff | Medium audit fixes #238 #239 #245 #246 | — | **Finance backfill in prod; release finances MVP to all teams before kickoff** | — | — |
+| **C. Build season** | Jan – Apr 2027 | Low audit fixes #240–#244; keep releases small | #267 domain move (January); #259; then #266 Google sign-in (rewritten for invite-only) | **Finances:** #303 REFINERY view (January), then phase 2: trend report, export, REFINERY-paid POs, season rollover. #127, #125 | **Phase 1 MVP** #279–#284, released by ~mid-Feb; Onshape #277 #278 if time allows | Start #216 on a long-lived branch (no release) |
+| **D. Off-season** | May – Jul 2027 | #247 #249 transfer refactors (with #216) | — | Season rollover tested before **Aug 1**; pack-size extras if wanted | Onshape (if not done); phase 2 #288–#291; slicing #287 (Bambu Studio). #285/#286 on hold until the REFINERY's design rules exist | **Release #216** + #263 terminology; start #275 → #269 if #216 lands by June |
+| **E. Next season** | Aug 2027 → | — | — | — | Phase 3 #292 #293; phases 4–5 #294 #295 | #268 mobile/agentic: #269 → #270 → #271/#272/#273 → #274 |
+
+**Fillers** (cheap with agents; one review slot each): #250, #262, #6, #123, #200.
+
+## 4. Pre-kickoff MVPs: what it takes
+
+### Pack sizes MVP (#253): ≈4 dev-days → ≈2.5 human days
+
+Almost the whole issue is in. It is low-risk because every existing row gets pack size 1, which behaves exactly as today.
+
+| Slice | In the MVP | Dev-days → human days |
+|---|---|---|
+| P1 | `pack_size` on `item_vendor` (default 1), editable next to vendor SKU; added to the `withPivot` lists in `Item::vendors()` / `Vendor::items()` | 0.5 → 0.25 |
+| P2 | Shopping list keeps *units needed*; shows packs, units ordered and the overage ("need 30 → 2 packs = 50, +20 extra"); recalculates on vendor change and merge | 1 → 0.5 |
+| P3 | `VendorCartLinkService` sends packs to Shopify/BigCommerce; pre-handoff summary in packs | 0.5 → 0.25 |
+| P4 | PO lines snapshot `pack_size` and store `packs_ordered`; quantities stay in base units; unit cost stays per unit | 1 → 0.5 |
+| P5 | Receive in packs plus loose units through the existing `receiveQuantity` path; un-receive by recorded base units | 1 → 0.6 |
+| — | Tests from the issue's acceptance criteria, one Playwright pass of shopping list → PO → receive, review | → 0.4 |
+
+**Left out of the MVP:** pack price (derive unit cost from it), detecting a Shopify/BigCommerce variant that contradicts the pack size, and showing on-hand stock as "57 (2 packs + 7)". All are additive and are tracked in #306 (no milestone; schedule when users ask for them).
+
+**Order:** before the finances MVP, because finances records PO lines and should see the final PO quantity and unit-cost model.
+
+### Finances MVP (#264): ≈17.5 dev-days → ≈11 human days
+
+The goal at kickoff: every team can see what it has in each account and how it is doing against a line-item budget, and REFINERY trust activity shows up automatically. The full spreadsheet replacement (reports, export, season rollover) follows in build season.
+
+| Slice | In the MVP | Dev-days → human days |
+|---|---|---|
+| F1 (#297) | Seasons (fixed: current season Aug 1, 2026 – Jul 31, 2027); REFINERY account derived from the trust balance, identified through #257's config (no funding-source flag); own accounts with opening balances as of Aug 1, 2026; default finance categories (add/rename); item-category → finance-category mapping | 3 → 1.5 |
+| F2 (#298) | Budget made of individual line items (description, category, qty × unit cost, expected date, account, durable/consumable), with category and season totals. **Full granularity: the issue says this must not be simplified.** Fast add/duplicate. | 2 → 1 |
+| F3 (#299) | Manual income/expense on manual accounts; moving money between the team's own accounts; recategorizing a single transaction | 1.5 → 0.75 |
+| F4 (#300) | Automatic transactions from the trust ledger: transfer charges (one per line, using the per-line unit price from merged PR #261), credits/debits, $0 rows for "never"-charge transfers, and reversals when a transfer is cancelled | 3 → 2 |
+| F5 (#301) | PO "paid from" account, **manual accounts only**; transaction at order time; kept in sync on edit/cancel | 1.5 → 0.75 |
+| F6 (#302) | Overview page: balance per account (overdrawn REFINERY balance flagged), budget vs actual per category with durable/consumable split and amount left, recent activity | 2 → 1 |
+| ~~F7 (#303)~~ | **Moved to January** (decided 2026-11-14). REFINERY view: list of connected teams with balance and budget used, each opening that team's finances read-only. Global-admin access covers it until then. | (1.5 → 0.75, not counted) |
+| F8 (#304) | Backfill command for the current season's trust transactions, transfers and POs (team-to-team transfers come in as unassigned); run and checked in production by a person | 1 → 1.5 |
+| F9 (#307) | Purchases between teams: one expense/income per line for buyer and seller, against the account each **chooses on every transfer**; "REFINERY funds" records nothing yet (still a manual adjustment); unchosen accounts land in a "needs an account" list | 2 → 1.2 |
+| — | UX decisions, pilot with the REFINERY and 1–2 teams, fixes from the pilot | → 1 |
+
+**Left out of the MVP (finances phase 2, #305, build season):**
+- **POs paid from the REFINERY account**, which debit the trust balance. This changes how trust money moves in the middle of the season, so it gets its own careful release after the MVP has settled. Once it's live, the current season's REFINERY-paid POs are backfilled too, without charging the trust balance twice (#305).
+- Monthly budgeted-vs-actual trend report.
+- CSV/XLSX export of transactions.
+- Drill-down from report totals to individual lines, beyond the basic per-category view.
+- Season rollover (closing balances become opening balances). Needed only by Aug 1, 2027.
+
+**Dependencies:** #231 (cancelling an approved transfer keeps the charge) and #233 (trust lock is a no-op) must ship first, or finance will record wrong numbers. #257/#258 give every team the REFINERY relationship that becomes its REFINERY account. Pack sizes should ship first (see above). PR #261 is already merged.
+
+**Decided 2026-11-14:**
+- **Teams switch mid-season.** The MVP is released to every team before kickoff, not as a pilot.
+- The MVP cut above is agreed. REFINERY-paid POs wait for phase 2 and are then backfilled for the current season.
+- The default category list in #264 stands.
+- **No funding-source flag:** the REFINERY is the only funding source.
+- **Teams re-enter every own-account transaction since Aug 1 by hand.** No spreadsheet import; the manual entry form (#299) must be fast for bulk entry.
+- **REFINERY-paid POs are manual trust adjustments today.** The #305 backfill links each PO to its adjustment instead of charging again.
+- **Purchases between teams involve real money**, paid from the buyer's REFINERY funds or own accounts, chosen per transfer. Paying with REFINERY funds moves the buyer's REFINERY balance down and the seller's up. Own-account purchases are in the MVP (#307); REFINERY-funded ones are automated in phase 2 (#305) and backfilled like POs.
+
+**Still open:** none for the MVP.
+
+## 5. Other initiative briefs
+
+### T1 · Close the 2026-11-13 audit (#251)
+- **Outcome:** no known cross-tenant reads, host-header link poisoning, double-applied approvals or stock/charge loss.
+- **Size:** ≈20 dev-days by Effort fields → **≈7 human days** with agents. Urgent and High before Dec 15, Medium in the holidays, Low in January.
+- **Order:** #231 and #233 first (finances depend on them). Do #230 before #267. Fold #185 into #234. Do #241 before #266.
+- **Agent note:** one PR per issue with a failing test written first; good candidates for parallel agents in separate worktrees.
+
+### T2 · Invite-only, REFINERY-only cutover (#260)
+- **Outcome:** every location has the locked REFINERY relationship; signup only by invitation.
+- **Size:** ≈10 dev-days → **≈5 human days**, most of it reviewing #257 and running and checking the #258 backfill.
+- **Founder invitations (#256) are sent by site (global) admins** (confirmed 2026-11-14).
+- **Dependencies:** #257 → #258 → #255 + #256 together → #259 (after in-flight ad-hoc transfers finish). Then #267 domain move (now January, to make room for the MVPs), then #266 SSO.
+
+### T3 · REFINERY machine queue (#276)
+- **Outcome:** teams submit jobs through TIMS; staff triage, queue, run, verify and hand off parts.
+- **Size:** phase 1 ≈20 dev-days → **≈10 human days**; phase 0 Onshape ≈8 → **≈5**.
+- **Change:** now ranked below finances. In build season, finances phase 2 goes first and the queue takes the remaining time. Phase 1 (upload only) still targets mid-February; Onshape moves to the off-season if build season gets tight.
+- **Questions answered 2026-11-14:** units (sq in, grams, linear inches), no DXF for the router, TIMS may create Onshape versions, Bambu Studio, no checks for non-Onshape CAD, the REFINERY owns the FeatureScript library, no competition calendar, external processes in scope, no FRCBOM, all manufacturing files deleted 30 days after last manufacture. Nothing blocks phase 1 any more.
+- **Still open:** the REFINERY's design rules (deferred; #285/#286 on hold) and the FeatureScript API check (#286 prototype).
+
+### T5 · Organization restructure (#216) then mobile/agentic UI (#268)
+- **Size:** #216 ≈25 dev-days → **≈17 human days**; #268 ≈20+ → **≈10–12**.
+- **Plan:** start #216 on a branch in build season, release in the off-season. If it lands by June, #268 phases 1–2 start in July. #263 terminology is done inside #216.
+
+## 6. Capacity model
+
+**Assumptions to validate:** ~4 human roadmap days per week across the team (two part-time developers at ~65% roadmap time), ~3 per week in build season; Effort Low = 0.5, Medium = 1.5, High = 4 dev-days, divided by the speed-up in §2.
+
+| Block | Capacity (human days) | Planned (human days) | Utilization |
+|---|---|---|---|
+| A. Kickoff prep (4 wks, Thanksgiving) | ~15 | ~17: Urgent+High audit 3.3, #257/#258 3.7, #255/#256 1.5, pack sizes 2.5, finances F1–F6 + F9 ~8 | **~113%, over** |
+| B. Holiday window (~3 wks, reduced) | ~8 | ~5.8: Medium audit 1.3, finances backfill + release fixes ~2.5, buffer for A's overflow ~2 | ~73% on its own; **~98% with A's overflow** |
+| **A + B together** | **~23** | **~23** | **~100%, no slack** |
+| C. Build season (16 wks × 3) | ~48 | ~32: Low audit 1.3, #267 1.5, #259 0.8, #125/#127 0.9, SSO 1, finances phase 2 ~4, queue phase 1 10, Onshape 5.3, #216 start ~3, support/regressions from the MVPs ~4 | 67% |
+| D. Off-season (13 wks × 4) | ~52 | ~38: #216 rest 14, #263 2, refactors 1.8, queue phase 2 ~5 (now three stock units), slicing #287 ~2.7, Onshape (if moved) 5.3, rollover test 1, #268 start ~5 | ~73% |
+
+**Pre-kickoff is fully booked.** To make room I moved #267 domain move, #259, #125, #127 and the Low audit fixes to January. It fits only if the agent speed-ups hold and nobody loses time over the holidays. If Block A is running late on **Dec 1**, cut in this order:
+1. ~~F7 REFINERY view → January.~~ Done 2026-11-14 (#303 is in `Build Season 2027`).
+2. F5 PO "paid from" → January. POs are then entered as manual transactions until it lands. Saves ~0.75.
+3. Medium audit fixes → January. Saves ~1.3.
+4. Last resort only: release finances at kickoff to a few teams first and the rest in January. Teams are meant to switch mid-season, so avoid this unless #231/#233 or the backfill slip. Saves ~1.5.
+
+Pack sizes, the Urgent/High audit fixes and the cutover are not on the cut list.
+
+## 7. Not now
+
+| Item | Why not now | What would move it in |
+|---|---|---|
+| **#216 in the 2027 Kickoff milestone** | #260 says #216 starts after the cutover; it can't land by Dec 15. | Remove it from the milestone now. |
+| REFINERY-paid POs, trend report, export, rollover (finances phase 2) | Not needed for the kickoff goal; REFINERY-paid POs change trust money mid-season. | Finances MVP stable in January. |
+| Pack price, variant-mismatch warning, on-hand pack display | Additive polish on #253. | User feedback after the MVP. |
+| Releasing #216 during build season | Rewriting authorization while teams depend on TIMS is too risky, however fast it's built. | — (build then, release in May.) |
+| CAD design-rule checks (#285, #286) | The REFINERY's design rules aren't written yet (decided 2026-11-14 to wait). | The REFINERY provides rules, thresholds and its tool list. |
+| Queue phases 3–5 (#292–#295) | Come after the queue proves useful. | Queue MVP in steady use by most teams. |
+| #263 terminology on its own | Renaming twice wastes review time; its pairing-code wording is stale after #259. | Done inside #216. |
+| #222 shopping list ↔ transfers | Overlaps #263 and #268's rebuilt workflows. | Plan it into #271's workflow rebuilds. |
+| #124 reporting module | Overlaps #264 finance reports and #294 analytics. | A reporting need neither of those covers. |
+| #9 item images | Items already have one photo (`photo_path`); main gap is #244 (photos are public). | #244 fixed; then re-scope #9. |
+| #21 #27 #248 refactors | Superseded by #216, #270 and #269. | Close as superseded when those phases start. |
+
+## 8. Risks and assumptions
+
+1. **Pre-kickoff has no slack.** With #303 moved to January, two MVPs plus the audit and cutover use ~100% of estimated capacity. Use the Dec 1 checkpoint and the cut list in §6 rather than working through the holidays.
+2. **Finances depend on a correct trust ledger.** If #231 or #233 slip, the finances MVP slips with them; don't release automatic transactions on a ledger with known bugs.
+3. **Switching mid-season puts work on teams.** They re-enter every own-account transaction since Aug 1 by hand and assign accounts to past purchases between teams. If #299's entry form is slow, teams won't finish and budget vs actual stays wrong; test it with real volumes before kickoff.
+4. **Two production data jobs in four weeks** (#258 and the finance backfill), run by a person, with time set aside to check the results.
+5. **Review is the bottleneck.** Agents can produce more code than two part-time people can review well. One issue per PR, green CI, and a human reads every diff that touches stock, POs or trust money. If more than ~2 PRs per person per day are waiting, stop starting agent work and review.
+6. **Agents miss domain invariants.** The on-hand = sum-of-storage-location-quantities rule, dual approval, PO un-receive by recorded units, and SQLite/MariaDB-compatible SQL. Keep them in `CLAUDE.md` and tested.
+7. **#266 Google sign-in was rewritten** (2026-11-14) to fit invite-only: existing users link by verified email; new users need a valid token, and invitations must match the Google email. Keep it behind #255, #241 and #267.
+8. **Epic sizes are understated.** #216 and #264 are marked "High" but are multi-week. Re-size them, or split #264 into the MVP slices above.
+9. **The speed-ups are a guess.** If Block A shows they're closer to ÷1.5, apply the §6 cut list early; a staged release (cut 4) is the last resort.
+
+## 9. Conflicts between issues, and how they were reconciled (2026-11-14)
+
+Each was recorded on the issues themselves (body edits or comments).
+
+| Conflict | Resolution |
+|---|---|
+| Finance entries counted twice: #300 records every REFINERY trust row, while #290, #305 and #307 also record the same money | #300 builds one recorder per trust ledger row; the others add source types to it |
+| #185 cites the legacy `approve()` as the right pattern; #239 deletes it | #234 (with #185) moves the pattern into the dual-approval methods first, then #239 deletes it; #185 drops its pairing-code row |
+| #263 rewrites `Welcome.vue`; #255 deletes it | Removed from #263 |
+| #256 reveals that an email is registered; #240 forbids that | Accepted exception for global admins, noted on both |
+| New screens ship before the Location → Team rename | #253, #256 and #297–#307 use "team" in their copy |
+| Loan lines would show as $0 expenses | #300 skips them (decided 2026-11-14) |
+| Finance and manufacturing tables keyed on locations; #216 moves to organizations | Added to #216's migration; rollover tested after it |
+| #289 team-supplied material would charge the REFINERY | Sent as loan lines |
+| #307 per-transfer account choice vs batch approval (#125) and the shopping-list rework (#222) | One account per batch; #222 reuses the PO "paid from" control |
+| #244 and #279 both build private storage | Built once, shared |
+| #200 image URLs go through the scraper #235 fixes | Fixed scraper only; images served through TIMS |
+| #230 and #267 touch the same host/proxy settings | Env-configured trusted hosts; #267 also covers SPF/DKIM for the new domain |
+| #263 and #267 still mention pairing codes / join QR links | Removed; #259 deletes those flows |
+| #291 certifications as roles vs #216's new role model | Stored as module data |
+| #124 overlaps #305 and #294 | Kept open for what neither covers (demand analysis, PDF, saved templates) |
+| Milestone housekeeping | #260 moved to `Build Season 2027`; #6 clarified (location name) with Priority set; #266 labelled and rewritten; #253 raised to High; #267 fields set; #251 checklist shows milestones; #276–#295 link the merged design doc |
+
+## 10. Update cadence
+
+- **Dec 1 checkpoint:** is Block A on track? If not, apply the §6 cut list.
+- **Monthly:** check progress against the block, move issues between blocks, update this file.
+- **At each block boundary** (Dec 15, kickoff, end of April, Aug 1): replan the next block formally, including the measured agent speed-up.
+- Keep GitHub milestones in step with the blocks (set up 2026-11-14):
+  - `2027 Kickoff` (due Dec 15) = blocks A–B: audit fixes #185 #228–#239 #245 #246, cutover #255–#258, pack sizes #253, finances MVP #297–#302, #304 and #307.
+  - `Build Season 2027` (due Apr 30) = block C: #240–#244, #260 (epic), #267, #259, #266, #303, #305, #125, #127, queue phase 1 #279–#284.
+  - `Off-season 2027` (due Jul 31) = block D: #216, #263, #247, #249, Onshape #277 #278 (pull into C if there's time), slicing #287, phase 2 #288–#291. #285 and #286 have no milestone (on hold for the design rules).
+  - No milestone: epics #251, #264, #268, #276, block E (#268 phases, queue phases 3–5), fillers, #306 and the "Not now" list.
