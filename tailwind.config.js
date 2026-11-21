@@ -48,7 +48,16 @@ export default {
                 Object.fromEntries(Object.entries(vars).map(([key, value]) => [key, value]));
 
             addBase({
-                ':root': toDeclarations(buildRootVars()),
+                // Pin the light scheme explicitly. The <meta name="color-scheme"
+                // content="light dark"> in app.blade.php otherwise lets the
+                // browser follow the OS: with the app on Light but the OS on
+                // dark, unstyled input text renders white (dark-scheme
+                // fieldtext) on the forms plugin's white background.
+                // `.dark` below comes later and overrides this.
+                ':root': {
+                    'color-scheme': 'light',
+                    ...toDeclarations(buildRootVars()),
+                },
                 '.dark': {
                     'color-scheme': 'dark',
                     ...toDeclarations(buildDarkVars()),
