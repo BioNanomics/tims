@@ -221,9 +221,12 @@ class ItemController extends Controller
             $changedItems->each(fn (Item $item) => $item->queueLowStockCheck());
         }, Auth::user());
 
+        if ($countedItemIds->isEmpty() && $flaggedCount === 0) {
+            return back()->with('warning', 'Nothing saved: those items are already flagged. Add a note to add to their review.');
+        }
+
         $flaggedText = $flaggedCount.' item'.($flaggedCount === 1 ? '' : 's').' flagged for review.';
         $message = match (true) {
-            $countedItemIds->isEmpty() && $flaggedCount === 0 => 'Nothing saved: those items are already flagged. Add a note to add to their review.',
             $countedItemIds->isEmpty() => $flaggedText,
             $flaggedCount === 0 => 'Inventory counts saved successfully.',
             default => 'Inventory counts saved successfully; '.$flaggedText,

@@ -174,7 +174,8 @@ class ItemReviewFlagTest extends TestCase
                 'flags' => [$item->id => ['note' => null]],
             ])
             ->assertSessionHasNoErrors()
-            ->assertSessionHas('success', 'Nothing saved: those items are already flagged. Add a note to add to their review.');
+            ->assertSessionHas('warning', 'Nothing saved: those items are already flagged. Add a note to add to their review.')
+            ->assertSessionMissing('success');
         $this->actingAs($second)
             ->post(route('locations.items.review.flag', [$location, $item]), ['note' => '   '])
             ->assertSessionHasErrors('note');
