@@ -7,6 +7,7 @@ use App\Models\Location;
 use App\Support\FractionParser;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Service to compute available filter options based on current filtered results.
@@ -41,11 +42,16 @@ class FilterMetadataService
             'categories' => $this->getAvailableCategories($filteredItems, $categories),
             'vendors' => $this->getAvailableVendors($filteredItems),
             // When given, storage location options come from a query without the storage
-            // location filter, so the tree doesn't narrow to its own selection.
+            // location filter, so the tree doesn't narrow to its own selection. Only the
+            // pivot ids are read for it, not whole items.
             'storageLocations' => $this->getAvailableStorageLocations(
                 $storageLocationOptionsQuery !== null
-                    ? (clone $storageLocationOptionsQuery)->with('storageLocations')->get()
-                    : $filteredItems,
+                    ? DB::table('item_storage_location')
+                        ->whereIn('item_id', (clone $storageLocationOptionsQuery)->select('items.id'))
+                        ->distinct()
+                        ->pluck('storage_location_id')
+                        ->all()
+                    : $filteredItems->flatMap(fn ($item) => $item->storageLocations->pluck('id'))->unique()->values()->all(),
                 $location
             ),
             'customFieldOptions' => $this->getAvailableCustomFieldOptions($filteredItems, $categories),
@@ -100,13 +106,8 @@ class FilterMetadataService
      *
      * @return array|null Filtered storage locations with hierarchy
      */
-    private function getAvailableStorageLocations(Collection $filteredItems, Location $location): ?array
+    private function getAvailableStorageLocations(array $availableStorageLocationIds, Location $location): ?array
     {
-        // Get all storage location IDs from filtered items
-        $availableStorageLocationIds = $filteredItems->flatMap(function ($item) {
-            return $item->storageLocations->pluck('id');
-        })->unique()->values()->all();
-
         if (empty($availableStorageLocationIds)) {
             return null;
         }
