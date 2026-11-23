@@ -83,6 +83,9 @@ class ItemController extends Controller
             'location_counts' => 'nullable|array',
             'location_counts.*' => 'array',
             'location_counts.*.*' => 'nullable|integer|min:0',
+            'flags' => 'nullable|array',
+            'flags.*' => 'nullable|array',
+            'flags.*.note' => 'nullable|string|max:1000',
         ]);
 
         $counts = collect($validated['counts'] ?? [])
@@ -96,19 +99,24 @@ class ItemController extends Controller
             ->filter(fn ($perLocation) => $perLocation->isNotEmpty())
             ->mapWithKeys(fn ($perLocation, $itemId) => [(int) $itemId => $perLocation]);
 
-        if ($counts->isEmpty() && $locationCounts->isEmpty()) {
+        // Items flagged for later review: { itemId: { note } }. A flag can be saved with or without a count.
+        $flags = collect($validated['flags'] ?? [])
+            ->mapWithKeys(fn ($flag, $itemId) => [(int) $itemId => $flag['note'] ?? null]);
+
+        if ($counts->isEmpty() && $locationCounts->isEmpty() && $flags->isEmpty()) {
             throw ValidationException::withMessages([
-                'counts' => 'Enter at least one counted quantity before saving.',
+                'counts' => 'Enter at least one counted quantity or flag an item before saving.',
             ]);
         }
 
-        $allItemIds = $counts->keys()->merge($locationCounts->keys())->unique();
+        $countedItemIds = $counts->keys()->merge($locationCounts->keys())->unique()->values();
+        $allItemIds = $countedItemIds->merge($flags->keys())->unique()->values();
 
         // One combined low-stock alert for the whole count instead of one per item.
-        Item::batchLowStockAlerts($location, 'inventory count', function () use ($counts, $locationCounts, $allItemIds, $location) {
+        Item::batchLowStockAlerts($location, 'inventory count', function () use ($counts, $locationCounts, $flags, $countedItemIds, $allItemIds, $location) {
             $changedItems = collect();
 
-            DB::transaction(function () use ($counts, $locationCounts, $allItemIds, $location, &$changedItems) {
+            DB::transaction(function () use ($counts, $locationCounts, $flags, $countedItemIds, $allItemIds, $location, &$changedItems) {
                 $items = Item::query()
                     ->where('location_id', $location->id)
                     ->whereIn('id', $allItemIds)
@@ -123,7 +131,11 @@ class ItemController extends Controller
                     ]);
                 }
 
-                foreach ($allItemIds as $itemId) {
+                foreach ($flags as $itemId => $note) {
+                    $items->get($itemId)->flagForReview(Auth::user(), $note, 'inventory count');
+                }
+
+                foreach ($countedItemIds as $itemId) {
                     /** @var \App\Models\Item $item */
                     $item = $items->get($itemId);
                     $previousQuantityOnHand = $item->quantity_on_hand;
@@ -204,7 +216,56 @@ class ItemController extends Controller
             $changedItems->each(fn (Item $item) => $item->queueLowStockCheck());
         }, Auth::user());
 
-        return back()->with('success', 'Inventory counts saved successfully.');
+        $message = match (true) {
+            $countedItemIds->isEmpty() => $flags->count().' item'.($flags->count() === 1 ? '' : 's').' flagged for review.',
+            $flags->isEmpty() => 'Inventory counts saved successfully.',
+            default => 'Inventory counts saved successfully; '.$flags->count().' item'.($flags->count() === 1 ? '' : 's').' flagged for review.',
+        };
+
+        return back()->with('success', $message);
+    }
+
+    /**
+     * Clear an item's review flag, with an optional resolution note.
+     */
+    public function resolveReview(Request $request, Location $location, Item $item)
+    {
+        Gate::authorize('manageInventory', $location);
+        abort_if($item->location_id !== $location->id, 404);
+
+        $validated = $request->validate([
+            'resolution' => 'nullable|string|max:1000',
+        ]);
+
+        if (! $item->needs_review) {
+            return back()->with('info', 'This item is not flagged for review.');
+        }
+
+        DB::transaction(function () use ($item, $validated) {
+            $locked = Item::query()->whereKey($item->id)->lockForUpdate()->first();
+            if ($locked->needs_review) {
+                $locked->resolveReview(Auth::user(), $validated['resolution'] ?? null);
+            }
+        });
+
+        return back()->with('success', 'Review resolved.');
+    }
+
+    /**
+     * Flag a single item for review from its item page.
+     */
+    public function flagReview(Request $request, Location $location, Item $item)
+    {
+        Gate::authorize('manageInventory', $location);
+        abort_if($item->location_id !== $location->id, 404);
+
+        $validated = $request->validate([
+            'note' => 'nullable|string|max:1000',
+        ]);
+
+        $item->flagForReview(Auth::user(), $validated['note'] ?? null);
+
+        return back()->with('success', 'Item flagged for review.');
     }
 
     /**
@@ -429,6 +490,11 @@ class ItemController extends Controller
             $query->lowAvailableStockAgainstThreshold();
         }
 
+        // Apply needs-review filter
+        if ($request->boolean('needs_review')) {
+            $query->where('needs_review', true);
+        }
+
         // Apply custom field filters
         if ($request->filled('custom_fields')) {
             $customFieldFilters = CustomFieldFilterService::parseFilters($request->input('custom_fields'));
@@ -637,6 +703,7 @@ class ItemController extends Controller
             'vendors',
             'storageLocations',
             'outgoingTransferItems' => Item::pendingOutgoingTransferItemsEagerLoadConstraint(),
+            'reviewFlaggedByUser:id,name',
         ]);
 
         // Check if user can view transaction history (inventory_manager+ role or global admin)
@@ -681,6 +748,7 @@ class ItemController extends Controller
             'canAdjustStock' => Gate::allows('adjustStock', $location),
             'canCheckoutItems' => Gate::allows('checkoutItems', $location),
             'canViewHistory' => $canViewHistory,
+            'reviewFlags' => $item->openReviewFlags(),
             // For "Put on robot": every robot on the team, and (for items not yet tracked per
             // location) the team's storage locations stock could be coming from.
             'robots' => $location->storageLocations()->robots()->orderBy('path')->get(['id', 'path'])
@@ -1307,7 +1375,7 @@ class ItemController extends Controller
         );
 
         // Build filters array with actual values used
-        $filters = $request->only(['search', 'category_ids', 'vendor_ids', 'storage_location_ids', 'consumable', 'low_stock', 'low_available_stock', 'custom_fields']);
+        $filters = $request->only(['search', 'category_ids', 'vendor_ids', 'storage_location_ids', 'consumable', 'low_stock', 'low_available_stock', 'needs_review', 'custom_fields']);
         $filters['hide_no_available'] = $hideNoAvailable;
         if ($inventoryAge = $this->normalizeInventoryAgeFilter($request)) {
             $filters['inventory_age'] = (string) $inventoryAge;
@@ -1375,6 +1443,10 @@ class ItemController extends Controller
 
         if ($request->boolean('low_available_stock')) {
             $query->lowAvailableStockAgainstThreshold();
+        }
+
+        if ($request->boolean('needs_review')) {
+            $query->where('needs_review', true);
         }
 
         if ($inventoryAge = $this->normalizeInventoryAgeFilter($request)) {
