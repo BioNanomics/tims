@@ -93,6 +93,10 @@ interface Item {
     categories: Category[];
     vendors: Vendor[];
     custom_field_values: Record<string, any> | null;
+    needs_review: boolean;
+    review_note: string | null;
+    review_flagged_at: string | null;
+    review_flagged_by_user: { id: number; name: string } | null;
 }
 
 interface Location {
@@ -100,9 +104,17 @@ interface Location {
     name: string;
 }
 
+interface ReviewFlag {
+    id: number;
+    note: string | null;
+    user: string | null;
+    created_at: string;
+}
+
 const props = defineProps<{
     location: Location;
     item: Item;
+    reviewFlags: ReviewFlag[];
     history: PaginatedHistory | null;
     canManageInventory: boolean;
     canAdjustStock: boolean;
@@ -114,6 +126,32 @@ const props = defineProps<{
     shoppingListQuantity: number;
     onOrderQuantity: number;
 }>();
+
+// Review flag (set during inventory counts or from here) and its resolution
+const showResolveForm = ref(false);
+const showFlagForm = ref(false);
+const flagReviewForm = useForm({ note: '' });
+const resolveReviewForm = useForm({ resolution: '' });
+
+const submitFlagReview = () => {
+    flagReviewForm.post(route('locations.items.review.flag', { location: props.location.id, item: props.item.id }), {
+        preserveScroll: true,
+        onSuccess: () => {
+            flagReviewForm.reset();
+            showFlagForm.value = false;
+        },
+    });
+};
+
+const submitResolveReview = () => {
+    resolveReviewForm.post(route('locations.items.review.resolve', { location: props.location.id, item: props.item.id }), {
+        preserveScroll: true,
+        onSuccess: () => {
+            resolveReviewForm.reset();
+            showResolveForm.value = false;
+        },
+    });
+};
 
 const checkoutForm = useForm({
     quantity: 1,
@@ -579,6 +617,8 @@ function formatEventType(eventType: string): string {
         'merged': 'Merged',
         'loan_returned': 'Loan Returned',
         'inventory_count': 'Inventory Count',
+        'review_flagged': 'Flagged for Review',
+        'review_resolved': 'Review Resolved',
         'imported': 'Imported',
         'transfer_requested': 'Transfer Requested',
         'transfer_rejected': 'Transfer Rejected',
@@ -625,6 +665,8 @@ function getEventTypeClass(eventType: string): string {
         'updated',
         'stock_adjustment',
         'inventory_count',
+        'review_flagged',
+        'review_resolved',
         'merged',
         'transfer_requested',
         'location_transfer'
@@ -741,6 +783,69 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
 
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8 space-y-6">
+                <!-- Review flag -->
+                <div
+                    v-if="item.needs_review"
+                    class="bg-amber-50 border border-amber-300 sm:rounded-lg p-4 sm:p-6"
+                    role="status"
+                >
+                    <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                        <div class="min-w-0">
+                            <h3 class="text-base font-semibold text-amber-900">Needs review</h3>
+                            <ul v-if="reviewFlags.length > 0" class="mt-2 space-y-2">
+                                <li v-for="flag in reviewFlags" :key="flag.id">
+                                    <p v-if="flag.note" class="text-sm text-amber-900 whitespace-pre-line">{{ flag.note }}</p>
+                                    <p v-else class="text-sm italic text-amber-900">No note</p>
+                                    <p class="text-xs text-amber-800">
+                                        Flagged<template v-if="flag.user"> by {{ flag.user }}</template> on {{ formatDate(flag.created_at) }}
+                                    </p>
+                                </li>
+                            </ul>
+                            <template v-else>
+                                <p v-if="item.review_note" class="mt-1 text-sm text-amber-900 whitespace-pre-line">{{ item.review_note }}</p>
+                                <p class="mt-1 text-xs text-amber-800">
+                                    Flagged<template v-if="item.review_flagged_by_user"> by {{ item.review_flagged_by_user.name }}</template><template v-if="item.review_flagged_at"> on {{ formatDate(item.review_flagged_at) }}</template>
+                                </p>
+                            </template>
+                        </div>
+                        <SecondaryButton v-if="canManageInventory && !showResolveForm" class="min-h-[44px] justify-center" @click="showResolveForm = true">
+                            Resolve
+                        </SecondaryButton>
+                    </div>
+                    <form v-if="canManageInventory && showResolveForm" class="mt-4 space-y-3" @submit.prevent="submitResolveReview">
+                        <div>
+                            <InputLabel for="review_resolution" value="How was it resolved? (optional)" />
+                            <TextInput id="review_resolution" v-model="resolveReviewForm.resolution" type="text" maxlength="1000" class="mt-1 block w-full" />
+                            <InputError :message="resolveReviewForm.errors.resolution" class="mt-1" />
+                        </div>
+                        <div class="flex gap-2">
+                            <PrimaryButton :disabled="resolveReviewForm.processing" class="min-h-[44px]">Mark Resolved</PrimaryButton>
+                            <SecondaryButton type="button" class="min-h-[44px]" @click="showResolveForm = false">Cancel</SecondaryButton>
+                        </div>
+                    </form>
+                </div>
+                <div v-if="canManageInventory" class="px-4 sm:px-0">
+                    <button
+                        v-if="!showFlagForm"
+                        type="button"
+                        class="text-sm text-gray-600 hover:text-gray-800 underline"
+                        @click="showFlagForm = true"
+                    >
+                        {{ item.needs_review ? 'Add another review note' : 'Flag for review' }}
+                    </button>
+                    <form v-else class="bg-surface shadow-sm sm:rounded-lg p-4 space-y-3" @submit.prevent="submitFlagReview">
+                        <div>
+                            <InputLabel for="review_note" value="What needs checking? (optional)" />
+                            <TextInput id="review_note" v-model="flagReviewForm.note" type="text" maxlength="1000" class="mt-1 block w-full" />
+                            <InputError :message="flagReviewForm.errors.note" class="mt-1" />
+                        </div>
+                        <div class="flex gap-2">
+                            <PrimaryButton :disabled="flagReviewForm.processing" class="min-h-[44px]">Flag for Review</PrimaryButton>
+                            <SecondaryButton type="button" class="min-h-[44px]" @click="showFlagForm = false">Cancel</SecondaryButton>
+                        </div>
+                    </form>
+                </div>
+
                 <!-- Item Details -->
                 <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">

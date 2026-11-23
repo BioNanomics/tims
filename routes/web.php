@@ -19,8 +19,8 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\NotificationPreferenceController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PurchaseOrderController;
-use App\Http\Controllers\ShoppingListController;
 use App\Http\Controllers\RobotPartsController;
+use App\Http\Controllers\ShoppingListController;
 use App\Http\Controllers\StorageLocationController;
 use App\Http\Controllers\TransferApprovalController;
 use App\Http\Controllers\TransferCompletionController;
@@ -342,6 +342,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('locations.items.destroy');
     Route::post('/locations/{location}/items/{item}/adjust', [ItemController::class, 'adjust'])
         ->name('locations.items.adjust');
+    Route::post('/locations/{location}/items/{item}/review/flag', [ItemController::class, 'flagReview'])
+        ->name('locations.items.review.flag');
+    Route::post('/locations/{location}/items/{item}/review/resolve', [ItemController::class, 'resolveReview'])
+        ->name('locations.items.review.resolve');
     Route::post('/locations/{location}/items/{item}/move-quantity', [ItemController::class, 'moveQuantity'])
         ->name('locations.items.move-quantity');
     Route::post('/locations/{location}/items/{item}/put-on-robot', [ItemController::class, 'putOnRobot'])

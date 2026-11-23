@@ -30,6 +30,8 @@ interface Item {
     cost: number | null;
     consumable: boolean;
     categories: ItemCategory[];
+    needs_review: boolean;
+    review_note: string | null;
 }
 
 interface Location {
@@ -94,6 +96,7 @@ const props = defineProps<{
         consumable?: string;
         low_stock?: boolean;
         low_available_stock?: boolean;
+        needs_review?: boolean | string;
         hide_no_available?: boolean;
         inventory_age?: string;
         custom_fields?: CustomFieldFilters;
@@ -119,6 +122,7 @@ const inventoryAgeOptions = [
 const searchQuery = ref(props.filters.search || '');
 const lowStockOnly = ref(props.filters.low_stock || false);
 const lowAvailableStockOnly = ref(props.filters.low_available_stock || false);
+const needsReviewOnly = ref(props.filters.needs_review === true || props.filters.needs_review === 'true' || props.filters.needs_review === '1');
 const hideNoAvailable = ref(props.filters.hide_no_available ?? true);
 const inventoryAgeFilter = ref(props.filters.inventory_age ?? '');
 const consumableFilter = ref(props.filters.consumable ?? 'all');
@@ -170,6 +174,7 @@ const buildFilterParams = () =>
         searchQuery: searchQuery.value,
         lowStockOnly: lowStockOnly.value,
         lowAvailableStockOnly: lowAvailableStockOnly.value,
+        needsReviewOnly: needsReviewOnly.value,
         hideNoAvailable: hideNoAvailable.value,
         inventoryAgeFilter: inventoryAgeFilter.value,
         consumableFilter: consumableFilter.value,
@@ -193,7 +198,7 @@ watch(searchQuery, () => {
 });
 
 // Watch filters - apply immediately
-watch([lowStockOnly, lowAvailableStockOnly, hideNoAvailable, inventoryAgeFilter, consumableFilter, selectedCategoryIds, selectedVendorIds, selectedStorageLocationIds], () => {
+watch([lowStockOnly, lowAvailableStockOnly, needsReviewOnly, hideNoAvailable, inventoryAgeFilter, consumableFilter, selectedCategoryIds, selectedVendorIds, selectedStorageLocationIds], () => {
     applyFilters(true);
 }, { deep: true });
 
@@ -240,6 +245,7 @@ const hasActiveFilters = computed(() => {
     return searchQuery.value ||
         lowStockOnly.value ||
         lowAvailableStockOnly.value ||
+        needsReviewOnly.value ||
         inventoryAgeFilter.value ||
         consumableFilter.value !== 'all' ||
         selectedCategoryIds.value.length > 0 ||
@@ -281,6 +287,7 @@ const clearAllFilters = () => {
     searchQuery.value = '';
     lowStockOnly.value = false;
     lowAvailableStockOnly.value = false;
+    needsReviewOnly.value = false;
     hideNoAvailable.value = true;
     inventoryAgeFilter.value = '';
     consumableFilter.value = 'all';
@@ -307,6 +314,9 @@ const removeFilter = (type: string, value?: any) => {
             break;
         case 'low_available_stock':
             lowAvailableStockOnly.value = false;
+            break;
+        case 'needs_review':
+            needsReviewOnly.value = false;
             break;
         case 'hide_no_available':
             hideNoAvailable.value = false;
@@ -785,6 +795,14 @@ const navigateToCreate = (): void => {
                             </label>
                             <label class="flex items-center gap-2 mt-2 cursor-pointer">
                                 <input
+                                    v-model="needsReviewOnly"
+                                    type="checkbox"
+                                    class="rounded text-brand-600 shadow-sm focus:ring-brand-500"
+                                />
+                                <span class="text-sm text-gray-700">Needs Review Only</span>
+                            </label>
+                            <label class="flex items-center gap-2 mt-2 cursor-pointer">
+                                <input
                                     v-model="hideNoAvailable"
                                     type="checkbox"
                                     class="rounded text-brand-600 shadow-sm focus:ring-brand-500"
@@ -1102,6 +1120,11 @@ const navigateToCreate = (): void => {
                         <button @click="removeFilter('low_available_stock')" class="hover:text-red-800">×</button>
                     </span>
 
+                    <span v-if="needsReviewOnly" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-800">
+                        Needs Review
+                        <button @click="removeFilter('needs_review')" class="hover:text-amber-800">×</button>
+                    </span>
+
                     <span v-if="hideNoAvailable" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-orange-100 text-orange-800">
                         Hiding items with no available quantity
                         <button @click="removeFilter('hide_no_available')" class="hover:text-orange-800">×</button>
@@ -1192,6 +1215,11 @@ const navigateToCreate = (): void => {
                                                 <span class="text-sm font-medium text-link">
                                                     {{ item.name }}
                                                 </span>
+                                                <span
+                                                    v-if="item.needs_review"
+                                                    class="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800"
+                                                    :title="item.review_note || 'Flagged for review'"
+                                                >Needs review</span>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ item.sku || '—' }}</td>
                                             <td class="px-6 py-4">
@@ -1239,6 +1267,11 @@ const navigateToCreate = (): void => {
                                             <h3 class="text-sm font-semibold text-link truncate">
                                                 {{ item.name }}
                                             </h3>
+                                            <span
+                                                v-if="item.needs_review"
+                                                class="mt-1 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800"
+                                                :title="item.review_note || 'Flagged for review'"
+                                            >Needs review</span>
                                             <p v-if="item.sku" class="text-xs text-gray-500 mt-1">
                                                 SKU: {{ item.sku }}
                                             </p>
