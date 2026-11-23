@@ -401,15 +401,8 @@ class ItemController extends Controller
             });
         }
 
-        // Apply storage location filter (with descendants)
-        if ($request->filled('storage_location_ids')) {
-            $storageLocationIds = (array) $request->input('storage_location_ids');
-            // Expand storage location IDs to include all descendant locations
-            $expandedStorageLocationIds = StorageLocation::expandWithDescendants($storageLocationIds);
-            $query->whereHas('storageLocations', function ($q) use ($expandedStorageLocationIds) {
-                $q->whereIn('storage_locations.id', $expandedStorageLocationIds);
-            });
-        }
+        // Apply storage location filter (with descendants, and/or items with no storage location)
+        $this->applyStorageLocationFilter($query, $request);
 
         // Apply consumable filter
         if ($request->filled('consumable')) {
@@ -1307,7 +1300,7 @@ class ItemController extends Controller
         );
 
         // Build filters array with actual values used
-        $filters = $request->only(['search', 'category_ids', 'vendor_ids', 'storage_location_ids', 'consumable', 'low_stock', 'low_available_stock', 'custom_fields']);
+        $filters = $request->only(['search', 'category_ids', 'vendor_ids', 'storage_location_ids', 'no_storage_location', 'consumable', 'low_stock', 'low_available_stock', 'custom_fields']);
         $filters['hide_no_available'] = $hideNoAvailable;
         if ($inventoryAge = $this->normalizeInventoryAgeFilter($request)) {
             $filters['inventory_age'] = (string) $inventoryAge;
@@ -1354,13 +1347,7 @@ class ItemController extends Controller
             });
         }
 
-        if ($request->filled('storage_location_ids')) {
-            $storageLocationIds = (array) $request->input('storage_location_ids');
-            $expandedStorageLocationIds = StorageLocation::expandWithDescendants($storageLocationIds);
-            $query->whereHas('storageLocations', function ($q) use ($expandedStorageLocationIds) {
-                $q->whereIn('storage_locations.id', $expandedStorageLocationIds);
-            });
-        }
+        $this->applyStorageLocationFilter($query, $request);
 
         if ($request->filled('consumable')) {
             $consumable = $request->input('consumable');
@@ -1392,6 +1379,34 @@ class ItemController extends Controller
         }
 
         return $hideNoAvailable;
+    }
+
+    /**
+     * Filter by selected storage locations (including their descendants) and/or items with no
+     * storage location. When both are chosen, an item matching either one is included.
+     */
+    private function applyStorageLocationFilter(Builder|\Illuminate\Database\Eloquent\Relations\Relation $query, Request $request): void
+    {
+        $storageLocationIds = $request->filled('storage_location_ids') ? (array) $request->input('storage_location_ids') : [];
+        $noStorageLocation = $request->boolean('no_storage_location');
+
+        if ($storageLocationIds === [] && ! $noStorageLocation) {
+            return;
+        }
+
+        $expandedStorageLocationIds = $storageLocationIds !== [] ? StorageLocation::expandWithDescendants($storageLocationIds) : [];
+
+        $query->where(function (Builder $q) use ($expandedStorageLocationIds, $noStorageLocation) {
+            if ($expandedStorageLocationIds !== []) {
+                $q->orWhereHas('storageLocations', function ($sub) use ($expandedStorageLocationIds) {
+                    $sub->whereIn('storage_locations.id', $expandedStorageLocationIds);
+                });
+            }
+
+            if ($noStorageLocation) {
+                $q->orWhere(fn (Builder $none) => $none->withoutStorageLocation());
+            }
+        });
     }
 
     private function normalizeInventoryAgeFilter(Request $request): ?int

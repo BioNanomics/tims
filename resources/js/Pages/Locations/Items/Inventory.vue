@@ -97,6 +97,7 @@ const props = defineProps<{
         category_ids?: number[];
         vendor_ids?: number[];
         storage_location_ids?: number[];
+        no_storage_location?: boolean | string;
         consumable?: string;
         low_stock?: boolean;
         low_available_stock?: boolean;
@@ -148,6 +149,7 @@ const selectedStorageLocationIds = ref<number[]>(
             ? [Number(props.filters.storage_location_ids)]
             : []
 );
+const noStorageLocation = ref(props.filters.no_storage_location === true || props.filters.no_storage_location === 'true' || props.filters.no_storage_location === '1');
 const customFieldFilters = ref<CustomFieldFilters>(props.filters.custom_fields || {});
 const showFilters = ref(false);
 const expandedStorageLocationIds = ref<Set<number>>(new Set());
@@ -249,6 +251,7 @@ const buildFilterParams = () => {
     if (selectedCategoryIds.value.length > 0) params.category_ids = selectedCategoryIds.value;
     if (selectedVendorIds.value.length > 0) params.vendor_ids = selectedVendorIds.value;
     if (selectedStorageLocationIds.value.length > 0) params.storage_location_ids = selectedStorageLocationIds.value;
+    if (noStorageLocation.value) params.no_storage_location = true;
 
     const activeCustomFields: CustomFieldFilters = {};
     for (const [key, value] of Object.entries(customFieldFilters.value)) {
@@ -298,7 +301,7 @@ const applyFilters = (immediate = false) => {
 };
 
 watch(searchQuery, () => applyFilters(false));
-watch([lowStockOnly, lowAvailableStockOnly, hideNoAvailable, inventoryAgeFilter, consumableFilter, selectedCategoryIds, selectedVendorIds, selectedStorageLocationIds], () => {
+watch([lowStockOnly, lowAvailableStockOnly, hideNoAvailable, inventoryAgeFilter, consumableFilter, selectedCategoryIds, selectedVendorIds, selectedStorageLocationIds, noStorageLocation], () => {
     applyFilters(true);
 }, { deep: true });
 watch(customFieldFilters, () => applyFilters(false), { deep: true });
@@ -347,6 +350,7 @@ const hasActiveFilters = computed(() => {
         selectedCategoryIds.value.length > 0 ||
         selectedVendorIds.value.length > 0 ||
         selectedStorageLocationIds.value.length > 0 ||
+        noStorageLocation.value ||
         Object.keys(customFieldFilters.value).some(key => hasCustomFieldValue(customFieldFilters.value[key]));
 });
 
@@ -360,6 +364,7 @@ const clearAllFilters = () => {
     selectedCategoryIds.value = [];
     selectedVendorIds.value = [];
     selectedStorageLocationIds.value = [];
+    noStorageLocation.value = false;
     customFieldFilters.value = {};
     applyFilters(true);
 };
@@ -386,6 +391,9 @@ const removeFilter = (type: string, value?: any) => {
             break;
         case 'vendor':
             selectedVendorIds.value = selectedVendorIds.value.filter(id => id !== value);
+            break;
+        case 'no_storage_location':
+            noStorageLocation.value = false;
             break;
         case 'storage_location':
             selectedStorageLocationIds.value = selectedStorageLocationIds.value.filter(id => id !== value);
@@ -723,9 +731,13 @@ const saveInventory = () => {
                                 </div>
                             </div>
 
-                            <div v-if="storageLocations && storageLocations.length > 0 && storageLocationMode !== 'freeform'">
+                            <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Storage Locations</label>
-                                <div class="max-h-48 overflow-y-auto border border-gray-300 rounded-md p-2 bg-surface">
+                                <label class="flex items-center gap-2 mb-2 cursor-pointer">
+                                    <input v-model="noStorageLocation" type="checkbox" class="rounded text-brand-600 shadow-sm focus:ring-brand-500" />
+                                    <span class="text-sm text-gray-700">No storage location</span>
+                                </label>
+                                <div v-if="storageLocations && storageLocations.length > 0 && storageLocationMode !== 'freeform'" class="max-h-48 overflow-y-auto border border-gray-300 rounded-md p-2 bg-surface">
                                     <div v-for="loc in storageLocations" :key="loc.id">
                                         <div class="flex items-center py-1 hover:bg-gray-50 rounded px-1">
                                             <button
@@ -974,6 +986,9 @@ const saveInventory = () => {
                         </span>
                         <span v-for="vendorId in selectedVendorIds" :key="`vendor-${vendorId}`" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
                             {{ getVendorName(vendorId) }} <button @click="removeFilter('vendor', vendorId)" class="hover:text-purple-800">x</button>
+                        </span>
+                        <span v-if="noStorageLocation" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-teal-100 text-teal-800">
+                            No storage location <button @click="removeFilter('no_storage_location')" class="hover:text-teal-800">x</button>
                         </span>
                         <span v-for="locId in selectedStorageLocationIds" :key="`loc-${locId}`" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-teal-100 text-teal-800">
                             {{ getStorageLocationPath(locId) }} <button @click="removeFilter('storage_location', locId)" class="hover:text-teal-800">x</button>
