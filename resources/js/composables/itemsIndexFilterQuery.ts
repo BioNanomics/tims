@@ -26,6 +26,8 @@ export type ItemsIndexFilterState = {
     lowStockOnly: boolean;
     /** When set, adds `low_available_stock` (location items index only). */
     lowAvailableStockOnly?: boolean;
+    /** When set, adds `needs_review` (location items index only). */
+    needsReviewOnly?: boolean;
     hideNoAvailable: boolean;
     inventoryAgeFilter?: string;
     consumableFilter: string;
@@ -50,6 +52,7 @@ export function buildItemsIndexFilterQuery(state: ItemsIndexFilterState): Record
 
     if (state.lowStockOnly) params.low_stock = true;
     if (state.lowAvailableStockOnly) params.low_available_stock = true;
+    if (state.needsReviewOnly) params.needs_review = true;
     params.hide_no_available = state.hideNoAvailable;
     if (state.inventoryAgeFilter) params.inventory_age = state.inventoryAgeFilter;
     if (state.consumableFilter !== 'all') params.consumable = state.consumableFilter;

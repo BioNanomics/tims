@@ -31,6 +31,8 @@ interface Item {
     quantity_split_by_location: boolean;
     storage_locations?: ItemStorageLocation[];
     categories: ItemCategory[];
+    needs_review: boolean;
+    review_note: string | null;
 }
 
 interface Location {
@@ -101,6 +103,7 @@ const props = defineProps<{
         consumable?: string;
         low_stock?: boolean;
         low_available_stock?: boolean;
+        needs_review?: boolean | string;
         hide_no_available?: boolean;
         inventory_age?: string;
         custom_fields?: CustomFieldFilters;
@@ -126,6 +129,7 @@ const searchQuery = ref(props.filters.search || '');
 const lowStockOnly = ref(props.filters.low_stock || false);
 const lowAvailableStockOnly = ref(props.filters.low_available_stock || false);
 const hideNoAvailable = ref(props.filters.hide_no_available ?? false);
+const needsReviewOnly = ref(props.filters.needs_review === true || props.filters.needs_review === 'true' || props.filters.needs_review === '1');
 const inventoryAgeFilter = ref(props.filters.inventory_age ?? '');
 const consumableFilter = ref(props.filters.consumable ?? 'all');
 const selectedCategoryIds = ref<number[]>(
@@ -157,7 +161,21 @@ const searchInputRef = ref<HTMLInputElement | null>(null);
 const countedQuantities = ref<Record<number, string>>({});
 // Per-(item, storage location) counted quantities, only used for split items: { itemId: { storageLocationId: value } }
 const locationCountedQuantities = ref<Record<number, Record<number, string>>>({});
+// Items flagged for later review during this count: { itemId: note }
+const reviewFlags = ref<Record<number, string>>({});
 const isSaving = ref(false);
+
+const isFlaggedForReview = (itemId: number) => Object.prototype.hasOwnProperty.call(reviewFlags.value, itemId);
+
+const toggleReviewFlag = (itemId: number) => {
+    if (isFlaggedForReview(itemId)) {
+        const next = { ...reviewFlags.value };
+        delete next[itemId];
+        reviewFlags.value = next;
+    } else {
+        reviewFlags.value = { ...reviewFlags.value, [itemId]: '' };
+    }
+};
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -224,9 +242,10 @@ const draftLocationCounts = computed(() => {
 });
 
 const draftCountTotal = computed(() => Object.keys(draftCounts.value).length + Object.keys(draftLocationCounts.value).length);
-const canSave = computed(() => draftCountTotal.value > 0 && !isSaving.value);
-const hasUnsavedCounts = computed(() => draftCountTotal.value > 0);
-const unsavedCountsMessage = 'You have entered inventory counts that have not been saved. Leave this page without saving?';
+const draftFlagTotal = computed(() => Object.keys(reviewFlags.value).length);
+const canSave = computed(() => (draftCountTotal.value > 0 || draftFlagTotal.value > 0) && !isSaving.value);
+const hasUnsavedCounts = computed(() => draftCountTotal.value > 0 || draftFlagTotal.value > 0);
+const unsavedCountsMessage = 'You have entered inventory counts or review flags that have not been saved. Leave this page without saving?';
 
 const isInventoryPageUrl = (url: URL) => {
     if (typeof window === 'undefined') return true;
@@ -245,6 +264,7 @@ const buildFilterParams = () => {
     if (trimmedSearch) params.search = trimmedSearch;
     if (lowStockOnly.value) params.low_stock = true;
     if (lowAvailableStockOnly.value) params.low_available_stock = true;
+    if (needsReviewOnly.value) params.needs_review = true;
     params.hide_no_available = hideNoAvailable.value;
     if (inventoryAgeFilter.value) params.inventory_age = inventoryAgeFilter.value;
     if (consumableFilter.value !== 'all') params.consumable = consumableFilter.value;
@@ -301,7 +321,7 @@ const applyFilters = (immediate = false) => {
 };
 
 watch(searchQuery, () => applyFilters(false));
-watch([lowStockOnly, lowAvailableStockOnly, hideNoAvailable, inventoryAgeFilter, consumableFilter, selectedCategoryIds, selectedVendorIds, selectedStorageLocationIds, noStorageLocation], () => {
+watch([lowStockOnly, lowAvailableStockOnly, needsReviewOnly, hideNoAvailable, inventoryAgeFilter, consumableFilter, selectedCategoryIds, selectedVendorIds, selectedStorageLocationIds, noStorageLocation], () => {
     applyFilters(true);
 }, { deep: true });
 watch(customFieldFilters, () => applyFilters(false), { deep: true });
@@ -345,6 +365,7 @@ const hasActiveFilters = computed(() => {
     return searchQuery.value ||
         lowStockOnly.value ||
         lowAvailableStockOnly.value ||
+        needsReviewOnly.value ||
         inventoryAgeFilter.value ||
         consumableFilter.value !== 'all' ||
         selectedCategoryIds.value.length > 0 ||
@@ -358,6 +379,7 @@ const clearAllFilters = () => {
     searchQuery.value = '';
     lowStockOnly.value = false;
     lowAvailableStockOnly.value = false;
+    needsReviewOnly.value = false;
     hideNoAvailable.value = false;
     inventoryAgeFilter.value = '';
     consumableFilter.value = 'all';
@@ -376,6 +398,9 @@ const removeFilter = (type: string, value?: any) => {
             break;
         case 'low_available_stock':
             lowAvailableStockOnly.value = false;
+            break;
+        case 'needs_review':
+            needsReviewOnly.value = false;
             break;
         case 'hide_no_available':
             hideNoAvailable.value = false;
@@ -577,11 +602,15 @@ const saveInventory = () => {
     router.post(route('locations.items.inventory.store', props.location.id), {
         counts: draftCounts.value,
         location_counts: draftLocationCounts.value,
+        flags: Object.fromEntries(
+            Object.entries(reviewFlags.value).map(([itemId, note]) => [itemId, { note: note.trim() || null }]),
+        ),
     }, {
         preserveScroll: true,
         onSuccess: () => {
             countedQuantities.value = {};
             locationCountedQuantities.value = {};
+            reviewFlags.value = {};
         },
         onFinish: () => {
             isSaving.value = false;
@@ -603,7 +632,7 @@ const saveInventory = () => {
                     </h2>
                 </div>
                 <div class="hidden md:flex items-center gap-3">
-                    <span class="text-sm text-gray-600">{{ draftCountTotal }} counted</span>
+                    <span class="text-sm text-gray-600">{{ draftCountTotal }} counted<template v-if="draftFlagTotal > 0">, {{ draftFlagTotal }} flagged</template></span>
                     <PrimaryButton :disabled="!canSave" @click="saveInventory">
                         {{ isSaving ? 'Saving...' : 'Save Counts' }}
                     </PrimaryButton>
@@ -618,7 +647,7 @@ const saveInventory = () => {
                         <PrimaryButton :disabled="!canSave" @click="saveInventory" class="flex-1 justify-center min-h-[44px]">
                             {{ isSaving ? 'Saving...' : 'Save Counts' }}
                         </PrimaryButton>
-                        <span class="text-sm text-gray-600 whitespace-nowrap">{{ draftCountTotal }} counted</span>
+                        <span class="text-sm text-gray-600 whitespace-nowrap">{{ draftCountTotal }} counted<template v-if="draftFlagTotal > 0">, {{ draftFlagTotal }} flagged</template></span>
                     </div>
 
                     <div class="mb-4 px-4 sm:px-0">
@@ -688,6 +717,10 @@ const saveInventory = () => {
                                 <label class="flex items-center gap-2 mt-2 cursor-pointer">
                                     <input v-model="lowAvailableStockOnly" type="checkbox" class="rounded text-brand-600 shadow-sm focus:ring-brand-500" />
                                     <span class="text-sm text-gray-700">Low Available Stock Only</span>
+                                </label>
+                                <label class="flex items-center gap-2 mt-2 cursor-pointer">
+                                    <input v-model="needsReviewOnly" type="checkbox" class="rounded text-brand-600 shadow-sm focus:ring-brand-500" />
+                                    <span class="text-sm text-gray-700">Needs Review Only</span>
                                 </label>
                                 <label class="flex items-center gap-2 mt-2 cursor-pointer">
                                     <input v-model="hideNoAvailable" type="checkbox" class="rounded text-brand-600 shadow-sm focus:ring-brand-500" />
@@ -972,6 +1005,9 @@ const saveInventory = () => {
                         <span v-if="lowAvailableStockOnly" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">
                             Low Available Stock <button @click="removeFilter('low_available_stock')" class="hover:text-red-800">x</button>
                         </span>
+                        <span v-if="needsReviewOnly" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-800">
+                            Needs Review <button @click="removeFilter('needs_review')" class="hover:text-amber-800">x</button>
+                        </span>
                         <span v-if="hideNoAvailable" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-orange-100 text-orange-800">
                             Hiding items with no available quantity <button @click="removeFilter('hide_no_available')" class="hover:text-orange-800">x</button>
                         </span>
@@ -1018,13 +1054,18 @@ const saveInventory = () => {
                                                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Item</th>
                                                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Storage Location</th>
                                                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Counted Quantity</th>
+                                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Review</th>
                                             </tr>
                                         </thead>
                                         <tbody class="bg-surface divide-y divide-gray-200">
-                                            <tr v-for="item in items.data" :key="item.id" class="hover:bg-gray-50 transition-colors">
+                                            <tr v-for="item in items.data" :key="item.id" class="hover:bg-gray-50 transition-colors" :class="{ 'bg-amber-50': isFlaggedForReview(item.id) }">
                                                 <td class="px-6 py-4 max-w-md">
                                                     <div class="text-sm font-medium text-gray-900">{{ item.name }}</div>
                                                     <div v-if="item.sku" class="mt-1 text-xs text-gray-500">SKU: {{ item.sku }}</div>
+                                                    <div v-if="item.needs_review" class="mt-1">
+                                                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">Needs review</span>
+                                                        <p v-if="item.review_note" class="mt-1 text-xs text-gray-600 whitespace-pre-line">{{ item.review_note }}</p>
+                                                    </div>
                                                 </td>
                                                 <td class="px-6 py-4 text-sm text-gray-700">
                                                     {{ item.storage_location_display || '-' }}
@@ -1059,16 +1100,41 @@ const saveInventory = () => {
                                                         </div>
                                                     </div>
                                                 </td>
+                                                <td class="px-6 py-4 align-top w-64">
+                                                    <label class="inline-flex items-center gap-2 cursor-pointer text-sm text-gray-700">
+                                                        <input
+                                                            type="checkbox"
+                                                            :checked="isFlaggedForReview(item.id)"
+                                                            @change="toggleReviewFlag(item.id)"
+                                                            class="rounded text-amber-600 focus:ring-amber-500"
+                                                            :aria-label="`Flag ${item.name} for review`"
+                                                        />
+                                                        {{ item.needs_review ? 'Add review note' : 'Flag for review' }}
+                                                    </label>
+                                                    <input
+                                                        v-if="isFlaggedForReview(item.id)"
+                                                        v-model="reviewFlags[item.id]"
+                                                        type="text"
+                                                        maxlength="1000"
+                                                        placeholder="What needs checking? (optional)"
+                                                        class="mt-2 block w-full rounded-md border-gray-500 shadow-sm text-sm focus:border-amber-500 focus:ring-amber-500"
+                                                        :aria-label="`Review note for ${item.name}`"
+                                                    />
+                                                </td>
                                             </tr>
                                         </tbody>
                                     </table>
                                 </div>
 
                                 <div class="md:hidden space-y-4">
-                                    <div v-for="item in items.data" :key="item.id" class="bg-surface border border-gray-200 rounded-lg p-4">
+                                    <div v-for="item in items.data" :key="item.id" class="border rounded-lg p-4" :class="isFlaggedForReview(item.id) ? 'bg-amber-50 border-amber-300' : 'bg-surface border-gray-200'">
                                         <div class="mb-3">
                                             <h3 class="text-sm font-semibold text-gray-900">{{ item.name }}</h3>
                                             <p v-if="item.sku" class="text-xs text-gray-500 mt-1">SKU: {{ item.sku }}</p>
+                                            <div v-if="item.needs_review" class="mt-1">
+                                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">Needs review</span>
+                                                <p v-if="item.review_note" class="mt-1 text-xs text-gray-600 whitespace-pre-line">{{ item.review_note }}</p>
+                                            </div>
                                         </div>
                                         <div class="grid grid-cols-1 gap-3 text-sm">
                                             <div>
@@ -1105,6 +1171,27 @@ const saveInventory = () => {
                                                         class="block w-full rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500"
                                                     />
                                                 </div>
+                                            </div>
+                                            <div>
+                                                <label class="flex items-center gap-2 min-h-[44px] cursor-pointer text-sm text-gray-700">
+                                                    <input
+                                                        type="checkbox"
+                                                        :checked="isFlaggedForReview(item.id)"
+                                                        @change="toggleReviewFlag(item.id)"
+                                                        class="rounded text-amber-600 focus:ring-amber-500"
+                                                        :aria-label="item.needs_review ? `Add review note for ${item.name}` : `Flag ${item.name} for review`"
+                                                    />
+                                                    {{ item.needs_review ? 'Add review note' : 'Flag for review' }}
+                                                </label>
+                                                <input
+                                                    v-if="isFlaggedForReview(item.id)"
+                                                    v-model="reviewFlags[item.id]"
+                                                    type="text"
+                                                    maxlength="1000"
+                                                    placeholder="What needs checking? (optional)"
+                                                    class="block w-full rounded-md border-gray-500 shadow-sm text-sm focus:border-amber-500 focus:ring-amber-500"
+                                                    :aria-label="`Review note for ${item.name}`"
+                                                />
                                             </div>
                                         </div>
                                     </div>

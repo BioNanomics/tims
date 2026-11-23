@@ -43,6 +43,8 @@ class Item extends Model
         'consumable' => 'boolean',
         'quantity_split_by_location' => 'boolean',
         'custom_field_values' => 'array',
+        'needs_review' => 'boolean',
+        'review_flagged_at' => 'datetime',
     ];
 
     /**
@@ -72,6 +74,117 @@ class Item extends Model
     public function location(): BelongsTo
     {
         return $this->belongsTo(Location::class);
+    }
+
+    /**
+     * The user who flagged this item for review (e.g. during an inventory count).
+     */
+    public function reviewFlaggedByUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'review_flagged_by');
+    }
+
+    /**
+     * Flag this item for later review. Flagging an item that is already flagged keeps
+     * the earlier notes (the new note is added on its own line) and keeps the original
+     * flagger and time; each flag is also its own ItemHistory entry (see openReviewFlags()).
+     * Re-flagging an already-flagged item without a note does nothing and returns false.
+     */
+    public function flagForReview(?User $user, ?string $note = null, string $context = 'manual'): bool
+    {
+        $note = $note !== null ? trim($note) : null;
+        $note = $note === '' ? null : $note;
+
+        if ($this->needs_review && $note === null) {
+            return false;
+        }
+
+        if ($this->needs_review) {
+            $combinedNote = collect([$this->review_note, $note])->filter(fn ($n) => $n !== null && $n !== '')->implode("\n");
+
+            $this->forceFill([
+                'review_note' => $combinedNote === '' ? null : $combinedNote,
+            ])->save();
+        } else {
+            $this->forceFill([
+                'needs_review' => true,
+                'review_note' => $note,
+                'review_flagged_by' => $user?->id,
+                'review_flagged_at' => now(),
+            ])->save();
+        }
+
+        ItemHistory::log(
+            $this,
+            'review_flagged',
+            $user,
+            null,
+            $note !== null ? "Flagged for review: {$note}" : 'Flagged for review.',
+            ['context' => $context, 'review_note' => $note]
+        );
+
+        return true;
+    }
+
+    /**
+     * The flag entries (note, who, when) since the item was last resolved, oldest first.
+     *
+     * @return Collection<int, array{id: int, note: ?string, user: ?string, created_at: mixed}>
+     */
+    public function openReviewFlags(): Collection
+    {
+        if (! $this->needs_review) {
+            return collect();
+        }
+
+        $lastResolvedId = $this->history()->where('event_type', 'review_resolved')->max('id') ?? 0;
+
+        return $this->history()
+            ->where('event_type', 'review_flagged')
+            ->where('id', '>', $lastResolvedId)
+            ->with('user:id,name')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (ItemHistory $entry) => [
+                'id' => $entry->id,
+                'note' => $entry->metadata['review_note'] ?? null,
+                'user' => $entry->user?->name,
+                'created_at' => $entry->created_at,
+            ]);
+    }
+
+    /**
+     * Clear this item's review flag, logging the original note and the resolution.
+     */
+    public function resolveReview(?User $user, ?string $resolution = null): void
+    {
+        $resolution = $resolution !== null ? trim($resolution) : null;
+        $resolution = $resolution === '' ? null : $resolution;
+        $originalNote = $this->review_note;
+
+        $this->forceFill([
+            'needs_review' => false,
+            'review_note' => null,
+            'review_flagged_by' => null,
+            'review_flagged_at' => null,
+        ])->save();
+
+        $notes = 'Review resolved.';
+        if ($originalNote !== null) {
+            $notes .= " Flag: {$originalNote}.";
+        }
+        if ($resolution !== null) {
+            $notes .= " Resolution: {$resolution}";
+        }
+
+        ItemHistory::log(
+            $this,
+            'review_resolved',
+            $user,
+            null,
+            $notes,
+            ['review_note' => $originalNote, 'resolution' => $resolution]
+        );
     }
 
     /**
