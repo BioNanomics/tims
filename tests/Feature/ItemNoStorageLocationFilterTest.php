@@ -107,6 +107,50 @@ class ItemNoStorageLocationFilterTest extends TestCase
         $this->assertSame(['Blank freeform', 'Nowhere', 'Robot only'], $names);
     }
 
+    public function test_storage_location_ids_that_no_longer_exist_match_nothing(): void
+    {
+        $this->assertSame([], $this->namesFor('locations.items.index', ['storage_location_ids' => [999999], 'hide_no_available' => 0]));
+        $this->assertSame([], $this->namesFor('locations.items.inventory.index', ['storage_location_ids' => [999999]]));
+
+        // Combined with "No storage location", only the no-location items remain.
+        $this->assertSame(['Blank freeform', 'Nowhere', 'Robot only'], $this->namesFor('locations.items.index', [
+            'storage_location_ids' => [999999],
+            'no_storage_location' => 1,
+            'hide_no_available' => 0,
+        ]));
+    }
+
+    public function test_storage_location_options_ignore_the_storage_location_filter(): void
+    {
+        $optionNames = function (array $params): array {
+            $names = [];
+            $this->actingAs($this->user)
+                ->get(route('locations.items.index', array_merge([$this->location, 'hide_no_available' => 0], $params)))
+                ->assertInertia(function (Assert $page) use (&$names) {
+                    $walk = function (array $nodes) use (&$walk, &$names) {
+                        foreach ($nodes as $node) {
+                            $names[] = $node['name'];
+                            $walk($node['children'] ?? []);
+                        }
+                    };
+                    $walk($page->toArray()['props']['storageLocations'] ?? []);
+                });
+            sort($names);
+
+            return $names;
+        };
+
+        $all = $optionNames([]);
+        $this->assertSame(['Bin', 'Robot', 'Shelf'], $all);
+
+        // Ticking "No storage location" keeps the shelves available to add.
+        $this->assertSame($all, $optionNames(['no_storage_location' => 1]));
+
+        // Other filters still narrow the options.
+        $this->items['Nowhere']->update(['consumable' => true]);
+        $this->assertSame([], $optionNames(['no_storage_location' => 1, 'consumable' => 'true']));
+    }
+
     public function test_export_applies_the_filter(): void
     {
         $csv = $this->actingAs($this->user)

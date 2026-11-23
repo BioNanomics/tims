@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Models\Category;
 use App\Models\Location;
-use App\Models\StorageLocation;
 use App\Support\FractionParser;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -18,12 +17,13 @@ class FilterMetadataService
     /**
      * Compute filtered metadata for categories, vendors, storage locations, and custom fields.
      *
-     * @param Builder|\Illuminate\Database\Eloquent\Relations\HasMany $filteredQuery The query with all current filters applied
-     * @param Location $location The location being filtered
-     * @param array|\Illuminate\Support\Collection $categories All categories with hierarchy
+     * @param  Builder|\Illuminate\Database\Eloquent\Relations\HasMany  $filteredQuery  The query with all current filters applied
+     * @param  Location  $location  The location being filtered
+     * @param  array|\Illuminate\Support\Collection  $categories  All categories with hierarchy
+     * @param  Builder|null  $storageLocationOptionsQuery  The same query without the storage location filter, if one is active
      * @return array Filtered metadata
      */
-    public function computeFilteredMetadata($filteredQuery, Location $location, $categories): array
+    public function computeFilteredMetadata($filteredQuery, Location $location, $categories, $storageLocationOptionsQuery = null): array
     {
         // Convert Collection to array if needed
         if ($categories instanceof \Illuminate\Support\Collection) {
@@ -40,7 +40,14 @@ class FilterMetadataService
         return [
             'categories' => $this->getAvailableCategories($filteredItems, $categories),
             'vendors' => $this->getAvailableVendors($filteredItems),
-            'storageLocations' => $this->getAvailableStorageLocations($filteredItems, $location),
+            // When given, storage location options come from a query without the storage
+            // location filter, so the tree doesn't narrow to its own selection.
+            'storageLocations' => $this->getAvailableStorageLocations(
+                $storageLocationOptionsQuery !== null
+                    ? (clone $storageLocationOptionsQuery)->with('storageLocations')->get()
+                    : $filteredItems,
+                $location
+            ),
             'customFieldOptions' => $this->getAvailableCustomFieldOptions($filteredItems, $categories),
         ];
     }
@@ -48,8 +55,7 @@ class FilterMetadataService
     /**
      * Get categories that have at least one item in the filtered results.
      *
-     * @param Collection $filteredItems
-     * @param array $categories All categories with hierarchy
+     * @param  array  $categories  All categories with hierarchy
      * @return array Filtered categories
      */
     private function getAvailableCategories(Collection $filteredItems, array $categories): array
@@ -72,7 +78,6 @@ class FilterMetadataService
     /**
      * Get vendors that have at least one item in the filtered results.
      *
-     * @param Collection $filteredItems
      * @return array Filtered vendors
      */
     private function getAvailableVendors(Collection $filteredItems): array
@@ -93,8 +98,6 @@ class FilterMetadataService
     /**
      * Get storage locations that contain at least one item in the filtered results.
      *
-     * @param Collection $filteredItems
-     * @param Location $location
      * @return array|null Filtered storage locations with hierarchy
      */
     private function getAvailableStorageLocations(Collection $filteredItems, Location $location): ?array
@@ -142,9 +145,9 @@ class FilterMetadataService
      * This consolidates the metadata-building logic previously duplicated in
      * ItemController::index() and TrustedInventoryController::index().
      *
-     * @param array $filteredCategories Categories returned by computeFilteredMetadata
-     * @param array $customFieldOptions Custom field options from computeFilteredMetadata
-     * @param int $maxUniqueValues Maximum unique values to show in a filter dropdown
+     * @param  array  $filteredCategories  Categories returned by computeFilteredMetadata
+     * @param  array  $customFieldOptions  Custom field options from computeFilteredMetadata
+     * @param  int  $maxUniqueValues  Maximum unique values to show in a filter dropdown
      * @return array Custom field definitions enriched with filter metadata
      */
     public function buildCustomFieldDefinitions(array $filteredCategories, array $customFieldOptions, int $maxUniqueValues = 15): array
@@ -157,10 +160,10 @@ class FilterMetadataService
                 ? ($category['custom_fields'] ?? [])
                 : ($category->custom_fields ?? []);
 
-            if (!empty($fields)) {
+            if (! empty($fields)) {
                 foreach ($fields as $field) {
                     $fieldName = $field['name'];
-                    if (!isset($allCustomFields[$fieldName])) {
+                    if (! isset($allCustomFields[$fieldName])) {
                         $allCustomFields[$fieldName] = $field;
                     } else {
                         // Merge options for select/multiselect fields
@@ -197,24 +200,24 @@ class FilterMetadataService
                         $decimal = FractionParser::parse($storedValue);
                         if ($decimal !== null) {
                             $key = (string) round($decimal, 6);
-                            if (!isset($valueGroups[$key])) {
+                            if (! isset($valueGroups[$key])) {
                                 $valueGroups[$key] = [
                                     'decimal' => $decimal,
                                     'representations' => [],
                                 ];
                             }
-                            if (!in_array($storedValue, $valueGroups[$key]['representations'])) {
+                            if (! in_array($storedValue, $valueGroups[$key]['representations'])) {
                                 $valueGroups[$key]['representations'][] = $storedValue;
                             }
                         } else {
-                            if (!in_array($storedValue, $unparseable)) {
+                            if (! in_array($storedValue, $unparseable)) {
                                 $unparseable[] = $storedValue;
                             }
                         }
                     }
 
                     // Sort by decimal value and build the unique values array
-                    usort($valueGroups, fn($a, $b) => $a['decimal'] <=> $b['decimal']);
+                    usort($valueGroups, fn ($a, $b) => $a['decimal'] <=> $b['decimal']);
 
                     $uniqueValues = array_map(function ($group) {
                         return [
@@ -255,8 +258,6 @@ class FilterMetadataService
     /**
      * Get available custom field options based on filtered items.
      *
-     * @param Collection $filteredItems
-     * @param array $categories
      * @return array Custom field options that exist in filtered items
      */
     private function getAvailableCustomFieldOptions(Collection $filteredItems, array $categories): array
@@ -266,10 +267,10 @@ class FilterMetadataService
         // Build a map of all custom field definitions
         $customFieldDefinitions = [];
         foreach ($categories as $category) {
-            if (!empty($category['custom_fields'])) {
+            if (! empty($category['custom_fields'])) {
                 foreach ($category['custom_fields'] as $field) {
                     $fieldName = $field['name'];
-                    if (!isset($customFieldDefinitions[$fieldName])) {
+                    if (! isset($customFieldDefinitions[$fieldName])) {
                         $customFieldDefinitions[$fieldName] = $field;
                     }
                 }
@@ -300,7 +301,7 @@ class FilterMetadataService
                     }
                 }
 
-                if (!empty($uniqueValues)) {
+                if (! empty($uniqueValues)) {
                     $availableOptions[$fieldName] = array_keys($uniqueValues);
                     sort($availableOptions[$fieldName]);
                 }
@@ -322,14 +323,19 @@ class FilterMetadataService
                     }
                 }
 
-                if (!empty($uniqueValues)) {
+                if (! empty($uniqueValues)) {
                     $availableOptions[$fieldName] = array_keys($uniqueValues);
                     // Sort numerically
                     usort($availableOptions[$fieldName], function ($a, $b) {
                         $aNum = FractionParser::parse($a);
                         $bNum = FractionParser::parse($b);
-                        if ($aNum === null) return 1;
-                        if ($bNum === null) return -1;
+                        if ($aNum === null) {
+                            return 1;
+                        }
+                        if ($bNum === null) {
+                            return -1;
+                        }
+
                         return $aNum <=> $bNum;
                     });
                 }
@@ -351,7 +357,7 @@ class FilterMetadataService
                     }
                 }
 
-                if (!empty($uniqueValues)) {
+                if (! empty($uniqueValues)) {
                     $availableOptions[$fieldName] = array_keys($uniqueValues);
                     // Sort alphabetically (case-insensitive)
                     usort($availableOptions[$fieldName], function ($a, $b) {
@@ -367,8 +373,7 @@ class FilterMetadataService
     /**
      * Expand category IDs to include all ancestors.
      *
-     * @param array $categoryIds
-     * @param array $categories All categories with hierarchy
+     * @param  array  $categories  All categories with hierarchy
      * @return array Expanded category IDs including ancestors
      */
     private function expandWithAncestors(array $categoryIds, array $categories): array
@@ -385,7 +390,7 @@ class FilterMetadataService
             // Walk up the tree to include all ancestors
             $currentId = $categoryMap[$categoryId]['parent_id'] ?? null;
             while ($currentId !== null && isset($categoryMap[$currentId])) {
-                if (!in_array($currentId, $expandedIds)) {
+                if (! in_array($currentId, $expandedIds)) {
                     $expandedIds[] = $currentId;
                 }
                 $currentId = $categoryMap[$currentId]['parent_id'] ?? null;
@@ -398,8 +403,7 @@ class FilterMetadataService
     /**
      * Expand storage location IDs to include all ancestors.
      *
-     * @param array $storageLocationIds
-     * @param Collection $allStorageLocations Root storage locations with children loaded
+     * @param  Collection  $allStorageLocations  Root storage locations with children loaded
      * @return array Expanded storage location IDs including ancestors
      */
     private function expandStorageLocationsWithAncestors(array $storageLocationIds, Collection $allStorageLocations): array
@@ -415,7 +419,7 @@ class FilterMetadataService
             // Walk up the tree to include all ancestors
             $currentId = $storageLocationMap[$locationId]['parent_id'] ?? null;
             while ($currentId !== null && isset($storageLocationMap[$currentId])) {
-                if (!in_array($currentId, $expandedIds)) {
+                if (! in_array($currentId, $expandedIds)) {
                     $expandedIds[] = $currentId;
                 }
                 $currentId = $storageLocationMap[$currentId]['parent_id'] ?? null;
@@ -428,8 +432,7 @@ class FilterMetadataService
     /**
      * Build a flat map of storage locations from hierarchical structure.
      *
-     * @param Collection $storageLocations
-     * @param array &$map Reference to the map being built
+     * @param  array  &$map  Reference to the map being built
      */
     private function buildStorageLocationMap(Collection $storageLocations, array &$map): void
     {
@@ -448,8 +451,6 @@ class FilterMetadataService
     /**
      * Filter storage location hierarchy to only include available locations.
      *
-     * @param Collection $storageLocations
-     * @param array $availableIds
      * @return array Filtered hierarchy
      */
     private function filterStorageLocationHierarchy(Collection $storageLocations, array $availableIds): array
@@ -470,7 +471,7 @@ class FilterMetadataService
                 // Recursively filter children
                 if ($location->children && $location->children->isNotEmpty()) {
                     $filteredChildren = $this->filterStorageLocationHierarchy($location->children, $availableIds);
-                    if (!empty($filteredChildren)) {
+                    if (! empty($filteredChildren)) {
                         $filteredLocation['children'] = $filteredChildren;
                     }
                 }
@@ -482,4 +483,3 @@ class FilterMetadataService
         return $filtered;
     }
 }
-

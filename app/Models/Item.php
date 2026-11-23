@@ -460,12 +460,6 @@ class Item extends Model
     }
 
     /**
-     * Scope to get items with low stock. Mirrors isLowStock(): spare quantity (on hand
-     * minus what's deployed on robots) at or below the item's restock threshold, or any
-     * storage location whose shelf quantity (minus check-outs from it) is at or below its
-     * own threshold.
-     */
-    /**
      * Items with nowhere to find them: no non-robot storage location (none at all, or only
      * robots, since stock on a robot is deployed rather than shelved) and no freeform
      * storage location text.
@@ -477,6 +471,12 @@ class Item extends Model
             ->where(fn ($q) => $q->whereNull('items.storage_location')->orWhere('items.storage_location', ''));
     }
 
+    /**
+     * Scope to get items with low stock. Mirrors isLowStock(): spare quantity (on hand
+     * minus what's deployed on robots) at or below the item's restock threshold, or any
+     * storage location whose shelf quantity (minus check-outs from it) is at or below its
+     * own threshold.
+     */
     public function scopeLowStock(Builder $query): Builder
     {
         return $query->where(function (Builder $q) {

@@ -500,7 +500,9 @@ class TransferService
                     'restock_threshold' => null, // Location-specific - destination should set their own threshold
                     'consumable' => $sourceItem->consumable,
                     'notes' => $newItemNotes ?? $sourceItem->notes,
-                    'storage_location' => $sourceItem->storage_location,
+                    // The sender's freeform location describes their shop, not ours: the new item
+                    // arrives with no storage location until the receiver puts it away.
+                    'storage_location' => null,
                     'custom_field_values' => $sourceItem->custom_field_values,
                 ]);
 
