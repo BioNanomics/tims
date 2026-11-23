@@ -112,11 +112,14 @@ class ItemController extends Controller
         $countedItemIds = $counts->keys()->merge($locationCounts->keys())->unique()->values();
         $allItemIds = $countedItemIds->merge($flags->keys())->unique()->values();
 
+        // Flags actually saved (re-flagging an already-flagged item without a note is skipped).
+        $flaggedCount = 0;
+
         // One combined low-stock alert for the whole count instead of one per item.
-        Item::batchLowStockAlerts($location, 'inventory count', function () use ($counts, $locationCounts, $flags, $countedItemIds, $allItemIds, $location) {
+        Item::batchLowStockAlerts($location, 'inventory count', function () use ($counts, $locationCounts, $flags, $countedItemIds, $allItemIds, $location, &$flaggedCount) {
             $changedItems = collect();
 
-            DB::transaction(function () use ($counts, $locationCounts, $flags, $countedItemIds, $allItemIds, $location, &$changedItems) {
+            DB::transaction(function () use ($counts, $locationCounts, $flags, $countedItemIds, $allItemIds, $location, &$changedItems, &$flaggedCount) {
                 $items = Item::query()
                     ->where('location_id', $location->id)
                     ->whereIn('id', $allItemIds)
@@ -132,7 +135,9 @@ class ItemController extends Controller
                 }
 
                 foreach ($flags as $itemId => $note) {
-                    $items->get($itemId)->flagForReview(Auth::user(), $note, 'inventory count');
+                    if ($items->get($itemId)->flagForReview(Auth::user(), $note, 'inventory count')) {
+                        $flaggedCount++;
+                    }
                 }
 
                 foreach ($countedItemIds as $itemId) {
@@ -216,10 +221,12 @@ class ItemController extends Controller
             $changedItems->each(fn (Item $item) => $item->queueLowStockCheck());
         }, Auth::user());
 
+        $flaggedText = $flaggedCount.' item'.($flaggedCount === 1 ? '' : 's').' flagged for review.';
         $message = match (true) {
-            $countedItemIds->isEmpty() => $flags->count().' item'.($flags->count() === 1 ? '' : 's').' flagged for review.',
-            $flags->isEmpty() => 'Inventory counts saved successfully.',
-            default => 'Inventory counts saved successfully; '.$flags->count().' item'.($flags->count() === 1 ? '' : 's').' flagged for review.',
+            $countedItemIds->isEmpty() && $flaggedCount === 0 => 'Nothing saved: those items are already flagged. Add a note to add to their review.',
+            $countedItemIds->isEmpty() => $flaggedText,
+            $flaggedCount === 0 => 'Inventory counts saved successfully.',
+            default => 'Inventory counts saved successfully; '.$flaggedText,
         };
 
         return back()->with('success', $message);
@@ -263,9 +270,27 @@ class ItemController extends Controller
             'note' => 'nullable|string|max:1000',
         ]);
 
-        $item->flagForReview(Auth::user(), $validated['note'] ?? null);
+        $note = trim((string) ($validated['note'] ?? ''));
 
-        return back()->with('success', 'Item flagged for review.');
+        // Lock the row (like resolveReview) so a concurrent resolve or re-flag can't leave
+        // needs_review and review_note out of step.
+        $added = DB::transaction(function () use ($item, $note) {
+            $locked = Item::query()->whereKey($item->id)->lockForUpdate()->first();
+
+            if ($locked->needs_review && $note === '') {
+                return false;
+            }
+
+            return $locked->flagForReview(Auth::user(), $note);
+        });
+
+        if (! $added) {
+            throw ValidationException::withMessages([
+                'note' => 'This item is already flagged. Enter a note to add to the review.',
+            ]);
+        }
+
+        return back()->with('success', $item->needs_review ? 'Review note added.' : 'Item flagged for review.');
     }
 
     /**

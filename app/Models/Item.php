@@ -88,11 +88,16 @@ class Item extends Model
      * Flag this item for later review. Flagging an item that is already flagged keeps
      * the earlier notes (the new note is added on its own line) and keeps the original
      * flagger and time; each flag is also its own ItemHistory entry (see openReviewFlags()).
+     * Re-flagging an already-flagged item without a note does nothing and returns false.
      */
-    public function flagForReview(?User $user, ?string $note = null, string $context = 'manual'): void
+    public function flagForReview(?User $user, ?string $note = null, string $context = 'manual'): bool
     {
         $note = $note !== null ? trim($note) : null;
         $note = $note === '' ? null : $note;
+
+        if ($this->needs_review && $note === null) {
+            return false;
+        }
 
         if ($this->needs_review) {
             $combinedNote = collect([$this->review_note, $note])->filter(fn ($n) => $n !== null && $n !== '')->implode("\n");
@@ -117,6 +122,8 @@ class Item extends Model
             $note !== null ? "Flagged for review: {$note}" : 'Flagged for review.',
             ['context' => $context, 'review_note' => $note]
         );
+
+        return true;
     }
 
     /**

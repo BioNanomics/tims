@@ -168,13 +168,20 @@ class ItemReviewFlagTest extends TestCase
             ->post(route('locations.items.inventory.store', $location), [
                 'flags' => [$item->id => ['note' => 'Label says 1/2 in']],
             ])->assertSessionHasNoErrors();
+        // Re-flagging without a note adds nothing.
         $this->actingAs($second)
             ->post(route('locations.items.inventory.store', $location), [
                 'flags' => [$item->id => ['note' => null]],
-            ])->assertSessionHasNoErrors();
+            ])
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success', 'Nothing saved: those items are already flagged. Add a note to add to their review.');
+        $this->actingAs($second)
+            ->post(route('locations.items.review.flag', [$location, $item]), ['note' => '   '])
+            ->assertSessionHasErrors('note');
         $this->actingAs($second)
             ->post(route('locations.items.review.flag', [$location, $item]), ['note' => 'Also 3 missing'])
-            ->assertSessionHasNoErrors();
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success', 'Review note added.');
 
         $item->refresh();
         $this->assertSame("Label says 1/2 in\nAlso 3 missing", $item->review_note);
@@ -183,12 +190,11 @@ class ItemReviewFlagTest extends TestCase
         $this->actingAs($second)
             ->get(route('locations.items.show', [$location, $item]))
             ->assertInertia(fn (Assert $page) => $page
-                ->has('reviewFlags', 3)
+                ->has('reviewFlags', 2)
                 ->where('reviewFlags.0.note', 'Label says 1/2 in')
                 ->where('reviewFlags.0.user', $first->name)
-                ->where('reviewFlags.1.note', null)
-                ->where('reviewFlags.1.user', $second->name)
-                ->where('reviewFlags.2.note', 'Also 3 missing'));
+                ->where('reviewFlags.1.note', 'Also 3 missing')
+                ->where('reviewFlags.1.user', $second->name));
 
         $this->actingAs($first)
             ->post(route('locations.items.review.resolve', [$location, $item]), ['resolution' => 'done']);

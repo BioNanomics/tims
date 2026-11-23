@@ -1164,6 +1164,7 @@ const saveInventory = () => {
                                                         :checked="isFlaggedForReview(item.id)"
                                                         @change="toggleReviewFlag(item.id)"
                                                         class="rounded text-amber-600 focus:ring-amber-500"
+                                                        :aria-label="item.needs_review ? `Add review note for ${item.name}` : `Flag ${item.name} for review`"
                                                     />
                                                     {{ item.needs_review ? 'Add review note' : 'Flag for review' }}
                                                 </label>
