@@ -3,10 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\Item;
-use App\Models\ItemCheckout;
 use App\Models\ItemHistory;
 use App\Models\Location;
-use App\Models\StorageLocation;
 use App\Models\Transfer;
 use App\Models\TransferItem;
 use App\Models\TrustRelationship;
@@ -452,6 +450,7 @@ class TransferTest extends TestCase
             'name' => 'Test Item',
             'quantity_on_hand' => 10,
             'consumable' => false,
+            'storage_location' => 'Cabinet 3',
         ]);
 
         $transfer = Transfer::create([
@@ -484,6 +483,10 @@ class TransferTest extends TestCase
             'name' => 'Test Item',
             'quantity_on_hand' => 5,
         ]);
+
+        // The sender's freeform storage location isn't copied: the new item still needs putting away.
+        $this->assertNull(Item::where('location_id', $locationB->id)->where('name', 'Test Item')->value('storage_location'));
+        $this->assertSame('Cabinet 3', $item->fresh()->storage_location);
 
         // Check transfer completed
         $this->assertDatabaseHas('transfers', [
@@ -5196,10 +5199,10 @@ class TransferTest extends TestCase
         // Pass cart data via query parameter (old method)
         $cartJson = json_encode($cartData);
         $response = $this->actingAs($user)->get(
-            route('locations.transfers.create', $locationA->id) .
-            '?cart_items=' . urlencode($cartJson) .
-            '&direction=incoming' .
-            '&other_location_id=' . $locationB->id
+            route('locations.transfers.create', $locationA->id).
+            '?cart_items='.urlencode($cartJson).
+            '&direction=incoming'.
+            '&other_location_id='.$locationB->id
         );
 
         $response->assertSuccessful();
@@ -5249,8 +5252,8 @@ class TransferTest extends TestCase
         // Session flash data should take precedence
         $cartJson = json_encode($queryCartData);
         $response = $this->actingAs($user)->get(
-            route('locations.transfers.create', $locationA->id) .
-            '?cart_items=' . urlencode($cartJson)
+            route('locations.transfers.create', $locationA->id).
+            '?cart_items='.urlencode($cartJson)
         );
 
         $response->assertSuccessful();
@@ -5315,8 +5318,6 @@ class TransferTest extends TestCase
         $decodedCart = json_decode($cartItemsJson, true);
         $this->assertCount(25, $decodedCart);
     }
-
-
 
     public function test_prepare_cart_transfer_validates_minimum_quantity(): void
     {
@@ -5589,8 +5590,6 @@ class TransferTest extends TestCase
             'type' => 'transfer_charge',
         ]);
     }
-
-
 
     public function test_no_duplicate_trust_charge_on_completion(): void
     {

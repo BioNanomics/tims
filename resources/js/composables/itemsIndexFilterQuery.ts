@@ -34,6 +34,8 @@ export type ItemsIndexFilterState = {
     selectedCategoryIds: number[];
     selectedVendorIds: number[];
     selectedStorageLocationIds: number[];
+    /** When set, adds `no_storage_location` (location items index only). */
+    noStorageLocation?: boolean;
     customFieldFilters: CustomFieldFilters;
 };
 
@@ -59,6 +61,7 @@ export function buildItemsIndexFilterQuery(state: ItemsIndexFilterState): Record
     if (state.selectedStorageLocationIds.length > 0) {
         params.storage_location_ids = state.selectedStorageLocationIds;
     }
+    if (state.noStorageLocation) params.no_storage_location = true;
 
     const activeCustomFields = pickActiveCustomFields(state.customFieldFilters);
     if (Object.keys(activeCustomFields).length > 0) {

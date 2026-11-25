@@ -30,7 +30,7 @@ class TransferCompletionController extends Controller
         // Must involve this location
         $involvesLocation = $transfer->source_location_id === $location->id
             || $transfer->destination_location_id === $location->id;
-        if (!$involvesLocation) {
+        if (! $involvesLocation) {
             abort(403, 'This transfer does not involve your location.');
         }
 
@@ -49,7 +49,7 @@ class TransferCompletionController extends Controller
         $isGlobalAdmin = auth()->user()->isAdmin();
 
         // Only destination (or admin) can configure receipt
-        if (!$isDestination && !$isGlobalAdmin) {
+        if (! $isDestination && ! $isGlobalAdmin) {
             abort(403, 'Only the destination location can configure receipt settings.');
         }
 
@@ -60,16 +60,16 @@ class TransferCompletionController extends Controller
         }
 
         // For ad-hoc transfers, enforce workflow constraints
-        if (!$transfer->is_trusted_transfer) {
+        if (! $transfer->is_trusted_transfer) {
             // Check if sender has joined
-            if (!$transfer->source_location_id) {
+            if (! $transfer->source_location_id) {
                 return redirect()->route('locations.transfers.show', [$location, $transfer])
                     ->with('info', 'Waiting for the sender to join via the pairing link. You can configure receipt settings after they join.');
             }
 
             // Check if any source items exist
             $hasSourceItems = $transfer->transferItems->contains(fn ($ti) => $ti->source_item_id !== null);
-            if (!$hasSourceItems) {
+            if (! $hasSourceItems) {
                 return redirect()->route('locations.transfers.show', [$location, $transfer])
                     ->with('info', 'Waiting for the sender to select items. You can configure receipt settings after they select items.');
             }
@@ -83,7 +83,7 @@ class TransferCompletionController extends Controller
             }
 
             // For receiver-initiated transfers, sender must have approved before receiver can configure
-            if (!$isSenderInitiated && !$transfer->sender_approved_at) {
+            if (! $isSenderInitiated && ! $transfer->sender_approved_at) {
                 return redirect()->route('locations.transfers.show', [$location, $transfer])
                     ->with('info', 'Waiting for the sender to approve. You can configure receipt settings after they approve.');
             }
@@ -231,7 +231,7 @@ class TransferCompletionController extends Controller
         $isDestination = $transfer->destination_location_id === $location->id;
 
         // Only destination can complete, unless global admin
-        if (!$isDestination && !$isGlobalAdmin) {
+        if (! $isDestination && ! $isGlobalAdmin) {
             return back()->withErrors(['error' => 'Only the destination location can complete transfers.']);
         }
 
@@ -266,13 +266,14 @@ class TransferCompletionController extends Controller
         // For receiver-initiated: only allow configuration after sender approves (sequential workflow)
         $isPendingWithSourceItem = $transfer->status === 'pending' && $sourceItem && (
             ($isSenderInitiated) ||
-            (!$isSenderInitiated && $transfer->sender_approved_at)
+            (! $isSenderInitiated && $transfer->sender_approved_at)
         );
 
-        if (!$isApprovedAndReadyToComplete && !$isPendingWithReceiverApproval && !$isPendingWithSourceItem) {
-            if (!$isSenderInitiated && !$transfer->sender_approved_at && $sourceItem) {
+        if (! $isApprovedAndReadyToComplete && ! $isPendingWithReceiverApproval && ! $isPendingWithSourceItem) {
+            if (! $isSenderInitiated && ! $transfer->sender_approved_at && $sourceItem) {
                 return back()->withErrors(['error' => 'You must wait for the sender to approve before configuring receipt settings.']);
             }
+
             return back()->withErrors(['error' => 'Transfer must have a source item before you can configure receipt settings.']);
         }
 
@@ -327,7 +328,7 @@ class TransferCompletionController extends Controller
             $hasMergeItem = $request->filled('merge_with_item_id');
 
             // Infer completion_option for backward compatibility
-            if (!$hasCompletionOption) {
+            if (! $hasCompletionOption) {
                 if ($createNewItem) {
                     $request->merge(['completion_option' => 'create_new']);
                 } elseif ($hasMergeItem) {
@@ -342,7 +343,7 @@ class TransferCompletionController extends Controller
                     'exists:items,id',
                     function ($attribute, $value, $fail) use ($request) {
                         $option = $request->input('completion_option');
-                        if (in_array($option, ['merge_suggested', 'merge_manual']) && !$value) {
+                        if (in_array($option, ['merge_suggested', 'merge_manual']) && ! $value) {
                             $fail('You must select an item to merge with.');
                         }
                     },
@@ -415,10 +416,10 @@ class TransferCompletionController extends Controller
 
                 // For receiver-initiated ad-hoc transfers: if sender has approved and receiver hasn't,
                 // auto-approve as receiver when saving receipt settings (combine config + approve into one step)
-                $shouldAutoApproveAsReceiver = !$transfer->is_trusted_transfer &&
-                    !$isSenderInitiated &&
+                $shouldAutoApproveAsReceiver = ! $transfer->is_trusted_transfer &&
+                    ! $isSenderInitiated &&
                     $transfer->sender_approved_at &&
-                    !$transfer->receiver_approved_at;
+                    ! $transfer->receiver_approved_at;
 
                 if ($shouldAutoApproveAsReceiver) {
                     $transferUpdateData['receiver_approved_at'] = now();
@@ -480,6 +481,7 @@ class TransferCompletionController extends Controller
             } catch (\Exception $e) {
                 DB::rollBack();
                 \Log::error('Failed to save receipt settings', ['exception' => $e, 'transfer_id' => $transfer->id]);
+
                 return back()->withErrors(['error' => 'Failed to save receipt settings. Please try again.']);
             }
         }
@@ -499,7 +501,7 @@ class TransferCompletionController extends Controller
             // Process each transfer item
             foreach ($transfer->transferItems as $transferItem) {
                 $sourceItem = $transferItem->sourceItem;
-                if (!$sourceItem) {
+                if (! $sourceItem) {
                     continue; // Skip items without source (shouldn't happen for approved transfers)
                 }
 
@@ -524,11 +526,11 @@ class TransferCompletionController extends Controller
                 // timestamps won't be set, so we need to adjust inventory here as a fallback.
                 // For loans, we do NOT reduce quantity_on_hand - the item stays at source
                 // but will be tracked as "checked out" via ItemCheckout (created below if needed).
-                $needsInventoryAdjustment = !$isLoan &&
-                    (!$transfer->sender_approved_at && !$transfer->receiver_approved_at);
+                $needsInventoryAdjustment = ! $isLoan &&
+                    (! $transfer->sender_approved_at && ! $transfer->receiver_approved_at);
 
                 if ($needsInventoryAdjustment) {
-                    $this->transferService->takeOutgoingStock($sourceItem, $transferItem, $quantityApproved, 'Transferred to ' . $destinationLocation->name);
+                    $this->transferService->takeOutgoingStock($sourceItem, $transferItem, $quantityApproved, 'Transferred to '.$destinationLocation->name);
                 }
 
                 $isCreateNew = $completionOption === 'create_new';
@@ -549,7 +551,9 @@ class TransferCompletionController extends Controller
                         'restock_threshold' => null, // Location-specific - destination should set their own threshold
                         'consumable' => $sourceItem->consumable,
                         'notes' => $newItemNotes ?? $sourceItem->notes,
-                        'storage_location' => $sourceItem->storage_location,
+                        // The sender's freeform location describes their shop, not ours: the new item
+                        // arrives with no storage location until the receiver puts it away.
+                        'storage_location' => null,
                         'custom_field_values' => $sourceItem->custom_field_values,
                     ]);
 
@@ -690,18 +694,20 @@ class TransferCompletionController extends Controller
 
             // Handle balance updates for total transfer value
             // Skip if charge was already applied at approval time
-            if (!$transfer->trust_relationship_transaction_id) {
+            if (! $transfer->trust_relationship_transaction_id) {
                 $this->transferService->applyCompletionTrustCharge($transfer, $request->user(), $totalTransferValue, $itemsProcessed);
             }
 
             DB::commit();
 
-            $itemText = $itemsProcessed > 1 ? "{$itemsProcessed} items" : "1 item";
+            $itemText = $itemsProcessed > 1 ? "{$itemsProcessed} items" : '1 item';
+
             return redirect()->route('locations.transfers.show', [$location, $transfer])
                 ->with('success', "Transfer completed successfully. {$itemText} transferred.");
         } catch (\Exception $e) {
             DB::rollBack();
             \Log::error('Failed to complete transfer', ['exception' => $e, 'transfer_id' => $transfer->id]);
+
             return back()->withErrors(['error' => 'Failed to complete transfer. Please try again.']);
         }
     }
@@ -714,7 +720,7 @@ class TransferCompletionController extends Controller
         Gate::authorize('manageInventory', $location);
 
         // Verify this transfer has loan items
-        if (!$transfer->hasLoanItems()) {
+        if (! $transfer->hasLoanItems()) {
             return back()->withErrors(['error' => 'This is not a loan transfer.']);
         }
 
@@ -739,7 +745,7 @@ class TransferCompletionController extends Controller
 
             // Process ALL loan transfer items, not just the first
             foreach ($transfer->transferItems as $transferItem) {
-                if (!$transferItem->isLoan()) {
+                if (! $transferItem->isLoan()) {
                     continue;
                 }
 
@@ -749,7 +755,7 @@ class TransferCompletionController extends Controller
 
                 // Remove from destination (they're returning the physical items)
                 if ($destinationItem) {
-                    $destinationItem->adjustQuantity(-$quantity, 'Loan returned to ' . $transfer->sourceLocation->name);
+                    $destinationItem->adjustQuantity(-$quantity, 'Loan returned to '.$transfer->sourceLocation->name);
                 }
 
                 // Mark all checkouts associated with this transfer item as returned
@@ -797,6 +803,7 @@ class TransferCompletionController extends Controller
         } catch (\Exception $e) {
             DB::rollBack();
             \Log::error('Failed to return loan', ['exception' => $e, 'transfer_id' => $transfer->id]);
+
             return back()->withErrors(['error' => 'Failed to return loan. Please try again.']);
         }
     }
