@@ -113,8 +113,12 @@ class RemoveCascadedStorageLocationTags extends Command
 
         $before = $this->snapshot($location, $storageLocations);
 
+        // Thrown (and caught) only for a snapshot mismatch, so real database errors still
+        // propagate with their own message; the transaction rolls back either way.
+        $mismatch = new \RuntimeException('Storage location repair changed quantities or filter results');
+
         try {
-            DB::transaction(function () use ($fixes, $storageLocations, $location, $before) {
+            DB::transaction(function () use ($fixes, $storageLocations, $location, $before, $mismatch) {
                 foreach ($fixes as [$item, $ancestors, $kept]) {
                     $item->storageLocations()->detach($ancestors);
                     $item->unsetRelation('storageLocations');
@@ -132,10 +136,14 @@ class RemoveCascadedStorageLocationTags extends Command
                 }
 
                 if ($this->snapshot($location, $storageLocations) !== $before) {
-                    throw new \RuntimeException('snapshot changed');
+                    throw $mismatch;
                 }
             });
-        } catch (\RuntimeException) {
+        } catch (\RuntimeException $e) {
+            if ($e !== $mismatch) {
+                throw $e;
+            }
+
             $this->error("  Safety check failed for {$location->name}: quantities or filter results changed. Rolled back.");
 
             return null;
