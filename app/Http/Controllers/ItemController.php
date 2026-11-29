@@ -875,6 +875,7 @@ class ItemController extends Controller
         // since stock on a robot must be tracked separately: it's on hand but not available.
         $splitByLocation = count($storageLocationIds) >= 2 || $robotLocationIds->isNotEmpty();
         $this->validateStorageLocationQuantities($splitByLocation, $storageLocationIds, $storageLocationQuantities, (int) $validated['quantity_on_hand']);
+        $this->validateSplittingKeepsStock($item, $splitByLocation, $storageLocationIds, $storageLocationQuantities);
         $this->validateRobotQuantitiesLeaveCheckoutsOut($item, $splitByLocation, $robotLocationIds->all(), $storageLocationQuantities, (int) $validated['quantity_on_hand']);
         $validated['quantity_split_by_location'] = $splitByLocation;
 
@@ -1233,6 +1234,32 @@ class ItemController extends Controller
         if ($sum !== $quantityOnHand) {
             throw ValidationException::withMessages([
                 'storage_location_quantities' => "Per-location quantities ({$sum}) must add up to the total quantity on hand ({$quantityOnHand}).",
+            ]);
+        }
+    }
+
+    /**
+     * An unsplit item keeps its stock in quantity_on_hand alone; its per-location quantities
+     * are all 0. Saving it with 2+ locations (or a robot) splits it, and the total becomes the
+     * sum of the submitted per-location quantities. If those are all 0 while the item has
+     * stock, the save would silently wipe that stock (the per-location counts were never
+     * filled in), so refuse it and ask for them instead.
+     *
+     * @throws ValidationException
+     */
+    private function validateSplittingKeepsStock(Item $item, bool $splitByLocation, array $storageLocationIds, array $storageLocationQuantities): void
+    {
+        if (! $splitByLocation || $item->quantity_split_by_location || $item->quantity_on_hand <= 0) {
+            return;
+        }
+
+        $selectedIds = array_map('intval', $storageLocationIds);
+        $anyEntered = collect($storageLocationQuantities)
+            ->contains(fn ($qty, $storageLocationId) => in_array((int) $storageLocationId, $selectedIds, true) && (int) $qty !== 0);
+
+        if (! $anyEntered) {
+            throw ValidationException::withMessages([
+                'storage_location_quantities' => "This item has {$item->quantity_on_hand} on hand. Enter how many are at each storage location, or untick the locations it isn't in.",
             ]);
         }
     }
