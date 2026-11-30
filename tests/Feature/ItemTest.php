@@ -32,6 +32,11 @@ class ItemTest extends TestCase
         return $history;
     }
 
+    private function backdateItemCreation(Item $item, int $daysAgo): void
+    {
+        $item->forceFill(['created_at' => now()->subDays($daysAgo)])->saveQuietly();
+    }
+
     public function test_admin_can_create_item(): void
     {
         $user = User::factory()->create();
@@ -1999,6 +2004,10 @@ class ItemTest extends TestCase
             'consumable' => false,
         ]);
 
+        foreach ([$neverCounted, $oldCounted, $recentlyCounted, $recountedRecent] as $item) {
+            $this->backdateItemCreation($item, 60);
+        }
+
         $this->logInventoryCountDaysAgo($oldCounted, $user, 31, 'Old inventory count');
         $this->logInventoryCountDaysAgo($recentlyCounted, $user, 5, 'Recent inventory count');
         $this->logInventoryCountDaysAgo($recountedRecent, $user, 31, 'Old inventory count');
@@ -2016,6 +2025,39 @@ class ItemTest extends TestCase
             ->has('items.data', 2)
             ->where('items.data.0.id', $neverCounted->id)
             ->where('items.data.1.id', $oldCounted->id)
+        );
+    }
+
+    public function test_inventory_age_filter_excludes_items_created_inside_the_window(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        $createdRecently = $location->items()->create([
+            'name' => 'Created Recently',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+        $createdLongAgo = $location->items()->create([
+            'name' => 'Created Long Ago',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $this->backdateItemCreation($createdRecently, 5);
+        $this->backdateItemCreation($createdLongAgo, 40);
+
+        $response = $this->actingAs($user)->get(route('locations.items.index', [
+            'location' => $location->id,
+            'inventory_age' => '30',
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->where('filteredCount', 1)
+            ->has('items.data', 1)
+            ->where('items.data.0.id', $createdLongAgo->id)
         );
     }
 
@@ -3618,6 +3660,17 @@ class ItemTest extends TestCase
             'quantity_on_hand' => 10,
             'consumable' => false,
         ]);
+
+        $newlyCreated = $location->items()->create([
+            'name' => 'Newly Created',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        foreach ([$neverCounted, $oldCounted, $recentlyCounted] as $item) {
+            $this->backdateItemCreation($item, 120);
+        }
+        $this->backdateItemCreation($newlyCreated, 10);
 
         $this->logInventoryCountDaysAgo($oldCounted, $user, 91, 'Old inventory count');
         $this->logInventoryCountDaysAgo($recentlyCounted, $user, 10, 'Recent inventory count');

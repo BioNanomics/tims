@@ -1506,6 +1506,9 @@ class ItemController extends Controller
 
         if ($inventoryAge = $this->normalizeInventoryAgeFilter($request)) {
             $cutoff = now()->subDays($inventoryAge);
+            // An item created inside the window was just entered with its real
+            // quantity, so it counts as fresh even without an inventory count.
+            $query->where('items.created_at', '<', $cutoff);
             $query->whereDoesntHave('history', function ($q) use ($cutoff) {
                 $q->where('event_type', 'inventory_count')
                     ->where('created_at', '>=', $cutoff);
