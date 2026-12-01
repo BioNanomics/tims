@@ -719,6 +719,13 @@ class TransferCompletionController extends Controller
     {
         Gate::authorize('manageInventory', $location);
 
+        // Must involve this location, so another location can't return someone else's loan
+        $involvesLocation = $transfer->source_location_id === $location->id
+            || $transfer->destination_location_id === $location->id;
+        if (! $involvesLocation) {
+            abort(403, 'This transfer does not involve your location.');
+        }
+
         // Verify this transfer has loan items
         if (! $transfer->hasLoanItems()) {
             return back()->withErrors(['error' => 'This is not a loan transfer.']);
