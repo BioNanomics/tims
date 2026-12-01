@@ -202,6 +202,49 @@ class InventorySearchTest extends TestCase
         $response->assertUnauthorized();
     }
 
+    public function test_search_forbids_non_member_of_location(): void
+    {
+        $outsider = User::factory()->create();
+        $otherTeam = Location::factory()->create();
+        Location::factory()->create()->addUser($outsider, 'admin');
+
+        Item::factory()->create([
+            'location_id' => $otherTeam->id,
+            'sku' => 'SECRET-001',
+            'name' => 'Secret Widget',
+        ]);
+
+        $response = $this->actingAs($outsider)
+            ->getJson(route('api.inventory.search', [
+                'q' => 'Secret',
+                'location_id' => $otherTeam->id,
+            ]));
+
+        $response->assertForbidden();
+        $response->assertJsonMissing(['name' => 'Secret Widget']);
+    }
+
+    public function test_search_allows_global_admin_for_any_location(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $location = Location::factory()->create();
+
+        $item = Item::factory()->create([
+            'location_id' => $location->id,
+            'sku' => 'ADMIN-001',
+            'name' => 'Admin Widget',
+        ]);
+
+        $response = $this->actingAs($admin)
+            ->getJson(route('api.inventory.search', [
+                'q' => 'Admin',
+                'location_id' => $location->id,
+            ]));
+
+        $response->assertOk();
+        $response->assertJsonFragment(['id' => $item->id]);
+    }
+
     public function test_search_validates_query_minimum_length(): void
     {
         $user = User::factory()->create();
@@ -317,6 +360,28 @@ class InventorySearchTest extends TestCase
         ]));
 
         $response->assertUnauthorized();
+    }
+
+    public function test_find_by_sku_forbids_non_member_of_location(): void
+    {
+        $outsider = User::factory()->create();
+        $otherTeam = Location::factory()->create();
+        Location::factory()->create()->addUser($outsider, 'admin');
+
+        Item::factory()->create([
+            'location_id' => $otherTeam->id,
+            'sku' => 'SECRET-001',
+            'name' => 'Secret Widget',
+        ]);
+
+        $response = $this->actingAs($outsider)
+            ->getJson(route('api.inventory.find-by-sku', [
+                'sku' => 'SECRET-001',
+                'location_id' => $otherTeam->id,
+            ]));
+
+        $response->assertForbidden();
+        $response->assertJsonMissing(['name' => 'Secret Widget']);
     }
 
     public function test_find_by_sku_validates_sku_required(): void
