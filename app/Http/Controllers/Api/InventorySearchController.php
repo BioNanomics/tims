@@ -26,7 +26,10 @@ class InventorySearchController extends Controller
         $limit = $request->input('limit', 10);
 
         // Only members of the location (or global admins) may search its inventory
-        Gate::authorize('view', Location::findOrFail($locationId));
+        $location = Location::findOrFail($locationId);
+        if (Gate::denies('view', $location)) {
+            abort(403, 'You can only search inventory at your own locations.');
+        }
 
         // Calculate relevance score using CASE statements
         // Higher scores = better matches
@@ -177,7 +180,10 @@ class InventorySearchController extends Controller
         $locationId = $request->input('location_id');
 
         // Only members of the location (or global admins) may look up its items
-        Gate::authorize('view', Location::findOrFail($locationId));
+        $location = Location::findOrFail($locationId);
+        if (Gate::denies('view', $location)) {
+            abort(403, 'You can only look up items at your own locations.');
+        }
 
         $item = Item::where('location_id', $locationId)
             ->where('sku', $sku)
