@@ -87,7 +87,7 @@ class TransferJoinController extends Controller
                 ->select(['id', 'name'])
                 ->get();
         } else {
-            $allUserLocations = $user->locations()
+            $allUserLocations = $user->activeLocations()
                 ->select(['locations.id', 'locations.name'])
                 ->get();
         }
@@ -214,7 +214,7 @@ class TransferJoinController extends Controller
                 ->select(['id', 'name'])
                 ->get();
         } else {
-            $allUserLocations = $user->locations()
+            $allUserLocations = $user->activeLocations()
                 ->select(['locations.id', 'locations.name'])
                 ->get();
         }

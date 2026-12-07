@@ -63,7 +63,7 @@ class LocationPolicyTest extends TestCase
         $this->assertFalse($result);
     }
 
-    public function test_before_suspended_user_can_still_view(): void
+    public function test_before_suspended_user_cannot_view(): void
     {
         $user = User::factory()->create();
         $location = Location::factory()->create();
@@ -73,7 +73,7 @@ class LocationPolicyTest extends TestCase
 
         $result = $this->policy->before($user, 'view', $location);
 
-        $this->assertNull($result);
+        $this->assertFalse($result);
     }
 
     public function test_before_suspended_user_can_still_view_any(): void
