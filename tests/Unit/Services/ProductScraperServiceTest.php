@@ -4,6 +4,7 @@ namespace Tests\Unit\Services;
 
 use App\Models\Vendor;
 use App\Services\ProductScraperService;
+use App\Support\OutboundUrlGuard;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -17,7 +18,11 @@ class ProductScraperServiceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->service = new ProductScraperService();
+        // Fake DNS so tests never hit the network: localhost is loopback, every other
+        // hostname resolves to a public address.
+        $this->service = new ProductScraperService(new OutboundUrlGuard(
+            fn (string $host) => $host === 'localhost' ? ['127.0.0.1'] : ['93.184.216.34']
+        ));
     }
 
     public function test_successfully_scrapes_shopify_product(): void
@@ -1099,5 +1104,93 @@ HTML;
         $this->assertFalse($result['success']);
         $this->assertEquals('schema.org', $result['platform']);
         $this->assertStringContainsString('timed out', $result['error']);
+    }
+
+    public static function internalVendorWebsites(): array
+    {
+        return [
+            'localhost' => ['http://localhost', 'http://localhost/products/widget'],
+            'loopback with port' => ['http://127.0.0.1:9000', 'http://127.0.0.1:9000/'],
+            'cloud metadata service' => ['http://169.254.169.254', 'http://169.254.169.254/latest/meta-data/'],
+            'private 10.x' => ['http://10.0.0.5', 'http://10.0.0.5/item'],
+            'IPv6 loopback' => ['http://[::1]', 'http://[::1]/item'],
+        ];
+    }
+
+    /**
+     * Issue #235: a vendor whose website is an internal address must not let the
+     * server fetch that address, even though the link matches the vendor.
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('internalVendorWebsites')]
+    public function test_refuses_links_to_internal_addresses_without_sending_a_request(string $website, string $url): void
+    {
+        Http::fake();
+        $vendor = Vendor::factory()->create(['website' => $website]);
+
+        $result = $this->service->scrapeProduct($url, [$vendor]);
+
+        $this->assertFalse($result['success']);
+        $this->assertTrue($result['blocked']);
+        $this->assertStringContainsString('private or internal address', $result['error']);
+        Http::assertNothingSent();
+    }
+
+    public function test_refuses_hostname_that_resolves_to_internal_address(): void
+    {
+        Http::fake();
+        $service = new ProductScraperService(new OutboundUrlGuard(fn () => ['10.0.0.7']));
+        $vendor = Vendor::factory()->create(['website' => 'https://intranet.vendor.example']);
+
+        $result = $service->scrapeProduct('https://intranet.vendor.example/item', [$vendor]);
+
+        $this->assertTrue($result['blocked']);
+        Http::assertNothingSent();
+    }
+
+    public function test_redirect_to_internal_address_is_not_followed(): void
+    {
+        Http::fake([
+            'https://vendor.example/item/widget' => Http::response('', 302, ['Location' => 'http://127.0.0.1/admin']),
+            '*' => Http::response('<script type="application/ld+json">{"@type":"Product","name":"Secret","sku":"S"}</script>'),
+        ]);
+        $vendor = Vendor::factory()->create(['website' => 'https://vendor.example']);
+
+        $result = $this->service->scrapeProduct('https://vendor.example/item/widget', [$vendor]);
+
+        $this->assertFalse($result['success']);
+        $this->assertTrue($result['blocked']);
+        Http::assertSentCount(1);
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '127.0.0.1'));
+    }
+
+    public function test_relative_redirect_to_public_page_is_followed(): void
+    {
+        Http::fake([
+            'https://vendor.example/item/widget' => Http::response('', 301, ['Location' => '/item/widget-v2']),
+            'https://vendor.example/item/widget-v2' => Http::response(
+                '<script type="application/ld+json">{"@type":"Product","name":"Widget","sku":"W-2","offers":{"price":"4.50"}}</script>'
+            ),
+        ]);
+        $vendor = Vendor::factory()->create(['website' => 'https://vendor.example']);
+
+        $result = $this->service->scrapeProduct('https://vendor.example/item/widget', [$vendor]);
+
+        $this->assertTrue($result['success']);
+        $this->assertSame('Widget', $result['data']['name']);
+        Http::assertSentCount(2);
+    }
+
+    public function test_stops_after_too_many_redirects(): void
+    {
+        Http::fake([
+            'https://vendor.example/*' => Http::response('', 302, ['Location' => '/item/loop']),
+        ]);
+        $vendor = Vendor::factory()->create(['website' => 'https://vendor.example']);
+
+        $result = $this->service->scrapeProduct('https://vendor.example/item/loop', [$vendor]);
+
+        $this->assertFalse($result['success']);
+        $this->assertTrue($result['blocked']);
+        Http::assertSentCount(6);
     }
 }

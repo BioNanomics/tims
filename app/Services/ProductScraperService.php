@@ -2,22 +2,39 @@
 
 namespace App\Services;
 
+use App\Support\BlockedUrlException;
+use App\Support\OutboundUrlGuard;
+use GuzzleHttp\Psr7\Uri;
+use GuzzleHttp\Psr7\UriResolver;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 class ProductScraperService
 {
     /**
+     * Redirects followed per fetch. Each hop is checked by the guard again.
+     */
+    private const MAX_REDIRECTS = 5;
+
+    private OutboundUrlGuard $urlGuard;
+
+    public function __construct(?OutboundUrlGuard $urlGuard = null)
+    {
+        $this->urlGuard = $urlGuard ?? app(OutboundUrlGuard::class);
+    }
+
+    /**
      * Scrape product information from a URL.
      *
-     * @param string $url The product URL to scrape
-     * @param array $vendors Array of vendor models to validate against
+     * @param  string  $url  The product URL to scrape
+     * @param  array  $vendors  Array of vendor models to validate against
      * @return array{success: bool, data: array|null, platform: string|null, error: string|null}
      */
     public function scrapeProduct(string $url, array $vendors): array
     {
         // Validate URL format
-        if (!filter_var($url, FILTER_VALIDATE_URL)) {
+        if (! filter_var($url, FILTER_VALIDATE_URL)) {
             return [
                 'success' => false,
                 'data' => null,
@@ -27,13 +44,22 @@ class ProductScraperService
         }
 
         // Validate URL against vendor whitelist
-        if (!$this->isVendorWhitelisted($url, $vendors)) {
+        if (! $this->isVendorWhitelisted($url, $vendors)) {
             return [
                 'success' => false,
                 'data' => null,
                 'platform' => null,
                 'error' => 'URL does not match any vendor in the database',
             ];
+        }
+
+        // Refuse links to private/internal addresses before any request is made.
+        // The vendor match above is not enough: anyone can create a location with a
+        // local vendor whose website is http://127.0.0.1 or http://169.254.169.254.
+        try {
+            $this->urlGuard->check($url);
+        } catch (BlockedUrlException $e) {
+            return $this->blockedResult($e, $url, null);
         }
 
         // Detect platform and scrape
@@ -52,26 +78,25 @@ class ProductScraperService
     /**
      * Check if URL matches any vendor's website in the database.
      *
-     * @param string $url The URL to check
-     * @param array $vendors Array of vendor models
-     * @return bool
+     * @param  string  $url  The URL to check
+     * @param  array  $vendors  Array of vendor models
      */
     protected function isVendorWhitelisted(string $url, array $vendors): bool
     {
         $urlHost = parse_url($url, PHP_URL_HOST);
-        if (!$urlHost) {
+        if (! $urlHost) {
             return false;
         }
 
         $urlHost = $this->normalizeHostForVendorMatch($urlHost);
 
         foreach ($vendors as $vendor) {
-            if (!$vendor->website) {
+            if (! $vendor->website) {
                 continue;
             }
 
             $vendorHost = parse_url($vendor->website, PHP_URL_HOST);
-            if (!$vendorHost) {
+            if (! $vendorHost) {
                 continue;
             }
 
@@ -103,9 +128,6 @@ class ProductScraperService
 
     /**
      * Check if URL is a Shopify product URL.
-     *
-     * @param string $url
-     * @return bool
      */
     protected function isShopifyUrl(string $url): bool
     {
@@ -116,14 +138,11 @@ class ProductScraperService
      * Check if URL is a BigCommerce product URL.
      * Only detects known BigCommerce stores explicitly (e.g., REV Robotics).
      * Updated to prevent false positives with WooCommerce/Magento URLs.
-     *
-     * @param string $url
-     * @return bool
      */
     protected function isBigCommerceUrl(string $url): bool
     {
         $host = parse_url($url, PHP_URL_HOST);
-        if (!$host) {
+        if (! $host) {
             return false;
         }
 
@@ -141,20 +160,15 @@ class ProductScraperService
      * Scrape product data from BigCommerce.
      * BigCommerce embeds product data in the HTML as JavaScript variables.
      *
-     * @param string $url
      * @return array{success: bool, data: array|null, platform: string|null, error: string|null}
      */
     protected function scrapeBigCommerce(string $url): array
     {
         try {
             // Fetch HTML page with 5-second timeout
-            $response = Http::timeout(5)
-                ->withHeaders([
-                    'User-Agent' => 'Mozilla/5.0 (compatible; TIMS/1.0)',
-                ])
-                ->get($url);
+            $response = $this->fetch($url);
 
-            if (!$response->successful()) {
+            if (! $response->successful()) {
                 Log::warning('BigCommerce scrape failed', [
                     'url' => $url,
                     'status' => $response->status(),
@@ -173,7 +187,7 @@ class ProductScraperService
             // Extract BCData variable: var BCData = {...};
             // This contains detailed product attributes
             $bcDataPattern = '/var\s+BCData\s*=\s*(\{.*?\});/s';
-            if (!preg_match($bcDataPattern, $html, $bcDataMatches)) {
+            if (! preg_match($bcDataPattern, $html, $bcDataMatches)) {
                 return [
                     'success' => false,
                     'data' => null,
@@ -185,7 +199,7 @@ class ProductScraperService
             $bcDataJson = $bcDataMatches[1];
             $bcData = json_decode($bcDataJson, true);
 
-            if (!$bcData || !isset($bcData['product_attributes'])) {
+            if (! $bcData || ! isset($bcData['product_attributes'])) {
                 return [
                     'success' => false,
                     'data' => null,
@@ -222,6 +236,9 @@ class ProductScraperService
                     'options' => [],
                 ],
             ];
+        } catch (BlockedUrlException $e) {
+            // A redirect led to an address the guard refuses.
+            return $this->blockedResult($e, $url, 'bigcommerce');
         } catch (\Illuminate\Http\Client\ConnectionException $e) {
             Log::warning('BigCommerce scrape timeout', [
                 'url' => $url,
@@ -252,7 +269,6 @@ class ProductScraperService
     /**
      * Scrape product data from Shopify.
      *
-     * @param string $url
      * @return array{success: bool, data: array|null, platform: string|null, error: string|null}
      */
     protected function scrapeShopify(string $url): array
@@ -269,16 +285,12 @@ class ProductScraperService
             }
 
             // Remove query parameters and append .json
-            $jsonUrl = preg_replace('/\?.*$/', '', $url) . '.json';
+            $jsonUrl = preg_replace('/\?.*$/', '', $url).'.json';
 
             // Fetch product data with 5-second timeout
-            $response = Http::timeout(5)
-                ->withHeaders([
-                    'User-Agent' => 'Mozilla/5.0 (compatible; TIMS/1.0)',
-                ])
-                ->get($jsonUrl);
+            $response = $this->fetch($jsonUrl);
 
-            if (!$response->successful()) {
+            if (! $response->successful()) {
                 Log::warning('Shopify scrape failed', [
                     'url' => $url,
                     'status' => $response->status(),
@@ -294,7 +306,7 @@ class ProductScraperService
 
             $data = $response->json();
 
-            if (!isset($data['product'])) {
+            if (! isset($data['product'])) {
                 return [
                     'success' => false,
                     'data' => null,
@@ -349,7 +361,7 @@ class ProductScraperService
             }
 
             // Fall back to first variant if no match or no variant parameter
-            if (!$defaultVariant && isset($product['variants'][0])) {
+            if (! $defaultVariant && isset($product['variants'][0])) {
                 $defaultVariant = $product['variants'][0];
             }
 
@@ -374,6 +386,9 @@ class ProductScraperService
                     'selected_variant_title' => $selectedVariantTitle,
                 ],
             ];
+        } catch (BlockedUrlException $e) {
+            // A redirect led to an address the guard refuses.
+            return $this->blockedResult($e, $url, 'shopify');
         } catch (\Illuminate\Http\Client\ConnectionException $e) {
             Log::warning('Shopify scrape timeout', [
                 'url' => $url,
@@ -406,20 +421,15 @@ class ProductScraperService
      * This works for WooCommerce, Magento, and many other platforms that embed
      * Schema.org Product data in their HTML for SEO purposes.
      *
-     * @param string $url
      * @return array{success: bool, data: array|null, platform: string|null, error: string|null}
      */
     protected function scrapeSchemaOrg(string $url): array
     {
         try {
             // Fetch HTML page with 5-second timeout
-            $response = Http::timeout(5)
-                ->withHeaders([
-                    'User-Agent' => 'Mozilla/5.0 (compatible; TIMS/1.0)',
-                ])
-                ->get($url);
+            $response = $this->fetch($url);
 
-            if (!$response->successful()) {
+            if (! $response->successful()) {
                 Log::warning('Schema.org scrape failed', [
                     'url' => $url,
                     'status' => $response->status(),
@@ -437,7 +447,7 @@ class ProductScraperService
 
             // Extract all <script type="application/ld+json"> tags
             $pattern = '/<script[^>]*type=["\']application\/ld\+json["\'][^>]*>(.*?)<\/script>/is';
-            if (!preg_match_all($pattern, $html, $matches)) {
+            if (! preg_match_all($pattern, $html, $matches)) {
                 return [
                     'success' => false,
                     'data' => null,
@@ -450,7 +460,7 @@ class ProductScraperService
             $productData = null;
             foreach ($matches[1] as $jsonLd) {
                 $data = json_decode(trim($jsonLd), true);
-                if (!$data) {
+                if (! $data) {
                     continue;
                 }
 
@@ -465,7 +475,7 @@ class ProductScraperService
                 }
             }
 
-            if (!$productData) {
+            if (! $productData) {
                 return [
                     'success' => false,
                     'data' => null,
@@ -495,7 +505,7 @@ class ProductScraperService
             }
 
             // Validate required fields
-            if (!$name || !$sku) {
+            if (! $name || ! $sku) {
                 return [
                     'success' => false,
                     'data' => null,
@@ -520,6 +530,9 @@ class ProductScraperService
                     'options' => [],
                 ],
             ];
+        } catch (BlockedUrlException $e) {
+            // A redirect led to an address the guard refuses.
+            return $this->blockedResult($e, $url, 'schema.org');
         } catch (\Illuminate\Http\Client\ConnectionException $e) {
             Log::warning('Schema.org scrape timeout', [
                 'url' => $url,
@@ -546,5 +559,70 @@ class ProductScraperService
             ];
         }
     }
-}
 
+    /**
+     * GET a URL without letting it reach an internal address.
+     *
+     * Every hop is checked by OutboundUrlGuard and the connection is pinned to the
+     * address that was checked, so a second DNS answer cannot swap in an internal one.
+     * Redirects are followed by hand (Guzzle's automatic redirects would skip the check).
+     *
+     * @throws BlockedUrlException
+     */
+    protected function fetch(string $url): Response
+    {
+        for ($hop = 0; $hop <= self::MAX_REDIRECTS; $hop++) {
+            $target = $this->urlGuard->check($url);
+
+            $response = Http::timeout(5)
+                ->withHeaders([
+                    'User-Agent' => 'Mozilla/5.0 (compatible; TIMS/1.0)',
+                ])
+                ->withOptions([
+                    'allow_redirects' => false,
+                    'curl' => [
+                        CURLOPT_RESOLVE => [self::curlResolveEntry($target)],
+                    ],
+                ])
+                ->get($url);
+
+            $location = $response->header('Location');
+            if (! $response->redirect() || $location === '') {
+                return $response;
+            }
+
+            $url = (string) UriResolver::resolve(new Uri($url), new Uri($location));
+        }
+
+        throw new BlockedUrlException('Too many redirects.');
+    }
+
+    /**
+     * @param  array{host: string, port: int, ip: string}  $target
+     */
+    private static function curlResolveEntry(array $target): string
+    {
+        $ip = str_contains($target['ip'], ':') ? '['.$target['ip'].']' : $target['ip'];
+
+        return "{$target['host']}:{$target['port']}:{$ip}";
+    }
+
+    /**
+     * @return array{success: false, data: null, platform: string|null, error: string, blocked: true}
+     */
+    private function blockedResult(BlockedUrlException $e, string $url, ?string $platform): array
+    {
+        Log::warning('Product scrape blocked: URL not allowed', [
+            'url' => $url,
+            'reason' => $e->getMessage(),
+        ]);
+
+        return [
+            'success' => false,
+            'data' => null,
+            'platform' => $platform,
+            'error' => 'This link can\'t be fetched: '.$e->getMessage(),
+            'blocked' => true,
+        ];
+    }
+}
