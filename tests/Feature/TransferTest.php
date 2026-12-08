@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Category;
 use App\Models\Item;
 use App\Models\ItemCheckout;
 use App\Models\ItemHistory;
@@ -10,6 +11,8 @@ use App\Models\Transfer;
 use App\Models\TransferItem;
 use App\Models\TrustRelationship;
 use App\Models\User;
+use App\Models\Vendor;
+use App\Services\TransferService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -6107,6 +6110,104 @@ class TransferTest extends TestCase
             'item_id' => $sourceItem->id,
             'event_type' => 'loan_returned',
         ]);
+    }
+
+    /**
+     * A source item linked to: the source's "Motors" category (the destination has its own
+     * "Motors"), a source-only "Secret Project" category, the source's "Wheels" category (the
+     * destination has two, so it's ambiguous), a global vendor and the source's local vendor.
+     *
+     * @return array{0: Item, 1: Category, 2: Vendor, 3: Vendor}
+     */
+    protected function createItemWithPrivateCatalogLinks(Location $source, Location $destination): array
+    {
+        $creator = User::factory()->create();
+        $item = $source->items()->create(['name' => 'Drive Motor', 'quantity_on_hand' => 10, 'consumable' => false]);
+
+        $sourceMotors = Category::create(['location_id' => $source->id, 'name' => 'Motors']);
+        $secret = Category::create(['location_id' => $source->id, 'name' => 'Secret Project']);
+        $sourceWheels = Category::create(['location_id' => $source->id, 'name' => 'Wheels']);
+        $destinationMotors = Category::create(['location_id' => $destination->id, 'name' => 'motors ']);
+        Category::create(['location_id' => $destination->id, 'name' => 'Wheels']);
+        Category::create(['location_id' => $destination->id, 'name' => 'Wheels']);
+        $item->categories()->attach([$sourceMotors->id, $secret->id, $sourceWheels->id]);
+
+        $globalVendor = Vendor::create(['name' => 'Global Parts Co', 'is_global' => true, 'global_approval_status' => 'approved', 'created_by_user_id' => $creator->id]);
+        $localVendor = Vendor::create(['name' => 'Source Team Machinist', 'location_id' => $source->id, 'is_global' => false, 'created_by_user_id' => $creator->id]);
+        $item->vendors()->attach($globalVendor->id, ['item_number' => 'GP-1', 'vendor_sku' => 'SKU-1', 'product_link' => 'https://example.com/gp-1', 'preference' => 'primary']);
+        $item->vendors()->attach($localVendor->id, ['item_number' => 'LOCAL-1']);
+
+        return [$item, $destinationMotors, $globalVendor, $localVendor];
+    }
+
+    protected function assertOnlyDestinationCatalogLinks(Item $destinationItem, Category $destinationMotors, Vendor $globalVendor): void
+    {
+        $this->assertEquals([$destinationMotors->id], $destinationItem->categories()->pluck('categories.id')->all());
+
+        $vendors = $destinationItem->vendors()->get();
+        $this->assertEquals([$globalVendor->id], $vendors->pluck('id')->all());
+        $this->assertSame('GP-1', $vendors->first()->pivot->item_number);
+        $this->assertSame('SKU-1', $vendors->first()->pivot->vendor_sku);
+        $this->assertSame('https://example.com/gp-1', $vendors->first()->pivot->product_link);
+        $this->assertSame('primary', $vendors->first()->pivot->preference);
+    }
+
+    public function test_completing_as_new_item_does_not_link_source_private_categories_or_vendors(): void
+    {
+        $userB = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $locationB->addUser($userB, 'admin');
+        $this->createTrustRelationship($locationA, $locationB);
+
+        [$item, $destinationMotors, $globalVendor] = $this->createItemWithPrivateCatalogLinks($locationA, $locationB);
+
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'approved',
+            'quantity_requested' => 5,
+            'quantity_approved' => 5,
+            'requested_by_user_id' => $userB->id,
+            'approved_by_user_id' => $userB->id,
+        ]);
+        TransferItem::create(['transfer_id' => $transfer->id, 'source_item_id' => $item->id, 'quantity' => 5, 'transfer_type' => 'permanent']);
+
+        $this->actingAs($userB)->post(route('locations.transfers.complete', [$locationB, $transfer]), ['create_new_item' => true])
+            ->assertSessionHasNoErrors();
+
+        $destinationItem = Item::where('location_id', $locationB->id)->where('name', 'Drive Motor')->firstOrFail();
+        $this->assertOnlyDestinationCatalogLinks($destinationItem, $destinationMotors, $globalVendor);
+    }
+
+    public function test_auto_completing_as_new_item_does_not_link_source_private_categories_or_vendors(): void
+    {
+        $userB = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $locationB->addUser($userB, 'admin');
+        $this->createTrustRelationship($locationA, $locationB);
+
+        [$item, $destinationMotors, $globalVendor] = $this->createItemWithPrivateCatalogLinks($locationA, $locationB);
+
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'approved',
+            'quantity_requested' => 5,
+            'quantity_approved' => 5,
+            'requested_by_user_id' => $userB->id,
+            'approved_by_user_id' => $userB->id,
+        ]);
+        TransferItem::create([
+            'transfer_id' => $transfer->id, 'source_item_id' => $item->id, 'quantity' => 5,
+            'transfer_type' => 'permanent', 'completion_option' => 'create_new',
+        ]);
+
+        app(TransferService::class)->autoCompleteWithConfiguration($transfer->fresh(), $userB);
+
+        $destinationItem = Item::where('location_id', $locationB->id)->where('name', 'Drive Motor')->firstOrFail();
+        $this->assertOnlyDestinationCatalogLinks($destinationItem, $destinationMotors, $globalVendor);
     }
 
     // ==========================================
