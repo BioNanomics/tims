@@ -1,21 +1,27 @@
 <script setup lang="ts">
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 
 interface Location {
     id: number;
     name: string;
     description: string | null;
-    role: string;
-    users_count: number;
-    created_at: string;
+    role: string | null;
+    users_count: number | null;
+    created_at: string | null;
+    /** The user is suspended here: shown locked, without team data. */
+    suspended?: boolean;
 }
 
-defineProps<{
+const props = defineProps<{
     userLocations: Location[];
     isGlobalAdmin?: boolean;
 }>();
+
+const activeLocations = computed(() => props.userLocations.filter((location) => !location.suspended));
+const suspendedLocations = computed(() => props.userLocations.filter((location) => location.suspended));
 
 const roleLabels: Record<string, string> = {
     admin: 'Admin',
@@ -58,9 +64,9 @@ const roleColors: Record<string, string> = {
                     </div>
                 </div>
 
-                <div v-else class="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                <div v-else-if="activeLocations.length > 0" class="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
                     <Link
-                        v-for="location in userLocations"
+                        v-for="location in activeLocations"
                         :key="location.id"
                         :href="route('locations.show', location.id)"
                         class="block overflow-hidden bg-surface shadow-sm sm:rounded-lg hover:shadow-md transition-shadow"
@@ -71,6 +77,7 @@ const roleColors: Record<string, string> = {
                                     {{ location.name }}
                                 </h3>
                                 <span
+                                    v-if="location.role"
                                     :class="[
                                         'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium',
                                         roleColors[location.role]
@@ -90,6 +97,32 @@ const roleColors: Record<string, string> = {
                             </div>
                         </div>
                     </Link>
+                </div>
+
+                <div v-if="suspendedLocations.length > 0" :class="{ 'mt-10': activeLocations.length > 0 }">
+                    <h3 class="mb-3 text-sm font-medium text-gray-500">Suspended</h3>
+                    <div class="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                        <div
+                            v-for="location in suspendedLocations"
+                            :key="location.id"
+                            class="overflow-hidden bg-surface opacity-75 shadow-sm sm:rounded-lg"
+                            data-testid="suspended-location"
+                        >
+                            <div class="p-6">
+                                <div class="flex items-start justify-between">
+                                    <h3 class="text-lg font-semibold text-gray-900">
+                                        {{ location.name }}
+                                    </h3>
+                                    <span class="inline-flex items-center rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-medium text-red-800">
+                                        Suspended
+                                    </span>
+                                </div>
+                                <p class="mt-2 text-sm text-gray-600">
+                                    Your access has been suspended. Contact a location admin to restore it.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>

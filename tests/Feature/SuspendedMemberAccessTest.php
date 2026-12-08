@@ -178,4 +178,53 @@ class SuspendedMemberAccessTest extends TestCase
 
         $this->actingAs($admin)->get(route('locations.items.index', $this->alpha))->assertOk();
     }
+
+    /**
+     * Review on #331: suspension at the browsed location must not block browsing it through
+     * another location where the member is active and which may browse it.
+     */
+    public function test_member_suspended_at_target_can_still_browse_it_through_active_location(): void
+    {
+        $this->beta->addUser($this->jo, 'member');
+        $this->beta->suspendUser($this->jo, User::factory()->create(['is_admin' => true]));
+
+        // Beta's own pages stay closed...
+        $this->actingAs($this->jo)->get(route('locations.items.index', $this->beta))->assertRedirect(route('dashboard'));
+
+        // ...but Alpha's trust relationship still lets Jo browse Beta, like any Alpha manager.
+        $this->actingAs($this->jo)->get(route('trusted-inventory.index', $this->beta))->assertOk();
+
+        $this->actingAs($this->jo)
+            ->getJson(route('search.items', ['query' => 'Widget']))
+            ->assertOk()
+            ->assertJsonCount(2, 'results');
+
+        $this->actingAs($this->jo)->get(route('dashboard'))
+            ->assertInertia(fn ($page) => $page
+                ->has('trustedLocations', 1)
+                ->where('trustedLocations.0.id', $this->beta->id)
+            );
+    }
+
+    public function test_locations_list_shows_suspended_location_locked_and_last(): void
+    {
+        $this->beta->addUser($this->jo, 'member');
+        $this->suspendJo();
+
+        $this->actingAs($this->jo)->get(route('locations.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Locations/Index')
+                ->has('userLocations', 2)
+                ->where('userLocations.0.id', $this->beta->id)
+                ->where('userLocations.0.suspended', false)
+                ->where('userLocations.0.role', 'member')
+                ->where('userLocations.1.id', $this->alpha->id)
+                ->where('userLocations.1.name', 'Team Alpha')
+                ->where('userLocations.1.suspended', true)
+                ->where('userLocations.1.role', null)
+                ->where('userLocations.1.users_count', null)
+                ->where('userLocations.1.description', null)
+            );
+    }
 }

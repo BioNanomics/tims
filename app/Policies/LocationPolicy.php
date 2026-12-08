@@ -22,7 +22,10 @@ class LocationPolicy
 
         // A suspended member gets no location ability, including 'view'. The
         // location.not-suspended middleware tells them they are suspended.
-        if ($location instanceof Location && $ability !== 'viewAny') {
+        // browseInventory is the exception: $location is the location being browsed, and
+        // access comes from the user's other, active memberships (see browseInventory()).
+        // Being suspended at the target must not block browsing it through a trusted location.
+        if ($location instanceof Location && ! in_array($ability, ['viewAny', 'browseInventory'], true)) {
             if ($location->isUserSuspended($user)) {
                 return false;
             }

@@ -63,6 +63,18 @@ class LocationPolicyTest extends TestCase
         $this->assertFalse($result);
     }
 
+    public function test_before_leaves_browse_inventory_to_the_ability_for_suspended_user(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'member');
+        $location->users()->updateExistingPivot($user->id, ['suspended_at' => now()]);
+        Location::clearMembershipCache();
+
+        // browseInventory() decides from the user's active memberships at other locations.
+        $this->assertNull($this->policy->before($user, 'browseInventory', $location));
+    }
+
     public function test_before_suspended_user_cannot_view(): void
     {
         $user = User::factory()->create();
