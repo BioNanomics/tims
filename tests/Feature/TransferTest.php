@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Item;
+use App\Models\ItemCheckout;
 use App\Models\ItemHistory;
 use App\Models\Location;
 use App\Models\Transfer;
@@ -5873,6 +5874,112 @@ class TransferTest extends TestCase
         $response = $this->actingAs($user)->post(route('locations.transfers.return', [$locationA, $transfer]));
 
         $response->assertSessionHasErrors(['error' => 'Transfer must be completed before return.']);
+    }
+
+    public function test_return_loan_rejects_location_not_involved_in_transfer(): void
+    {
+        $lenderAdmin = User::factory()->create();
+        $outsider = User::factory()->create();
+        $lender = Location::factory()->create();
+        $borrower = Location::factory()->create();
+        $unrelated = Location::factory()->create();
+        $lender->addUser($lenderAdmin, 'admin');
+        $unrelated->addUser($outsider, 'admin');
+
+        $this->createTrustRelationship($lender, $borrower);
+
+        $sourceItem = $lender->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $destinationItem = $borrower->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+        ]);
+
+        $transfer = Transfer::create([
+            'source_location_id' => $lender->id,
+            'destination_location_id' => $borrower->id,
+            'status' => 'completed',
+            'quantity_requested' => 3,
+            'quantity_approved' => 3,
+            'requested_by_user_id' => $lenderAdmin->id,
+        ]);
+
+        $transferItem = TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem->id,
+            'destination_item_id' => $destinationItem->id,
+            'quantity' => 3,
+            'transfer_type' => 'loan',
+            'expected_return_at' => now()->addDays(7),
+        ]);
+
+        $checkout = ItemCheckout::create([
+            'item_id' => $sourceItem->id,
+            'user_id' => $lenderAdmin->id,
+            'borrowing_location_id' => $borrower->id,
+            'transfer_item_id' => $transferItem->id,
+            'quantity' => 3,
+            'checked_out_at' => now(),
+            'expected_return_at' => now()->addDays(7),
+        ]);
+
+        $response = $this->actingAs($outsider)->post(route('locations.transfers.return', [$unrelated, $transfer]));
+
+        $response->assertForbidden();
+        $this->assertEquals(5, $destinationItem->fresh()->quantity_on_hand);
+        $this->assertNull($checkout->fresh()->returned_at);
+    }
+
+    public function test_return_loan_allowed_from_destination_location(): void
+    {
+        $lenderAdmin = User::factory()->create();
+        $borrowerAdmin = User::factory()->create();
+        $lender = Location::factory()->create();
+        $borrower = Location::factory()->create();
+        $lender->addUser($lenderAdmin, 'admin');
+        $borrower->addUser($borrowerAdmin, 'admin');
+
+        $this->createTrustRelationship($lender, $borrower);
+
+        $sourceItem = $lender->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 10,
+            'consumable' => false,
+        ]);
+
+        $destinationItem = $borrower->items()->create([
+            'name' => 'Test Item',
+            'quantity_on_hand' => 5,
+            'consumable' => false,
+        ]);
+
+        $transfer = Transfer::create([
+            'source_location_id' => $lender->id,
+            'destination_location_id' => $borrower->id,
+            'status' => 'completed',
+            'quantity_requested' => 3,
+            'quantity_approved' => 3,
+            'requested_by_user_id' => $lenderAdmin->id,
+        ]);
+
+        TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem->id,
+            'destination_item_id' => $destinationItem->id,
+            'quantity' => 3,
+            'transfer_type' => 'loan',
+            'expected_return_at' => now()->addDays(7),
+        ]);
+
+        $response = $this->actingAs($borrowerAdmin)->post(route('locations.transfers.return', [$borrower, $transfer]));
+
+        $response->assertRedirect(route('locations.transfers.show', [$borrower, $transfer]));
+        $this->assertEquals(2, $destinationItem->fresh()->quantity_on_hand);
     }
 
     public function test_return_loan_reduces_destination_quantity_on_return(): void
