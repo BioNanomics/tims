@@ -13,6 +13,9 @@ class ProductScraperController extends Controller
 {
     /**
      * Scrape product information from a URL.
+     *
+     * @param Request $request
+     * @return JsonResponse
      */
     public function scrape(Request $request): JsonResponse
     {
@@ -32,7 +35,7 @@ class ProductScraperController extends Controller
             $locationId = $validated['location_id'];
 
             // Verify user has access to this location (system admins have access to all locations)
-            if (! $user->isAdmin() && ! $user->locations()->where('locations.id', $locationId)->exists()) {
+            if (!$user->isAdmin() && !$user->locations()->where('locations.id', $locationId)->exists()) {
                 return response()->json([
                     'success' => false,
                     'error' => 'You do not have access to this location.',
@@ -46,7 +49,7 @@ class ProductScraperController extends Controller
             $locationIds = $user->locations()->pluck('locations.id')->toArray();
 
             // If user has no locations and is not an admin, deny access
-            if (empty($locationIds) && ! $user->isAdmin()) {
+            if (empty($locationIds) && !$user->isAdmin()) {
                 return response()->json([
                     'success' => false,
                     'error' => 'No vendors available. Please contact your administrator.',
@@ -64,7 +67,7 @@ class ProductScraperController extends Controller
 
         // Filter to only vendors with websites configured (required for URL matching)
         $vendorsWithWebsites = $vendors->filter(function ($vendor) {
-            return ! empty($vendor->website);
+            return !empty($vendor->website);
         })->values()->all();
 
         // If user has no vendors with websites, return a helpful error
@@ -76,7 +79,7 @@ class ProductScraperController extends Controller
         }
 
         // Scrape the product
-        $scraperService = new ProductScraperService;
+        $scraperService = new ProductScraperService();
         $result = $scraperService->scrapeProduct($url, $vendorsWithWebsites);
 
         // Return appropriate status code based on result
@@ -84,10 +87,10 @@ class ProductScraperController extends Controller
             return response()->json($result, 200);
         } else {
             // Return 422 for validation errors (including links to internal addresses), 500 for other errors
-            $isValidationError = ! empty($result['blocked']) || str_contains($result['error'], 'does not match');
+            $isValidationError = !empty($result['blocked']) || str_contains($result['error'], 'does not match');
             $statusCode = $isValidationError ? 422 : 500;
-
             return response()->json($result, $statusCode);
         }
     }
 }
+

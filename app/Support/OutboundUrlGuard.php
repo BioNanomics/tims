@@ -3,10 +3,15 @@
 namespace App\Support;
 
 use Closure;
+use GuzzleHttp\Psr7\Uri;
+use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\IpUtils;
 
 /**
  * Decides whether the server may fetch a user-supplied URL.
+ *
+ * Callers must pin the request to the returned address with CURLOPT_RESOLVE, which only works
+ * on Guzzle's curl handler (see ProductScraperService::fetch).
  *
  * Vendor websites and product links are typed in by users, and anyone can create a
  * location and a local vendor. Without this check a user could make the server fetch
@@ -62,21 +67,28 @@ class OutboundUrlGuard
      */
     public function check(string $url): array
     {
-        $parts = parse_url($url);
-        $scheme = strtolower($parts['scheme'] ?? '');
+        // Parse with Guzzle's Uri, the same parser the HTTP client uses to send the request,
+        // so the host checked here is the host the request (and the pin) goes to.
+        try {
+            $uri = new Uri($url);
+        } catch (InvalidArgumentException) {
+            throw new BlockedUrlException('The link is not a valid URL.');
+        }
 
+        $scheme = strtolower($uri->getScheme());
         if (! in_array($scheme, ['http', 'https'], true)) {
             throw new BlockedUrlException('Only http and https links can be fetched.');
         }
 
-        $host = $parts['host'] ?? '';
+        $host = $uri->getHost();
         if ($host === '') {
             throw new BlockedUrlException('The link has no host.');
         }
 
-        // parse_url keeps the brackets around IPv6 literals: [::1]
+        // Uri keeps the brackets around IPv6 literals: [::1]
         $bareHost = trim($host, '[]');
-        $port = $parts['port'] ?? ($scheme === 'https' ? 443 : 80);
+        // getPort() is null when the URL uses the scheme's default port
+        $port = $uri->getPort() ?? ($scheme === 'https' ? 443 : 80);
 
         $ips = filter_var($bareHost, FILTER_VALIDATE_IP) !== false
             ? [$bareHost]

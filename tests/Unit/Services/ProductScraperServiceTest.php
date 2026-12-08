@@ -1189,8 +1189,10 @@ HTML;
 
         $result = $this->service->scrapeProduct('https://vendor.example/item/loop', [$vendor]);
 
+        // A redirect loop is a broken site, not an SSRF refusal.
         $this->assertFalse($result['success']);
-        $this->assertTrue($result['blocked']);
+        $this->assertArrayNotHasKey('blocked', $result);
+        $this->assertSame('The vendor website redirected too many times.', $result['error']);
         Http::assertSentCount(6);
     }
 }
