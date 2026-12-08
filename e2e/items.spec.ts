@@ -58,6 +58,14 @@ function createInventoryCountHistory(itemId: number, daysAgo: number): void {
     );
 }
 
+// The freshness filter treats items created inside the window as fresh, so test items
+// that should count as stale need an older creation date.
+function backdateItemCreation(itemId: number, daysAgo: number): void {
+    artisanTinker(
+        `\\App\\Models\\Item::whereKey(${itemId})->update(['created_at' => now()->subDays(${daysAgo})]);`,
+    );
+}
+
 test.describe('Items CRUD', () => {
     let locationId: number;
     const locationName = `Items E2E ${Date.now()}`;
@@ -122,8 +130,11 @@ test.describe('Items CRUD', () => {
         const recentName = `Freshness Recent ${stamp}`;
         const oldId = await createItem(page, locationId, oldName, 10);
         const recentId = await createItem(page, locationId, recentName, 10);
-        await createItem(page, locationId, neverName, 10);
+        const neverId = await createItem(page, locationId, neverName, 10);
 
+        for (const id of [neverId, oldId, recentId]) {
+            backdateItemCreation(id, 40);
+        }
         createInventoryCountHistory(oldId, 31);
         createInventoryCountHistory(recentId, 5);
 
