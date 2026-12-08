@@ -152,6 +152,66 @@ class TrustRelationshipBalanceTest extends TestCase
         );
     }
 
+    public function test_debit_checks_the_current_balance_not_a_stale_copy_for_requester(): void
+    {
+        $user = User::factory()->create();
+        $requesterLocation = Location::factory()->create(['allow_negative_trust_balance' => false]);
+        $requestedLocation = Location::factory()->create();
+
+        $relationship = TrustRelationship::factory()->create([
+            'requester_location_id' => $requesterLocation->id,
+            'requested_location_id' => $requestedLocation->id,
+            'balance' => 100.00,
+            'status' => 'approved',
+        ]);
+
+        // Another request spends most of the balance after this copy was loaded.
+        TrustRelationship::whereKey($relationship->id)->update(['balance' => 10.00]);
+
+        $refused = null;
+        try {
+            $relationship->debit(50.00, $user, $requesterLocation, 'Debit from a stale copy');
+        } catch (\Exception $e) {
+            $refused = $e;
+        }
+
+        $this->assertNotNull($refused, 'Expected the debit to be refused for going negative.');
+        $this->assertStringContainsString('negative balance', $refused->getMessage());
+
+        $this->assertEquals(10.00, $relationship->fresh()->balance);
+        $this->assertSame(0, $relationship->transactions()->count());
+    }
+
+    public function test_debit_checks_the_current_balance_not_a_stale_copy_for_requested(): void
+    {
+        $user = User::factory()->create();
+        $requesterLocation = Location::factory()->create();
+        $requestedLocation = Location::factory()->create(['allow_negative_trust_balance' => false]);
+
+        // Negative from the requester's side is positive for the requested location.
+        $relationship = TrustRelationship::factory()->create([
+            'requester_location_id' => $requesterLocation->id,
+            'requested_location_id' => $requestedLocation->id,
+            'balance' => -100.00,
+            'status' => 'approved',
+        ]);
+
+        TrustRelationship::whereKey($relationship->id)->update(['balance' => -10.00]);
+
+        $refused = null;
+        try {
+            $relationship->debit(50.00, $user, $requestedLocation, 'Debit from a stale copy');
+        } catch (\Exception $e) {
+            $refused = $e;
+        }
+
+        $this->assertNotNull($refused, 'Expected the debit to be refused for going negative.');
+        $this->assertStringContainsString('negative balance', $refused->getMessage());
+
+        $this->assertEquals(-10.00, $relationship->fresh()->balance);
+        $this->assertSame(0, $relationship->transactions()->count());
+    }
+
     public function test_debit_allows_negative_balance_when_enabled(): void
     {
         $user = User::factory()->create();
