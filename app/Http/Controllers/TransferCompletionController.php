@@ -736,11 +736,6 @@ class TransferCompletionController extends Controller
             return back()->withErrors(['error' => 'Transfer must be completed before return.']);
         }
 
-        // Verify not already returned
-        if ($transfer->actual_return_at) {
-            return back()->withErrors(['error' => 'Loan has already been returned.']);
-        }
-
         DB::beginTransaction();
         try {
             // With the new loan behavior:
@@ -750,12 +745,21 @@ class TransferCompletionController extends Controller
             // - Source: No quantity adjustment needed (checkout will be marked returned)
             // - Destination: Reduce quantity (they no longer have the items)
 
-            // Process ALL loan transfer items, not just the first
-            foreach ($transfer->transferItems as $transferItem) {
-                if (! $transferItem->isLoan()) {
-                    continue;
-                }
+            // Lock the loan lines not yet returned, so a repeated or concurrent request
+            // (or a return already made from the checkout page) can't remove stock twice.
+            $unreturnedLoanItems = $transfer->transferItems()
+                ->where('transfer_type', 'loan')
+                ->whereNull('actual_return_at')
+                ->lockForUpdate()
+                ->get();
 
+            if ($unreturnedLoanItems->isEmpty()) {
+                DB::rollBack();
+
+                return back()->withErrors(['error' => 'Loan has already been returned.']);
+            }
+
+            foreach ($unreturnedLoanItems as $transferItem) {
                 $sourceItem = $transferItem->sourceItem;
                 $destinationItem = $transferItem->destinationItem;
                 $quantity = $transferItem->quantity_approved ?? $transferItem->quantity;
@@ -798,10 +802,9 @@ class TransferCompletionController extends Controller
                         ['transfer_id' => $transfer->id, 'transfer_item_id' => $transferItem->id]
                     );
                 }
-            }
 
-            // Update transfer
-            $transfer->update(['actual_return_at' => now()]);
+                $transferItem->update(['actual_return_at' => now()]);
+            }
 
             DB::commit();
 

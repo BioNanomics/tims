@@ -62,6 +62,7 @@ export interface TransferItem {
     merged: boolean;
     transfer_type: 'permanent' | 'loan';
     expected_return_at: string | null;
+    actual_return_at?: string | null;
 }
 
 export interface Transfer {

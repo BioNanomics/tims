@@ -6109,6 +6109,132 @@ class TransferTest extends TestCase
         ]);
     }
 
+    /**
+     * A completed loan of 3 from $lender to $borrower, with the lender's checkout
+     * and the borrower's tracking-only checkout that completion creates.
+     *
+     * @return array{0: Transfer, 1: TransferItem, 2: Item, 3: ItemCheckout}
+     */
+    protected function createCompletedLoan(Location $lender, Location $borrower, User $user): array
+    {
+        $this->createTrustRelationship($lender, $borrower);
+
+        $sourceItem = $lender->items()->create(['name' => 'Loan Item', 'quantity_on_hand' => 10, 'consumable' => false]);
+        $destinationItem = $borrower->items()->create(['name' => 'Loan Item', 'quantity_on_hand' => 5, 'consumable' => false]);
+
+        $transfer = Transfer::create([
+            'source_location_id' => $lender->id,
+            'destination_location_id' => $borrower->id,
+            'status' => 'completed',
+            'quantity_requested' => 3,
+            'quantity_approved' => 3,
+            'requested_by_user_id' => $user->id,
+        ]);
+
+        $transferItem = TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem->id,
+            'destination_item_id' => $destinationItem->id,
+            'quantity' => 3,
+            'transfer_type' => 'loan',
+            'expected_return_at' => now()->addDays(7),
+        ]);
+
+        $sourceItem->checkouts()->create([
+            'user_id' => $user->id,
+            'borrowing_location_id' => $borrower->id,
+            'transfer_item_id' => $transferItem->id,
+            'quantity' => 3,
+            'checked_out_at' => now(),
+            'expected_return_at' => now()->addDays(7),
+        ]);
+
+        $borrowerCheckout = $destinationItem->checkouts()->create([
+            'user_id' => $user->id,
+            'borrowing_location_id' => $lender->id,
+            'transfer_item_id' => $transferItem->id,
+            'quantity' => 3,
+            'checked_out_at' => now(),
+            'expected_return_at' => now()->addDays(7),
+            'is_tracking_only' => true,
+        ]);
+
+        return [$transfer, $transferItem, $destinationItem, $borrowerCheckout];
+    }
+
+    public function test_return_loan_twice_only_removes_borrower_stock_once(): void
+    {
+        $user = User::factory()->create();
+        $lender = Location::factory()->create();
+        $borrower = Location::factory()->create();
+        $lender->addUser($user, 'admin');
+
+        [$transfer, $transferItem, $destinationItem] = $this->createCompletedLoan($lender, $borrower, $user);
+
+        $this->actingAs($user)->post(route('locations.transfers.return', [$lender, $transfer]))
+            ->assertSessionHas('success', 'Loan returned successfully.');
+        $this->assertEquals(2, $destinationItem->fresh()->quantity_on_hand);
+        $this->assertNotNull($transferItem->fresh()->actual_return_at);
+
+        $this->actingAs($user)->post(route('locations.transfers.return', [$lender, $transfer]))
+            ->assertSessionHasErrors(['error' => 'Loan has already been returned.']);
+        $this->assertEquals(2, $destinationItem->fresh()->quantity_on_hand);
+    }
+
+    public function test_return_loan_after_checkout_page_return_does_not_remove_stock_again(): void
+    {
+        $user = User::factory()->create();
+        $lender = Location::factory()->create();
+        $borrower = Location::factory()->create();
+        $lender->addUser($user, 'admin');
+        $borrower->addUser($user, 'admin');
+
+        [$transfer, $transferItem, $destinationItem, $borrowerCheckout] = $this->createCompletedLoan($lender, $borrower, $user);
+
+        // The borrower returns the loan from the item's checkout list
+        $this->actingAs($user)->post(route('locations.items.checkin', [$borrower, $destinationItem, $borrowerCheckout]))
+            ->assertSessionHasNoErrors();
+        $this->assertEquals(2, $destinationItem->fresh()->quantity_on_hand);
+        $this->assertNotNull($transferItem->fresh()->actual_return_at);
+
+        // The lender then marks the same loan returned on the transfer page
+        $this->actingAs($user)->post(route('locations.transfers.return', [$lender, $transfer]))
+            ->assertSessionHasErrors(['error' => 'Loan has already been returned.']);
+        $this->assertEquals(2, $destinationItem->fresh()->quantity_on_hand);
+    }
+
+    public function test_return_loan_only_returns_loan_lines_still_out(): void
+    {
+        $user = User::factory()->create();
+        $lender = Location::factory()->create();
+        $borrower = Location::factory()->create();
+        $lender->addUser($user, 'admin');
+
+        [$transfer, $transferItem, $destinationItem] = $this->createCompletedLoan($lender, $borrower, $user);
+
+        // A second loan line on the same transfer that was already returned
+        $otherSource = $lender->items()->create(['name' => 'Other', 'quantity_on_hand' => 10, 'consumable' => false]);
+        $otherDestination = $borrower->items()->create(['name' => 'Other', 'quantity_on_hand' => 4, 'consumable' => false]);
+        $returnedAt = now()->subDay()->startOfSecond();
+        $returnedLine = TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $otherSource->id,
+            'destination_item_id' => $otherDestination->id,
+            'quantity' => 2,
+            'transfer_type' => 'loan',
+            'expected_return_at' => now()->addDays(7),
+            'actual_return_at' => $returnedAt,
+        ]);
+
+        $this->actingAs($user)->post(route('locations.transfers.return', [$lender, $transfer]))
+            ->assertSessionHas('success', 'Loan returned successfully.');
+
+        $this->assertEquals(2, $destinationItem->fresh()->quantity_on_hand);
+        $this->assertNotNull($transferItem->fresh()->actual_return_at);
+        $this->assertEquals(4, $otherDestination->fresh()->quantity_on_hand);
+        $this->assertTrue($returnedLine->fresh()->actual_return_at->equalTo($returnedAt));
+    }
+
     // ==========================================
     // Export PDF Tests
     // ==========================================

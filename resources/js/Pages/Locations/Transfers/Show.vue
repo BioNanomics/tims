@@ -623,6 +623,11 @@ const complete = () => {
     });
 };
 
+// Loan lines still out; the return action is hidden once all are back.
+const hasUnreturnedLoanItems = computed(() =>
+    (props.transfer.transfer_items ?? []).some(item => item.transfer_type === 'loan' && !item.actual_return_at)
+);
+
 const returnLoan = () => {
     if (confirm('Mark this loan as returned?')) {
         useForm({}).post(route('locations.transfers.return', [props.location.id, props.transfer.id]), {
@@ -1193,7 +1198,7 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                 </div>
 
                 <!-- Loan Return Actions (Source can mark as returned) -->
-                <div v-if="transfer.status === 'completed' && transfer.effective_transfer_type === 'loan' && transfer.source_location_id === location.id" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
+                <div v-if="transfer.status === 'completed' && transfer.effective_transfer_type === 'loan' && transfer.source_location_id === location.id && hasUnreturnedLoanItems" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <h3 class="text-lg font-medium text-gray-900 mb-4">Loan Return</h3>
                         <p class="text-sm text-gray-600 mb-4">Mark this loan as returned when items are received back.</p>
