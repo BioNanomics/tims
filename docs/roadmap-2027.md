@@ -46,6 +46,47 @@ The developers use agentic workflows (Claude Code and similar): agents write mos
 
 **Fillers** (cheap with agents; one review slot each): #250, #262, #6, #123, #200.
 
+### 2027 Kickoff checklist (blocks A–B, milestone due Dec 15)
+
+_Status as of 2026-12-08: 4 of 33 issues closed, 7 PRs open (all green, all waiting on review), 22 not started. T1 · Audit rows are from epic [#251](https://github.com/BioNanomics/tims/issues/251)._
+
+| Done | Area | Issue | Title | Priority | Effort | PR | Status |
+|---|---|---|---|---|---|---|---|
+| ✅ | Closed before the plan | [#128](https://github.com/BioNanomics/tims/issues/128) | Trusted locations: full transaction history not loading | High | Low | [#210](https://github.com/BioNanomics/tims/pull/210) | Merged |
+| ✅ | Closed before the plan | [#176](https://github.com/BioNanomics/tims/issues/176) | Adjust quantity: can't enter negative numbers on iOS | High | Low | [#254](https://github.com/BioNanomics/tims/pull/254) | Merged |
+| ✅ | Closed before the plan | [#207](https://github.com/BioNanomics/tims/issues/207) | CSV export for transactions | High | Low | [#211](https://github.com/BioNanomics/tims/pull/211) | Merged |
+| ⬜ | T1 · Trust ledger | [#233](https://github.com/BioNanomics/tims/issues/233) | Trust credit/debit row lock is a no-op | High | Low | [#336](https://github.com/BioNanomics/tims/pull/336) | CI green, waiting on review |
+| ⬜ | T1 · Trust ledger | [#231](https://github.com/BioNanomics/tims/issues/231) | Cancelling an approved transfer loses stock and keeps the charge | Urgent | Medium | — | Not started (approach to agree with Maddy) |
+| ⬜ | T1 · Trust ledger | [#246](https://github.com/BioNanomics/tims/issues/246) | Duplicate trust credit/debit endpoints | Medium | Low | — | Not started |
+| ✅ | T1 · Audit | [#228](https://github.com/BioNanomics/tims/issues/228) | Any user can return any loan transfer | Urgent | Low | [#325](https://github.com/BioNanomics/tims/pull/325) | Merged Dec 8 |
+| ⬜ | T1 · Audit | [#229](https://github.com/BioNanomics/tims/issues/229) | Inventory search ignores tenancy | Urgent | Low | [#326](https://github.com/BioNanomics/tims/pull/326) | CI green, needs re-approval (approval was dismissed by the rebase) |
+| ⬜ | T1 · Audit | [#235](https://github.com/BioNanomics/tims/issues/235) | SSRF through the product scraper | High | Medium | [#330](https://github.com/BioNanomics/tims/pull/330) | CI green, needs re-review |
+| ⬜ | T1 · Audit | [#236](https://github.com/BioNanomics/tims/issues/236) | Suspended members can still read location data | High | Medium | [#331](https://github.com/BioNanomics/tims/pull/331) | CI green, needs re-review |
+| ⬜ | T1 · Audit | [#237](https://github.com/BioNanomics/tims/issues/237) | Restrict spreadsheet import readers to XLSX/CSV | High | Low | [#334](https://github.com/BioNanomics/tims/pull/334) | CI green, not reviewed yet |
+| ⬜ | T1 · Audit | [#238](https://github.com/BioNanomics/tims/issues/238) | Transfer completion copies private categories and vendors | Medium | Medium | [#335](https://github.com/BioNanomics/tims/pull/335) | CI green, not reviewed yet |
+| ⬜ | T1 · Audit | [#332](https://github.com/BioNanomics/tims/issues/332) | Loans can be returned repeatedly | — | — | [#333](https://github.com/BioNanomics/tims/pull/333) | CI green, not reviewed yet (found while fixing #228; added after the plan) |
+| ⬜ | T1 · Audit | [#230](https://github.com/BioNanomics/tims/issues/230) | Reset/invite links can point at an attacker's host | Urgent | Low | — | Not started (needs prod/timsdev proxy details) |
+| ⬜ | T1 · Audit | [#232](https://github.com/BioNanomics/tims/issues/232) | Upgrade `laravel/framework` and `phpspreadsheet` | Urgent | Medium | — | Not started |
+| ⬜ | T1 · Audit | [#245](https://github.com/BioNanomics/tims/issues/245) | Update npm dependencies | Medium | Low | — | Not started (with #232) |
+| ⬜ | T1 · Audit | [#234](https://github.com/BioNanomics/tims/issues/234) | Double-submitted approvals can apply twice | High | Medium | — | Not started |
+| ⬜ | T1 · Audit | [#185](https://github.com/BioNanomics/tims/issues/185) | Availability checks outside the transaction | Medium | Medium | — | Not started (with #234) |
+| ⬜ | T1 · Audit | [#239](https://github.com/BioNanomics/tims/issues/239) | Remove the legacy single-approve endpoint | Medium | Medium | — | Not started (after #234) |
+| ⬜ | T2 · Onboarding | [#257](https://github.com/BioNanomics/tims/issues/257) | Mandatory, locked REFINERY trust relationship | High | High | — | Not started |
+| ⬜ | T2 · Onboarding | [#258](https://github.com/BioNanomics/tims/issues/258) | Backfill REFINERY relationships (production job) | High | Medium | — | Not started (after #257) |
+| ⬜ | T2 · Onboarding | [#255](https://github.com/BioNanomics/tims/issues/255) | Close public registration | High | Medium | — | Not started (after #257) |
+| ⬜ | T2 · Onboarding | [#256](https://github.com/BioNanomics/tims/issues/256) | Global admin invitations for founders | High | Medium | — | Not started (after #257) |
+| ⬜ | T4 · Pack sizes & finances | [#253](https://github.com/BioNanomics/tims/issues/253) | Pack sizes MVP | High | High | — | Not started (was due ~Dec 1) |
+| ⬜ | T4 · Pack sizes & finances | [#297](https://github.com/BioNanomics/tims/issues/297) | Finances F1: seasons, accounts, categories | High | High | — | Not started |
+| ⬜ | T4 · Pack sizes & finances | [#298](https://github.com/BioNanomics/tims/issues/298) | Finances F2: line-item season budget | High | Medium | — | Not started |
+| ⬜ | T4 · Pack sizes & finances | [#299](https://github.com/BioNanomics/tims/issues/299) | Finances F3: manual transactions and moves | High | Medium | — | Not started |
+| ⬜ | T4 · Pack sizes & finances | [#300](https://github.com/BioNanomics/tims/issues/300) | Finances F4: automatic transactions from the trust ledger | High | High | — | Not started (after #231, #233) |
+| ⬜ | T4 · Pack sizes & finances | [#301](https://github.com/BioNanomics/tims/issues/301) | Finances F5: "Paid from" account on POs | Medium | Medium | — | Not started (cut candidate 2) |
+| ⬜ | T4 · Pack sizes & finances | [#302](https://github.com/BioNanomics/tims/issues/302) | Finances F6: overview, balances, budget vs actual | High | Medium | — | Not started |
+| ⬜ | T4 · Pack sizes & finances | [#307](https://github.com/BioNanomics/tims/issues/307) | Finances F9: purchases between teams | High | Medium | — | Not started (cut candidate 3) |
+| ⬜ | T4 · Pack sizes & finances | [#304](https://github.com/BioNanomics/tims/issues/304) | Finances F8: backfill the current season (production job) | High | Medium | — | Not started (last, Block B) |
+| ✅ | T3 / T5 · Housekeeping | [#276](https://github.com/BioNanomics/tims/issues/276) | Machine-queue questions answered (2026-11-14) | High | High | — | Done |
+| ✅ | T3 / T5 · Housekeeping | [#216](https://github.com/BioNanomics/tims/issues/216) | Removed from the Kickoff milestone | High | High | — | Done |
+
 ## 4. Pre-kickoff MVPs: what it takes
 
 ### Pack sizes MVP (#253): ≈4 dev-days → ≈2.5 human days
