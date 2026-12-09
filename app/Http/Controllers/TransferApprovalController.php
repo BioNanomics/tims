@@ -110,14 +110,6 @@ class TransferApprovalController extends Controller
             return back()->withErrors(['error' => 'Only the source location can provide sender approval.']);
         }
 
-        if ($transfer->sender_approved_at) {
-            return back()->withErrors(['error' => 'Sender has already approved this transfer.']);
-        }
-
-        if ($transfer->status !== 'pending') {
-            return back()->withErrors(['error' => 'Transfer is not pending.']);
-        }
-
         // For ad-hoc transfers, ensure the other party has joined before allowing approval
         if (!$transfer->is_trusted_transfer && !$transfer->destination_location_id) {
             return back()->withErrors(['error' => 'Cannot approve transfer until the receiver has joined via the pairing link.']);
@@ -144,6 +136,20 @@ class TransferApprovalController extends Controller
 
         DB::beginTransaction();
         try {
+            $transfer = $this->lockTransfer($transfer);
+
+            if ($transfer->sender_approved_at) {
+                DB::rollBack();
+
+                return back()->withErrors(['error' => 'Sender has already approved this transfer.']);
+            }
+
+            if ($transfer->status !== 'pending') {
+                DB::rollBack();
+
+                return back()->withErrors(['error' => 'Transfer is not pending.']);
+            }
+
             $updateData = [
                 'sender_approved_at' => now(),
                 'sender_approved_by_user_id' => $request->user()->id,
@@ -297,14 +303,6 @@ class TransferApprovalController extends Controller
             return back()->withErrors(['error' => 'Only the destination location can provide receiver approval.']);
         }
 
-        if ($transfer->receiver_approved_at) {
-            return back()->withErrors(['error' => 'Receiver has already approved this transfer.']);
-        }
-
-        if ($transfer->status !== 'pending') {
-            return back()->withErrors(['error' => 'Transfer is not pending.']);
-        }
-
         // For ad-hoc transfers, ensure the other party has joined before allowing approval
         if (!$transfer->is_trusted_transfer && !$transfer->source_location_id) {
             return back()->withErrors(['error' => 'Cannot approve transfer until the sender has joined via the pairing link.']);
@@ -335,6 +333,20 @@ class TransferApprovalController extends Controller
 
         DB::beginTransaction();
         try {
+            $transfer = $this->lockTransfer($transfer);
+
+            if ($transfer->receiver_approved_at) {
+                DB::rollBack();
+
+                return back()->withErrors(['error' => 'Receiver has already approved this transfer.']);
+            }
+
+            if ($transfer->status !== 'pending') {
+                DB::rollBack();
+
+                return back()->withErrors(['error' => 'Transfer is not pending.']);
+            }
+
             // Prepare receipt configuration data if provided
             $receiptConfig = [];
             if (isset($validated['completion_option'])) {
@@ -414,16 +426,22 @@ class TransferApprovalController extends Controller
             return back()->withErrors(['error' => 'Only the destination location can approve price overrides.']);
         }
 
-        if (!$transfer->awaiting_price_override_approval) {
-            return back()->withErrors(['error' => 'This transfer does not require price override approval.']);
-        }
-
-        if ($transfer->status !== 'pending') {
-            return back()->withErrors(['error' => 'Transfer is not pending.']);
-        }
-
         DB::beginTransaction();
         try {
+            $transfer = $this->lockTransfer($transfer);
+
+            if (! $transfer->awaiting_price_override_approval) {
+                DB::rollBack();
+
+                return back()->withErrors(['error' => 'This transfer does not require price override approval.']);
+            }
+
+            if ($transfer->status !== 'pending') {
+                DB::rollBack();
+
+                return back()->withErrors(['error' => 'Transfer is not pending.']);
+            }
+
             // Set the effective charge amount to the override amount
             // Also approve the transfer on the receiver's behalf (approving price = approving transfer)
             $updateData = [
@@ -659,5 +677,16 @@ class TransferApprovalController extends Controller
             \Log::error('Failed to cancel transfer', ['exception' => $e, 'transfer_id' => $transfer->id]);
             return back()->with('error', 'Failed to cancel transfer. Please try again.');
         }
+    }
+
+    /**
+     * Re-read the transfer with its row locked. Call it first inside the transaction and
+     * check the transfer's state on what it returns: a second approval of the same
+     * transfer then waits for this one to commit and sees its changes, instead of acting
+     * on the state both requests read before either had approved.
+     */
+    private function lockTransfer(Transfer $transfer): Transfer
+    {
+        return Transfer::lockForUpdate()->findOrFail($transfer->id);
     }
 }

@@ -306,4 +306,89 @@ class TrustBalanceAdjustmentWorkflowTest extends TestCase
         $response->assertRedirect();
         $response->assertSessionHasErrors();
     }
+
+    public function test_a_second_approval_in_flight_does_not_apply_the_adjustment_twice(): void
+    {
+        $requester = User::factory()->create();
+        $approver = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+        $location1->addUser($requester, 'admin');
+        $location2->addUser($approver, 'admin');
+
+        $relationship = TrustRelationship::factory()->create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        $request = TrustBalanceAdjustmentRequest::create([
+            'trust_relationship_id' => $relationship->id,
+            'amount' => 100.00,
+            'type' => 'credit',
+            'description' => 'Test credit',
+            'requested_by_user_id' => $requester->id,
+            'requested_by_location_id' => $location1->id,
+            'status' => 'pending',
+        ]);
+
+        // A second request read the adjustment while it was still pending.
+        $stale = TrustBalanceAdjustmentRequest::findOrFail($request->id);
+
+        $request->approve($approver);
+
+        $refused = null;
+        try {
+            $stale->approve($approver);
+        } catch (\Exception $e) {
+            $refused = $e->getMessage();
+        }
+        $this->assertSame('This request has already been processed.', $refused, 'A second approval of the same request should be refused.');
+
+        $this->assertEquals(100.00, $relationship->fresh()->balance);
+        $this->assertSame(1, $relationship->transactions()->count());
+    }
+
+    public function test_a_rejection_in_flight_does_not_undo_an_approval(): void
+    {
+        $requester = User::factory()->create();
+        $approver = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+        $location1->addUser($requester, 'admin');
+        $location2->addUser($approver, 'admin');
+
+        $relationship = TrustRelationship::factory()->create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        $request = TrustBalanceAdjustmentRequest::create([
+            'trust_relationship_id' => $relationship->id,
+            'amount' => 100.00,
+            'type' => 'credit',
+            'description' => 'Test credit',
+            'requested_by_user_id' => $requester->id,
+            'requested_by_location_id' => $location1->id,
+            'status' => 'pending',
+        ]);
+
+        $stale = TrustBalanceAdjustmentRequest::findOrFail($request->id);
+
+        $request->approve($approver);
+
+        $refused = null;
+        try {
+            $stale->reject($approver);
+        } catch (\Exception $e) {
+            $refused = $e->getMessage();
+        }
+        $this->assertSame('This request has already been processed.', $refused, 'Rejecting an approved request should be refused.');
+
+        $this->assertSame('approved', $request->fresh()->status);
+        $this->assertEquals(100.00, $relationship->fresh()->balance);
+    }
 }

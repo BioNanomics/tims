@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 class TrustBalanceAdjustmentRequest extends Model
 {
@@ -103,33 +104,33 @@ class TrustBalanceAdjustmentRequest extends Model
      */
     public function approve(User $approver): void
     {
-        if ($this->status !== 'pending') {
-            throw new \Exception('This request has already been processed.');
-        }
+        DB::transaction(function () use ($approver) {
+            $this->lockPending();
 
-        // Perform the actual balance adjustment
-        if ($this->type === 'credit') {
-            $this->trustRelationship->credit(
-                $this->amount,
-                $approver,
-                $this->requestedByLocation,
-                $this->description . ' (Approved request #' . $this->id . ')'
-            );
-        } else {
-            $this->trustRelationship->debit(
-                $this->amount,
-                $approver,
-                $this->requestedByLocation,
-                $this->description . ' (Approved request #' . $this->id . ')'
-            );
-        }
+            // Perform the actual balance adjustment
+            if ($this->type === 'credit') {
+                $this->trustRelationship->credit(
+                    $this->amount,
+                    $approver,
+                    $this->requestedByLocation,
+                    $this->description . ' (Approved request #' . $this->id . ')'
+                );
+            } else {
+                $this->trustRelationship->debit(
+                    $this->amount,
+                    $approver,
+                    $this->requestedByLocation,
+                    $this->description . ' (Approved request #' . $this->id . ')'
+                );
+            }
 
-        // Update request status
-        $this->update([
-            'status' => 'approved',
-            'responded_by_user_id' => $approver->id,
-            'responded_at' => now(),
-        ]);
+            // Update request status
+            $this->update([
+                'status' => 'approved',
+                'responded_by_user_id' => $approver->id,
+                'responded_at' => now(),
+            ]);
+        });
     }
 
     /**
@@ -137,15 +138,30 @@ class TrustBalanceAdjustmentRequest extends Model
      */
     public function reject(User $rejector): void
     {
+        DB::transaction(function () use ($rejector) {
+            $this->lockPending();
+
+            $this->update([
+                'status' => 'rejected',
+                'responded_by_user_id' => $rejector->id,
+                'responded_at' => now(),
+            ]);
+        });
+    }
+
+    /**
+     * Lock this request's row and reload it, then refuse if it's no longer pending. Call it
+     * inside the transaction: a second approval or rejection then waits for the first to
+     * commit and sees that the request was already processed.
+     */
+    private function lockPending(): void
+    {
+        $locked = static::query()->whereKey($this->id)->lockForUpdate()->firstOrFail();
+        $this->setRawAttributes($locked->getAttributes(), true);
+
         if ($this->status !== 'pending') {
             throw new \Exception('This request has already been processed.');
         }
-
-        $this->update([
-            'status' => 'rejected',
-            'responded_by_user_id' => $rejector->id,
-            'responded_at' => now(),
-        ]);
     }
 
     /**
