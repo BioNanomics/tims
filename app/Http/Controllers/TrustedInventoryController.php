@@ -165,7 +165,7 @@ class TrustedInventoryController extends Controller
         }
 
         // Get user's locations where they have at least inventory_manager role
-        $userLocations = $user->locations()
+        $userLocations = $user->activeLocations()
             ->wherePivotIn('role', ['admin', 'inventory_manager'])
             ->get();
 

@@ -128,7 +128,9 @@ class LocationMemberTest extends TestCase
             'name' => 'Hacked Name',
         ]);
 
-        $response->assertForbidden();
+        $response->assertRedirect(route('dashboard'));
+        $response->assertSessionHas('error');
+        $this->assertNotSame('Hacked Name', $location->fresh()->name);
     }
 
     // ========== ROLE CHANGE TESTS ==========
