@@ -48,7 +48,7 @@ The developers use agentic workflows (Claude Code and similar): agents write mos
 
 ### 2027 Kickoff checklist (blocks A–B, milestone due Dec 15)
 
-_Status as of 2026-12-09: 4 of 33 issues closed, 7 PRs open (all green, all waiting on review), 22 not started. T1 · Audit rows are from epic [#251](https://github.com/BioNanomics/tims/issues/251)._
+_Status as of 2026-12-09: 4 of 33 issues closed, 9 with an open PR (8 PRs, all green, all waiting on review), 20 not started. T1 · Audit rows are from epic [#251](https://github.com/BioNanomics/tims/issues/251)._
 
 | Done | Area | Issue | Title | Priority | Effort | PR | Status |
 |---|---|---|---|---|---|---|---|
@@ -68,8 +68,8 @@ _Status as of 2026-12-09: 4 of 33 issues closed, 7 PRs open (all green, all wait
 | ⬜ | T1 · Audit | [#230](https://github.com/BioNanomics/tims/issues/230) | Reset/invite links can point at an attacker's host | Urgent | Low | — | Not started (needs prod/timsdev proxy details) |
 | ⬜ | T1 · Audit | [#232](https://github.com/BioNanomics/tims/issues/232) | Upgrade `laravel/framework` and `phpspreadsheet` | Urgent | Medium | — | Not started |
 | ⬜ | T1 · Audit | [#245](https://github.com/BioNanomics/tims/issues/245) | Update npm dependencies | Medium | Low | — | Not started (with #232) |
-| ⬜ | T1 · Audit | [#234](https://github.com/BioNanomics/tims/issues/234) | Double-submitted approvals can apply twice | High | Medium | — | Not started |
-| ⬜ | T1 · Audit | [#185](https://github.com/BioNanomics/tims/issues/185) | Availability checks outside the transaction | Medium | Medium | — | Not started (with #234) |
+| ⬜ | T1 · Audit | [#234](https://github.com/BioNanomics/tims/issues/234) | Double-submitted approvals can apply twice | High | Medium | [#338](https://github.com/BioNanomics/tims/pull/338) | CI green, waiting on review |
+| ⬜ | T1 · Audit | [#185](https://github.com/BioNanomics/tims/issues/185) | Availability checks outside the transaction | Medium | Medium | [#338](https://github.com/BioNanomics/tims/pull/338) | CI green, waiting on review (fixed with #234) |
 | ⬜ | T1 · Audit | [#239](https://github.com/BioNanomics/tims/issues/239) | Remove the legacy single-approve endpoint | Medium | Medium | — | Not started (after #234) |
 | ⬜ | T2 · Onboarding | [#257](https://github.com/BioNanomics/tims/issues/257) | Mandatory, locked REFINERY trust relationship | High | High | — | Not started |
 | ⬜ | T2 · Onboarding | [#258](https://github.com/BioNanomics/tims/issues/258) | Backfill REFINERY relationships (production job) | High | Medium | — | Not started (after #257) |
