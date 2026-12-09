@@ -99,6 +99,38 @@ class TransferApprovalRaceTest extends TestCase
         $this->assertSame(8, (int) $this->destination->items()->sum('quantity_on_hand'));
     }
 
+    public function test_sender_approval_checks_stock_as_it_is_when_the_transfer_is_approved(): void
+    {
+        $transfer = $this->receiverRequests(8);
+        // The request loaded the item while it still had 10 on hand...
+        $stale = $this->staleCopy($transfer);
+        // ...and before it got to approve, 6 were used elsewhere.
+        $this->item->adjustQuantity(-6, 'Used on the robot');
+
+        $this->approveAgain('senderApprove', $this->sender, $this->source, $stale);
+
+        $this->assertErrorContains('only 4 units available');
+        $this->assertSame('pending', $transfer->fresh()->status);
+        $this->assertNull($transfer->fresh()->sender_approved_at);
+        $this->assertSame(4, $this->item->fresh()->quantity_on_hand);
+    }
+
+    public function test_receiver_approval_refuses_when_the_source_no_longer_has_the_stock(): void
+    {
+        $transfer = $this->senderOffers(8);
+        // After the sender approved, 6 were used elsewhere.
+        $this->item->adjustQuantity(-6, 'Used on the robot');
+
+        $this->actingAs($this->receiver)
+            ->post(route('locations.transfers.receiver-approve', [$this->destination, $transfer]))
+            ->assertSessionHasErrors('error');
+
+        $this->assertErrorContains('only 4 units available');
+        $this->assertSame('pending', $transfer->fresh()->status);
+        $this->assertNull($transfer->fresh()->receiver_approved_at);
+        $this->assertSame(4, $this->item->fresh()->quantity_on_hand);
+    }
+
     public function test_a_second_price_override_approval_in_flight_does_not_complete_the_transfer_again(): void
     {
         $transfer = $this->receiverRequests(8);
@@ -119,6 +151,25 @@ class TransferApprovalRaceTest extends TestCase
         $this->assertSame('completed', $transfer->fresh()->status);
         $this->assertSame(2, $this->item->fresh()->quantity_on_hand);
         $this->assertSame(1, $this->destination->items()->where('name', 'Widget')->count());
+    }
+
+    public function test_price_override_approval_refuses_when_the_source_no_longer_has_the_stock(): void
+    {
+        $transfer = $this->receiverRequests(8);
+        $this->actingAs($this->sender)
+            ->post(route('locations.transfers.sender-approve', [$this->source, $transfer]), ['override_price' => 30])
+            ->assertSessionHasNoErrors();
+        // While the receiver considered the new price, 6 were used elsewhere.
+        $this->item->adjustQuantity(-6, 'Used on the robot');
+
+        $this->actingAs($this->receiver)
+            ->post(route('locations.transfers.approve-price-override', [$this->destination, $transfer]))
+            ->assertSessionHasErrors('error');
+
+        $this->assertErrorContains('only 4 units available');
+        $this->assertSame('pending', $transfer->fresh()->status);
+        $this->assertTrue((bool) $transfer->fresh()->awaiting_price_override_approval);
+        $this->assertSame(4, $this->item->fresh()->quantity_on_hand);
     }
 
     /** The destination asks the source for stock; the receiver's side is approved on creation. */
@@ -173,5 +224,12 @@ class TransferApprovalRaceTest extends TestCase
         $this->app->instance('request', $request);
 
         $this->app->make(TransferApprovalController::class)->{$action}($request, $location, $stale);
+    }
+
+    private function assertErrorContains(string $text): void
+    {
+        $errors = $this->app['session.store']->get('errors');
+        $this->assertNotNull($errors, 'Expected an error in the session.');
+        $this->assertStringContainsString($text, $errors->first('error'));
     }
 }

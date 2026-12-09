@@ -115,18 +115,6 @@ class TransferApprovalController extends Controller
             return back()->withErrors(['error' => 'Cannot approve transfer until the receiver has joined via the pairing link.']);
         }
 
-        // Validate that the requested quantity is still available for all items
-        // Exclude the current transfer from the pending count to avoid circular dependency
-        foreach ($transfer->transferItems as $transferItem) {
-            $sourceItem = $transferItem->sourceItem;
-            if ($sourceItem) {
-                $availableQty = $sourceItem->getAvailableQuantityExcludingTransfer($transfer->id);
-                if ($availableQty < $transferItem->quantity) {
-                    return back()->withErrors(['error' => "Cannot approve transfer. Item '{$sourceItem->name}' has only {$availableQty} units available, but {$transferItem->quantity} requested."]);
-                }
-            }
-        }
-
         // Validate charge_applied and price confirmation fields
         $validated = $request->validate([
             'charge_applied' => 'nullable|boolean',
@@ -148,6 +136,13 @@ class TransferApprovalController extends Controller
                 DB::rollBack();
 
                 return back()->withErrors(['error' => 'Transfer is not pending.']);
+            }
+
+            // Check the stock on the locked items, excluding this transfer's own pending lines
+            if ($stockError = $this->transferService->lockAndCheckSourceStock($transfer)) {
+                DB::rollBack();
+
+                return back()->withErrors(['error' => $stockError]);
             }
 
             $updateData = [
@@ -347,6 +342,13 @@ class TransferApprovalController extends Controller
                 return back()->withErrors(['error' => 'Transfer is not pending.']);
             }
 
+            // This approval takes the stock if the sender has already approved, so check it's still there
+            if ($transfer->sender_approved_at && $stockError = $this->transferService->lockAndCheckSourceStock($transfer)) {
+                DB::rollBack();
+
+                return back()->withErrors(['error' => $stockError]);
+            }
+
             // Prepare receipt configuration data if provided
             $receiptConfig = [];
             if (isset($validated['completion_option'])) {
@@ -440,6 +442,13 @@ class TransferApprovalController extends Controller
                 DB::rollBack();
 
                 return back()->withErrors(['error' => 'Transfer is not pending.']);
+            }
+
+            // Approving the price takes the stock if the sender has approved, so check it's still there
+            if ($transfer->sender_approved_at && $stockError = $this->transferService->lockAndCheckSourceStock($transfer)) {
+                DB::rollBack();
+
+                return back()->withErrors(['error' => $stockError]);
             }
 
             // Set the effective charge amount to the override amount
