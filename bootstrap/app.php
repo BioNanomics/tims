@@ -27,8 +27,9 @@ return Application::configure(basePath: dirname(__DIR__))
             \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class,
         ]);
 
-        // Trust proxies for proper URL generation
-        $middleware->trustProxies(at: '*');
+        // Trusted proxies come from TRUSTED_PROXIES (config/trustedproxy.php),
+        // which the TrustProxies middleware reads when none are set here.
+        // Trusting every proxy let any client spoof X-Forwarded-Host (#230).
 
         // Register middleware aliases
         $middleware->alias([
