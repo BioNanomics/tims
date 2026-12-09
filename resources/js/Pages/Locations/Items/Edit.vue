@@ -21,6 +21,7 @@ interface Vendor {
     pivot?: {
         item_number: string | null;
         vendor_sku: string | null;
+        pack_size?: number | null;
         product_link: string | null;
         preference: 'preferred' | 'discouraged' | null;
     };
@@ -81,6 +82,7 @@ const initialVendors = (props.item.vendors || []).map(v => ({
     vendor_id: v.id,
     item_number: v.pivot?.item_number || '',
     vendor_sku: v.pivot?.vendor_sku || '',
+    pack_size: v.pivot?.pack_size ?? 1,
     product_link: v.pivot?.product_link || '',
     preference: v.pivot?.preference || '',
 }));

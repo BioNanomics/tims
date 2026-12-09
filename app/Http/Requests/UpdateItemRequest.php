@@ -46,6 +46,7 @@ class UpdateItemRequest extends FormRequest
             'vendors.*.vendor_id' => 'required|exists:vendors,id',
             'vendors.*.item_number' => 'nullable|string|max:255',
             'vendors.*.vendor_sku' => 'nullable|string|max:255',
+            'vendors.*.pack_size' => 'nullable|integer|min:1|max:100000',
             'vendors.*.product_link' => 'nullable|url',
             'vendors.*.preference' => 'nullable|in:preferred,discouraged',
         ];

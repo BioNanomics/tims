@@ -97,6 +97,23 @@ function vendorIdError(index: number): string | undefined {
                         class="mt-1 text-xs"
                     />
                 </div>
+                <div class="w-20">
+                    <InputLabel :for="`pack_size_${index}`" value="Pack size" class="text-xs" />
+                    <TextInput
+                        :id="`pack_size_${index}`"
+                        v-model="vendorAssoc.pack_size"
+                        type="number"
+                        min="1"
+                        step="1"
+                        class="mt-1 block w-full text-sm"
+                        placeholder="1"
+                        title="How many units this vendor sells in one pack. Use 1 if it's sold individually."
+                    />
+                    <InputError
+                        :message="(formErrors as any)[`vendors.${index}.pack_size`]"
+                        class="mt-1 text-xs"
+                    />
+                </div>
                 <div class="flex-1 min-w-[120px]">
                     <div class="flex items-center gap-2">
                         <InputLabel :for="`product_link_${index}`" value="Link" class="text-xs" />
