@@ -6,6 +6,7 @@ use App\Models\Location;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Services\ProductScraperService;
+use App\Support\OutboundUrlGuard;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -13,6 +14,13 @@ use Tests\TestCase;
 class ProductScraperControllerTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Resolve every hostname to a public address so tests never hit real DNS.
+        $this->app->instance(OutboundUrlGuard::class, new OutboundUrlGuard(fn () => ['93.184.216.34']));
+    }
 
     public function test_unauthenticated_request_returns_401(): void
     {
@@ -390,5 +398,33 @@ class ProductScraperControllerTest extends TestCase
         $this->assertEquals('Title', $data['options'][0]['name']);
         $this->assertIsArray($data['options'][0]['values']);
         $this->assertContains('Default', $data['options'][0]['values']);
+    }
+
+    /**
+     * Issue #235: anyone can create a location, add a local vendor whose website is an
+     * internal address, and have the server fetch it.
+     */
+    public function test_vendor_with_internal_website_cannot_make_server_fetch_internal_address(): void
+    {
+        Http::fake();
+
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+
+        Vendor::factory()->create([
+            'website' => 'http://169.254.169.254',
+            'location_id' => $location->id,
+        ]);
+
+        $response = $this->actingAs($user)->postJson('/api/scrape-product', [
+            'url' => 'http://169.254.169.254/latest/meta-data/iam/security-credentials/',
+            'location_id' => $location->id,
+        ]);
+
+        $response->assertStatus(422);
+        $response->assertJson(['success' => false, 'data' => null, 'blocked' => true]);
+        $this->assertStringContainsString('private or internal address', $response->json('error'));
+        Http::assertNothingSent();
     }
 }
