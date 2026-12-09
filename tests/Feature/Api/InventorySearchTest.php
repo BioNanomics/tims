@@ -384,6 +384,27 @@ class InventorySearchTest extends TestCase
         $response->assertJsonMissing(['name' => 'Secret Widget']);
     }
 
+    public function test_find_by_sku_allows_global_admin_for_any_location(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $location = Location::factory()->create();
+
+        $item = Item::factory()->create([
+            'location_id' => $location->id,
+            'sku' => 'ADMIN-001',
+            'name' => 'Admin Widget',
+        ]);
+
+        $response = $this->actingAs($admin)
+            ->getJson(route('api.inventory.find-by-sku', [
+                'sku' => 'ADMIN-001',
+                'location_id' => $location->id,
+            ]));
+
+        $response->assertOk();
+        $response->assertJsonFragment(['id' => $item->id, 'sku' => 'ADMIN-001']);
+    }
+
     public function test_find_by_sku_validates_sku_required(): void
     {
         $user = User::factory()->create();
