@@ -48,7 +48,7 @@ The developers use agentic workflows (Claude Code and similar): agents write mos
 
 ### 2027 Kickoff checklist (blocks A–B, milestone due Dec 15)
 
-_Status as of 2026-12-08: 4 of 33 issues closed, 7 PRs open (all green, all waiting on review), 22 not started. T1 · Audit rows are from epic [#251](https://github.com/BioNanomics/tims/issues/251)._
+_Status as of 2026-12-09: 4 of 33 issues closed, 7 PRs open (all green, all waiting on review), 22 not started. T1 · Audit rows are from epic [#251](https://github.com/BioNanomics/tims/issues/251)._
 
 | Done | Area | Issue | Title | Priority | Effort | PR | Status |
 |---|---|---|---|---|---|---|---|
@@ -59,7 +59,7 @@ _Status as of 2026-12-08: 4 of 33 issues closed, 7 PRs open (all green, all wait
 | ⬜ | T1 · Trust ledger | [#231](https://github.com/BioNanomics/tims/issues/231) | Cancelling an approved transfer loses stock and keeps the charge | Urgent | Medium | — | Not started (approach to agree with Maddy) |
 | ⬜ | T1 · Trust ledger | [#246](https://github.com/BioNanomics/tims/issues/246) | Duplicate trust credit/debit endpoints | Medium | Low | — | Not started |
 | ✅ | T1 · Audit | [#228](https://github.com/BioNanomics/tims/issues/228) | Any user can return any loan transfer | Urgent | Low | [#325](https://github.com/BioNanomics/tims/pull/325) | Merged Dec 8 |
-| ⬜ | T1 · Audit | [#229](https://github.com/BioNanomics/tims/issues/229) | Inventory search ignores tenancy | Urgent | Low | [#326](https://github.com/BioNanomics/tims/pull/326) | CI green, needs re-approval (approval was dismissed by the rebase) |
+| ⬜ | T1 · Audit | [#229](https://github.com/BioNanomics/tims/issues/229) | Inventory search ignores tenancy | Urgent | Low | [#326](https://github.com/BioNanomics/tims/pull/326) | `findBySku` admin test added Dec 9; needs re-approval (approval was dismissed by the rebase) |
 | ⬜ | T1 · Audit | [#235](https://github.com/BioNanomics/tims/issues/235) | SSRF through the product scraper | High | Medium | [#330](https://github.com/BioNanomics/tims/pull/330) | CI green, needs re-review |
 | ⬜ | T1 · Audit | [#236](https://github.com/BioNanomics/tims/issues/236) | Suspended members can still read location data | High | Medium | [#331](https://github.com/BioNanomics/tims/pull/331) | CI green, needs re-review |
 | ⬜ | T1 · Audit | [#237](https://github.com/BioNanomics/tims/issues/237) | Restrict spreadsheet import readers to XLSX/CSV | High | Low | [#334](https://github.com/BioNanomics/tims/pull/334) | CI green, not reviewed yet |
