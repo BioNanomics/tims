@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { packOrder, describePackOrder, describeCartLine, hasPackedLines } from './packUtils';
+import { packOrder, describePackOrder, describeCartLine, hasPackedLines, splitIntoPacks, describeUnitsInPacks } from './packUtils';
 
 describe('packOrder', () => {
     it('rounds part-packs up and reports the extra units', () => {
@@ -53,5 +53,26 @@ describe('hasPackedLines', () => {
         expect(hasPackedLines([single])).toBe(false);
         expect(hasPackedLines([single, packed])).toBe(true);
         expect(hasPackedLines([])).toBe(false);
+    });
+});
+
+describe('splitIntoPacks', () => {
+    it('splits units into whole packs and loose units', () => {
+        expect(splitIntoPacks(35, 25)).toEqual({ packs: 1, loose: 10 });
+        expect(splitIntoPacks(50, 25)).toEqual({ packs: 2, loose: 0 });
+        expect(splitIntoPacks(7, 1)).toEqual({ packs: 7, loose: 0 });
+    });
+});
+
+describe('describeUnitsInPacks', () => {
+    it('shows packs, loose units and the unit total', () => {
+        expect(describeUnitsInPacks(50, 25)).toBe('2 packs (50 units)');
+        expect(describeUnitsInPacks(35, 25)).toBe('1 pack + 10 (35 units)');
+        expect(describeUnitsInPacks(15, 25)).toBe('15 units');
+    });
+
+    it('is just the number for items sold individually', () => {
+        expect(describeUnitsInPacks(30, 1)).toBe('30');
+        expect(describeUnitsInPacks(30, null)).toBe('30');
     });
 });

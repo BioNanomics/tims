@@ -59,3 +59,33 @@ export function describeCartLine(line: CartOrderLine): string {
 export function hasPackedLines(lines: CartOrderLine[]): boolean {
     return lines.some((line) => line.pack_size > 1);
 }
+
+/** Whole packs and loose units in an amount of units, e.g. 35 from 25-packs = 1 pack + 10. */
+export function splitIntoPacks(units: number, packSize: number | null | undefined): { packs: number; loose: number } {
+    const total = Math.max(0, Math.floor(Number(units) || 0));
+    const size = Math.max(1, Math.floor(Number(packSize) || 1));
+
+    return { packs: Math.floor(total / size), loose: total % size };
+}
+
+/**
+ * An amount of units as packs for a line ordered in packs: "2 packs (50 units)",
+ * "1 pack + 10 (35 units)" or "15 units". Just the number for items sold individually.
+ */
+export function describeUnitsInPacks(units: number, packSize: number | null | undefined): string {
+    const size = Math.max(1, Math.floor(Number(packSize) || 1));
+    const total = Math.max(0, Math.floor(Number(units) || 0));
+    if (size <= 1) {
+        return String(total);
+    }
+
+    const { packs, loose } = splitIntoPacks(total, size);
+    if (packs === 0) {
+        return `${total} ${total === 1 ? 'unit' : 'units'}`;
+    }
+
+    const packText = `${packs} ${packs === 1 ? 'pack' : 'packs'}`;
+    const looseText = loose > 0 ? ` + ${loose}` : '';
+
+    return `${packText}${looseText} (${total} units)`;
+}

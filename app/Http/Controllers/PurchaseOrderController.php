@@ -6,12 +6,14 @@ use App\Models\Item;
 use App\Models\ItemHistory;
 use App\Models\Location;
 use App\Models\PurchaseOrder;
+use App\Models\PurchaseOrderItem;
 use App\Models\ShoppingListItem;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Notifications\PurchaseOrderItemsReceivedNotification;
 use App\Notifications\PurchaseOrderItemsUnreceivedNotification;
 use App\Notifications\ShoppingListItemOrderedNotification;
+use App\Support\PackOrder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -87,13 +89,18 @@ class PurchaseOrderController extends Controller
             $itemIds = explode(',', $request->shopping_list_items);
             $selectedItems = ShoppingListItem::whereIn('id', $itemIds)
                 ->where('location_id', $location->id)
-                ->with(['item', 'vendor'])
+                ->with(['item.vendors', 'vendor'])
                 ->get()
                 ->map(fn($listItem) => [
                     'shopping_list_item_id' => $listItem->id,
                     'item_id' => $listItem->item_id,
                     'item_name' => $listItem->item_name,
+                    // Units needed; the form rounds up to whole packs of the order's vendor.
                     'quantity' => $listItem->quantity,
+                    // vendor id => pack size, so the form can follow a change of vendor.
+                    'pack_sizes' => (object) ($listItem->item?->vendors
+                        ->mapWithKeys(fn ($vendor) => [$vendor->id => max(1, (int) $vendor->pivot->pack_size)])
+                        ->all() ?? []),
                     'unit_cost' => $listItem->item?->cost,
                     'notes' => $listItem->notes,
                     'vendor_id' => $listItem->vendor_id,
@@ -130,6 +137,7 @@ class PurchaseOrderController extends Controller
             'items.*.item_id' => 'nullable|exists:items,id',
             'items.*.item_name' => 'required|string|max:255',
             'items.*.quantity_ordered' => 'required|integer|min:1',
+            'items.*.packs_ordered' => 'nullable|integer|min:1',
             'items.*.unit_cost' => 'nullable|numeric|min:0',
             'items.*.notes' => 'nullable|string',
             'shopping_list_item_ids' => 'nullable|array',
@@ -221,10 +229,12 @@ class PurchaseOrderController extends Controller
                     }
                 }
 
+                $packSize = PurchaseOrderItem::currentPackSize($itemData['item_id'] ?? null, (int) $validated['vendor_id']);
+
                 $order->items()->create([
                     'item_id' => $itemData['item_id'] ?? null,
                     'item_name' => $itemData['item_name'],
-                    'quantity_ordered' => $itemData['quantity_ordered'],
+                    ...$this->orderedAmounts($itemData, $packSize),
                     'unit_cost' => $itemData['unit_cost'] ?? null,
                     'notes' => $itemData['notes'] ?? null,
                     'shopping_list_item_id' => $shoppingListItemId,
@@ -301,6 +311,8 @@ class PurchaseOrderController extends Controller
                     'item_name' => $item->item_name,
                     'quantity_ordered' => $item->quantity_ordered,
                     'quantity_received' => $item->quantity_received,
+                    'pack_size' => $item->pack_size,
+                    'packs_ordered' => $item->packs_ordered,
                     'unit_cost' => $item->unit_cost,
                     'notes' => $item->notes,
                 ]),
@@ -353,6 +365,8 @@ class PurchaseOrderController extends Controller
                     'quantity_ordered' => $item->quantity_ordered,
                     'quantity_received' => $item->quantity_received,
                     'remaining_quantity' => $item->remaining_quantity,
+                    'pack_size' => $item->pack_size,
+                    'packs_ordered' => $item->packs_ordered,
                     'unit_cost' => $item->unit_cost,
                     'notes' => $item->notes,
                 ]),
@@ -392,10 +406,22 @@ class PurchaseOrderController extends Controller
             'items.*.item_id' => 'nullable|exists:items,id',
             'items.*.item_name' => 'required|string|max:255',
             'items.*.quantity_ordered' => 'required|integer|min:1',
+            'items.*.packs_ordered' => 'nullable|integer|min:1',
             'items.*.quantity_received' => 'nullable|integer|min:0',
             'items.*.unit_cost' => 'nullable|numeric|min:0',
             'items.*.notes' => 'nullable|string',
         ]);
+
+        // Lines already on the order keep the pack size saved when they were added; new lines
+        // take the vendor's current one. Quantities are then rounded up to whole packs.
+        foreach ($validated['items'] as $index => $itemData) {
+            $existingLine = isset($itemData['id']) ? $purchaseOrder->items()->find($itemData['id']) : null;
+            $packSize = $existingLine
+                ? max(1, (int) $existingLine->pack_size)
+                : PurchaseOrderItem::currentPackSize($itemData['item_id'] ?? null, (int) $validated['vendor_id']);
+
+            $validated['items'][$index] = array_merge($itemData, $this->orderedAmounts($itemData, $packSize));
+        }
 
         // Validate that quantity_ordered is not less than quantity_received for existing items
         foreach ($validated['items'] as $itemData) {
@@ -458,6 +484,7 @@ class PurchaseOrderController extends Controller
                             'item_id' => $itemData['item_id'] ?? null,
                             'item_name' => $itemData['item_name'],
                             'quantity_ordered' => $itemData['quantity_ordered'],
+                            'packs_ordered' => $itemData['packs_ordered'],
                             'unit_cost' => $itemData['unit_cost'] ?? null,
                             'notes' => $itemData['notes'] ?? null,
                         ]);
@@ -465,6 +492,7 @@ class PurchaseOrderController extends Controller
                         // Item has been received, only update quantity_ordered if it's >= quantity_received
                         $existingItem->update([
                             'quantity_ordered' => $itemData['quantity_ordered'],
+                            'packs_ordered' => $itemData['packs_ordered'],
                             'unit_cost' => $itemData['unit_cost'] ?? null,
                             'notes' => $itemData['notes'] ?? null,
                         ]);
@@ -475,6 +503,8 @@ class PurchaseOrderController extends Controller
                         'item_id' => $itemData['item_id'] ?? null,
                         'item_name' => $itemData['item_name'],
                         'quantity_ordered' => $itemData['quantity_ordered'],
+                        'pack_size' => $itemData['pack_size'],
+                        'packs_ordered' => $itemData['packs_ordered'],
                         'unit_cost' => $itemData['unit_cost'] ?? null,
                         'notes' => $itemData['notes'] ?? null,
                     ]);
@@ -517,6 +547,7 @@ class PurchaseOrderController extends Controller
                     'quantity_ordered' => $item->quantity_ordered,
                     'quantity_received' => $item->quantity_received,
                     'remaining_quantity' => $item->remaining_quantity,
+                    'pack_size' => $item->pack_size,
                     'unit_cost' => $item->unit_cost,
                     'quantity_to_receive' => 0, // Default to 0; user must confirm each line
                     // For items tracked per storage location: where received stock can go.
@@ -540,7 +571,11 @@ class PurchaseOrderController extends Controller
         $validated = $request->validate([
             'items' => 'required|array',
             'items.*.id' => 'required|exists:purchase_order_items,id',
-            'items.*.quantity_to_receive' => 'required|integer|min:0',
+            // Units, or for lines ordered in packs: whole packs plus loose units, which the
+            // server turns into units using the pack size saved on the line.
+            'items.*.quantity_to_receive' => 'nullable|integer|min:0',
+            'items.*.packs_to_receive' => 'nullable|integer|min:0',
+            'items.*.loose_units' => 'nullable|integer|min:0',
             // Destination for items tracked per storage location; defaults to the location
             // holding the most of the item when omitted.
             'items.*.storage_location_id' => 'nullable|integer',
@@ -554,7 +589,8 @@ class PurchaseOrderController extends Controller
                 continue;
             }
 
-            $quantityToReceive = $itemData['quantity_to_receive'];
+            $quantityToReceive = $this->unitsEntered($orderItem, $itemData, 'quantity_to_receive', 'packs_to_receive');
+            $validated['items'][$index]['quantity_to_receive'] = $quantityToReceive;
 
             if ($quantityToReceive <= 0) {
                 continue;
@@ -638,6 +674,7 @@ class PurchaseOrderController extends Controller
                                 'vendor_name' => $purchaseOrder->vendor->name,
                                 'storage_location_id' => $storageLocation?->id,
                                 'storage_location_path' => $storageLocation?->path,
+                                'pack_size' => $orderItem->pack_size,
                             ],
                         ]);
 
@@ -712,6 +749,7 @@ class PurchaseOrderController extends Controller
                     'item_name' => $item->item_name,
                     'quantity_ordered' => $item->quantity_ordered,
                     'quantity_received' => $item->quantity_received,
+                    'pack_size' => $item->pack_size,
                     'unit_cost' => $item->unit_cost,
                     'quantity_to_unreceive' => 0, // Default to 0
                 ])->values(),
@@ -732,7 +770,9 @@ class PurchaseOrderController extends Controller
         $validated = $request->validate([
             'items' => 'required|array',
             'items.*.id' => 'required|exists:purchase_order_items,id',
-            'items.*.quantity_to_unreceive' => 'required|integer|min:0',
+            'items.*.quantity_to_unreceive' => 'nullable|integer|min:0',
+            'items.*.packs_to_unreceive' => 'nullable|integer|min:0',
+            'items.*.loose_units' => 'nullable|integer|min:0',
         ]);
 
         // Validate all items before starting the transaction
@@ -743,7 +783,8 @@ class PurchaseOrderController extends Controller
                 continue;
             }
 
-            $quantityToUnreceive = $itemData['quantity_to_unreceive'];
+            $quantityToUnreceive = $this->unitsEntered($orderItem, $itemData, 'quantity_to_unreceive', 'packs_to_unreceive');
+            $validated['items'][$index]['quantity_to_unreceive'] = $quantityToUnreceive;
 
             if ($quantityToUnreceive <= 0) {
                 continue;
@@ -981,6 +1022,39 @@ class PurchaseOrderController extends Controller
         return redirect()
             ->route('locations.purchase-orders.show', [$location, $purchaseOrder])
             ->with('success', 'You have been unsubscribed from this purchase order.');
+    }
+
+    /**
+     * quantity_ordered (units), packs_ordered and pack_size for an order line. Lines sold in
+     * packs are rounded up to whole packs: from packs_ordered when the form sent it, otherwise
+     * from the units asked for, so an order never comes up short.
+     *
+     * @return array{quantity_ordered: int, packs_ordered: int, pack_size: int}
+     */
+    private function orderedAmounts(array $itemData, int $packSize): array
+    {
+        $packs = $packSize > 1 && ! empty($itemData['packs_ordered'])
+            ? (int) $itemData['packs_ordered']
+            : PackOrder::for((int) $itemData['quantity_ordered'], $packSize)->packs;
+
+        return [
+            'quantity_ordered' => $packs * $packSize,
+            'packs_ordered' => $packs,
+            'pack_size' => $packSize,
+        ];
+    }
+
+    /**
+     * Units entered for a receive or un-receive line: whole packs plus loose units when
+     * either was sent, otherwise the plain unit quantity.
+     */
+    private function unitsEntered(PurchaseOrderItem $orderItem, array $itemData, string $unitsKey, string $packsKey): int
+    {
+        if (isset($itemData[$packsKey]) || isset($itemData['loose_units'])) {
+            return $orderItem->unitsFor((int) ($itemData[$packsKey] ?? 0), (int) ($itemData['loose_units'] ?? 0));
+        }
+
+        return (int) ($itemData[$unitsKey] ?? 0);
     }
 
     /**

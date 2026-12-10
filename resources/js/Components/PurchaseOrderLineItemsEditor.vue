@@ -12,6 +12,9 @@ type LineItem = {
     item_name: string;
     quantity_ordered: number;
     quantity_received?: number;
+    /** Units per vendor pack, saved on the line; above 1 the quantity is entered in packs. */
+    pack_size?: number;
+    packs_ordered?: number | string;
     unit_cost: string | number;
     notes: string;
 };
@@ -48,6 +51,25 @@ function canRemoveCreate(): boolean {
 
 function canRemoveEdit(item: LineItem): boolean {
     return (item.quantity_received ?? 0) === 0 && props.form.items.length > 1;
+}
+
+function isPacked(item: LineItem): boolean {
+    return (item.pack_size ?? 1) > 1;
+}
+
+/** Packs entered for a line sold in packs; the quantity ordered follows in units. */
+function setPacks(item: LineItem, value: string | number): void {
+    item.packs_ordered = value;
+    const packs = Math.max(0, Math.floor(Number(value) || 0));
+    item.quantity_ordered = packs * (item.pack_size ?? 1);
+}
+
+/** Fewest packs an edited line can go down to: enough to cover what's already received. */
+function minPacks(item: LineItem): number {
+    if (props.mode !== 'edit') {
+        return 1;
+    }
+    return Math.max(1, Math.ceil((item.quantity_received ?? 0) / (item.pack_size ?? 1)));
 }
 
 function itemNameDisabled(item: LineItem): boolean {
@@ -132,7 +154,22 @@ function itemNameDisabled(item: LineItem): boolean {
                             <InputError :message="itemError(index, 'item_name')" class="mt-1" />
                         </td>
                         <td class="px-6 py-4">
+                            <template v-if="isPacked(item)">
+                                <TextInput
+                                    :model-value="item.packs_ordered ?? null"
+                                    @update:model-value="(value: string | number | null) => setPacks(item, value ?? 0)"
+                                    :aria-label="`Packs, row ${index + 1}`"
+                                    type="number"
+                                    :min="minPacks(item)"
+                                    class="w-24 min-h-[44px]"
+                                    required
+                                />
+                                <p class="mt-1 text-xs text-gray-500">
+                                    packs of {{ item.pack_size }} = {{ item.quantity_ordered }} units
+                                </p>
+                            </template>
                             <TextInput
+                                v-else
                                 v-model="item.quantity_ordered"
                                 :aria-label="`Quantity, row ${index + 1}`"
                                 type="number"
@@ -224,7 +261,23 @@ function itemNameDisabled(item: LineItem): boolean {
                     <div v-if="mode === 'create'" class="grid grid-cols-2 gap-4">
                         <div>
                             <InputLabel :for="`quantity_${index}`" value="Quantity *" />
+                            <template v-if="isPacked(item)">
+                                <TextInput
+                                    :id="`quantity_${index}`"
+                                    :model-value="item.packs_ordered ?? null"
+                                    @update:model-value="(value: string | number | null) => setPacks(item, value ?? 0)"
+                                    :aria-label="`Packs, row ${index + 1}`"
+                                    type="number"
+                                    :min="minPacks(item)"
+                                    class="w-full mt-1 min-h-[44px]"
+                                    required
+                                />
+                                <p class="mt-1 text-xs text-gray-500">
+                                    packs of {{ item.pack_size }} = {{ item.quantity_ordered }} units
+                                </p>
+                            </template>
                             <TextInput
+                                v-else
                                 :id="`quantity_${index}`"
                                 v-model="item.quantity_ordered"
                                 type="number"
@@ -251,7 +304,23 @@ function itemNameDisabled(item: LineItem): boolean {
                     <div v-else class="grid grid-cols-3 gap-3">
                         <div>
                             <InputLabel :for="`quantity_${index}`" value="Quantity *" />
+                            <template v-if="isPacked(item)">
+                                <TextInput
+                                    :id="`quantity_${index}`"
+                                    :model-value="item.packs_ordered ?? null"
+                                    @update:model-value="(value: string | number | null) => setPacks(item, value ?? 0)"
+                                    :aria-label="`Packs, row ${index + 1}`"
+                                    type="number"
+                                    :min="minPacks(item)"
+                                    class="w-full mt-1 min-h-[44px]"
+                                    required
+                                />
+                                <p class="mt-1 text-xs text-gray-500">
+                                    packs of {{ item.pack_size }} = {{ item.quantity_ordered }} units
+                                </p>
+                            </template>
                             <TextInput
+                                v-else
                                 :id="`quantity_${index}`"
                                 v-model="item.quantity_ordered"
                                 type="number"

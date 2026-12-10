@@ -24,6 +24,9 @@ interface OrderItem {
     item_name: string;
     quantity_ordered: number;
     quantity_received: number;
+    /** Units per vendor pack, saved when the line was added. */
+    pack_size: number;
+    packs_ordered: number | null;
     unit_cost: number | null;
     notes: string | null;
 }
@@ -61,6 +64,8 @@ const form = useForm({
         item_name: item.item_name,
         quantity_ordered: item.quantity_ordered,
         quantity_received: item.quantity_received,
+        pack_size: item.pack_size ?? 1,
+        packs_ordered: (item.packs_ordered ?? item.quantity_ordered) as number | string,
         unit_cost: item.unit_cost || '',
         notes: item.notes || '',
     })),
@@ -73,6 +78,8 @@ const addItem = () => {
         item_name: '',
         quantity_ordered: 1,
         quantity_received: 0,
+        pack_size: 1,
+        packs_ordered: 1,
         unit_cost: '',
         notes: '',
     });
