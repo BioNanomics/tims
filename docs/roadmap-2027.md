@@ -48,7 +48,7 @@ The developers use agentic workflows (Claude Code and similar): agents write mos
 
 ### 2027 Kickoff checklist (blocks A–B, milestone due Dec 15)
 
-_Status as of 2026-12-09: 6 of 32 issues closed, 8 with an open PR (7 PRs, all green, all waiting on review), 18 not started. Dec 10: Maddy approved #326 and #334, both ready to merge. T1 · Audit rows are from epic [#251](https://github.com/BioNanomics/tims/issues/251)._
+_Status as of 2026-12-09: 6 of 32 issues closed, 8 with an open PR (7 PRs, all green, all waiting on review), 18 not started. Dec 10: Maddy approved #326 and #334, both ready to merge; pack sizes #253 has a PR (#340) waiting on Maddy's review. T1 · Audit rows are from epic [#251](https://github.com/BioNanomics/tims/issues/251)._
 
 | Done | Area | Issue | Title | Priority | Effort | PR | Status |
 |---|---|---|---|---|---|---|---|
@@ -75,7 +75,7 @@ _Status as of 2026-12-09: 6 of 32 issues closed, 8 with an open PR (7 PRs, all g
 | ⬜ | T2 · Onboarding | [#258](https://github.com/BioNanomics/tims/issues/258) | Backfill REFINERY relationships (production job) | High | Medium | — | Not started (after #257) |
 | ⬜ | T2 · Onboarding | [#255](https://github.com/BioNanomics/tims/issues/255) | Close public registration | High | Medium | — | Not started (after #257) |
 | ⬜ | T2 · Onboarding | [#256](https://github.com/BioNanomics/tims/issues/256) | Global admin invitations for founders | High | Medium | — | Not started (after #257) |
-| ⬜ | T4 · Pack sizes & finances | [#253](https://github.com/BioNanomics/tims/issues/253) | Pack sizes MVP | High | High | — | Not started (was due ~Dec 1) |
+| ⬜ | T4 · Pack sizes & finances | [#253](https://github.com/BioNanomics/tims/issues/253) | Pack sizes MVP | High | High | [#340](https://github.com/BioNanomics/tims/pull/340) | CI green, Maddy requested for review (was due ~Dec 1) |
 | ⬜ | T4 · Pack sizes & finances | [#297](https://github.com/BioNanomics/tims/issues/297) | Finances F1: seasons, accounts, categories | High | High | — | Not started |
 | ⬜ | T4 · Pack sizes & finances | [#298](https://github.com/BioNanomics/tims/issues/298) | Finances F2: line-item season budget | High | Medium | — | Not started |
 | ⬜ | T4 · Pack sizes & finances | [#299](https://github.com/BioNanomics/tims/issues/299) | Finances F3: manual transactions and moves | High | Medium | — | Not started |
