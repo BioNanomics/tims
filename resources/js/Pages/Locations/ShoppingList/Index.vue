@@ -14,6 +14,7 @@ import InputError from '@/Components/InputError.vue';
 import VendorSelectWithCreate from '@/Components/VendorSelectWithCreate.vue';
 import BomImportModal from '@/Components/BomImportModal.vue';
 import { formatDate } from '@/Utils/dateUtils';
+import { packOrder, describePackOrder } from '@/Utils/packUtils';
 
 interface Location {
     id: number;
@@ -31,6 +32,8 @@ interface ShoppingListItem {
     item_id: number | null;
     item_name: string;
     quantity: number;
+    /** Units per pack from this line's vendor; 1 when sold individually. */
+    pack_size: number;
     notes: string | null;
     product_url: string | null;
     needed_by: string | null;
@@ -418,6 +421,11 @@ const getDisplayQuantity = (item: ShoppingListItem): number => {
     return tempQuantities.value[item.id] ?? item.quantity;
 };
 
+// "2 packs of 25 = 50 (+20 extra)" for the quantity being shown, or null when sold individually
+const packLabel = (item: ShoppingListItem): string | null => {
+    return describePackOrder(packOrder(getDisplayQuantity(item), item.pack_size));
+};
+
 // Increment quantity
 const incrementQuantity = (item: ShoppingListItem) => {
     updateQuantity(item.id, item.quantity + 1);
@@ -735,6 +743,9 @@ const createOrderFromSelected = () => {
                                                     </svg>
                                                 </button>
                                             </div>
+                                            <p v-if="packLabel(item)" class="mt-1 text-xs text-gray-500" data-test="pack-order">
+                                                {{ packLabel(item) }}
+                                            </p>
                                         </td>
                                         <td class="px-4 py-4">
                                             <a
@@ -851,6 +862,9 @@ const createOrderFromSelected = () => {
                                                 </svg>
                                             </button>
                                         </div>
+                                        <p v-if="packLabel(item)" class="mt-1 text-xs text-gray-500">
+                                            {{ packLabel(item) }}
+                                        </p>
                                     </div>
                                     <div>
                                         <span class="text-gray-500 text-xs">Needed By</span>
