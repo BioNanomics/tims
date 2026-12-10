@@ -423,6 +423,7 @@ class TransferService
      * limited to what the destination can use. Categories belong to one location, so each is
      * mapped to the destination's category of the same name when there is exactly one, and
      * left off otherwise. Global vendors are kept; another location's local vendors are not.
+     * Custom field values are kept only for fields those categories define.
      */
     public function copyCatalogLinks(Item $sourceItem, Item $destinationItem): void
     {
@@ -446,6 +447,16 @@ class TransferService
             ->unique()
             ->values();
         $destinationItem->categories()->attach($categoryIds);
+
+        // Custom field values are keyed by field name: keep only the fields defined by the
+        // categories the new item ended up with, so a field from one of the sender's private
+        // categories (and its value) doesn't come across.
+        $allowedFields = Category::whereIn('id', $categoryIds)->get(['id', 'custom_fields'])
+            ->flatMap(fn (Category $category) => collect($category->custom_fields ?? [])->pluck('name'))
+            ->unique()
+            ->all();
+        $customFieldValues = array_intersect_key($sourceItem->custom_field_values ?? [], array_flip($allowedFields));
+        $destinationItem->update(['custom_field_values' => $customFieldValues ?: null]);
 
         foreach ($sourceItem->vendors as $vendor) {
             if (! $vendor->is_global && (int) $vendor->location_id !== $destinationLocationId) {
@@ -546,7 +557,6 @@ class TransferService
                     // The sender's freeform location describes their shop, not ours: the new item
                     // arrives with no storage location until the receiver puts it away.
                     'storage_location' => null,
-                    'custom_field_values' => $sourceItem->custom_field_values,
                 ]);
 
                 $this->copyCatalogLinks($sourceItem, $destinationItem);

@@ -6116,18 +6116,23 @@ class TransferTest extends TestCase
      * A source item linked to: the source's "Motors" category (the destination has its own
      * "Motors"), a source-only "Secret Project" category, the source's "Wheels" category (the
      * destination has two, so it's ambiguous), a global vendor and the source's local vendor.
+     * Its custom field values cover a field the destination's "Motors" also defines ("Torque"),
+     * a field only "Secret Project" defines ("Sponsor") and one no category defines ("Legacy").
      *
      * @return array{0: Item, 1: Category, 2: Vendor, 3: Vendor}
      */
     protected function createItemWithPrivateCatalogLinks(Location $source, Location $destination): array
     {
         $creator = User::factory()->create();
-        $item = $source->items()->create(['name' => 'Drive Motor', 'quantity_on_hand' => 10, 'consumable' => false]);
+        $item = $source->items()->create([
+            'name' => 'Drive Motor', 'quantity_on_hand' => 10, 'consumable' => false,
+            'custom_field_values' => ['Torque' => 12.5, 'Sponsor' => 'Acme Robotics', 'Legacy' => 'old'],
+        ]);
 
-        $sourceMotors = Category::create(['location_id' => $source->id, 'name' => 'Motors']);
-        $secret = Category::create(['location_id' => $source->id, 'name' => 'Secret Project']);
+        $sourceMotors = Category::create(['location_id' => $source->id, 'name' => 'Motors', 'custom_fields' => [['name' => 'Torque', 'type' => 'number']]]);
+        $secret = Category::create(['location_id' => $source->id, 'name' => 'Secret Project', 'custom_fields' => [['name' => 'Sponsor', 'type' => 'text']]]);
         $sourceWheels = Category::create(['location_id' => $source->id, 'name' => 'Wheels']);
-        $destinationMotors = Category::create(['location_id' => $destination->id, 'name' => 'motors ']);
+        $destinationMotors = Category::create(['location_id' => $destination->id, 'name' => 'motors ', 'custom_fields' => [['name' => 'Torque', 'type' => 'number']]]);
         Category::create(['location_id' => $destination->id, 'name' => 'Wheels']);
         Category::create(['location_id' => $destination->id, 'name' => 'Wheels']);
         $item->categories()->attach([$sourceMotors->id, $secret->id, $sourceWheels->id]);
@@ -6150,6 +6155,8 @@ class TransferTest extends TestCase
         $this->assertSame('SKU-1', $vendors->first()->pivot->vendor_sku);
         $this->assertSame('https://example.com/gp-1', $vendors->first()->pivot->product_link);
         $this->assertSame('primary', $vendors->first()->pivot->preference);
+
+        $this->assertEquals(['Torque' => 12.5], $destinationItem->fresh()->custom_field_values);
     }
 
     public function test_completing_as_new_item_does_not_link_source_private_categories_or_vendors(): void

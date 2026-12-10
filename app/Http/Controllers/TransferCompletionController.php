@@ -554,7 +554,6 @@ class TransferCompletionController extends Controller
                         // The sender's freeform location describes their shop, not ours: the new item
                         // arrives with no storage location until the receiver puts it away.
                         'storage_location' => null,
-                        'custom_field_values' => $sourceItem->custom_field_values,
                     ]);
 
                     $this->transferService->copyCatalogLinks($sourceItem, $destinationItem);
