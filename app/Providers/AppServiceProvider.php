@@ -57,7 +57,7 @@ class AppServiceProvider extends ServiceProvider
      * a forged request can't make the app email a link to another host
      * (#230). Skipped locally, where Sail can serve on a port APP_URL lacks.
      */
-    private function forceRootUrlFromAppUrl(): void
+    public function forceRootUrlFromAppUrl(): void
     {
         if ($this->app->environment('local')) {
             return;
