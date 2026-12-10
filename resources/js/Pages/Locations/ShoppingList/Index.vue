@@ -14,7 +14,7 @@ import InputError from '@/Components/InputError.vue';
 import VendorSelectWithCreate from '@/Components/VendorSelectWithCreate.vue';
 import BomImportModal from '@/Components/BomImportModal.vue';
 import { formatDate } from '@/Utils/dateUtils';
-import { packOrder, describePackOrder } from '@/Utils/packUtils';
+import { packOrder, describePackOrder, describeCartLine, hasPackedLines, type CartOrderLine } from '@/Utils/packUtils';
 
 interface Location {
     id: number;
@@ -50,7 +50,10 @@ interface Can {
 interface CartLinkResult {
     platform: 'shopify' | 'bigcommerce' | 'unsupported';
     cart_url: string | null;
-    cart_lines: { id: number; item_name: string; quantity: number; url: string }[];
+    /** BigCommerce: one add-to-cart link per line; `quantity` is packs. */
+    cart_lines: (CartOrderLine & { id: number; item_name: string; url: string })[];
+    /** Every line sent to the cart, with its packs and units. */
+    order_lines: (CartOrderLine & { id: number; item_name: string })[];
     view_cart_url: string | null;
     missing_items: { item_name: string; reason: string }[];
     resolved_count: number;
@@ -81,6 +84,7 @@ const cartLinkLoading = ref(false);
 const cartLinkResult = ref<CartLinkResult | null>(null);
 const showMissingItemsModal = ref(false);
 const showCartItemsModal = ref(false);
+const showPackConfirmModal = ref(false);
 
 const selectedVendorName = computed(() => {
     if (typeof selectedVendorFilter.value !== 'number') return null;
@@ -174,11 +178,13 @@ const sendToVendorCart = () => {
 
     if (result.cart_url) {
         // Shopify: a single link that both adds every item and lands on the cart page.
-        openInNewTab(result.cart_url);
-        markItemsSelected(result.resolved_item_ids);
-        if (result.missing_items.length > 0) {
-            showMissingItemsModal.value = true;
+        // When something is ordered in packs, show what's being ordered first so the
+        // packs and units can be checked before leaving for the vendor's site.
+        if (hasPackedLines(result.order_lines ?? [])) {
+            showPackConfirmModal.value = true;
+            return;
         }
+        openShopifyCart();
         return;
     }
 
@@ -194,6 +200,20 @@ const sendToVendorCart = () => {
         return;
     }
 
+    if (result.missing_items.length > 0) {
+        showMissingItemsModal.value = true;
+    }
+};
+
+// Shopify: open the one cart link that adds every resolved line, then flag anything
+// that couldn't be added.
+const openShopifyCart = () => {
+    const result = cartLinkResult.value;
+    if (!result?.cart_url) return;
+
+    showPackConfirmModal.value = false;
+    openInNewTab(result.cart_url);
+    markItemsSelected(result.resolved_item_ids);
     if (result.missing_items.length > 0) {
         showMissingItemsModal.value = true;
     }
@@ -1048,6 +1068,39 @@ const createOrderFromSelected = () => {
             </div>
         </Modal>
 
+        <!-- Shopify: confirm packs before opening the cart -->
+        <Modal :show="showPackConfirmModal" @close="showPackConfirmModal = false">
+            <div class="p-4 md:p-6">
+                <h2 class="text-lg font-medium text-gray-900 mb-2">
+                    Check what's being ordered
+                </h2>
+
+                <p class="text-sm text-gray-600 mb-4">
+                    Some of these items are sold in packs, so the cart is filled with whole packs. Check the quantities before you go to {{ selectedVendorName }}.
+                </p>
+
+                <ul class="divide-y divide-gray-200 border border-gray-200 rounded-md mb-4">
+                    <li
+                        v-for="line in cartLinkResult?.order_lines ?? []"
+                        :key="line.id"
+                        class="px-4 py-3"
+                    >
+                        <p class="text-sm font-medium text-gray-900 break-words">{{ line.item_name }}</p>
+                        <p class="text-sm text-gray-500">{{ describeCartLine(line) }}</p>
+                    </li>
+                </ul>
+
+                <div class="flex flex-col sm:flex-row justify-between gap-3">
+                    <PrimaryButton @click="openShopifyCart" class="w-full sm:w-auto justify-center min-h-[44px]">
+                        Open {{ selectedVendorName }} Cart
+                    </PrimaryButton>
+                    <SecondaryButton @click="showPackConfirmModal = false" class="w-full sm:w-auto justify-center min-h-[44px]">
+                        Cancel
+                    </SecondaryButton>
+                </div>
+            </div>
+        </Modal>
+
         <!-- BigCommerce Cart Items Modal -->
         <Modal :show="showCartItemsModal" @close="showCartItemsModal = false">
             <div class="p-4 md:p-6">
@@ -1069,7 +1122,7 @@ const createOrderFromSelected = () => {
                         :key="line.id"
                         class="flex items-center justify-between gap-3 px-4 py-3"
                     >
-                        <span class="text-sm text-gray-900 break-words">{{ line.item_name }} (qty {{ line.quantity }})</span>
+                        <span class="text-sm text-gray-900 break-words">{{ line.item_name }} ({{ describeCartLine(line) }})</span>
                         <SecondaryButton @click="addCartLineToCart(line)" class="min-h-[44px] whitespace-nowrap">
                             Add to Cart
                         </SecondaryButton>

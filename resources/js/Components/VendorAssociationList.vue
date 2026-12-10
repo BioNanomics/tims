@@ -107,7 +107,7 @@ function vendorIdError(index: number): string | undefined {
                         step="1"
                         class="mt-1 block w-full text-sm"
                         placeholder="1"
-                        title="How many units this vendor sells in one pack. Use 1 if it's sold individually."
+                        title="How many units come in what you order from this vendor. Use 1 if it's sold individually. If the product link or SKU points at a pack option (e.g. &quot;Pack of 100&quot;), enter that option's count."
                     />
                     <InputError
                         :message="(formErrors as any)[`vendors.${index}.pack_size`]"

@@ -34,3 +34,28 @@ export function describePackOrder(order: PackOrder): string | null {
 
     return `${packs} = ${order.unitsOrdered}${extra}`;
 }
+
+/** One line as sent to a vendor's cart: `quantity` is the number of packs ordered. */
+export interface CartOrderLine {
+    quantity: number;
+    pack_size: number;
+    units_needed: number;
+    units_ordered: number;
+}
+
+/**
+ * How a cart line reads before checkout, e.g. "2 × 25-pack (50 units; 30 needed)",
+ * or "qty 3" for items sold individually.
+ */
+export function describeCartLine(line: CartOrderLine): string {
+    if (line.pack_size <= 1) {
+        return `qty ${line.quantity}`;
+    }
+
+    return `${line.quantity} × ${line.pack_size}-pack (${line.units_ordered} units; ${line.units_needed} needed)`;
+}
+
+/** True when at least one line is ordered in packs of more than one unit. */
+export function hasPackedLines(lines: CartOrderLine[]): boolean {
+    return lines.some((line) => line.pack_size > 1);
+}

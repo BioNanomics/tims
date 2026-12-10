@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { packOrder, describePackOrder } from './packUtils';
+import { packOrder, describePackOrder, describeCartLine, hasPackedLines } from './packUtils';
 
 describe('packOrder', () => {
     it('rounds part-packs up and reports the extra units', () => {
@@ -31,5 +31,27 @@ describe('describePackOrder', () => {
 
     it('shows nothing for items sold individually', () => {
         expect(describePackOrder(packOrder(30, 1))).toBeNull();
+    });
+});
+
+describe('describeCartLine', () => {
+    it('shows packs, the units they cover and the units needed', () => {
+        expect(describeCartLine({ quantity: 2, pack_size: 25, units_needed: 30, units_ordered: 50 }))
+            .toBe('2 × 25-pack (50 units; 30 needed)');
+    });
+
+    it('shows a plain quantity for items sold individually', () => {
+        expect(describeCartLine({ quantity: 3, pack_size: 1, units_needed: 3, units_ordered: 3 })).toBe('qty 3');
+    });
+});
+
+describe('hasPackedLines', () => {
+    it('is true only when some line is ordered in packs', () => {
+        const single = { quantity: 3, pack_size: 1, units_needed: 3, units_ordered: 3 };
+        const packed = { quantity: 2, pack_size: 25, units_needed: 30, units_ordered: 50 };
+
+        expect(hasPackedLines([single])).toBe(false);
+        expect(hasPackedLines([single, packed])).toBe(true);
+        expect(hasPackedLines([])).toBe(false);
     });
 });
