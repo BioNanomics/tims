@@ -28,7 +28,7 @@ class GlobalItemSearchController extends Controller
         if ($user->isAdmin()) {
             $ownLocationIds = Location::pluck('id')->toArray();
         } else {
-            $ownLocationIds = $user->locations()->pluck('locations.id')->toArray();
+            $ownLocationIds = $user->activeLocations()->pluck('locations.id')->toArray();
         }
 
         // Get trusted location IDs where browsing is allowed
@@ -84,7 +84,7 @@ class GlobalItemSearchController extends Controller
         // Get locations where user is at least inventory_manager
         $managerLocationIds = $user->isAdmin()
             ? $userLocationIds
-            : $user->locations()
+            : $user->activeLocations()
                 ->wherePivotIn('role', ['admin', 'inventory_manager'])
                 ->pluck('locations.id')
                 ->toArray();

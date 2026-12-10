@@ -54,6 +54,7 @@
 | Method | Type | Target |
 | --- | --- | --- |
 | `locations()` | `belongsToMany` | `Location` (pivot: `role`, `suspended_at`, `is_favorite`) |
+| `activeLocations()` | `belongsToMany` | `Location` (not suspended; use for access decisions) |
 | `adminLocations()` | `belongsToMany` | `Location` (filtered: role = admin) |
 | `accessRequests()` | `hasMany` | `AccessRequest` |
 | `notificationPreferences()` | `hasMany` | `NotificationPreference` |
