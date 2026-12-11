@@ -761,6 +761,42 @@ class TransferService
     }
 
     /**
+     * Lock each line's source item and check it still has the stock the line needs, so two
+     * approvals can't both promise the same units. Call it inside the approval transaction,
+     * before any stock moves. The locked items replace the lines' loaded source items, so
+     * the stock taken afterwards is taken from what was checked.
+     *
+     * @return string|null The error to show, or null when every line is covered.
+     */
+    public function lockAndCheckSourceStock(Transfer $transfer): ?string
+    {
+        $transfer->load('transferItems');
+
+        $items = Item::query()
+            ->whereIn('id', $transfer->transferItems->pluck('source_item_id')->filter()->unique())
+            ->orderBy('id') // same lock order everywhere, so two approvals can't deadlock
+            ->lockForUpdate()
+            ->get()
+            ->keyBy('id');
+
+        foreach ($transfer->transferItems as $transferItem) {
+            $sourceItem = $items->get($transferItem->source_item_id);
+            if (! $sourceItem) {
+                continue;
+            }
+
+            $transferItem->setRelation('sourceItem', $sourceItem);
+
+            $availableQty = $sourceItem->getAvailableQuantityExcludingTransfer($transfer->id);
+            if ($availableQty < $transferItem->quantity) {
+                return "Cannot approve transfer. Item '{$sourceItem->name}' has only {$availableQty} units available, but {$transferItem->quantity} requested.";
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Apply trust charge when a transfer is approved (both parties have approved).
      * This updates the trust balance immediately upon approval, before completion.
      */
