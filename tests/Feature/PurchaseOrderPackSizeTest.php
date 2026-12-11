@@ -124,7 +124,7 @@ class PurchaseOrderPackSizeTest extends TestCase
             );
 
         $order = $this->storeOrder(
-            ['quantity_ordered' => 50, 'packs_ordered' => 2],
+            ['quantity_ordered' => 50, 'packs_ordered' => 2, 'pack_size' => 25],
             ['shopping_list_item_ids' => [$listItem->id]],
         );
 
@@ -152,13 +152,76 @@ class PurchaseOrderPackSizeTest extends TestCase
     public function test_packs_entered_decide_the_units_ordered(): void
     {
         // A stale unit count from the form can't disagree with the packs.
-        $order = $this->storeOrder(['quantity_ordered' => 7, 'packs_ordered' => 3]);
+        $order = $this->storeOrder(['quantity_ordered' => 7, 'packs_ordered' => 3, 'pack_size' => 25]);
 
         $this->assertDatabaseHas('purchase_order_items', [
             'purchase_order_id' => $order->id,
             'packs_ordered' => 3,
             'quantity_ordered' => 75,
         ]);
+    }
+
+    public function test_a_line_added_by_hand_rounds_the_units_typed_not_the_forms_default_pack(): void
+    {
+        // A hand-added line starts as 1 pack of 1 and picking the item doesn't change that,
+        // so the form sends packs_ordered 1 next to the 30 units typed.
+        $order = $this->storeOrder(['quantity_ordered' => 30, 'packs_ordered' => 1, 'pack_size' => 1]);
+
+        $this->assertDatabaseHas('purchase_order_items', [
+            'purchase_order_id' => $order->id,
+            'pack_size' => 25,
+            'packs_ordered' => 2,
+            'quantity_ordered' => 50,
+        ]);
+    }
+
+    public function test_packs_counted_in_an_old_pack_size_fall_back_to_the_units(): void
+    {
+        // The page loaded with packs of 10 (3 packs = 30 units); the vendor link is now 25.
+        $order = $this->storeOrder(['quantity_ordered' => 30, 'packs_ordered' => 3, 'pack_size' => 10]);
+
+        $this->assertDatabaseHas('purchase_order_items', [
+            'purchase_order_id' => $order->id,
+            'pack_size' => 25,
+            'packs_ordered' => 2,
+            'quantity_ordered' => 50,
+        ]);
+    }
+
+    public function test_packs_without_a_pack_size_fall_back_to_the_units(): void
+    {
+        $order = $this->storeOrder(['quantity_ordered' => 30, 'packs_ordered' => 1]);
+
+        $this->assertDatabaseHas('purchase_order_items', [
+            'purchase_order_id' => $order->id,
+            'packs_ordered' => 2,
+            'quantity_ordered' => 50,
+        ]);
+    }
+
+    public function test_a_line_added_by_hand_while_editing_rounds_the_units_typed(): void
+    {
+        $line = $this->packedLine();
+
+        $this->actingAs($this->user)
+            ->patch(route('locations.purchase-orders.update', [$this->location, $line->purchase_order_id]), [
+                'vendor_id' => $this->vendor->id,
+                'order_date' => now()->format('Y-m-d'),
+                'items' => [
+                    ['id' => $line->id, 'item_id' => $this->item->id, 'item_name' => $this->item->name,
+                        'quantity_ordered' => 50, 'packs_ordered' => 2, 'pack_size' => 25],
+                    ['item_id' => $this->item->id, 'item_name' => $this->item->name,
+                        'quantity_ordered' => 30, 'packs_ordered' => 1, 'pack_size' => 1],
+                ],
+            ])
+            ->assertSessionHasNoErrors();
+
+        $newLine = PurchaseOrderItem::where('purchase_order_id', $line->purchase_order_id)
+            ->whereKeyNot($line->id)->firstOrFail();
+        $this->assertSame(25, $newLine->pack_size);
+        $this->assertSame(2, $newLine->packs_ordered);
+        $this->assertSame(50, $newLine->quantity_ordered);
+        $this->assertSame(50, $line->fresh()->quantity_ordered);
     }
 
     public function test_items_sold_individually_order_exactly_what_was_asked(): void
@@ -202,6 +265,7 @@ class PurchaseOrderPackSizeTest extends TestCase
                     'item_name' => $this->item->name,
                     'quantity_ordered' => 75,
                     'packs_ordered' => 3,
+                    'pack_size' => 25,
                 ]],
             ])
             ->assertSessionHasNoErrors();

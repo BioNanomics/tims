@@ -138,6 +138,7 @@ class PurchaseOrderController extends Controller
             'items.*.item_name' => 'required|string|max:255',
             'items.*.quantity_ordered' => 'required|integer|min:1',
             'items.*.packs_ordered' => 'nullable|integer|min:1',
+            'items.*.pack_size' => 'nullable|integer|min:1',
             'items.*.unit_cost' => 'nullable|numeric|min:0',
             'items.*.notes' => 'nullable|string',
             'shopping_list_item_ids' => 'nullable|array',
@@ -407,6 +408,7 @@ class PurchaseOrderController extends Controller
             'items.*.item_name' => 'required|string|max:255',
             'items.*.quantity_ordered' => 'required|integer|min:1',
             'items.*.packs_ordered' => 'nullable|integer|min:1',
+            'items.*.pack_size' => 'nullable|integer|min:1',
             'items.*.quantity_received' => 'nullable|integer|min:0',
             'items.*.unit_cost' => 'nullable|numeric|min:0',
             'items.*.notes' => 'nullable|string',
@@ -1026,14 +1028,20 @@ class PurchaseOrderController extends Controller
 
     /**
      * quantity_ordered (units), packs_ordered and pack_size for an order line. Lines sold in
-     * packs are rounded up to whole packs: from packs_ordered when the form sent it, otherwise
-     * from the units asked for, so an order never comes up short.
+     * packs are rounded up to whole packs, so an order never comes up short.
+     *
+     * packs_ordered is used only when the form counted those packs in the same pack size the
+     * server has for the line. A line added by hand (form pack size 1) or a pack size that
+     * changed after the page loaded falls back to the units asked for, rounded up.
      *
      * @return array{quantity_ordered: int, packs_ordered: int, pack_size: int}
      */
     private function orderedAmounts(array $itemData, int $packSize): array
     {
-        $packs = $packSize > 1 && ! empty($itemData['packs_ordered'])
+        $packsMatchPackSize = ! empty($itemData['packs_ordered'])
+            && (int) ($itemData['pack_size'] ?? 0) === $packSize;
+
+        $packs = $packSize > 1 && $packsMatchPackSize
             ? (int) $itemData['packs_ordered']
             : PackOrder::for((int) $itemData['quantity_ordered'], $packSize)->packs;
 
