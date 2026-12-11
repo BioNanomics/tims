@@ -113,7 +113,7 @@ class TrustRelationshipTest extends TestCase
 
         // Credit now creates an adjustment request, not an immediate balance change
         $response = $this->actingAs($user)->post(
-            route('locations.trust-accounts.credit', [
+            route('locations.trust-balance-adjustment-requests.request-credit', [
                 'location' => $location1,
                 'trustedLocation' => $location2
             ]),
@@ -158,7 +158,7 @@ class TrustRelationshipTest extends TestCase
 
         // Debit now creates an adjustment request, not an immediate balance change
         $response = $this->actingAs($user)->post(
-            route('locations.trust-accounts.debit', [
+            route('locations.trust-balance-adjustment-requests.request-debit', [
                 'location' => $location1,
                 'trustedLocation' => $location2
             ]),
@@ -236,7 +236,7 @@ class TrustRelationshipTest extends TestCase
         ]);
 
         $response = $this->actingAs($user)->post(
-            route('locations.trust-accounts.credit', [
+            route('locations.trust-balance-adjustment-requests.request-credit', [
                 'location' => $location1,
                 'trustedLocation' => $location2
             ]),
@@ -265,7 +265,7 @@ class TrustRelationshipTest extends TestCase
         ]);
 
         $response = $this->actingAs($user)->post(
-            route('locations.trust-accounts.credit', [
+            route('locations.trust-balance-adjustment-requests.request-credit', [
                 'location' => $location1,
                 'trustedLocation' => $location2
             ]),

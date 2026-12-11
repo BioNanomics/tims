@@ -98,7 +98,8 @@ class TrustBalanceAdjustmentRequestController extends Controller
      */
     public function approve(Request $request, Location $location, TrustBalanceAdjustmentRequest $adjustmentRequest): RedirectResponse
     {
-        Gate::authorize('manageInventory', $location);
+        // Approving moves the balance, so it needs the same role as requesting a change.
+        Gate::authorize('manageTrustRelationshipSettings', $location);
 
         // Verify this location is the counterparty
         $counterpartyLocation = $adjustmentRequest->getCounterpartyLocation();
@@ -142,7 +143,7 @@ class TrustBalanceAdjustmentRequestController extends Controller
      */
     public function reject(Request $request, Location $location, TrustBalanceAdjustmentRequest $adjustmentRequest): RedirectResponse
     {
-        Gate::authorize('manageInventory', $location);
+        Gate::authorize('manageTrustRelationshipSettings', $location);
 
         // Verify this location is the counterparty
         $counterpartyLocation = $adjustmentRequest->getCounterpartyLocation();
