@@ -48,7 +48,7 @@ const confirmingDeletion = ref(false);
 
 const submit = () => {
     // Build URL with location_id query parameter if present
-    let url = route('vendors.update', props.vendor.id);
+    let url: string = route('vendors.update', props.vendor.id);
     if (props.locationId) {
         url += `?location_id=${props.locationId}`;
     }
