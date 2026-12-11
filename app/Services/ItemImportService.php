@@ -204,7 +204,15 @@ class ItemImportService
     {
         $fullPath = Storage::disk('local')->path($filePath);
 
-        $spreadsheet = IOFactory::load($fullPath);
+        // Use the XLSX reader only. IOFactory::load() would pick a reader from the file's
+        // content (HTML, SpreadsheetML XML, SYLK, ...), exposing far more parser surface
+        // than an .xlsx upload needs.
+        $reader = IOFactory::createReader(IOFactory::READER_XLSX);
+        if (! $reader->canRead($fullPath)) {
+            throw new \Exception('The file is not a valid .xlsx spreadsheet.');
+        }
+
+        $spreadsheet = $reader->load($fullPath);
         $worksheet = $spreadsheet->getActiveSheet();
 
         $data = $worksheet->toArray(null, true, true, true);
