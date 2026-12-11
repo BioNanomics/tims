@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Location;
 use App\Models\Vendor;
+use App\Support\PackOrder;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -19,7 +20,12 @@ class VendorCartLinkService
      * shopping list item a location has queued for a given vendor, detecting the
      * vendor's storefront platform live.
      *
-     * @return array{platform: string, cart_url: string|null, cart_lines: array<int, array{id: int, item_name: string, quantity: int, url: string}>, view_cart_url: string|null, missing_items: array<int, array{item_name: string, reason: string}>, resolved_count: int, resolved_item_ids: int[]}
+     * Vendors sell by the pack, so every cart quantity is a number of packs: the line's
+     * units needed rounded up to whole packs of the item's pack size for this vendor
+     * (item_vendor.pack_size, 1 = sold individually). `order_lines` lists each line that
+     * was sent with its packs and units, so the page can show what's being ordered.
+     *
+     * @return array{platform: string, cart_url: string|null, cart_lines: array<int, array{id: int, item_name: string, quantity: int, url: string, pack_size: int, units_needed: int, units_ordered: int}>, order_lines: array<int, array{id: int, item_name: string, quantity: int, pack_size: int, units_needed: int, units_ordered: int}>, view_cart_url: string|null, missing_items: array<int, array{item_name: string, reason: string}>, resolved_count: int, resolved_item_ids: int[]}
      */
     public function buildForLocationVendor(Location $location, Vendor $vendor): array
     {
@@ -45,12 +51,13 @@ class VendorCartLinkService
                     'vendor_sku' => $pivot?->vendor_sku,
                     'item_sku' => $listItem->item?->sku,
                     'item_number' => $pivot?->item_number,
+                    'pack_order' => PackOrder::for((int) $listItem->quantity, (int) ($pivot?->pack_size ?? 1)),
                 ];
             })
             ->all();
 
         if (empty($lines)) {
-            return ['platform' => 'unsupported', 'cart_url' => null, 'cart_lines' => [], 'view_cart_url' => null, 'missing_items' => [], 'resolved_count' => 0, 'resolved_item_ids' => []];
+            return ['platform' => 'unsupported', 'cart_url' => null, 'cart_lines' => [], 'order_lines' => [], 'view_cart_url' => null, 'missing_items' => [], 'resolved_count' => 0, 'resolved_item_ids' => []];
         }
 
         $baseUrl = $this->resolveBaseUrl($vendor, $lines);
@@ -73,7 +80,7 @@ class VendorCartLinkService
     }
 
     /**
-     * @param array<int, array{list_item: mixed, product_link: string|null, vendor_sku: string|null, item_sku: string|null, item_number: string|null}> $lines
+     * @param array<int, array{list_item: mixed, product_link: string|null, vendor_sku: string|null, item_sku: string|null, item_number: string|null, pack_order: PackOrder}> $lines
      */
     private function resolveBaseUrl(Vendor $vendor, array $lines): ?string
     {
@@ -163,7 +170,7 @@ class VendorCartLinkService
     }
 
     /**
-     * @param array<int, array{list_item: mixed, product_link: string|null, vendor_sku: string|null, item_sku: string|null, item_number: string|null}> $lines
+     * @param array<int, array{list_item: mixed, product_link: string|null, vendor_sku: string|null, item_sku: string|null, item_number: string|null, pack_order: PackOrder}> $lines
      */
     private function buildShopifyCart(string $baseUrl, array $lines): array
     {
@@ -198,11 +205,12 @@ class VendorCartLinkService
         }
 
         $cartParts = [];
+        $orderLines = [];
         $missing = [];
         $resolvedItemIds = [];
 
         foreach ($lines as $index => $line) {
-            $quantity = $line['list_item']->quantity;
+            $quantity = $line['pack_order']->packs;
 
             if (!$line['product_link']) {
                 $missing[] = [
@@ -248,6 +256,7 @@ class VendorCartLinkService
             }
 
             $cartParts[] = "{$variant['id']}:{$quantity}";
+            $orderLines[] = $this->orderLine($line);
             $resolvedItemIds[] = $line['list_item']->id;
         }
 
@@ -255,6 +264,7 @@ class VendorCartLinkService
             'platform' => 'shopify',
             'cart_url' => $cartParts ? "{$baseUrl}/cart/" . implode(',', $cartParts) : null,
             'cart_lines' => [],
+            'order_lines' => $orderLines,
             'view_cart_url' => null,
             'missing_items' => $missing,
             'resolved_count' => count($cartParts),
@@ -263,7 +273,7 @@ class VendorCartLinkService
     }
 
     /**
-     * @param array<int, array{list_item: mixed, product_link: string|null, vendor_sku: string|null, item_sku: string|null, item_number: string|null}> $lines
+     * @param array<int, array{list_item: mixed, product_link: string|null, vendor_sku: string|null, item_sku: string|null, item_number: string|null, pack_order: PackOrder}> $lines
      */
     private function buildBigCommerceCart(string $baseUrl, array $lines): array
     {
@@ -331,6 +341,10 @@ class VendorCartLinkService
             'platform' => 'bigcommerce',
             'cart_url' => null,
             'cart_lines' => $cartLines,
+            'order_lines' => array_map(
+                fn (array $cartLine) => array_diff_key($cartLine, ['url' => true]),
+                $cartLines,
+            ),
             'view_cart_url' => $cartLines ? "{$baseUrl}/cart.php" : null,
             'missing_items' => $missing,
             'resolved_count' => count($cartLines),
@@ -339,19 +353,38 @@ class VendorCartLinkService
     }
 
     /**
-     * @param array{list_item: mixed, product_link: string|null, vendor_sku: string|null, item_sku: string|null, item_number: string|null} $line
-     * @return array{id: int, item_name: string, quantity: int, url: string}
+     * @param array{list_item: mixed, product_link: string|null, vendor_sku: string|null, item_sku: string|null, item_number: string|null, pack_order: PackOrder} $line
+     * @return array{id: int, item_name: string, quantity: int, url: string, pack_size: int, units_needed: int, units_ordered: int}
      */
     private function buildBigCommerceCartLine(string $baseUrl, array $line): array
     {
-        $quantity = $line['list_item']->quantity;
+        $orderLine = $this->orderLine($line);
         $sku = $this->skuCandidates($line)[0];
+
+        return [
+            ...$orderLine,
+            'url' => "{$baseUrl}/cart.php?action=add&sku=" . urlencode($sku) . "&qty={$orderLine['quantity']}",
+        ];
+    }
+
+    /**
+     * What one shopping list line orders: `quantity` is the number of packs sent to the
+     * vendor's cart, alongside the units it covers and the units actually needed.
+     *
+     * @param array{list_item: mixed, pack_order: PackOrder} $line
+     * @return array{id: int, item_name: string, quantity: int, pack_size: int, units_needed: int, units_ordered: int}
+     */
+    private function orderLine(array $line): array
+    {
+        $order = $line['pack_order'];
 
         return [
             'id' => $line['list_item']->id,
             'item_name' => $line['list_item']->item_name,
-            'quantity' => $quantity,
-            'url' => "{$baseUrl}/cart.php?action=add&sku=" . urlencode($sku) . "&qty={$quantity}",
+            'quantity' => $order->packs,
+            'pack_size' => $order->packSize,
+            'units_needed' => $order->unitsNeeded,
+            'units_ordered' => $order->unitsOrdered,
         ];
     }
 
@@ -458,7 +491,7 @@ class VendorCartLinkService
      * for which one holds the vendor's real SKU — it varies by who entered it.
      * Returns whichever are actually set, in that preference order.
      *
-     * @param array{vendor_sku: string|null, item_sku: string|null, item_number: string|null} $line
+     * @param array{vendor_sku: string|null, item_sku: string|null, item_number: string|null, pack_order: PackOrder} $line
      * @return string[]
      */
     private function skuCandidates(array $line): array
@@ -471,7 +504,7 @@ class VendorCartLinkService
     }
 
     /**
-     * @param array<int, array{list_item: mixed, product_link: string|null, vendor_sku: string|null, item_sku: string|null, item_number: string|null}> $lines
+     * @param array<int, array{list_item: mixed, product_link: string|null, vendor_sku: string|null, item_sku: string|null, item_number: string|null, pack_order: PackOrder}> $lines
      */
     private function allMissing(array $lines, string $reason): array
     {
@@ -479,6 +512,7 @@ class VendorCartLinkService
             'platform' => 'unsupported',
             'cart_url' => null,
             'cart_lines' => [],
+            'order_lines' => [],
             'view_cart_url' => null,
             'missing_items' => array_map(fn ($line) => [
                 'item_name' => $line['list_item']->item_name,

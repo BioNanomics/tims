@@ -17,6 +17,7 @@ export function useVendorAssociations<T extends ItemFormVendorLike>(
             vendor_id: '',
             item_number: '',
             vendor_sku: '',
+            pack_size: 1,
             product_link: '',
             preference: '',
         });

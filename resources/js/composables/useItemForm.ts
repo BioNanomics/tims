@@ -28,6 +28,8 @@ export type ItemFormVendorAssociation = {
     vendor_id: number | '';
     item_number: string;
     vendor_sku: string;
+    /** Units per vendor pack; 1 means sold individually. */
+    pack_size: number | string;
     product_link: string;
     /** Inertia form may infer this as `string`; runtime validates allowed values. */
     preference: string;

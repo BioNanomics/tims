@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use App\Support\PackOrder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
 
 class ShoppingListItem extends Model
 {
@@ -52,6 +54,36 @@ class ShoppingListItem extends Model
     public function vendor(): BelongsTo
     {
         return $this->belongsTo(Vendor::class);
+    }
+
+    /**
+     * Units per pack from this line's vendor for its item (item_vendor.pack_size).
+     * 1 when the line has no linked item or vendor, or the item isn't linked to that vendor.
+     */
+    public function packSize(): int
+    {
+        if (! $this->item_id || ! $this->vendor_id) {
+            return 1;
+        }
+
+        if ($this->relationLoaded('item') && $this->item?->relationLoaded('vendors')) {
+            $packSize = $this->item->vendors->firstWhere('id', $this->vendor_id)?->pivot?->pack_size;
+        } else {
+            $packSize = DB::table('item_vendor')
+                ->where('item_id', $this->item_id)
+                ->where('vendor_id', $this->vendor_id)
+                ->value('pack_size');
+        }
+
+        return max(1, (int) ($packSize ?? 1));
+    }
+
+    /**
+     * The whole packs to order for this line's quantity (units needed).
+     */
+    public function packOrder(): PackOrder
+    {
+        return PackOrder::for((int) $this->quantity, $this->packSize());
     }
 
     /**

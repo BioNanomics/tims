@@ -7,6 +7,7 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import { getPurchaseOrderStatusBadgeClass, getPurchaseOrderStatusLabel } from '@/Utils/statusColors';
+import { describeUnitsInPacks } from '@/Utils/packUtils';
 
 interface Location {
     id: number;
@@ -25,6 +26,9 @@ interface OrderItem {
     quantity_ordered: number;
     quantity_received: number;
     remaining_quantity: number;
+    /** Units per vendor pack, saved on the line; quantities are always in units. */
+    pack_size: number;
+    packs_ordered: number | null;
     unit_cost: number | null;
     notes: string | null;
 }
@@ -321,18 +325,18 @@ const toggleSubscription = () => {
                                                 {{ item.item_name }}
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap">
-                                                {{ item.quantity_ordered }}
+                                                {{ describeUnitsInPacks(item.quantity_ordered, item.pack_size) }}
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap">
-                                                {{ item.quantity_received }}
+                                                {{ describeUnitsInPacks(item.quantity_received, item.pack_size) }}
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap">
                                                 <span :class="item.remaining_quantity > 0 ? 'text-yellow-800' : 'text-green-fg'">
-                                                    {{ item.remaining_quantity }}
+                                                    {{ describeUnitsInPacks(item.remaining_quantity, item.pack_size) }}
                                                 </span>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap">
-                                                {{ item.unit_cost ? `$${item.unit_cost}` : '-' }}
+                                                {{ item.unit_cost ? `$${item.unit_cost}${item.pack_size > 1 ? ' / unit' : ''}` : '-' }}
                                             </td>
                                             <td class="px-6 py-4">
                                                 {{ item.notes || '-' }}
@@ -359,16 +363,16 @@ const toggleSubscription = () => {
                                         <div class="grid grid-cols-3 gap-3">
                                             <div>
                                                 <p class="text-xs text-gray-500">Ordered</p>
-                                                <p class="text-sm font-medium">{{ item.quantity_ordered }}</p>
+                                                <p class="text-sm font-medium">{{ describeUnitsInPacks(item.quantity_ordered, item.pack_size) }}</p>
                                             </div>
                                             <div>
                                                 <p class="text-xs text-gray-500">Received</p>
-                                                <p class="text-sm font-medium">{{ item.quantity_received }}</p>
+                                                <p class="text-sm font-medium">{{ describeUnitsInPacks(item.quantity_received, item.pack_size) }}</p>
                                             </div>
                                             <div>
                                                 <p class="text-xs text-gray-500">Remaining</p>
                                                 <p class="text-sm font-medium" :class="item.remaining_quantity > 0 ? 'text-yellow-800' : 'text-green-fg'">
-                                                    {{ item.remaining_quantity }}
+                                                    {{ describeUnitsInPacks(item.remaining_quantity, item.pack_size) }}
                                                 </p>
                                             </div>
                                         </div>
@@ -376,7 +380,7 @@ const toggleSubscription = () => {
                                         <!-- Unit Cost -->
                                         <div v-if="item.unit_cost">
                                             <p class="text-xs text-gray-500">Unit Cost</p>
-                                            <p class="text-sm font-medium">${{ item.unit_cost }}</p>
+                                            <p class="text-sm font-medium">${{ item.unit_cost }}{{ item.pack_size > 1 ? ' / unit' : '' }}</p>
                                         </div>
 
                                         <!-- Notes -->
