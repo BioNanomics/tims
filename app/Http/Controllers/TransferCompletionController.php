@@ -554,19 +554,9 @@ class TransferCompletionController extends Controller
                         // The sender's freeform location describes their shop, not ours: the new item
                         // arrives with no storage location until the receiver puts it away.
                         'storage_location' => null,
-                        'custom_field_values' => $sourceItem->custom_field_values,
                     ]);
 
-                    // Copy categories
-                    $destinationItem->categories()->attach($sourceItem->categories->pluck('id'));
-
-                    // Copy vendor associations with their pivot data
-                    foreach ($sourceItem->vendors as $vendor) {
-                        $destinationItem->vendors()->attach($vendor->id, [
-                            'item_number' => $vendor->pivot->item_number,
-                            'product_link' => $vendor->pivot->product_link,
-                        ]);
-                    }
+                    $this->transferService->copyCatalogLinks($sourceItem, $destinationItem);
 
                     // Update transfer item with item names for traceability
                     $transferItem->update([
