@@ -38,7 +38,7 @@ class TrustBalanceAdjustmentWorkflowTest extends TestCase
         ]);
 
         $response = $this->actingAs($user)->post(
-            route('locations.trust-accounts.credit', [$location1, $location2]),
+            route('locations.trust-balance-adjustment-requests.request-credit', [$location1, $location2]),
             [
                 'amount' => 100.00,
                 'description' => 'Test credit request',
@@ -76,7 +76,7 @@ class TrustBalanceAdjustmentWorkflowTest extends TestCase
         ]);
 
         $response = $this->actingAs($user)->post(
-            route('locations.trust-accounts.debit', [$location1, $location2]),
+            route('locations.trust-balance-adjustment-requests.request-debit', [$location1, $location2]),
             [
                 'amount' => 50.00,
                 'description' => 'Test debit request',

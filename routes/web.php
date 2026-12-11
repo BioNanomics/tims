@@ -174,11 +174,8 @@ Route::middleware(['auth', 'verified', 'location.not-suspended'])->group(functio
         Route::post('/trust-invitations/{token}/request', [TrustInvitationController::class, 'request'])
             ->name('trust-invitations.request');
 
-        // Trust account action routes (balance management - rate limited)
-        Route::post('/locations/{location}/trust-accounts/{trustedLocation}/credit', [TrustAccountController::class, 'credit'])
-            ->name('locations.trust-accounts.credit');
-        Route::post('/locations/{location}/trust-accounts/{trustedLocation}/debit', [TrustAccountController::class, 'debit'])
-            ->name('locations.trust-accounts.debit');
+        // Trust account settings route (rate limited). Balance changes go through
+        // adjustment requests below, which the other location approves.
         Route::patch('/locations/{location}/trust-accounts/{trustedLocation}', [TrustAccountController::class, 'update'])
             ->name('locations.trust-accounts.update');
 
