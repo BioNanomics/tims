@@ -205,6 +205,17 @@ class TrustRelationship extends Model
     }
 
     /**
+     * Lock this relationship's row for the rest of the transaction and reload it, so
+     * balance checks use the current balance rather than the one loaded earlier.
+     * Must be called inside a DB transaction.
+     */
+    private function lockAndRefresh(): void
+    {
+        $locked = static::whereKey($this->getKey())->lockForUpdate()->firstOrFail();
+        $this->setRawAttributes($locked->getAttributes(), true);
+    }
+
+    /**
      * Credit the balance (add funds).
      *
      * @param float $amount Amount to credit
@@ -222,8 +233,7 @@ class TrustRelationship extends Model
         ?Transfer $transfer = null
     ): TrustRelationshipTransaction {
         return DB::transaction(function () use ($amount, $performedBy, $performedByLocation, $description, $transfer) {
-            // Lock the relationship for update to prevent race conditions
-            $this->lockForUpdate();
+            $this->lockAndRefresh();
 
             // Determine the adjustment based on which location is performing the credit
             if ($performedByLocation->id === $this->requester_location_id) {
@@ -268,8 +278,7 @@ class TrustRelationship extends Model
         string $description
     ): TrustRelationshipTransaction {
         return DB::transaction(function () use ($amount, $performedBy, $performedByLocation, $description) {
-            // Lock the relationship for update to prevent race conditions
-            $this->lockForUpdate();
+            $this->lockAndRefresh();
 
             // Determine the adjustment based on which location is performing the debit
             if ($performedByLocation->id === $this->requester_location_id) {

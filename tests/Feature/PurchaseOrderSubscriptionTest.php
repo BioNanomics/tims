@@ -687,7 +687,8 @@ class PurchaseOrderSubscriptionTest extends TestCase
         $response = $this->actingAs($user)
             ->post(route('locations.purchase-orders.subscribe', [$location, $purchaseOrder]));
 
-        $response->assertForbidden();
+        $response->assertRedirect(route('dashboard'));
+        $response->assertSessionHas('error');
     }
 
     // ========== Edge Cases ==========

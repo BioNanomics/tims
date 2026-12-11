@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Item;
+use App\Models\Location;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 
 class InventorySearchController extends Controller
 {
@@ -22,6 +24,12 @@ class InventorySearchController extends Controller
         $query = $request->input('q');
         $locationId = $request->input('location_id');
         $limit = $request->input('limit', 10);
+
+        // Only members of the location (or global admins) may search its inventory
+        $location = Location::findOrFail($locationId);
+        if (Gate::denies('view', $location)) {
+            abort(403, 'You can only search inventory at your own locations.');
+        }
 
         // Calculate relevance score using CASE statements
         // Higher scores = better matches
@@ -170,6 +178,12 @@ class InventorySearchController extends Controller
 
         $sku = $request->input('sku');
         $locationId = $request->input('location_id');
+
+        // Only members of the location (or global admins) may look up its items
+        $location = Location::findOrFail($locationId);
+        if (Gate::denies('view', $location)) {
+            abort(403, 'You can only look up items at your own locations.');
+        }
 
         $item = Item::where('location_id', $locationId)
             ->where('sku', $sku)
