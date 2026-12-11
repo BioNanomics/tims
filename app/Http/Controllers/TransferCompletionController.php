@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Item;
+use App\Models\ItemCheckout;
 use App\Models\ItemHistory;
 use App\Models\Location;
 use App\Models\Transfer;
@@ -759,7 +760,19 @@ class TransferCompletionController extends Controller
                 return back()->withErrors(['error' => 'Loan has already been returned.']);
             }
 
+            $returnedAny = false;
             foreach ($unreturnedLoanItems as $transferItem) {
+                // Safety net for loans returned before #332 was fixed: the checkouts are
+                // already returned but the line never got its return date. Record the date
+                // instead of removing the borrower's stock a second time.
+                $checkoutReturns = ItemCheckout::where('transfer_item_id', $transferItem->id)->pluck('returned_at');
+                if ($checkoutReturns->isNotEmpty() && $checkoutReturns->every(fn ($returnedAt) => $returnedAt !== null)) {
+                    $transferItem->update(['actual_return_at' => $checkoutReturns->max()]);
+
+                    continue;
+                }
+
+                $returnedAny = true;
                 $sourceItem = $transferItem->sourceItem;
                 $destinationItem = $transferItem->destinationItem;
                 $quantity = $transferItem->quantity_approved ?? $transferItem->quantity;
@@ -770,7 +783,7 @@ class TransferCompletionController extends Controller
                 }
 
                 // Mark all checkouts associated with this transfer item as returned
-                $checkouts = \App\Models\ItemCheckout::where('transfer_item_id', $transferItem->id)
+                $checkouts = ItemCheckout::where('transfer_item_id', $transferItem->id)
                     ->whereNull('returned_at')
                     ->get();
 
@@ -807,6 +820,10 @@ class TransferCompletionController extends Controller
             }
 
             DB::commit();
+
+            if (! $returnedAny) {
+                return back()->withErrors(['error' => 'Loan has already been returned.']);
+            }
 
             return redirect()->route('locations.transfers.show', [$location, $transfer])
                 ->with('success', 'Loan returned successfully.');

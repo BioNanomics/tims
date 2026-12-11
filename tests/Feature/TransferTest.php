@@ -6235,6 +6235,62 @@ class TransferTest extends TestCase
         $this->assertTrue($returnedLine->fresh()->actual_return_at->equalTo($returnedAt));
     }
 
+    public function test_return_loan_records_the_date_instead_of_removing_stock_for_a_loan_returned_before_the_fix(): void
+    {
+        $user = User::factory()->create();
+        $lender = Location::factory()->create();
+        $borrower = Location::factory()->create();
+        $lender->addUser($user, 'admin');
+
+        [$transfer, $transferItem, $destinationItem] = $this->createCompletedLoan($lender, $borrower, $user);
+
+        // Returned from the checkout page before the fix: checkouts returned, line has no date
+        $returnedAt = now()->subMonths(2)->startOfSecond();
+        ItemCheckout::where('transfer_item_id', $transferItem->id)->update(['returned_at' => $returnedAt]);
+        $destinationItem->update(['quantity_on_hand' => 2]);
+
+        $this->actingAs($user)->post(route('locations.transfers.return', [$lender, $transfer]))
+            ->assertSessionHasErrors(['error' => 'Loan has already been returned.']);
+
+        $this->assertEquals(2, $destinationItem->fresh()->quantity_on_hand);
+        $this->assertTrue($transferItem->fresh()->actual_return_at->equalTo($returnedAt));
+    }
+
+    public function test_backfill_sets_the_return_date_only_on_loan_lines_whose_checkouts_are_all_returned(): void
+    {
+        $user = User::factory()->create();
+        $lender = Location::factory()->create();
+        $borrower = Location::factory()->create();
+
+        // Returned before the fix: both checkouts returned, line has no date
+        [$transfer, $returnedLine] = $this->createCompletedLoan($lender, $borrower, $user);
+        $earlier = now()->subMonths(2)->startOfSecond();
+        $later = $earlier->copy()->addHour();
+        $checkouts = ItemCheckout::where('transfer_item_id', $returnedLine->id)->orderBy('id')->get();
+        $checkouts[0]->update(['returned_at' => $earlier]);
+        $checkouts[1]->update(['returned_at' => $later]);
+
+        // Still out: one checkout open
+        [, $openLine] = $this->createCompletedLoan(Location::factory()->create(), Location::factory()->create(), $user);
+        ItemCheckout::where('transfer_item_id', $openLine->id)->orderBy('id')->first()->update(['returned_at' => $earlier]);
+
+        // No checkouts to go by
+        $noCheckoutLine = TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $returnedLine->source_item_id,
+            'quantity' => 1,
+            'transfer_type' => 'loan',
+        ]);
+
+        $backfill = require database_path('migrations/2026_12_11_000001_backfill_return_dates_on_returned_loan_lines.php');
+        $backfill->up();
+        $backfill->up(); // running it again changes nothing
+
+        $this->assertTrue($returnedLine->fresh()->actual_return_at->equalTo($later));
+        $this->assertNull($openLine->fresh()->actual_return_at);
+        $this->assertNull($noCheckoutLine->fresh()->actual_return_at);
+    }
+
     // ==========================================
     // Export PDF Tests
     // ==========================================
