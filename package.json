@@ -20,7 +20,7 @@
         "@types/node": "^25.3.5",
         "@vitejs/plugin-vue": "^5.2.0",
         "autoprefixer": "^10.4.12",
-        "axios": "^1.11.0",
+        "axios": "^1.20.0",
         "concurrently": "^9.0.1",
         "jsdom": "^27.3.0",
         "laravel-vite-plugin": "^1.2.0",
@@ -29,7 +29,7 @@
         "typescript": "^5.6.3",
         "vite": "^6.0.0",
         "vitest": "^4.0.15",
-        "vue": "^3.4.0",
+        "vue": "^3.5.42",
         "vue-tsc": "^2.0.24"
     },
     "dependencies": {
