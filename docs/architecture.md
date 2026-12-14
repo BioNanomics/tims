@@ -720,7 +720,7 @@ Clears `location.{id}.storage_locations.tree` cache on StorageLocation create/up
 | `CheckLocationSuspension` | — | Redirects suspended users away from location routes; global admins bypass |
 | `EnsureDatabaseConnection` | — | Pings DB before each request, auto-reconnects on "MySQL gone away" errors |
 | `LogSlowRequests` | — | Logs requests taking > 3 seconds with URL, duration, memory usage |
-| `TrustProxies` | — | Trusts all proxies (configured for AWS ELB / reverse proxy setups) |
+| `TrustProxies` | — | Trusts only the proxies in `TRUSTED_PROXIES` (`config/trustedproxy.php`); none by default. Outside `local`, absolute URLs are always built from `APP_URL` (`AppServiceProvider`) |
 
 ---
 
