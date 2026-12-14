@@ -237,7 +237,8 @@ class PurchaseOrderTest extends TestCase
         $response = $this->actingAs($user)
             ->get(route('locations.purchase-orders.index', $location));
 
-        $response->assertForbidden();
+        $response->assertRedirect(route('dashboard'));
+        $response->assertSessionHas('error');
     }
 
     // ========== Basic CRUD Tests ==========

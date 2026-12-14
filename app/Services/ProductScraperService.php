@@ -2,11 +2,29 @@
 
 namespace App\Services;
 
+use App\Support\BlockedUrlException;
+use App\Support\OutboundUrlGuard;
+use App\Support\TooManyRedirectsException;
+use GuzzleHttp\Psr7\Uri;
+use GuzzleHttp\Psr7\UriResolver;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 class ProductScraperService
 {
+    /**
+     * Redirects followed per fetch. Each hop is checked by the guard again.
+     */
+    private const MAX_REDIRECTS = 5;
+
+    private OutboundUrlGuard $urlGuard;
+
+    public function __construct(?OutboundUrlGuard $urlGuard = null)
+    {
+        $this->urlGuard = $urlGuard ?? app(OutboundUrlGuard::class);
+    }
+
     /**
      * Scrape product information from a URL.
      *
@@ -148,11 +166,7 @@ class ProductScraperService
     {
         try {
             // Fetch HTML page with 5-second timeout
-            $response = Http::timeout(5)
-                ->withHeaders([
-                    'User-Agent' => 'Mozilla/5.0 (compatible; TIMS/1.0)',
-                ])
-                ->get($url);
+            $response = $this->fetch($url);
 
             if (!$response->successful()) {
                 Log::warning('BigCommerce scrape failed', [
@@ -222,6 +236,16 @@ class ProductScraperService
                     'options' => [],
                 ],
             ];
+        } catch (BlockedUrlException $e) {
+            // The link, or a redirect it led to, points to an internal address.
+            return $this->blockedResult($e, $url, 'bigcommerce');
+        } catch (TooManyRedirectsException $e) {
+            return [
+                'success' => false,
+                'data' => null,
+                'platform' => 'bigcommerce',
+                'error' => 'The vendor website redirected too many times.',
+            ];
         } catch (\Illuminate\Http\Client\ConnectionException $e) {
             Log::warning('BigCommerce scrape timeout', [
                 'url' => $url,
@@ -272,11 +296,7 @@ class ProductScraperService
             $jsonUrl = preg_replace('/\?.*$/', '', $url) . '.json';
 
             // Fetch product data with 5-second timeout
-            $response = Http::timeout(5)
-                ->withHeaders([
-                    'User-Agent' => 'Mozilla/5.0 (compatible; TIMS/1.0)',
-                ])
-                ->get($jsonUrl);
+            $response = $this->fetch($jsonUrl);
 
             if (!$response->successful()) {
                 Log::warning('Shopify scrape failed', [
@@ -374,6 +394,16 @@ class ProductScraperService
                     'selected_variant_title' => $selectedVariantTitle,
                 ],
             ];
+        } catch (BlockedUrlException $e) {
+            // The link, or a redirect it led to, points to an internal address.
+            return $this->blockedResult($e, $url, 'shopify');
+        } catch (TooManyRedirectsException $e) {
+            return [
+                'success' => false,
+                'data' => null,
+                'platform' => 'shopify',
+                'error' => 'The vendor website redirected too many times.',
+            ];
         } catch (\Illuminate\Http\Client\ConnectionException $e) {
             Log::warning('Shopify scrape timeout', [
                 'url' => $url,
@@ -413,11 +443,7 @@ class ProductScraperService
     {
         try {
             // Fetch HTML page with 5-second timeout
-            $response = Http::timeout(5)
-                ->withHeaders([
-                    'User-Agent' => 'Mozilla/5.0 (compatible; TIMS/1.0)',
-                ])
-                ->get($url);
+            $response = $this->fetch($url);
 
             if (!$response->successful()) {
                 Log::warning('Schema.org scrape failed', [
@@ -520,6 +546,16 @@ class ProductScraperService
                     'options' => [],
                 ],
             ];
+        } catch (BlockedUrlException $e) {
+            // The link, or a redirect it led to, points to an internal address.
+            return $this->blockedResult($e, $url, 'schema.org');
+        } catch (TooManyRedirectsException $e) {
+            return [
+                'success' => false,
+                'data' => null,
+                'platform' => 'schema.org',
+                'error' => 'The vendor website redirected too many times.',
+            ];
         } catch (\Illuminate\Http\Client\ConnectionException $e) {
             Log::warning('Schema.org scrape timeout', [
                 'url' => $url,
@@ -546,5 +582,78 @@ class ProductScraperService
             ];
         }
     }
-}
 
+    /**
+     * GET a URL without letting it reach an internal address.
+     *
+     * Every hop, the first included, is checked by OutboundUrlGuard, and the connection is
+     * pinned to the address that was checked (CURLOPT_RESOLVE), so a second DNS answer cannot
+     * swap in an internal one. Redirects are followed by hand: Guzzle's automatic redirects
+     * would skip the check.
+     *
+     * @throws BlockedUrlException
+     * @throws TooManyRedirectsException
+     */
+    protected function fetch(string $url): Response
+    {
+        // The pin is a curl option. Without ext-curl Guzzle falls back to its stream handler and
+        // silently ignores it, which would reopen DNS rebinding, so refuse to fetch at all.
+        if (!extension_loaded('curl')) {
+            throw new \RuntimeException('The curl extension is required to fetch product pages safely.');
+        }
+
+        for ($hop = 0; $hop <= self::MAX_REDIRECTS; $hop++) {
+            $target = $this->urlGuard->check($url);
+
+            $response = Http::timeout(5)
+                ->withHeaders([
+                    'User-Agent' => 'Mozilla/5.0 (compatible; TIMS/1.0)',
+                ])
+                ->withOptions([
+                    'allow_redirects' => false,
+                    'curl' => [
+                        CURLOPT_RESOLVE => [self::curlResolveEntry($target)],
+                    ],
+                ])
+                ->get($url);
+
+            $location = $response->header('Location');
+            if (!$response->redirect() || $location === '') {
+                return $response;
+            }
+
+            $url = (string) UriResolver::resolve(new Uri($url), new Uri($location));
+        }
+
+        throw new TooManyRedirectsException('Too many redirects.');
+    }
+
+    /**
+     * @param array{host: string, port: int, ip: string} $target
+     */
+    private static function curlResolveEntry(array $target): string
+    {
+        $ip = str_contains($target['ip'], ':') ? '[' . $target['ip'] . ']' : $target['ip'];
+
+        return "{$target['host']}:{$target['port']}:{$ip}";
+    }
+
+    /**
+     * @return array{success: false, data: null, platform: string|null, error: string, blocked: true}
+     */
+    private function blockedResult(BlockedUrlException $e, string $url, ?string $platform): array
+    {
+        Log::warning('Product scrape blocked: URL not allowed', [
+            'url' => $url,
+            'reason' => $e->getMessage(),
+        ]);
+
+        return [
+            'success' => false,
+            'data' => null,
+            'platform' => $platform,
+            'error' => 'This link can\'t be fetched: ' . $e->getMessage(),
+            'blocked' => true,
+        ];
+    }
+}

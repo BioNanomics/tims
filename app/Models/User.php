@@ -97,6 +97,17 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
+     * Locations where this user is a member and not suspended.
+     *
+     * Use this, not locations(), whenever membership decides what the user may see or do:
+     * a suspended member keeps their location_user row but must not get access through it.
+     */
+    public function activeLocations(): BelongsToMany
+    {
+        return $this->locations()->wherePivotNull('suspended_at');
+    }
+
+    /**
      * Get locations where this user is an admin.
      */
     public function adminLocations(): BelongsToMany

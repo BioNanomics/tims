@@ -11,7 +11,7 @@ class LocationPolicy
     /**
      * Perform pre-authorization checks.
      * Global admins bypass all checks.
-     * Suspended users are denied access (except for viewing).
+     * Suspended members are denied every location ability except viewAny.
      */
     public function before(User $user, string $ability, mixed $location): ?bool
     {
@@ -20,9 +20,12 @@ class LocationPolicy
             return true;
         }
 
-        // For location-specific abilities, check if user is suspended
-        // Allow 'view' so suspended users can see they're suspended
-        if ($location instanceof Location && $ability !== 'view' && $ability !== 'viewAny') {
+        // A suspended member gets no location ability, including 'view'. The
+        // location.not-suspended middleware tells them they are suspended.
+        // browseInventory is the exception: $location is the location being browsed, and
+        // access comes from the user's other, active memberships (see browseInventory()).
+        // Being suspended at the target must not block browsing it through a trusted location.
+        if ($location instanceof Location && ! in_array($ability, ['viewAny', 'browseInventory'], true)) {
             if ($location->isUserSuspended($user)) {
                 return false;
             }
@@ -319,8 +322,8 @@ class LocationPolicy
             return true;
         }
 
-        // Get all locations where user is at least inventory_manager
-        $userLocationIds = $user->locations()
+        // Get all locations where user is at least inventory_manager (and not suspended)
+        $userLocationIds = $user->activeLocations()
             ->wherePivotIn('role', ['admin', 'inventory_manager'])
             ->pluck('locations.id');
 

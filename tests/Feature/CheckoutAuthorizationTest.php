@@ -179,7 +179,9 @@ class CheckoutAuthorizationTest extends TestCase
         $response = $this->actingAs($member)
             ->post(route('locations.items.checkin', [$location, $item, $checkout]));
 
-        $response->assertForbidden();
+        // Suspended members are turned away by the location.not-suspended middleware.
+        $response->assertRedirect(route('dashboard'));
+        $response->assertSessionHas('error');
         $this->assertNull($checkout->fresh()->returned_at);
     }
 

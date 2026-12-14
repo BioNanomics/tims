@@ -39,7 +39,7 @@ class DashboardController extends Controller
                 ])
                 ->values();
         } else {
-            $locations = $user->locations()
+            $locations = $user->activeLocations()
                 ->withCount('items')
                 ->withPivot('role', 'is_favorite')
                 ->orderByRaw('location_user.is_favorite DESC, locations.name ASC')
@@ -56,7 +56,7 @@ class DashboardController extends Controller
         // Get location IDs where user is inventory manager or admin (for overdue checkouts from managed locations)
         $managedLocationIds = $isGlobalAdmin
             ? $locationIds
-            : $user->locations()
+            : $user->activeLocations()
                 ->wherePivotIn('role', ['admin', 'inventory_manager'])
                 ->pluck('locations.id');
 

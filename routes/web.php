@@ -62,7 +62,9 @@ Route::patch('/profile/theme', [ProfileController::class, 'updateTheme'])
     ->middleware('auth')
     ->name('profile.theme.update');
 
-Route::middleware(['auth', 'verified'])->group(function () {
+// location.not-suspended only acts on routes with a {location} parameter: a member
+// suspended at that location is redirected to the dashboard (403 for JSON requests).
+Route::middleware(['auth', 'verified', 'location.not-suspended'])->group(function () {
     // Profile routes
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');

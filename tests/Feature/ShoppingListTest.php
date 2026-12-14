@@ -163,7 +163,8 @@ class ShoppingListTest extends TestCase
         $response = $this->actingAs($user)
             ->get(route('locations.shopping-list.index', $location));
 
-        $response->assertForbidden();
+        $response->assertRedirect(route('dashboard'));
+        $response->assertSessionHas('error');
     }
 
     // ========== Basic CRUD Tests ==========
