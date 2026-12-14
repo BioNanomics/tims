@@ -104,8 +104,10 @@ const props = defineProps<{
     pendingIncomingRequests: BalanceAdjustmentRequest[];
     pendingOutgoingRequests: BalanceAdjustmentRequest[];
     transactions: PaginatedTransactions;
+    isRefineryRelationship: boolean;
     can: {
         manageTrustRelationshipLifecycle: boolean;
+        revoke: boolean;
         viewTrustRelationshipSettings: boolean;
         manageTrustRelationshipSettings: boolean;
     };
@@ -260,6 +262,13 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                 <h2 class="text-xl font-semibold leading-tight text-gray-800">
                     Trust Relationship: {{ location.name }} ↔ {{ partnerLocation.name }}
                 </h2>
+                <span
+                    v-if="isRefineryRelationship"
+                    class="inline-flex rounded-full bg-brand-100 px-3 py-1 text-xs font-semibold text-brand-800"
+                    title="Every location keeps this relationship. Only a global admin can revoke it."
+                >
+                    Required REFINERY relationship
+                </span>
             </div>
         </template>
 
@@ -277,7 +286,7 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                     </p>
                                 </div>
                                 <!-- Desktop Revoke Button (hidden on mobile) -->
-                                <div v-if="can.manageTrustRelationshipLifecycle" class="hidden md:flex gap-3">
+                                <div v-if="can.revoke" class="hidden md:flex gap-3">
                                     <button
                                         @click="revokeTrust"
                                         class="rounded-md bg-red-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-700"
@@ -287,7 +296,7 @@ const balanceInfo = computed(() => formatBalance(props.balance));
                                 </div>
                             </div>
                             <!-- Mobile Revoke Button (visible only on mobile) -->
-                            <div v-if="can.manageTrustRelationshipLifecycle" class="md:hidden mt-4">
+                            <div v-if="can.revoke" class="md:hidden mt-4">
                                 <button
                                     @click="revokeTrust"
                                     class="w-full rounded-md bg-red-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-700 min-h-[44px]"

@@ -139,6 +139,18 @@ class TrustRelationship extends Model
 
     // Methods
     /**
+     * Whether this is a location's required relationship with The REFINERY hub.
+     * Only global admins may revoke one.
+     */
+    public function isRefineryRelationship(): bool
+    {
+        $refineryId = Location::refineryId();
+
+        return $refineryId !== null
+            && ($this->requester_location_id === $refineryId || $this->requested_location_id === $refineryId);
+    }
+
+    /**
      * Approve the trust relationship with optional settings from the approver.
      *
      * @param array $approverSettings Optional settings: charge_setting, allow_inventory_browsing
