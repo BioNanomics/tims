@@ -48,7 +48,7 @@ The developers use agentic workflows (Claude Code and similar): agents write mos
 
 ### 2027 Kickoff checklist (blocks A–B, milestone due Dec 15)
 
-_Status as of 2026-12-14: 11 of 32 issues closed, 7 with an open PR (6 PRs), 14 not started. Dec 14: merged #333, #337 and #339. #339 was merged before `TRUSTED_PROXIES` was set in Forge, so production email verification links may return 403 until it is set; revert [#348](https://github.com/BioNanomics/tims/pull/348) is open as a fallback only. Fixed the #335 conflict with #333 (its approval was dismissed and needs re-approval). Pushed the changes Mady asked for on #343 and #346 and re-requested review. T1 · Audit rows are from epic [#251](https://github.com/BioNanomics/tims/issues/251)._
+_Status as of 2026-12-14: 11 of 32 issues closed, 8 with an open PR (7 PRs), 13 not started. Dec 14: merged #333, #337 and #339. #339 was merged before `TRUSTED_PROXIES` was set in Forge, so production email verification links may return 403 until it is set; revert [#348](https://github.com/BioNanomics/tims/pull/348) is open as a fallback only. Fixed the #335 conflict with #333 (its approval was dismissed and needs re-approval). Pushed the changes Mady asked for on #343 and #346 and re-requested review. Opened #350 for #257 and asked Mady to review it. T1 · Audit rows are from epic [#251](https://github.com/BioNanomics/tims/issues/251)._
 
 | Done | Area | Issue | Title | Priority | Effort | PR | Status |
 |---|---|---|---|---|---|---|---|
@@ -71,7 +71,7 @@ _Status as of 2026-12-14: 11 of 32 issues closed, 7 with an open PR (6 PRs), 14 
 | ⬜ | T1 · Audit | [#234](https://github.com/BioNanomics/tims/issues/234) | Double-submitted approvals can apply twice | High | Medium | [#338](https://github.com/BioNanomics/tims/pull/338) | Reviewed Dec 10, no changes asked; waiting on approval. Remaining unlocked paths in #341 |
 | ⬜ | T1 · Audit | [#185](https://github.com/BioNanomics/tims/issues/185) | Availability checks outside the transaction | Medium | Medium | [#338](https://github.com/BioNanomics/tims/pull/338) | Reviewed Dec 10, no changes asked; waiting on approval (fixed with #234) |
 | ⬜ | T1 · Audit | [#239](https://github.com/BioNanomics/tims/issues/239) | Remove the legacy single-approve endpoint | Medium | Medium | — | Not started (right after #338 merges) |
-| ⬜ | T2 · Onboarding | [#257](https://github.com/BioNanomics/tims/issues/257) | Mandatory, locked REFINERY trust relationship | High | High | — | Not started; free to start (no open PR touches its files) |
+| ⬜ | T2 · Onboarding | [#257](https://github.com/BioNanomics/tims/issues/257) | Mandatory, locked REFINERY trust relationship | High | High | [#350](https://github.com/BioNanomics/tims/pull/350) | Opened Dec 14; waiting on review. Deploying needs `TIMS_REFINERY_LOCATION_ID` set in Forge to The REFINERY's location id. Covers new locations only; existing ones are #258 |
 | ⬜ | T2 · Onboarding | [#258](https://github.com/BioNanomics/tims/issues/258) | Backfill REFINERY relationships (production job) | High | Medium | — | Not started (after #257) |
 | ⬜ | T2 · Onboarding | [#255](https://github.com/BioNanomics/tims/issues/255) | Close public registration | High | Medium | — | Not started (after #257) |
 | ⬜ | T2 · Onboarding | [#256](https://github.com/BioNanomics/tims/issues/256) | Global admin invitations for founders | High | Medium | — | Not started (after #257) |
