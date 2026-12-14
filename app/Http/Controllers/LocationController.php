@@ -7,6 +7,7 @@ use App\Models\ItemHistory;
 use App\Models\Location;
 use App\Models\Transfer;
 use App\Models\User;
+use App\Services\RefineryTrustService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -88,7 +89,7 @@ class LocationController extends Controller
     /**
      * Store a newly created location.
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, RefineryTrustService $refineryTrust): RedirectResponse
     {
         Gate::authorize('create', Location::class);
 
@@ -99,6 +100,9 @@ class LocationController extends Controller
 
         // Make the creator an admin
         $location->addUser($request->user(), 'admin');
+
+        // Every location gets a locked trust relationship with The REFINERY hub.
+        $refineryTrust->connect($location, $request->user());
 
         return redirect()->route('locations.show', $location)
             ->with('success', 'Location created successfully.');
