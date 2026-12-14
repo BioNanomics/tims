@@ -6,8 +6,11 @@ use App\Models\Category;
 use App\Models\Item;
 use App\Models\ItemHistory;
 use App\Models\Location;
+use App\Models\TransferItem;
 use App\Models\Vendor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class FixCopiedCatalogLinksCommandTest extends TestCase
@@ -21,6 +24,7 @@ class FixCopiedCatalogLinksCommandTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Storage::fake('local');
         $this->sender = Location::factory()->create();
         $this->receiver = Location::factory()->create();
     }
@@ -201,6 +205,107 @@ class FixCopiedCatalogLinksCommandTest extends TestCase
 
         $this->assertCount(0, $item->fresh()->categories);
         $this->assertCount(1, $otherItem->fresh()->categories);
+    }
+
+    /** @return list<array<string, mixed>> The backup lines the live run wrote */
+    private function backupRecords(): array
+    {
+        $files = Storage::disk('local')->files('fix-copied-catalog-links');
+        $this->assertCount(1, $files);
+
+        return array_map(
+            fn (string $line) => json_decode($line, true, flags: JSON_THROW_ON_ERROR),
+            array_filter(explode(PHP_EOL, Storage::disk('local')->get($files[0])))
+        );
+    }
+
+    public function test_saves_what_it_removes_to_a_backup_file(): void
+    {
+        $senderSecret = $this->category($this->sender, 'Secret Project', ['Codename']);
+        $receiverMotors = $this->category($this->receiver, 'Motors', ['Voltage']);
+        $senderVendor = Vendor::factory()->create(['location_id' => $this->sender->id]);
+        $item = $this->receivedItem(['Voltage' => '12', 'Codename' => 'Falcon']);
+        $item->categories()->attach([$senderSecret->id, $receiverMotors->id]);
+        $item->vendors()->attach($senderVendor->id, [
+            'item_number' => 'IN-7', 'vendor_sku' => 'SKU-9', 'product_link' => 'https://example.com/p/9',
+        ]);
+
+        $this->runFix()->assertExitCode(0);
+
+        $records = $this->backupRecords();
+        $this->assertCount(1, $records);
+        $record = $records[0];
+        $this->assertSame($item->id, $record['item_id']);
+        $this->assertSame([$senderSecret->id], array_column($record['removed_categories'], 'id'));
+        $this->assertSame($senderVendor->id, $record['removed_vendor_links'][0]['vendor_id']);
+        $this->assertSame('IN-7', $record['removed_vendor_links'][0]['item_number']);
+        $this->assertSame('SKU-9', $record['removed_vendor_links'][0]['vendor_sku']);
+        $this->assertSame('https://example.com/p/9', $record['removed_vendor_links'][0]['product_link']);
+        $this->assertSame(['Codename' => 'Falcon'], $record['removed_custom_field_values']);
+        $this->assertSame(['Voltage' => '12', 'Codename' => 'Falcon'], $record['custom_field_values_before']);
+        $this->assertSame(['Voltage' => '12'], $record['custom_field_values_after']);
+    }
+
+    public function test_dry_run_writes_no_backup_file(): void
+    {
+        $item = $this->receivedItem();
+        $item->categories()->attach($this->category($this->sender, 'Secret Project')->id);
+
+        $this->runFix(['--dry-run' => true])->assertExitCode(0);
+
+        $this->assertSame([], Storage::disk('local')->allFiles());
+    }
+
+    public function test_keeps_edits_made_after_the_changes_were_listed(): void
+    {
+        $senderSecret = $this->category($this->sender, 'Secret Project', ['Codename']);
+        $receiverMotors = $this->category($this->receiver, 'Motors', ['Voltage']);
+        $item = $this->receivedItem(['Voltage' => '12', 'Codename' => 'Falcon']);
+        $item->categories()->attach([$senderSecret->id, $receiverMotors->id]);
+
+        // Someone edits the item after the command lists its changes (while the prompt is open).
+        $edited = false;
+        Item::retrieved(function (Item $retrieved) use ($item, &$edited) {
+            if (! $edited && $retrieved->id === $item->id) {
+                $edited = true;
+                DB::table('items')->where('id', $item->id)
+                    ->update(['custom_field_values' => json_encode(['Voltage' => '24', 'Codename' => 'Falcon'])]);
+            }
+        });
+
+        $this->runFix()->assertExitCode(0);
+
+        $this->assertTrue($edited);
+        $this->assertSame(['Voltage' => '24'], $item->fresh()->custom_field_values);
+    }
+
+    public function test_cleans_field_values_left_on_a_received_item_whose_sender_category_is_gone(): void
+    {
+        $receiverMotors = $this->category($this->receiver, 'Motors', ['Voltage']);
+        $item = $this->receivedItem(['Voltage' => '12', 'Codename' => 'Falcon']);
+        $item->categories()->attach($receiverMotors->id);
+        TransferItem::factory()->create(['destination_item_id' => $item->id, 'merged' => false]);
+
+        $this->runFix()->assertExitCode(0);
+
+        $this->assertSame(['Voltage' => '12'], $item->fresh()->custom_field_values);
+    }
+
+    public function test_leaves_field_values_on_items_a_transfer_did_not_create(): void
+    {
+        $receiverMotors = $this->category($this->receiver, 'Motors', ['Voltage']);
+        $merged = $this->receivedItem(['Voltage' => '12', 'Notes field' => 'kept']);
+        $merged->categories()->attach($receiverMotors->id);
+        TransferItem::factory()->create(['destination_item_id' => $merged->id, 'merged' => true]);
+        $neverTransferred = $this->receivedItem(['Voltage' => '5', 'Notes field' => 'kept']);
+        $neverTransferred->categories()->attach($receiverMotors->id);
+
+        $this->artisan('items:fix-copied-catalog-links')
+            ->expectsOutput("✅ No items carry another location's categories or vendors.")
+            ->assertExitCode(0);
+
+        $this->assertSame(['Voltage' => '12', 'Notes field' => 'kept'], $merged->fresh()->custom_field_values);
+        $this->assertSame(['Voltage' => '5', 'Notes field' => 'kept'], $neverTransferred->fresh()->custom_field_values);
     }
 
     public function test_leaves_the_senders_own_items_alone(): void

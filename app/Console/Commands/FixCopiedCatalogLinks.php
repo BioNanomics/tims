@@ -11,6 +11,7 @@ use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * One-off repair for items received through transfers before #335. Completing a transfer as a
@@ -18,6 +19,10 @@ use Illuminate\Support\Facades\DB;
  * field value onto the receiver's item, so the receiver could see another location's private
  * catalog. This removes those links the same way TransferService::copyCatalogLinks now avoids
  * them for new transfers.
+ *
+ * A live run appends what it removes from each item to a JSON Lines file on the local disk
+ * (storage/app/private/fix-copied-catalog-links/), so values the receiver entered on those
+ * fields or vendor links can be restored by hand.
  */
 class FixCopiedCatalogLinks extends Command
 {
@@ -56,7 +61,14 @@ class FixCopiedCatalogLinks extends Command
         $query = Item::query()
             ->where(function (Builder $q) {
                 $q->whereHas('categories', fn (Builder $c) => $c->whereColumn('categories.location_id', '!=', 'items.location_id'))
-                    ->orWhereHas('vendors', fn (Builder $v) => $this->foreignLocalVendor($v));
+                    ->orWhereHas('vendors', fn (Builder $v) => $this->foreignLocalVendor($v))
+                    // A received item can lose the sender's category (deleted at the sender, or
+                    // removed by the receiver) and still carry its field values.
+                    ->orWhere(fn (Builder $received) => $received->whereNotNull('items.custom_field_values')
+                        ->whereExists(fn ($transferItems) => $transferItems->select(DB::raw(1))
+                            ->from('transfer_items')
+                            ->whereColumn('transfer_items.destination_item_id', 'items.id')
+                            ->where('transfer_items.merged', false)));
             })
             ->with(['categories', 'vendors'])
             ->orderBy('id');
@@ -108,19 +120,25 @@ class FixCopiedCatalogLinks extends Command
             return self::SUCCESS;
         }
 
+        $backupFile = 'fix-copied-catalog-links/backup-'.now()->format('Ymd-His').'.jsonl';
+        $this->info('Removed values will be saved to '.Storage::disk('local')->path($backupFile));
+
         $fixed = 0;
+        $skipped = 0;
         $failed = 0;
         foreach ($plans as $plan) {
+            $itemId = $plan['item']->id;
             try {
-                DB::transaction(fn () => $this->apply($plan, $user));
-                $fixed++;
+                DB::transaction(fn () => $this->apply($itemId, $user, $backupFile)) ? $fixed++ : $skipped++;
             } catch (\Throwable $e) {
                 $failed++;
-                $this->error("  ❌ Failed to fix item #{$plan['item']->id}: {$e->getMessage()}");
+                $this->error("  ❌ Failed to fix item #{$itemId}: {$e->getMessage()}");
             }
         }
 
-        $this->info("✅ Fixed {$fixed} item(s)".($failed > 0 ? ", {$failed} failed" : ''));
+        $this->info("✅ Fixed {$fixed} item(s)"
+            .($skipped > 0 ? ", {$skipped} no longer needed a fix" : '')
+            .($failed > 0 ? ", {$failed} failed" : ''));
 
         return $failed > 0 ? self::FAILURE : self::SUCCESS;
     }
@@ -194,10 +212,24 @@ class FixCopiedCatalogLinks extends Command
         ];
     }
 
-    private function apply(array $plan, ?User $user): void
+    /**
+     * Re-read the item under a row lock and fix it from its current state, so edits made while
+     * the confirmation prompt was open are not overwritten. Returns false when it no longer
+     * needs a fix.
+     */
+    private function apply(int $itemId, ?User $user, string $backupFile): bool
     {
-        /** @var Item $item */
-        $item = $plan['item'];
+        $item = Item::whereKey($itemId)->lockForUpdate()->first();
+        if (! $item) {
+            return false;
+        }
+        $item->load(['categories', 'vendors']);
+
+        $plan = $this->plan($item);
+        if ($plan === null) {
+            return false;
+        }
+        $fieldValuesBefore = $item->custom_field_values ?? [];
 
         $foreignCategoryIds = $plan['removedCategories']->pluck('id')
             ->merge(collect($plan['remappedCategories'])->map(fn (array $r) => $r['from']->id))
@@ -248,7 +280,41 @@ class FixCopiedCatalogLinks extends Command
             ]
         );
 
+        $this->backUp($backupFile, $item, $plan, $fieldValuesBefore);
+
         $this->info("  ✅ Fixed item #{$item->id}");
+
+        return true;
+    }
+
+    /**
+     * Append one line describing what was removed from the item. Runs inside the item's
+     * transaction, so a failed write rolls the fix back.
+     */
+    private function backUp(string $backupFile, Item $item, array $plan, array $before): void
+    {
+        $record = [
+            'item_id' => $item->id,
+            'location_id' => $item->location_id,
+            'item_name' => $item->name,
+            'fixed_at' => now()->toIso8601String(),
+            'removed_categories' => $plan['removedCategories']
+                ->map(fn (Category $c) => ['id' => $c->id, 'name' => $c->name, 'location_id' => $c->location_id])->values()->all(),
+            'remapped_categories' => collect($plan['remappedCategories'])
+                ->map(fn (array $r) => ['from_id' => $r['from']->id, 'from_name' => $r['from']->name, 'to_id' => $r['to']->id])->all(),
+            'removed_vendor_links' => $plan['removedVendors']
+                ->map(fn (Vendor $v) => ['vendor_id' => $v->id, 'vendor_name' => $v->name, 'vendor_location_id' => $v->location_id]
+                    + $v->pivot->only(['item_number', 'vendor_sku', 'product_link', 'preference', 'created_at', 'updated_at']))
+                ->values()->all(),
+            'removed_custom_field_values' => array_intersect_key($before, array_flip($plan['removedFields'])),
+            'custom_field_values_before' => $before ?: null,
+            'custom_field_values_after' => $plan['keptFieldValues'],
+        ];
+
+        $line = json_encode($record, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        if (! Storage::disk('local')->append($backupFile, $line)) {
+            throw new \RuntimeException("Could not write the backup file {$backupFile}");
+        }
     }
 
     /** @return Collection<string, Collection<int, Category>> */
