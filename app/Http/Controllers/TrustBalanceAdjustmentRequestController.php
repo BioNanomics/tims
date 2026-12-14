@@ -107,6 +107,14 @@ class TrustBalanceAdjustmentRequestController extends Controller
             return back()->withErrors(['error' => 'You are not authorized to approve this request.']);
         }
 
+        // Approval is the second person's check on a balance change, so whoever asked for it
+        // can't approve it from the other side (being admin at both locations). Global admins
+        // can, since they may need to settle a balance on a location's behalf.
+        $approver = $request->user();
+        if ((int) $adjustmentRequest->requested_by_user_id === (int) $approver->id && ! $approver->isAdmin()) {
+            return back()->withErrors(['error' => 'You requested this adjustment, so someone else at this location has to approve it.']);
+        }
+
         // Verify request is still pending
         if ($adjustmentRequest->status !== 'pending') {
             return back()->withErrors(['error' => 'This request has already been processed.']);
