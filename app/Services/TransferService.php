@@ -465,6 +465,7 @@ class TransferService
             $destinationItem->vendors()->attach($vendor->id, [
                 'item_number' => $vendor->pivot->item_number,
                 'vendor_sku' => $vendor->pivot->vendor_sku,
+                'pack_size' => $vendor->pivot->pack_size,
                 'product_link' => $vendor->pivot->product_link,
                 'preference' => $vendor->pivot->preference,
             ]);

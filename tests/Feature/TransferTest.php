@@ -6115,7 +6115,7 @@ class TransferTest extends TestCase
     /**
      * A source item linked to: the source's "Motors" category (the destination has its own
      * "Motors"), a source-only "Secret Project" category, the source's "Wheels" category (the
-     * destination has two, so it's ambiguous), a global vendor and the source's local vendor.
+     * destination has two, so it's ambiguous), a global vendor (sold in packs of 25) and the source's local vendor.
      * Its custom field values cover a field the destination's "Motors" also defines ("Torque"),
      * a field only "Secret Project" defines ("Sponsor") and one no category defines ("Legacy").
      *
@@ -6139,7 +6139,7 @@ class TransferTest extends TestCase
 
         $globalVendor = Vendor::create(['name' => 'Global Parts Co', 'is_global' => true, 'global_approval_status' => 'approved', 'created_by_user_id' => $creator->id]);
         $localVendor = Vendor::create(['name' => 'Source Team Machinist', 'location_id' => $source->id, 'is_global' => false, 'created_by_user_id' => $creator->id]);
-        $item->vendors()->attach($globalVendor->id, ['item_number' => 'GP-1', 'vendor_sku' => 'SKU-1', 'product_link' => 'https://example.com/gp-1', 'preference' => 'primary']);
+        $item->vendors()->attach($globalVendor->id, ['item_number' => 'GP-1', 'vendor_sku' => 'SKU-1', 'pack_size' => 25, 'product_link' => 'https://example.com/gp-1', 'preference' => 'primary']);
         $item->vendors()->attach($localVendor->id, ['item_number' => 'LOCAL-1']);
 
         return [$item, $destinationMotors, $globalVendor, $localVendor];
@@ -6153,6 +6153,7 @@ class TransferTest extends TestCase
         $this->assertEquals([$globalVendor->id], $vendors->pluck('id')->all());
         $this->assertSame('GP-1', $vendors->first()->pivot->item_number);
         $this->assertSame('SKU-1', $vendors->first()->pivot->vendor_sku);
+        $this->assertEquals(25, $vendors->first()->pivot->pack_size);
         $this->assertSame('https://example.com/gp-1', $vendors->first()->pivot->product_link);
         $this->assertSame('primary', $vendors->first()->pivot->preference);
 
