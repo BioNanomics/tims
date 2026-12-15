@@ -62,7 +62,9 @@ Route::patch('/profile/theme', [ProfileController::class, 'updateTheme'])
     ->middleware('auth')
     ->name('profile.theme.update');
 
-Route::middleware(['auth', 'verified'])->group(function () {
+// location.not-suspended only acts on routes with a {location} parameter: a member
+// suspended at that location is redirected to the dashboard (403 for JSON requests).
+Route::middleware(['auth', 'verified', 'location.not-suspended'])->group(function () {
     // Profile routes
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
@@ -172,11 +174,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/trust-invitations/{token}/request', [TrustInvitationController::class, 'request'])
             ->name('trust-invitations.request');
 
-        // Trust account action routes (balance management - rate limited)
-        Route::post('/locations/{location}/trust-accounts/{trustedLocation}/credit', [TrustAccountController::class, 'credit'])
-            ->name('locations.trust-accounts.credit');
-        Route::post('/locations/{location}/trust-accounts/{trustedLocation}/debit', [TrustAccountController::class, 'debit'])
-            ->name('locations.trust-accounts.debit');
+        // Trust account settings route (rate limited). Balance changes go through
+        // adjustment requests below, which the other location approves.
         Route::patch('/locations/{location}/trust-accounts/{trustedLocation}', [TrustAccountController::class, 'update'])
             ->name('locations.trust-accounts.update');
 

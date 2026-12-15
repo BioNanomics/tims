@@ -9,6 +9,9 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx as XlsxWriter;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class ItemImportTest extends TestCase
@@ -135,6 +138,88 @@ class ItemImportTest extends TestCase
 
         $this->assertEquals(['name', 'sku', 'quantity_on_hand'], $response->json('headers'));
         $this->assertEquals(2, $response->json('total_rows'));
+    }
+
+    public function test_can_parse_xlsx_file(): void
+    {
+        $spreadsheet = new Spreadsheet;
+        $spreadsheet->getActiveSheet()->fromArray([
+            ['name', 'sku', 'quantity_on_hand'],
+            ['Item 1', 'SKU-001', 10],
+            ['Item 2', 'SKU-002', 20],
+        ]);
+        Storage::disk('local')->makeDirectory('imports');
+        (new XlsxWriter($spreadsheet))->save(Storage::disk('local')->path('imports/test.xlsx'));
+
+        $session = $this->createUploadedSession('imports/test.xlsx', 'test.xlsx');
+
+        $response = $this->actingAs($this->owner)
+            ->getJson(route('locations.items.import.parse', [$this->location, $session]));
+
+        $response->assertOk();
+        $this->assertEquals(['name', 'sku', 'quantity_on_hand'], $response->json('headers'));
+        $this->assertEquals(2, $response->json('total_rows'));
+    }
+
+    /**
+     * Files named .xlsx must be read as XLSX only, never by a reader PhpSpreadsheet
+     * picks from the content (HTML, SpreadsheetML XML, SYLK, ...).
+     */
+    #[DataProvider('disguisedXlsxProvider')]
+    public function test_rejects_xlsx_named_file_that_is_another_spreadsheet_format(string $content): void
+    {
+        Storage::disk('local')->put('imports/disguised.xlsx', $content);
+        $session = $this->createUploadedSession('imports/disguised.xlsx', 'disguised.xlsx');
+
+        $response = $this->actingAs($this->owner)
+            ->getJson(route('locations.items.import.parse', [$this->location, $session]));
+
+        $response->assertStatus(422);
+        $response->assertJson(['message' => 'The file is not a valid .xlsx spreadsheet.']);
+        $this->assertEquals(ItemImportSession::STATUS_FAILED, $session->fresh()->status);
+    }
+
+    /**
+     * The upload's mimes check stops plain HTML/XML, but text followed by SpreadsheetML is
+     * detected as text/plain, passes as "txt", and used to reach the XML reader (whose error
+     * also showed the server's storage path).
+     */
+    public function test_uploaded_text_file_named_xlsx_does_not_reach_other_readers(): void
+    {
+        $content = str_repeat("Inventory notes for the season\n", 200)
+            .'<?xml version="1.0"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Sheet1"><Table><Row><Cell><Data ss:Type="String">name</Data></Cell></Row></Table></Worksheet></Workbook>';
+        $file = UploadedFile::fake()->createWithContent('inventory-notes.xlsx', $content);
+
+        $upload = $this->actingAs($this->owner)
+            ->postJson(route('locations.items.import.upload', $this->location), ['file' => $file]);
+        $upload->assertOk();
+
+        $session = ItemImportSession::where('location_id', $this->location->id)->latest('id')->firstOrFail();
+        $response = $this->actingAs($this->owner)
+            ->getJson(route('locations.items.import.parse', [$this->location, $session]));
+
+        $response->assertStatus(422);
+        $response->assertExactJson(['message' => 'The file is not a valid .xlsx spreadsheet.']);
+    }
+
+    public static function disguisedXlsxProvider(): array
+    {
+        return [
+            'html table' => ['<html><body><table><tr><td>name</td><td>sku</td></tr><tr><td>Item 1</td><td>SKU-001</td></tr></table></body></html>'],
+            'spreadsheetml 2003 xml' => ['<?xml version="1.0"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Sheet1"><Table><Row><Cell><Data ss:Type="String">name</Data></Cell><Cell><Data ss:Type="String">sku</Data></Cell></Row><Row><Cell><Data ss:Type="String">Item 1</Data></Cell><Cell><Data ss:Type="String">SKU-001</Data></Cell></Row></Table></Worksheet></Workbook>'],
+        ];
+    }
+
+    protected function createUploadedSession(string $path, string $name): ItemImportSession
+    {
+        return ItemImportSession::create([
+            'location_id' => $this->location->id,
+            'user_id' => $this->owner->id,
+            'file_path' => $path,
+            'file_name' => $name,
+            'file_size' => Storage::disk('local')->size($path),
+            'status' => ItemImportSession::STATUS_UPLOADED,
+        ]);
     }
 
     public function test_can_parse_file_with_special_characters(): void

@@ -101,67 +101,66 @@ class TrustBalanceAdjustmentRequest extends Model
 
     /**
      * Approve this balance adjustment request.
+     *
+     * The request row is locked and re-read first, and the balance change and status update
+     * commit together, so two approvals at the same moment (a double-click, or two admins)
+     * apply the adjustment only once.
      */
     public function approve(User $approver): void
     {
         DB::transaction(function () use ($approver) {
-            $this->lockPending();
+            $request = $this->lockPending();
 
-            // Perform the actual balance adjustment
-            if ($this->type === 'credit') {
-                $this->trustRelationship->credit(
-                    $this->amount,
-                    $approver,
-                    $this->requestedByLocation,
-                    $this->description . ' (Approved request #' . $this->id . ')'
-                );
-            } else {
-                $this->trustRelationship->debit(
-                    $this->amount,
-                    $approver,
-                    $this->requestedByLocation,
-                    $this->description . ' (Approved request #' . $this->id . ')'
-                );
+            $relationship = $request->trustRelationship()->first();
+            if (! $relationship || ! $relationship->isActive()) {
+                throw new \Exception('This trust relationship is no longer active, so its balance can\'t be changed.');
             }
 
-            // Update request status
-            $this->update([
-                'status' => 'approved',
-                'responded_by_user_id' => $approver->id,
-                'responded_at' => now(),
-            ]);
+            $description = $request->description . ' (Approved request #' . $request->id . ')';
+            if ($request->type === 'credit') {
+                $relationship->credit($request->amount, $approver, $request->requestedByLocation, $description);
+            } else {
+                $relationship->debit($request->amount, $approver, $request->requestedByLocation, $description);
+            }
+
+            $this->respond($request, 'approved', $approver);
         });
     }
 
     /**
-     * Reject this balance adjustment request.
+     * Reject this balance adjustment request. Allowed even after the relationship is
+     * revoked, so a request left pending can still be cleared.
      */
     public function reject(User $rejector): void
     {
         DB::transaction(function () use ($rejector) {
-            $this->lockPending();
-
-            $this->update([
-                'status' => 'rejected',
-                'responded_by_user_id' => $rejector->id,
-                'responded_at' => now(),
-            ]);
+            $this->respond($this->lockPending(), 'rejected', $rejector);
         });
     }
 
     /**
-     * Lock this request's row and reload it, then refuse if it's no longer pending. Call it
-     * inside the transaction: a second approval or rejection then waits for the first to
-     * commit and sees that the request was already processed.
+     * Lock this request's row and re-read it, failing unless it is still pending.
+     * Call inside a transaction.
      */
-    private function lockPending(): void
+    private function lockPending(): self
     {
-        $locked = static::query()->whereKey($this->id)->lockForUpdate()->firstOrFail();
-        $this->setRawAttributes($locked->getAttributes(), true);
-
-        if ($this->status !== 'pending') {
+        $request = static::whereKey($this->getKey())->lockForUpdate()->first();
+        if (! $request || $request->status !== 'pending') {
             throw new \Exception('This request has already been processed.');
         }
+
+        return $request;
+    }
+
+    private function respond(self $request, string $status, User $responder): void
+    {
+        $request->update([
+            'status' => $status,
+            'responded_by_user_id' => $responder->id,
+            'responded_at' => now(),
+        ]);
+
+        $this->setRawAttributes($request->getAttributes(), true);
     }
 
     /**

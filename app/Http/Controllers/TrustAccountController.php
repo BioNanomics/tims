@@ -3,11 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Location;
-use App\Models\TrustAccount;
-use App\Models\TrustBalanceAdjustmentRequest;
 use App\Models\TrustRelationship;
-use App\Notifications\TrustBalanceAdjustmentRequestNotification;
-use App\Services\NotificationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -24,78 +20,6 @@ class TrustAccountController extends Controller
         return TrustRelationship::betweenLocations($location, $trustedLocation)
             ->active()
             ->firstOrFail();
-    }
-
-    /**
-     * Credit a trust relationship balance (creates an adjustment request).
-     */
-    public function credit(Request $request, Location $location, Location $trustedLocation): RedirectResponse
-    {
-        Gate::authorize('manageTrustRelationshipSettings', $location);
-
-        $validated = $request->validate([
-            'amount' => 'required|numeric|min:0.01',
-            'description' => 'required|string|max:500|min:3',
-        ]);
-
-        $trustRelationship = $this->findActiveTrustRelationship($location, $trustedLocation);
-
-        // Create the adjustment request
-        $adjustmentRequest = TrustBalanceAdjustmentRequest::create([
-            'trust_relationship_id' => $trustRelationship->id,
-            'amount' => $validated['amount'],
-            'type' => 'credit',
-            'description' => $validated['description'],
-            'requested_by_user_id' => $request->user()->id,
-            'requested_by_location_id' => $location->id,
-            'status' => 'pending',
-        ]);
-
-        // Notify counterparty location managers
-        $counterpartyLocation = $adjustmentRequest->getCounterpartyLocation();
-        if ($counterpartyLocation) {
-            NotificationService::notifyLocationManagers($counterpartyLocation, new TrustBalanceAdjustmentRequestNotification($adjustmentRequest));
-
-            return back()->with('success', 'Credit adjustment request sent. Waiting for approval from ' . $counterpartyLocation->name . '.');
-        }
-
-        return back()->withErrors(['error' => 'Unable to send adjustment request - counterparty location not found.']);
-    }
-
-    /**
-     * Debit a trust relationship balance (creates an adjustment request).
-     */
-    public function debit(Request $request, Location $location, Location $trustedLocation): RedirectResponse
-    {
-        Gate::authorize('manageTrustRelationshipSettings', $location);
-
-        $validated = $request->validate([
-            'amount' => 'required|numeric|min:0.01',
-            'description' => 'required|string|max:500|min:3',
-        ]);
-
-        $trustRelationship = $this->findActiveTrustRelationship($location, $trustedLocation);
-
-        // Create the adjustment request
-        $adjustmentRequest = TrustBalanceAdjustmentRequest::create([
-            'trust_relationship_id' => $trustRelationship->id,
-            'amount' => $validated['amount'],
-            'type' => 'debit',
-            'description' => $validated['description'],
-            'requested_by_user_id' => $request->user()->id,
-            'requested_by_location_id' => $location->id,
-            'status' => 'pending',
-        ]);
-
-        // Notify counterparty location managers
-        $counterpartyLocation = $adjustmentRequest->getCounterpartyLocation();
-        if ($counterpartyLocation) {
-            NotificationService::notifyLocationManagers($counterpartyLocation, new TrustBalanceAdjustmentRequestNotification($adjustmentRequest));
-
-            return back()->with('success', 'Debit adjustment request sent. Waiting for approval from ' . $counterpartyLocation->name . '.');
-        }
-
-        return back()->withErrors(['error' => 'Unable to send adjustment request - counterparty location not found.']);
     }
 
     /**

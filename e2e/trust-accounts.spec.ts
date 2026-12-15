@@ -2,8 +2,6 @@
  * E2E Tests: Trust Accounts & Balance Adjustments
  *
  * Covers:
- *   TrustAccountController@credit   – POST .../trust-accounts/{trustedLocation}/credit
- *   TrustAccountController@debit    – POST .../trust-accounts/{trustedLocation}/debit
  *   TrustAccountController@update   – PATCH .../trust-accounts/{trustedLocation}
  *   TrustBalanceAdjustmentRequestController@requestCredit  – POST .../request-credit
  *   TrustBalanceAdjustmentRequestController@requestDebit   – POST .../request-debit
@@ -60,13 +58,6 @@ async function goToTrustDetail(
     await page.goto(`/locations/${locationId}/trust-relationships`);
     await page.getByRole('row', { name: new RegExp(partnerName, 'i') }).click();
     await page.waitForURL(/\/trust-relationships\/\d+/);
-}
-
-/** Returns the XSRF-TOKEN cookie value for use in direct API requests. */
-async function getXsrfToken(page: Page): Promise<string> {
-    const cookies = await page.context().cookies();
-    const xsrf   = cookies.find(c => c.name === 'XSRF-TOKEN');
-    return xsrf ? decodeURIComponent(xsrf.value) : '';
 }
 
 // ---------------------------------------------------------------------------
@@ -301,69 +292,5 @@ test.describe('Balance Display Accuracy', () => {
         // A credit means Team Beta owes Central Supply MORE, so "they owe you" remains
         await expect(supplyPage2.getByText(/↑ They owe you \$/i)).toBeVisible();
         await supplyCtx2.close();
-    });
-});
-
-test.describe('Direct Trust Account Operations (TrustAccountController)', () => {
-    /**
-     * TrustAccountController@credit and @debit have no dedicated UI form —
-     * the UI uses the TrustBalanceAdjustmentRequestController equivalents.
-     * These tests verify the routes are reachable and authorised via the
-     * session cookie / XSRF-TOKEN obtained after a browser login.
-     */
-
-    test('POST to trust-accounts credit route is authorized (credit)', async ({ page }) => {
-        await loginAs(page, SUPPLY_ADMIN);
-        await goToTrustDetail(page, LOC_CENTRAL_SUPPLY, 'team alpha');
-
-        const xsrfToken = await getXsrfToken(page);
-
-        const response = await page.request.post(
-            `/locations/${LOC_CENTRAL_SUPPLY}/trust-accounts/${LOC_TEAM_ALPHA}/credit`,
-            {
-                headers: {
-                    'X-XSRF-TOKEN': xsrfToken,
-                    'Content-Type': 'application/x-www-form-urlencoded',
-                    'Accept': 'text/html, application/xhtml+xml',
-                },
-                form: {
-                    amount: '5.00',
-                    description: 'E2E direct API credit smoke test',
-                },
-            },
-        );
-
-        // Success = 302 redirect back; anything 4xx/5xx is a failure
-        expect(response.status()).not.toBe(403);
-        expect(response.status()).not.toBe(404);
-        expect(response.status()).not.toBe(422);
-        expect(response.status()).toBeLessThan(500);
-    });
-
-    test('POST to trust-accounts debit route is authorized (debit)', async ({ page }) => {
-        await loginAs(page, SUPPLY_ADMIN);
-        await goToTrustDetail(page, LOC_CENTRAL_SUPPLY, 'team alpha');
-
-        const xsrfToken = await getXsrfToken(page);
-
-        const response = await page.request.post(
-            `/locations/${LOC_CENTRAL_SUPPLY}/trust-accounts/${LOC_TEAM_ALPHA}/debit`,
-            {
-                headers: {
-                    'X-XSRF-TOKEN': xsrfToken,
-                    'Content-Type': 'application/x-www-form-urlencoded',
-                    'Accept': 'text/html, application/xhtml+xml',
-                },
-                form: {
-                    amount: '5.00',
-                    description: 'E2E direct API debit smoke test',
-                },
-            },
-        );
-
-        expect(response.status()).not.toBe(403);
-        expect(response.status()).not.toBe(404);
-        expect(response.status()).not.toBe(422);
-        expect(response.status()).toBeLessThan(500);
     });
 });

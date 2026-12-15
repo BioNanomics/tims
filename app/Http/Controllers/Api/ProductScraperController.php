@@ -86,8 +86,9 @@ class ProductScraperController extends Controller
         if ($result['success']) {
             return response()->json($result, 200);
         } else {
-            // Return 422 for validation errors, 500 for other errors
-            $statusCode = str_contains($result['error'], 'does not match') ? 422 : 500;
+            // Return 422 for validation errors (including links to internal addresses), 500 for other errors
+            $isValidationError = !empty($result['blocked']) || str_contains($result['error'], 'does not match');
+            $statusCode = $isValidationError ? 422 : 500;
             return response()->json($result, $statusCode);
         }
     }

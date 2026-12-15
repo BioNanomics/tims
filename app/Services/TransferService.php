@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Category;
 use App\Models\Item;
 use App\Models\ItemHistory;
 use App\Models\Location;
@@ -418,6 +419,59 @@ class TransferService
     }
 
     /**
+     * Give an item newly created at the destination the source item's categories and vendors,
+     * limited to what the destination can use. Categories belong to one location, so each is
+     * mapped to the destination's category of the same name when there is exactly one, and
+     * left off otherwise. Global vendors are kept; another location's local vendors are not.
+     * Custom field values are kept only for fields those categories define.
+     */
+    public function copyCatalogLinks(Item $sourceItem, Item $destinationItem): void
+    {
+        $destinationLocationId = (int) $destinationItem->location_id;
+        $normalize = fn (string $name): string => mb_strtolower(trim($name));
+
+        $destinationCategoriesByName = Category::where('location_id', $destinationLocationId)
+            ->get(['id', 'name'])
+            ->groupBy(fn (Category $category) => $normalize($category->name));
+
+        $categoryIds = $sourceItem->categories
+            ->map(function (Category $category) use ($destinationLocationId, $destinationCategoriesByName, $normalize) {
+                if ((int) $category->location_id === $destinationLocationId) {
+                    return $category->id;
+                }
+                $matches = $destinationCategoriesByName->get($normalize($category->name));
+
+                return $matches?->count() === 1 ? $matches->first()->id : null;
+            })
+            ->filter()
+            ->unique()
+            ->values();
+        $destinationItem->categories()->attach($categoryIds);
+
+        // Custom field values are keyed by field name: keep only the fields defined by the
+        // categories the new item ended up with, so a field from one of the sender's private
+        // categories (and its value) doesn't come across.
+        $allowedFields = Category::whereIn('id', $categoryIds)->get(['id', 'custom_fields'])
+            ->flatMap(fn (Category $category) => collect($category->custom_fields ?? [])->pluck('name'))
+            ->unique()
+            ->all();
+        $customFieldValues = array_intersect_key($sourceItem->custom_field_values ?? [], array_flip($allowedFields));
+        $destinationItem->update(['custom_field_values' => $customFieldValues ?: null]);
+
+        foreach ($sourceItem->vendors as $vendor) {
+            if (! $vendor->is_global && (int) $vendor->location_id !== $destinationLocationId) {
+                continue;
+            }
+            $destinationItem->vendors()->attach($vendor->id, [
+                'item_number' => $vendor->pivot->item_number,
+                'vendor_sku' => $vendor->pivot->vendor_sku,
+                'product_link' => $vendor->pivot->product_link,
+                'preference' => $vendor->pivot->preference,
+            ]);
+        }
+    }
+
+    /**
      * Auto-complete a transfer using pre-configured receipt settings.
      * This is called when both parties have approved and receipt configuration exists.
      */
@@ -503,20 +557,9 @@ class TransferService
                     // The sender's freeform location describes their shop, not ours: the new item
                     // arrives with no storage location until the receiver puts it away.
                     'storage_location' => null,
-                    'custom_field_values' => $sourceItem->custom_field_values,
                 ]);
 
-                // Copy categories
-                $destinationItem->categories()->attach($sourceItem->categories->pluck('id'));
-
-                // Copy vendor associations
-                foreach ($sourceItem->vendors as $vendor) {
-                    $destinationItem->vendors()->attach($vendor->id, [
-                        'item_number' => $vendor->pivot->item_number,
-                        'product_link' => $vendor->pivot->product_link,
-                        'preference' => $vendor->pivot->preference,
-                    ]);
-                }
+                $this->copyCatalogLinks($sourceItem, $destinationItem);
 
                 // Update transfer item with item names for traceability
                 $transferItem->update([

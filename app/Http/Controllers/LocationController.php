@@ -38,20 +38,35 @@ class LocationController extends Controller
                     'created_at' => $location->created_at,
                 ]);
         } else {
-            // Regular users see only their locations
+            // Regular users see only their locations. A suspended membership is listed last,
+            // as locked: only its name, so the user knows why they can't open it, and no team
+            // data (description, role, member count).
             $locations = $user
                 ->locations()
                 ->withCount('users')
                 ->orderBy('name')
                 ->get()
-                ->map(fn ($location) => [
-                    'id' => $location->id,
-                    'name' => $location->name,
-                    'description' => $location->description,
-                    'role' => $location->pivot->role,
-                    'users_count' => $location->users_count,
-                    'created_at' => $location->created_at,
-                ]);
+                ->map(fn ($location) => $location->pivot->suspended_at !== null
+                    ? [
+                        'id' => $location->id,
+                        'name' => $location->name,
+                        'description' => null,
+                        'role' => null,
+                        'users_count' => null,
+                        'created_at' => null,
+                        'suspended' => true,
+                    ]
+                    : [
+                        'id' => $location->id,
+                        'name' => $location->name,
+                        'description' => $location->description,
+                        'role' => $location->pivot->role,
+                        'users_count' => $location->users_count,
+                        'created_at' => $location->created_at,
+                        'suspended' => false,
+                    ])
+                ->sortBy('suspended')
+                ->values();
         }
 
         return Inertia::render('Locations/Index', [
