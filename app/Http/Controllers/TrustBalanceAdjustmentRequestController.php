@@ -98,12 +98,21 @@ class TrustBalanceAdjustmentRequestController extends Controller
      */
     public function approve(Request $request, Location $location, TrustBalanceAdjustmentRequest $adjustmentRequest): RedirectResponse
     {
-        Gate::authorize('manageInventory', $location);
+        // Approving moves the balance, so it needs the same role as requesting a change.
+        Gate::authorize('manageTrustRelationshipSettings', $location);
 
         // Verify this location is the counterparty
         $counterpartyLocation = $adjustmentRequest->getCounterpartyLocation();
         if (!$counterpartyLocation || $counterpartyLocation->id !== $location->id) {
             return back()->withErrors(['error' => 'You are not authorized to approve this request.']);
+        }
+
+        // Approval is the second person's check on a balance change, so whoever asked for it
+        // can't approve it from the other side (being admin at both locations). Global admins
+        // can, since they may need to settle a balance on a location's behalf.
+        $approver = $request->user();
+        if ((int) $adjustmentRequest->requested_by_user_id === (int) $approver->id && ! $approver->isAdmin()) {
+            return back()->withErrors(['error' => 'You requested this adjustment, so someone else at this location has to approve it.']);
         }
 
         // Verify request is still pending
@@ -142,7 +151,7 @@ class TrustBalanceAdjustmentRequestController extends Controller
      */
     public function reject(Request $request, Location $location, TrustBalanceAdjustmentRequest $adjustmentRequest): RedirectResponse
     {
-        Gate::authorize('manageInventory', $location);
+        Gate::authorize('manageTrustRelationshipSettings', $location);
 
         // Verify this location is the counterparty
         $counterpartyLocation = $adjustmentRequest->getCounterpartyLocation();

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Location;
+use App\Models\TrustBalanceAdjustmentRequest;
 use App\Models\TrustRelationship;
 use App\Models\User;
 use App\Notifications\TrustBalanceAdjustmentRequestNotification;
@@ -14,7 +15,7 @@ class TrustAccountTest extends TestCase
 {
     use RefreshDatabase;
 
-    // ── credit() ────────────────────────────────────────────────────
+    // ── requestCredit() ────────────────────────────────────────────────
 
     public function test_credit_creates_pending_adjustment_request(): void
     {
@@ -36,7 +37,7 @@ class TrustAccountTest extends TestCase
         ]);
 
         $response = $this->actingAs($user)->post(
-            route('locations.trust-accounts.credit', [$location, $trustedLocation]),
+            route('locations.trust-balance-adjustment-requests.request-credit', [$location, $trustedLocation]),
             ['amount' => 250.00, 'description' => 'Test credit adjustment']
         );
 
@@ -72,7 +73,7 @@ class TrustAccountTest extends TestCase
         ]);
 
         $this->actingAs($user)->post(
-            route('locations.trust-accounts.credit', [$location, $trustedLocation]),
+            route('locations.trust-balance-adjustment-requests.request-credit', [$location, $trustedLocation]),
             ['amount' => 100.00, 'description' => 'Credit notification test']
         );
 
@@ -95,7 +96,7 @@ class TrustAccountTest extends TestCase
         ]);
 
         $response = $this->actingAs($user)->post(
-            route('locations.trust-accounts.credit', [$location, $trustedLocation]),
+            route('locations.trust-balance-adjustment-requests.request-credit', [$location, $trustedLocation]),
             []
         );
 
@@ -118,7 +119,7 @@ class TrustAccountTest extends TestCase
         ]);
 
         $response = $this->actingAs($user)->post(
-            route('locations.trust-accounts.credit', [$location, $trustedLocation]),
+            route('locations.trust-balance-adjustment-requests.request-credit', [$location, $trustedLocation]),
             ['amount' => 0, 'description' => 'Too small']
         );
 
@@ -141,7 +142,7 @@ class TrustAccountTest extends TestCase
         ]);
 
         $response = $this->actingAs($user)->post(
-            route('locations.trust-accounts.credit', [$location, $trustedLocation]),
+            route('locations.trust-balance-adjustment-requests.request-credit', [$location, $trustedLocation]),
             ['amount' => 100.00, 'description' => 'Unauthorized credit']
         );
 
@@ -158,7 +159,7 @@ class TrustAccountTest extends TestCase
         $location->addUser($user, 'admin');
 
         $response = $this->actingAs($user)->post(
-            route('locations.trust-accounts.credit', [$location, $trustedLocation]),
+            route('locations.trust-balance-adjustment-requests.request-credit', [$location, $trustedLocation]),
             ['amount' => 100.00, 'description' => 'No relationship']
         );
 
@@ -183,14 +184,14 @@ class TrustAccountTest extends TestCase
         ]);
 
         $response = $this->actingAs($user)->post(
-            route('locations.trust-accounts.credit', [$location, $trustedLocation]),
+            route('locations.trust-balance-adjustment-requests.request-credit', [$location, $trustedLocation]),
             ['amount' => 100.00, 'description' => 'Revoked relationship']
         );
 
         $response->assertNotFound();
     }
 
-    // ── debit() ─────────────────────────────────────────────────────
+    // ── requestDebit() ────────────────────────────────────────────────
 
     public function test_debit_creates_pending_adjustment_request(): void
     {
@@ -212,7 +213,7 @@ class TrustAccountTest extends TestCase
         ]);
 
         $response = $this->actingAs($user)->post(
-            route('locations.trust-accounts.debit', [$location, $trustedLocation]),
+            route('locations.trust-balance-adjustment-requests.request-debit', [$location, $trustedLocation]),
             ['amount' => 75.50, 'description' => 'Test debit adjustment']
         );
 
@@ -248,7 +249,7 @@ class TrustAccountTest extends TestCase
         ]);
 
         $this->actingAs($user)->post(
-            route('locations.trust-accounts.debit', [$location, $trustedLocation]),
+            route('locations.trust-balance-adjustment-requests.request-debit', [$location, $trustedLocation]),
             ['amount' => 50.00, 'description' => 'Debit notification test']
         );
 
@@ -271,7 +272,7 @@ class TrustAccountTest extends TestCase
         ]);
 
         $response = $this->actingAs($user)->post(
-            route('locations.trust-accounts.debit', [$location, $trustedLocation]),
+            route('locations.trust-balance-adjustment-requests.request-debit', [$location, $trustedLocation]),
             []
         );
 
@@ -294,7 +295,7 @@ class TrustAccountTest extends TestCase
         ]);
 
         $response = $this->actingAs($user)->post(
-            route('locations.trust-accounts.debit', [$location, $trustedLocation]),
+            route('locations.trust-balance-adjustment-requests.request-debit', [$location, $trustedLocation]),
             ['amount' => 100.00, 'description' => 'Unauthorized debit']
         );
 
@@ -311,7 +312,7 @@ class TrustAccountTest extends TestCase
         $location->addUser($user, 'admin');
 
         $response = $this->actingAs($user)->post(
-            route('locations.trust-accounts.debit', [$location, $trustedLocation]),
+            route('locations.trust-balance-adjustment-requests.request-debit', [$location, $trustedLocation]),
             ['amount' => 50.00, 'description' => 'No relationship']
         );
 
@@ -550,7 +551,7 @@ class TrustAccountTest extends TestCase
         ]);
 
         $response = $this->actingAs($user)->post(
-            route('locations.trust-accounts.credit', [$location, $trustedLocation]),
+            route('locations.trust-balance-adjustment-requests.request-credit', [$location, $trustedLocation]),
             ['amount' => 100.00, 'description' => 'Reverse direction credit']
         );
 
@@ -580,10 +581,139 @@ class TrustAccountTest extends TestCase
         ]);
 
         $response = $this->actingAs($user)->post(
-            route('locations.trust-accounts.credit', [$location, $trustedLocation]),
+            route('locations.trust-balance-adjustment-requests.request-credit', [$location, $trustedLocation]),
             ['amount' => 100.00, 'description' => 'Pending relationship']
         );
 
         $response->assertNotFound();
+    }
+
+    // ── removed direct endpoints ────────────────────────────────────
+
+    public function test_direct_credit_and_debit_endpoints_are_gone(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $trustedLocation = Location::factory()->create();
+        $location->addUser($user, 'admin');
+        TrustRelationship::factory()->create([
+            'requester_location_id' => $location->id,
+            'requested_location_id' => $trustedLocation->id,
+            'status' => 'approved',
+        ]);
+
+        foreach (['credit', 'debit'] as $type) {
+            $this->actingAs($user)
+                ->post("/locations/{$location->id}/trust-accounts/{$trustedLocation->id}/{$type}", [
+                    'amount' => 100.00,
+                    'description' => 'Old endpoint',
+                ])
+                ->assertNotFound();
+        }
+
+        $this->assertSame(0, TrustBalanceAdjustmentRequest::count());
+    }
+
+    // ── approving and rejecting adjustment requests ─────────────────
+
+    /**
+     * A pending credit request from $requester's location, waiting on the other location.
+     *
+     * @return array{0: Location, 1: TrustBalanceAdjustmentRequest, 2: TrustRelationship}
+     */
+    private function pendingAdjustmentRequest(): array
+    {
+        $requesterLocation = Location::factory()->create();
+        $counterparty = Location::factory()->create();
+        $requester = User::factory()->create();
+        $requesterLocation->addUser($requester, 'admin');
+
+        $relationship = TrustRelationship::factory()->create([
+            'requester_location_id' => $requesterLocation->id,
+            'requested_location_id' => $counterparty->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        $request = TrustBalanceAdjustmentRequest::factory()->create([
+            'trust_relationship_id' => $relationship->id,
+            'type' => 'credit',
+            'amount' => 100.00,
+            'requested_by_user_id' => $requester->id,
+            'requested_by_location_id' => $requesterLocation->id,
+        ]);
+
+        return [$counterparty, $request, $relationship];
+    }
+
+    public function test_inventory_manager_cannot_approve_an_adjustment_request(): void
+    {
+        Notification::fake();
+        [$counterparty, $adjustment, $relationship] = $this->pendingAdjustmentRequest();
+        $manager = User::factory()->create();
+        $counterparty->addUser($manager, 'inventory_manager');
+
+        $this->actingAs($manager)
+            ->post(route('locations.trust-balance-adjustment-requests.approve', [$counterparty, $adjustment]))
+            ->assertForbidden();
+
+        $this->assertSame('pending', $adjustment->fresh()->status);
+        $this->assertEquals(0, (float) $relationship->fresh()->balance);
+    }
+
+    public function test_inventory_manager_cannot_reject_an_adjustment_request(): void
+    {
+        Notification::fake();
+        [$counterparty, $adjustment] = $this->pendingAdjustmentRequest();
+        $manager = User::factory()->create();
+        $counterparty->addUser($manager, 'inventory_manager');
+
+        $this->actingAs($manager)
+            ->post(route('locations.trust-balance-adjustment-requests.reject', [$counterparty, $adjustment]))
+            ->assertForbidden();
+
+        $this->assertSame('pending', $adjustment->fresh()->status);
+    }
+
+    public function test_location_admin_can_approve_an_adjustment_request(): void
+    {
+        Notification::fake();
+        [$counterparty, $adjustment, $relationship] = $this->pendingAdjustmentRequest();
+        $admin = User::factory()->create();
+        $counterparty->addUser($admin, 'admin');
+
+        $this->actingAs($admin)
+            ->post(route('locations.trust-balance-adjustment-requests.approve', [$counterparty, $adjustment]))
+            ->assertSessionHas('success');
+
+        $this->assertSame('approved', $adjustment->fresh()->status);
+        $this->assertNotEquals(0, (float) $relationship->fresh()->balance);
+    }
+
+    public function test_location_admin_can_reject_an_adjustment_request(): void
+    {
+        Notification::fake();
+        [$counterparty, $adjustment] = $this->pendingAdjustmentRequest();
+        $admin = User::factory()->create();
+        $counterparty->addUser($admin, 'admin');
+
+        $this->actingAs($admin)
+            ->post(route('locations.trust-balance-adjustment-requests.reject', [$counterparty, $adjustment]))
+            ->assertSessionHas('success');
+
+        $this->assertSame('rejected', $adjustment->fresh()->status);
+    }
+
+    public function test_global_admin_can_approve_an_adjustment_request(): void
+    {
+        Notification::fake();
+        [$counterparty, $adjustment] = $this->pendingAdjustmentRequest();
+        $globalAdmin = User::factory()->create(['is_admin' => true]);
+
+        $this->actingAs($globalAdmin)
+            ->post(route('locations.trust-balance-adjustment-requests.approve', [$counterparty, $adjustment]))
+            ->assertSessionHas('success');
+
+        $this->assertSame('approved', $adjustment->fresh()->status);
     }
 }

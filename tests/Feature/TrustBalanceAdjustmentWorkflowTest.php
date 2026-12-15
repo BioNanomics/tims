@@ -38,7 +38,7 @@ class TrustBalanceAdjustmentWorkflowTest extends TestCase
         ]);
 
         $response = $this->actingAs($user)->post(
-            route('locations.trust-accounts.credit', [$location1, $location2]),
+            route('locations.trust-balance-adjustment-requests.request-credit', [$location1, $location2]),
             [
                 'amount' => 100.00,
                 'description' => 'Test credit request',
@@ -76,7 +76,7 @@ class TrustBalanceAdjustmentWorkflowTest extends TestCase
         ]);
 
         $response = $this->actingAs($user)->post(
-            route('locations.trust-accounts.debit', [$location1, $location2]),
+            route('locations.trust-balance-adjustment-requests.request-debit', [$location1, $location2]),
             [
                 'amount' => 50.00,
                 'description' => 'Test debit request',
@@ -305,5 +305,133 @@ class TrustBalanceAdjustmentWorkflowTest extends TestCase
 
         $response->assertRedirect();
         $response->assertSessionHasErrors();
+    }
+
+    /**
+     * An approved relationship between two locations with an admin at each, and a pending
+     * $100 credit requested by location 1.
+     *
+     * @return array{0: TrustBalanceAdjustmentRequest, 1: TrustRelationship, 2: Location, 3: Location, 4: User, 5: User}
+     */
+    private function pendingCreditRequest(): array
+    {
+        $requester = User::factory()->create();
+        $approver = User::factory()->create();
+        $location1 = Location::factory()->create();
+        $location2 = Location::factory()->create();
+        $location1->addUser($requester, 'admin');
+        $location2->addUser($approver, 'admin');
+
+        $relationship = TrustRelationship::factory()->create([
+            'requester_location_id' => $location1->id,
+            'requested_location_id' => $location2->id,
+            'status' => 'approved',
+            'balance' => 0,
+        ]);
+
+        $request = TrustBalanceAdjustmentRequest::create([
+            'trust_relationship_id' => $relationship->id,
+            'amount' => 50.00,
+            'type' => 'credit',
+            'description' => 'Test credit',
+            'requested_by_user_id' => $requester->id,
+            'requested_by_location_id' => $location1->id,
+            'status' => 'pending',
+        ]);
+
+        return [$request, $relationship, $location1, $location2, $requester, $approver];
+    }
+
+    public function test_two_approvals_of_the_same_request_change_the_balance_once(): void
+    {
+        [$request, $relationship, , , , $approver] = $this->pendingCreditRequest();
+
+        // Two requests in flight at once each loaded the request while it was still pending.
+        $first = TrustBalanceAdjustmentRequest::find($request->id);
+        $second = TrustBalanceAdjustmentRequest::find($request->id);
+
+        $first->approve($approver);
+
+        try {
+            $second->approve($approver);
+            $this->fail('The second approval should have been refused.');
+        } catch (\Exception $e) {
+            $this->assertSame('This request has already been processed.', $e->getMessage());
+        }
+
+        $this->assertEquals(50.00, $relationship->fresh()->balance);
+        $this->assertSame(1, $relationship->transactions()->count());
+    }
+
+    public function test_rejecting_a_request_that_was_just_approved_is_refused(): void
+    {
+        [$request, $relationship, , , , $approver] = $this->pendingCreditRequest();
+        $stale = TrustBalanceAdjustmentRequest::find($request->id);
+
+        $request->approve($approver);
+
+        $this->expectExceptionMessage('This request has already been processed.');
+        try {
+            $stale->reject($approver);
+        } finally {
+            $this->assertSame('approved', $request->fresh()->status);
+            $this->assertEquals(50.00, $relationship->fresh()->balance);
+        }
+    }
+
+    public function test_cannot_approve_a_request_after_the_relationship_is_revoked(): void
+    {
+        Notification::fake();
+        [$request, $relationship, $location1, $location2, , $approver] = $this->pendingCreditRequest();
+        $relationship->revoke($location1);
+
+        $this->actingAs($approver)
+            ->post(route('locations.trust-balance-adjustment-requests.approve', [$location2, $request]))
+            ->assertSessionHasErrors();
+
+        $this->assertSame('pending', $request->fresh()->status);
+        $this->assertEquals(0, $relationship->fresh()->balance);
+        $this->assertSame(0, $relationship->transactions()->count());
+        Notification::assertNothingSent();
+    }
+
+    public function test_can_still_reject_a_request_after_the_relationship_is_revoked(): void
+    {
+        Notification::fake();
+        [$request, $relationship, $location1, $location2, , $approver] = $this->pendingCreditRequest();
+        $relationship->revoke($location1);
+
+        $this->actingAs($approver)
+            ->post(route('locations.trust-balance-adjustment-requests.reject', [$location2, $request]))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('rejected', $request->fresh()->status);
+    }
+
+    public function test_admin_at_both_locations_cannot_approve_their_own_request(): void
+    {
+        [$request, $relationship, , $location2, $requester] = $this->pendingCreditRequest();
+        $location2->addUser($requester, 'admin');
+
+        $this->actingAs($requester)
+            ->post(route('locations.trust-balance-adjustment-requests.approve', [$location2, $request]))
+            ->assertSessionHasErrors();
+
+        $this->assertSame('pending', $request->fresh()->status);
+        $this->assertEquals(0, $relationship->fresh()->balance);
+    }
+
+    public function test_global_admin_can_approve_their_own_request(): void
+    {
+        Notification::fake();
+        [$request, $relationship, , $location2, $requester] = $this->pendingCreditRequest();
+        $requester->forceFill(['is_admin' => true])->save();
+
+        $this->actingAs($requester)
+            ->post(route('locations.trust-balance-adjustment-requests.approve', [$location2, $request]))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('approved', $request->fresh()->status);
+        $this->assertEquals(50.00, $relationship->fresh()->balance);
     }
 }

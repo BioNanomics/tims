@@ -7,6 +7,7 @@ use App\Models\ItemCheckout;
 use App\Models\ItemHistory;
 use App\Models\Location;
 use App\Models\StorageLocation;
+use App\Models\TransferItem;
 use App\Services\ItemStockMoveService;
 use App\Services\SearchSynonymService;
 use Illuminate\Http\Request;
@@ -242,7 +243,7 @@ class ItemCheckoutController extends Controller
      * Works from either side (lender or borrower).
      * - Reduces quantity at borrower location
      * - Marks both checkouts as returned
-     * - Updates transfer's actual_return_at
+     * - Sets actual_return_at on the loan line (transfer item)
      */
     protected function handleLoanTransferReturn(Request $request, Location $location, Item $item, ItemCheckout $checkout)
     {
@@ -261,7 +262,7 @@ class ItemCheckoutController extends Controller
             return back()->withErrors(['error' => 'Transfer must be completed before return.']);
         }
 
-        if ($transfer->actual_return_at) {
+        if ($transferItem->actual_return_at) {
             return back()->withErrors(['error' => 'Loan has already been returned.']);
         }
 
@@ -283,6 +284,15 @@ class ItemCheckoutController extends Controller
 
         DB::beginTransaction();
         try {
+            // Re-check under a row lock so a concurrent return of this loan line
+            // (from here or the transfer page) can't remove stock twice.
+            $lockedTransferItem = TransferItem::whereKey($transferItem->id)->lockForUpdate()->first();
+            if ($lockedTransferItem->actual_return_at) {
+                DB::rollBack();
+
+                return back()->withErrors(['error' => 'Loan has already been returned.']);
+            }
+
             // 1. Reduce quantity_on_hand at borrower (destination) location. For an item split by
             // storage location, take it from the location the loan was received into if known;
             // otherwise adjustQuantity() takes it from the item's spare locations.
@@ -301,8 +311,8 @@ class ItemCheckoutController extends Controller
                 $otherCheckout->markAsReturned();
             }
 
-            // 3. Update transfer's actual_return_at
-            $transfer->update(['actual_return_at' => now()]);
+            // 3. Mark this loan line as returned
+            $lockedTransferItem->update(['actual_return_at' => now()]);
 
             // 4. Log history for borrower's item
             if ($borrowerItem) {

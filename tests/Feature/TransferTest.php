@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Category;
 use App\Models\Item;
 use App\Models\ItemCheckout;
 use App\Models\ItemHistory;
@@ -10,6 +11,8 @@ use App\Models\Transfer;
 use App\Models\TransferItem;
 use App\Models\TrustRelationship;
 use App\Models\User;
+use App\Models\Vendor;
+use App\Services\TransferService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -6107,6 +6110,293 @@ class TransferTest extends TestCase
             'item_id' => $sourceItem->id,
             'event_type' => 'loan_returned',
         ]);
+    }
+
+    /**
+     * A source item linked to: the source's "Motors" category (the destination has its own
+     * "Motors"), a source-only "Secret Project" category, the source's "Wheels" category (the
+     * destination has two, so it's ambiguous), a global vendor and the source's local vendor.
+     * Its custom field values cover a field the destination's "Motors" also defines ("Torque"),
+     * a field only "Secret Project" defines ("Sponsor") and one no category defines ("Legacy").
+     *
+     * @return array{0: Item, 1: Category, 2: Vendor, 3: Vendor}
+     */
+    protected function createItemWithPrivateCatalogLinks(Location $source, Location $destination): array
+    {
+        $creator = User::factory()->create();
+        $item = $source->items()->create([
+            'name' => 'Drive Motor', 'quantity_on_hand' => 10, 'consumable' => false,
+            'custom_field_values' => ['Torque' => 12.5, 'Sponsor' => 'Acme Robotics', 'Legacy' => 'old'],
+        ]);
+
+        $sourceMotors = Category::create(['location_id' => $source->id, 'name' => 'Motors', 'custom_fields' => [['name' => 'Torque', 'type' => 'number']]]);
+        $secret = Category::create(['location_id' => $source->id, 'name' => 'Secret Project', 'custom_fields' => [['name' => 'Sponsor', 'type' => 'text']]]);
+        $sourceWheels = Category::create(['location_id' => $source->id, 'name' => 'Wheels']);
+        $destinationMotors = Category::create(['location_id' => $destination->id, 'name' => 'motors ', 'custom_fields' => [['name' => 'Torque', 'type' => 'number']]]);
+        Category::create(['location_id' => $destination->id, 'name' => 'Wheels']);
+        Category::create(['location_id' => $destination->id, 'name' => 'Wheels']);
+        $item->categories()->attach([$sourceMotors->id, $secret->id, $sourceWheels->id]);
+
+        $globalVendor = Vendor::create(['name' => 'Global Parts Co', 'is_global' => true, 'global_approval_status' => 'approved', 'created_by_user_id' => $creator->id]);
+        $localVendor = Vendor::create(['name' => 'Source Team Machinist', 'location_id' => $source->id, 'is_global' => false, 'created_by_user_id' => $creator->id]);
+        $item->vendors()->attach($globalVendor->id, ['item_number' => 'GP-1', 'vendor_sku' => 'SKU-1', 'product_link' => 'https://example.com/gp-1', 'preference' => 'primary']);
+        $item->vendors()->attach($localVendor->id, ['item_number' => 'LOCAL-1']);
+
+        return [$item, $destinationMotors, $globalVendor, $localVendor];
+    }
+
+    protected function assertOnlyDestinationCatalogLinks(Item $destinationItem, Category $destinationMotors, Vendor $globalVendor): void
+    {
+        $this->assertEquals([$destinationMotors->id], $destinationItem->categories()->pluck('categories.id')->all());
+
+        $vendors = $destinationItem->vendors()->get();
+        $this->assertEquals([$globalVendor->id], $vendors->pluck('id')->all());
+        $this->assertSame('GP-1', $vendors->first()->pivot->item_number);
+        $this->assertSame('SKU-1', $vendors->first()->pivot->vendor_sku);
+        $this->assertSame('https://example.com/gp-1', $vendors->first()->pivot->product_link);
+        $this->assertSame('primary', $vendors->first()->pivot->preference);
+
+        $this->assertEquals(['Torque' => 12.5], $destinationItem->fresh()->custom_field_values);
+    }
+
+    public function test_completing_as_new_item_does_not_link_source_private_categories_or_vendors(): void
+    {
+        $userB = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $locationB->addUser($userB, 'admin');
+        $this->createTrustRelationship($locationA, $locationB);
+
+        [$item, $destinationMotors, $globalVendor] = $this->createItemWithPrivateCatalogLinks($locationA, $locationB);
+
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'approved',
+            'quantity_requested' => 5,
+            'quantity_approved' => 5,
+            'requested_by_user_id' => $userB->id,
+            'approved_by_user_id' => $userB->id,
+        ]);
+        TransferItem::create(['transfer_id' => $transfer->id, 'source_item_id' => $item->id, 'quantity' => 5, 'transfer_type' => 'permanent']);
+
+        $this->actingAs($userB)->post(route('locations.transfers.complete', [$locationB, $transfer]), ['create_new_item' => true])
+            ->assertSessionHasNoErrors();
+
+        $destinationItem = Item::where('location_id', $locationB->id)->where('name', 'Drive Motor')->firstOrFail();
+        $this->assertOnlyDestinationCatalogLinks($destinationItem, $destinationMotors, $globalVendor);
+    }
+
+    public function test_auto_completing_as_new_item_does_not_link_source_private_categories_or_vendors(): void
+    {
+        $userB = User::factory()->create();
+        $locationA = Location::factory()->create();
+        $locationB = Location::factory()->create();
+        $locationB->addUser($userB, 'admin');
+        $this->createTrustRelationship($locationA, $locationB);
+
+        [$item, $destinationMotors, $globalVendor] = $this->createItemWithPrivateCatalogLinks($locationA, $locationB);
+
+        $transfer = Transfer::create([
+            'source_location_id' => $locationA->id,
+            'destination_location_id' => $locationB->id,
+            'status' => 'approved',
+            'quantity_requested' => 5,
+            'quantity_approved' => 5,
+            'requested_by_user_id' => $userB->id,
+            'approved_by_user_id' => $userB->id,
+        ]);
+        TransferItem::create([
+            'transfer_id' => $transfer->id, 'source_item_id' => $item->id, 'quantity' => 5,
+            'transfer_type' => 'permanent', 'completion_option' => 'create_new',
+        ]);
+
+        app(TransferService::class)->autoCompleteWithConfiguration($transfer->fresh(), $userB);
+
+        $destinationItem = Item::where('location_id', $locationB->id)->where('name', 'Drive Motor')->firstOrFail();
+        $this->assertOnlyDestinationCatalogLinks($destinationItem, $destinationMotors, $globalVendor);
+    }
+
+    /**
+     * A completed loan of 3 from $lender to $borrower, with the lender's checkout
+     * and the borrower's tracking-only checkout that completion creates.
+     *
+     * @return array{0: Transfer, 1: TransferItem, 2: Item, 3: ItemCheckout}
+     */
+    protected function createCompletedLoan(Location $lender, Location $borrower, User $user): array
+    {
+        $this->createTrustRelationship($lender, $borrower);
+
+        $sourceItem = $lender->items()->create(['name' => 'Loan Item', 'quantity_on_hand' => 10, 'consumable' => false]);
+        $destinationItem = $borrower->items()->create(['name' => 'Loan Item', 'quantity_on_hand' => 5, 'consumable' => false]);
+
+        $transfer = Transfer::create([
+            'source_location_id' => $lender->id,
+            'destination_location_id' => $borrower->id,
+            'status' => 'completed',
+            'quantity_requested' => 3,
+            'quantity_approved' => 3,
+            'requested_by_user_id' => $user->id,
+        ]);
+
+        $transferItem = TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $sourceItem->id,
+            'destination_item_id' => $destinationItem->id,
+            'quantity' => 3,
+            'transfer_type' => 'loan',
+            'expected_return_at' => now()->addDays(7),
+        ]);
+
+        $sourceItem->checkouts()->create([
+            'user_id' => $user->id,
+            'borrowing_location_id' => $borrower->id,
+            'transfer_item_id' => $transferItem->id,
+            'quantity' => 3,
+            'checked_out_at' => now(),
+            'expected_return_at' => now()->addDays(7),
+        ]);
+
+        $borrowerCheckout = $destinationItem->checkouts()->create([
+            'user_id' => $user->id,
+            'borrowing_location_id' => $lender->id,
+            'transfer_item_id' => $transferItem->id,
+            'quantity' => 3,
+            'checked_out_at' => now(),
+            'expected_return_at' => now()->addDays(7),
+            'is_tracking_only' => true,
+        ]);
+
+        return [$transfer, $transferItem, $destinationItem, $borrowerCheckout];
+    }
+
+    public function test_return_loan_twice_only_removes_borrower_stock_once(): void
+    {
+        $user = User::factory()->create();
+        $lender = Location::factory()->create();
+        $borrower = Location::factory()->create();
+        $lender->addUser($user, 'admin');
+
+        [$transfer, $transferItem, $destinationItem] = $this->createCompletedLoan($lender, $borrower, $user);
+
+        $this->actingAs($user)->post(route('locations.transfers.return', [$lender, $transfer]))
+            ->assertSessionHas('success', 'Loan returned successfully.');
+        $this->assertEquals(2, $destinationItem->fresh()->quantity_on_hand);
+        $this->assertNotNull($transferItem->fresh()->actual_return_at);
+
+        $this->actingAs($user)->post(route('locations.transfers.return', [$lender, $transfer]))
+            ->assertSessionHasErrors(['error' => 'Loan has already been returned.']);
+        $this->assertEquals(2, $destinationItem->fresh()->quantity_on_hand);
+    }
+
+    public function test_return_loan_after_checkout_page_return_does_not_remove_stock_again(): void
+    {
+        $user = User::factory()->create();
+        $lender = Location::factory()->create();
+        $borrower = Location::factory()->create();
+        $lender->addUser($user, 'admin');
+        $borrower->addUser($user, 'admin');
+
+        [$transfer, $transferItem, $destinationItem, $borrowerCheckout] = $this->createCompletedLoan($lender, $borrower, $user);
+
+        // The borrower returns the loan from the item's checkout list
+        $this->actingAs($user)->post(route('locations.items.checkin', [$borrower, $destinationItem, $borrowerCheckout]))
+            ->assertSessionHasNoErrors();
+        $this->assertEquals(2, $destinationItem->fresh()->quantity_on_hand);
+        $this->assertNotNull($transferItem->fresh()->actual_return_at);
+
+        // The lender then marks the same loan returned on the transfer page
+        $this->actingAs($user)->post(route('locations.transfers.return', [$lender, $transfer]))
+            ->assertSessionHasErrors(['error' => 'Loan has already been returned.']);
+        $this->assertEquals(2, $destinationItem->fresh()->quantity_on_hand);
+    }
+
+    public function test_return_loan_only_returns_loan_lines_still_out(): void
+    {
+        $user = User::factory()->create();
+        $lender = Location::factory()->create();
+        $borrower = Location::factory()->create();
+        $lender->addUser($user, 'admin');
+
+        [$transfer, $transferItem, $destinationItem] = $this->createCompletedLoan($lender, $borrower, $user);
+
+        // A second loan line on the same transfer that was already returned
+        $otherSource = $lender->items()->create(['name' => 'Other', 'quantity_on_hand' => 10, 'consumable' => false]);
+        $otherDestination = $borrower->items()->create(['name' => 'Other', 'quantity_on_hand' => 4, 'consumable' => false]);
+        $returnedAt = now()->subDay()->startOfSecond();
+        $returnedLine = TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $otherSource->id,
+            'destination_item_id' => $otherDestination->id,
+            'quantity' => 2,
+            'transfer_type' => 'loan',
+            'expected_return_at' => now()->addDays(7),
+            'actual_return_at' => $returnedAt,
+        ]);
+
+        $this->actingAs($user)->post(route('locations.transfers.return', [$lender, $transfer]))
+            ->assertSessionHas('success', 'Loan returned successfully.');
+
+        $this->assertEquals(2, $destinationItem->fresh()->quantity_on_hand);
+        $this->assertNotNull($transferItem->fresh()->actual_return_at);
+        $this->assertEquals(4, $otherDestination->fresh()->quantity_on_hand);
+        $this->assertTrue($returnedLine->fresh()->actual_return_at->equalTo($returnedAt));
+    }
+
+    public function test_return_loan_records_the_date_instead_of_removing_stock_for_a_loan_returned_before_the_fix(): void
+    {
+        $user = User::factory()->create();
+        $lender = Location::factory()->create();
+        $borrower = Location::factory()->create();
+        $lender->addUser($user, 'admin');
+
+        [$transfer, $transferItem, $destinationItem] = $this->createCompletedLoan($lender, $borrower, $user);
+
+        // Returned from the checkout page before the fix: checkouts returned, line has no date
+        $returnedAt = now()->subMonths(2)->startOfSecond();
+        ItemCheckout::where('transfer_item_id', $transferItem->id)->update(['returned_at' => $returnedAt]);
+        $destinationItem->update(['quantity_on_hand' => 2]);
+
+        $this->actingAs($user)->post(route('locations.transfers.return', [$lender, $transfer]))
+            ->assertSessionHasErrors(['error' => 'Loan has already been returned.']);
+
+        $this->assertEquals(2, $destinationItem->fresh()->quantity_on_hand);
+        $this->assertTrue($transferItem->fresh()->actual_return_at->equalTo($returnedAt));
+    }
+
+    public function test_backfill_sets_the_return_date_only_on_loan_lines_whose_checkouts_are_all_returned(): void
+    {
+        $user = User::factory()->create();
+        $lender = Location::factory()->create();
+        $borrower = Location::factory()->create();
+
+        // Returned before the fix: both checkouts returned, line has no date
+        [$transfer, $returnedLine] = $this->createCompletedLoan($lender, $borrower, $user);
+        $earlier = now()->subMonths(2)->startOfSecond();
+        $later = $earlier->copy()->addHour();
+        $checkouts = ItemCheckout::where('transfer_item_id', $returnedLine->id)->orderBy('id')->get();
+        $checkouts[0]->update(['returned_at' => $earlier]);
+        $checkouts[1]->update(['returned_at' => $later]);
+
+        // Still out: one checkout open
+        [, $openLine] = $this->createCompletedLoan(Location::factory()->create(), Location::factory()->create(), $user);
+        ItemCheckout::where('transfer_item_id', $openLine->id)->orderBy('id')->first()->update(['returned_at' => $earlier]);
+
+        // No checkouts to go by
+        $noCheckoutLine = TransferItem::create([
+            'transfer_id' => $transfer->id,
+            'source_item_id' => $returnedLine->source_item_id,
+            'quantity' => 1,
+            'transfer_type' => 'loan',
+        ]);
+
+        $backfill = require database_path('migrations/2026_12_11_000001_backfill_return_dates_on_returned_loan_lines.php');
+        $backfill->up();
+        $backfill->up(); // running it again changes nothing
+
+        $this->assertTrue($returnedLine->fresh()->actual_return_at->equalTo($later));
+        $this->assertNull($openLine->fresh()->actual_return_at);
+        $this->assertNull($noCheckoutLine->fresh()->actual_return_at);
     }
 
     // ==========================================

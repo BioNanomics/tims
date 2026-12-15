@@ -720,7 +720,7 @@ Clears `location.{id}.storage_locations.tree` cache on StorageLocation create/up
 | `CheckLocationSuspension` | — | Redirects suspended users away from location routes; global admins bypass |
 | `EnsureDatabaseConnection` | — | Pings DB before each request, auto-reconnects on "MySQL gone away" errors |
 | `LogSlowRequests` | — | Logs requests taking > 3 seconds with URL, duration, memory usage |
-| `TrustProxies` | — | Trusts all proxies (configured for AWS ELB / reverse proxy setups) |
+| `TrustProxies` | — | Trusts only the proxies in `TRUSTED_PROXIES` (`config/trustedproxy.php`); none by default. Outside `local`, absolute URLs are always built from `APP_URL` (`AppServiceProvider`) |
 
 ---
 
@@ -827,7 +827,7 @@ Clears `location.{id}.storage_locations.tree` cache on StorageLocation create/up
 | `TrustRelationshipController` | Trust relationship lifecycle |
 | `TrustInvitationController` | Trust invitation via token |
 | `TrustInvitationTokenController` | Trust invitation token management |
-| `TrustAccountController` | Trust balance (credit/debit/settings) |
+| `TrustAccountController` | Trust relationship settings (balances change only through adjustment requests) |
 | `TrustBalanceAdjustmentRequestController` | Balance adjustment request workflow |
 | `TrustedInventoryController` | Browse trusted location inventory |
 | `NotificationController` | Notification list/read/delete |
