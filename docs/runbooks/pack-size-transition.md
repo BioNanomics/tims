@@ -65,7 +65,7 @@ For each item, one transaction:
 | `cost`, `price` (÷, to the cent) | `stock_movements` and earlier item history |
 | `item_vendor.pack_size` on every linked vendor, or only the ones named with `--vendor=` | |
 | Open shopping list lines (`quantity`) | |
-| Lines on draft, ordered and partially received POs: `quantity_ordered`, `quantity_received`, `unit_cost`, `pack_size`, `packs_ordered` | |
+| Lines on draft, ordered and partially received POs: `quantity_ordered`, `quantity_received`, `unit_cost`, `pack_size`, `packs_ordered` (with `--vendor=`, lines from the other linked vendors are scaled too but stay at pack size 1) | |
 
 It writes no stock movements and sends no low-stock alerts, because this is a change of unit, not of stock. It adds a "Converted to Single Units" history entry with the before and after values, and appends the same to `storage/app/private/pack-size-transition/conversions-<timestamp>.jsonl`. Entries in the item's history *before* that one count packs.
 

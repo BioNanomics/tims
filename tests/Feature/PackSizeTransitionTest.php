@@ -241,6 +241,38 @@ class PackSizeTransitionTest extends TestCase
         $this->assertSame(1, (int) $packSizes[$singles->id]);
     }
 
+    public function test_open_order_lines_from_a_vendor_left_out_stay_in_singles(): void
+    {
+        $item = $this->packItem();
+        $singles = Vendor::factory()->create(['location_id' => $this->location->id]);
+        $item->vendors()->attach($singles->id);
+        $packLine = $this->openOrderLine($item);
+        $singlesLine = $this->openOrderLine($item);
+        $singlesLine->purchaseOrder->update(['vendor_id' => $singles->id]);
+
+        $this->artisan('items:convert-to-units', ['--location' => $this->location->id, 'items' => [$item->id], '--pack-size' => 100, '--vendor' => [$this->vendor->id], '--force' => true])
+            ->assertSuccessful();
+
+        $packLine->refresh();
+        $this->assertSame([400, 4, 100], [$packLine->quantity_ordered, $packLine->packs_ordered, $packLine->pack_size]);
+        $singlesLine->refresh();
+        $this->assertSame([400, 400, 1], [$singlesLine->quantity_ordered, $singlesLine->packs_ordered, $singlesLine->pack_size]);
+        $this->assertSame(100, $singlesLine->quantity_received);
+        $this->assertEquals('0.05', $singlesLine->unit_cost);
+    }
+
+    public function test_reads_a_csv_saved_by_excel_as_utf8(): void
+    {
+        $item = $this->packItem();
+        $csv = tempnam(sys_get_temp_dir(), 'packs');
+        file_put_contents($csv, "\xEF\xBB\xBFitem_id,decision,pack_size\r\n{$item->id},convert,100\r\n");
+
+        $this->artisan('items:convert-to-units', ['--location' => $this->location->id, '--from-csv' => $csv, '--force' => true])->assertSuccessful();
+
+        $this->assertSame(300, $item->fresh()->quantity_on_hand);
+        unlink($csv);
+    }
+
     public function test_converts_the_rows_marked_convert_in_a_candidates_csv(): void
     {
         $convert = $this->packItem();
@@ -330,6 +362,20 @@ class PackSizeTransitionTest extends TestCase
         $this->assertSame(100, (int) $item->vendors()->first()->pivot->pack_size);
         // Confirmed as single units, so the count is left alone.
         $this->assertSame(3, $item->fresh()->quantity_on_hand);
+    }
+
+    public function test_confirmation_asks_about_the_count_being_saved(): void
+    {
+        $item = $this->packItem();
+
+        $response = $this->updateItem($item, 100, ['quantity_on_hand' => 300]);
+        $response->assertSessionHasErrors('pack_size_units_confirmed');
+        $message = session('errors')->first('pack_size_units_confirmed');
+        $this->assertStringContainsString('with 300 on hand', $message);
+        $this->assertStringContainsString('If 300 is single units', $message);
+
+        // Emptying the item leaves no count to ask about.
+        $this->updateItem($item, 100, ['quantity_on_hand' => 0])->assertSessionHasNoErrors();
     }
 
     public function test_no_confirmation_needed_without_stock_or_when_the_pack_size_was_already_set(): void

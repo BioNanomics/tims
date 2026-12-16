@@ -192,6 +192,10 @@ class ConvertItemsToUnits extends Command
         }
 
         $handle = fopen($csv, 'r');
+        // Excel's "CSV UTF-8" starts with a byte order mark, which would end up in the first header.
+        if (fread($handle, 3) !== "\xEF\xBB\xBF") {
+            rewind($handle);
+        }
         $header = array_map(fn ($h) => strtolower(trim((string) $h)), fgetcsv($handle) ?: []);
         foreach (['item_id', 'decision', 'pack_size'] as $column) {
             if (! in_array($column, $header, true)) {

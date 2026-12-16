@@ -111,7 +111,10 @@ class PackConversionService
         $orderLines = PurchaseOrderItem::query()
             ->where('item_id', $item->id)
             ->whereHas('purchaseOrder', fn ($q) => $q->whereIn('status', self::OPEN_ORDER_STATUSES))
+            ->with('purchaseOrder:id,vendor_id')
             ->get();
+        // Linked vendors left out with --vendor keep selling singles, so their lines do too.
+        $singlesVendorIds = array_diff($linkedVendorIds, $targetVendorIds);
         $orderLineChanges = [];
         foreach ($orderLines as $line) {
             if ((int) $line->pack_size > 1) {
@@ -120,13 +123,15 @@ class PackConversionService
                 continue;
             }
 
+            $soldInSingles = in_array($line->purchaseOrder->vendor_id, $singlesVendorIds, true);
+
             $orderLineChanges[] = [
                 'id' => $line->id,
                 'purchase_order_id' => $line->purchase_order_id,
                 'quantity_ordered' => [$line->quantity_ordered, $line->quantity_ordered * $packSize],
                 'quantity_received' => [$line->quantity_received, $line->quantity_received * $packSize],
-                'packs_ordered' => [$line->packs_ordered, $line->quantity_ordered],
-                'pack_size' => [(int) $line->pack_size, $packSize],
+                'packs_ordered' => [$line->packs_ordered, $soldInSingles ? $line->quantity_ordered * $packSize : $line->quantity_ordered],
+                'pack_size' => [(int) $line->pack_size, $soldInSingles ? 1 : $packSize],
                 'unit_cost' => $this->convertMoney($line->unit_cost, $packSize, "PO line #{$line->id} unit cost", $allowRounding, $blockers, $warnings),
             ];
         }

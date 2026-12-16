@@ -878,7 +878,7 @@ class ItemController extends Controller
         $this->validateStorageLocationQuantities($splitByLocation, $storageLocationIds, $storageLocationQuantities, (int) $validated['quantity_on_hand']);
         $this->validateSplittingKeepsStock($item, $splitByLocation, $storageLocationIds, $storageLocationQuantities);
         $this->validateRobotQuantitiesLeaveCheckoutsOut($item, $splitByLocation, $robotLocationIds->all(), $storageLocationQuantities, (int) $validated['quantity_on_hand']);
-        $this->validatePackSizeKeepsUnits($item, $request);
+        $this->validatePackSizeKeepsUnits($item, $request, (int) $validated['quantity_on_hand']);
         $validated['quantity_split_by_location'] = $splitByLocation;
 
         // Load relationships BEFORE updating to capture old values for change tracking
@@ -1275,9 +1275,9 @@ class ItemController extends Controller
      *
      * @throws ValidationException
      */
-    private function validatePackSizeKeepsUnits(Item $item, UpdateItemRequest $request): void
+    private function validatePackSizeKeepsUnits(Item $item, UpdateItemRequest $request, int $quantityOnHand): void
     {
-        if (! $request->has('vendors') || $item->quantity_on_hand <= 0 || $request->boolean('pack_size_units_confirmed')) {
+        if (! $request->has('vendors') || $item->quantity_on_hand <= 0 || $quantityOnHand <= 0 || $request->boolean('pack_size_units_confirmed')) {
             return;
         }
 
@@ -1291,8 +1291,8 @@ class ItemController extends Controller
 
         if ($newlyPacked) {
             throw ValidationException::withMessages([
-                'pack_size_units_confirmed' => "This item has {$item->quantity_on_hand} on hand. A pack size means that count is single units, and orders round up to whole packs. "
-                    ."If {$item->quantity_on_hand} is single units, confirm below and save again. "
+                'pack_size_units_confirmed' => "You're saving this item with {$quantityOnHand} on hand. A pack size means that count is single units, and orders round up to whole packs. "
+                    ."If {$quantityOnHand} is single units, confirm below and save again. "
                     ."If you've been counting packs, leave the pack size at 1 so your count, price and shopping list keep meaning packs.",
             ]);
         }

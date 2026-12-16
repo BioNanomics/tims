@@ -188,7 +188,7 @@ const deleteItem = () => {
                                     <InputError :message="form.errors.pack_size_units_confirmed" class="text-amber-900" />
                                     <label class="mt-3 flex items-start gap-2 text-sm text-gray-900">
                                         <Checkbox v-model:checked="form.pack_size_units_confirmed" class="mt-0.5" />
-                                        <span>The {{ item.quantity_on_hand }} on hand is single units, not packs.</span>
+                                        <span>The {{ form.quantity_on_hand }} on hand is single units, not packs.</span>
                                     </label>
                                 </div>
                                 <div class="flex items-center justify-between">
