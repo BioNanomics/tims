@@ -100,11 +100,13 @@ Post the announcement (draft in the PR description) before kickoff. Teams' own i
 
 - Shopping list quantities mean **units you need**, and TIMS rounds up to whole packs.
 - On items you've been counting in packs, leave the pack size at 1.
+- Transfers from the REFINERY now arrive as single pieces. A team that merges one into an item it counts by the bag has to fix that count by hand: 100 zip ties is 1 bag, not 100. TIMS doesn't catch this (a deliberate call; there's no guard on transfer merges).
 
 ## 7. First week after
 
 - [ ] Orders with the wrong pack quantity: target 0 (roadmap T4).
 - [ ] Spot-check carts for Shopify and BigCommerce vendors. They now send **packs**, so the product link must point at the pack variant, not a single.
+- [ ] Completed REFINERY → team transfers of converted items that merged into an existing team item: check the team's count jumped by bags, not by single pieces.
 - [ ] Any item that got a pack size above 1 without a "Converted to Single Units" history entry: check that the confirmation was right.
 
 ## Caveat: sub-cent unit prices
