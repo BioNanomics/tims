@@ -38,12 +38,17 @@ class PackConversionService
      * Work out what converting an item would change, and what (if anything) stands in the way.
      *
      * @param  int[]|null  $vendorIds  Vendor links to set the pack size on; null = every vendor linked to the item
+     * @param  int|null  $onlyLocationId  Refuse items that don't belong to this location
      * @return array{item: Item, pack_size: int, blockers: string[], warnings: string[], changes: array<string, mixed>}
      */
-    public function plan(Item $item, int $packSize, ?array $vendorIds = null, bool $allowRounding = false): array
+    public function plan(Item $item, int $packSize, ?array $vendorIds = null, bool $allowRounding = false, ?int $onlyLocationId = null): array
     {
         $blockers = [];
         $warnings = [];
+
+        if ($onlyLocationId !== null && (int) $item->location_id !== $onlyLocationId) {
+            $blockers[] = "Belongs to location #{$item->location_id}, not location #{$onlyLocationId} that this run is limited to.";
+        }
 
         if ($packSize < 2) {
             $blockers[] = 'Pack size must be at least 2 (1 means the item is already sold individually).';
@@ -159,11 +164,11 @@ class PackConversionService
      * @param  int[]|null  $vendorIds
      * @return array{applied: bool, plan: array<string, mixed>}
      */
-    public function apply(Item $item, int $packSize, ?array $vendorIds, bool $allowRounding, ?User $user, ?string $backupFile = null): array
+    public function apply(Item $item, int $packSize, ?array $vendorIds, bool $allowRounding, ?User $user, ?string $backupFile = null, ?int $onlyLocationId = null): array
     {
-        return DB::transaction(function () use ($item, $packSize, $vendorIds, $allowRounding, $user, $backupFile) {
+        return DB::transaction(function () use ($item, $packSize, $vendorIds, $allowRounding, $user, $backupFile, $onlyLocationId) {
             $locked = Item::withTrashed()->whereKey($item->id)->lockForUpdate()->firstOrFail();
-            $plan = $this->plan($locked, $packSize, $vendorIds, $allowRounding);
+            $plan = $this->plan($locked, $packSize, $vendorIds, $allowRounding, $onlyLocationId);
 
             if ($plan['blockers'] !== []) {
                 return ['applied' => false, 'plan' => $plan];

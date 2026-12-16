@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Item;
+use App\Models\Location;
 use Illuminate\Console\Command;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +21,7 @@ use Illuminate\Support\Facades\Storage;
 class ListPackCandidates extends Command
 {
     protected $signature = 'items:pack-candidates
-                            {--location-id= : Only list items at this location}
+                            {--location= : Only list items at this location (ID or exact name)}
                             {--all : List every item with stock, not just names that look like packs}
                             {--output= : CSV path (default: storage/app/private/pack-size-transition/candidates-<timestamp>.csv)}';
 
@@ -43,7 +44,21 @@ class ListPackCandidates extends Command
 
     public function handle(): int
     {
-        $locationId = $this->option('location-id');
+        $locationId = null;
+        if (($locationOption = $this->option('location')) !== null) {
+            $locationOption = trim($locationOption);
+            $matches = ctype_digit($locationOption)
+                ? Location::whereKey((int) $locationOption)->get()
+                : Location::where('name', $locationOption)->get();
+            if ($matches->count() !== 1) {
+                $this->error($matches->isEmpty()
+                    ? "Location \"{$locationOption}\" not found."
+                    : "More than one location is named \"{$locationOption}\" (IDs ".$matches->pluck('id')->implode(', ').'). Use the ID.');
+
+                return self::FAILURE;
+            }
+            $locationId = $matches->first()->id;
+        }
         $all = (bool) $this->option('all');
 
         $query = Item::query()
@@ -128,7 +143,7 @@ class ListPackCandidates extends Command
 
         $this->info("Wrote {$candidates->count()} candidate(s) to {$path}");
         $this->line('Fill in decision (convert / merge / leave) and pack_size, then run:');
-        $this->line("  php artisan items:convert-to-units --from-csv={$path} --dry-run");
+        $this->line('  php artisan items:convert-to-units --location='.($locationId ?? '<location id>')." --from-csv={$path} --dry-run");
 
         return self::SUCCESS;
     }

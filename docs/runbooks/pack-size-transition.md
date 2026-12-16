@@ -2,6 +2,8 @@
 
 How to move existing inventory onto vendor pack sizes after #340 ships.
 
+**Scope: only the REFINERY's own location.** Team locations are not converted. Their items keep a pack size of 1 and keep meaning whatever they meant before. Teams can still give pack sizes to new items, or to items they already count in single units. `items:convert-to-units` requires `--location` and refuses any item from another location, so a stray ID in a CSV can't touch a team's inventory.
+
 ## What changes, and what doesn't
 
 After #340, TIMS counts stock in **single units** everywhere. A pack size (units per pack, set per vendor on `item_vendor.pack_size`) only changes how orders round up: needing 30 from a 25-pack vendor orders 2 packs. Purchase order lines save the pack size they were ordered with.
@@ -14,7 +16,7 @@ This branch adds three things to handle that:
 |---|---|
 | `php artisan items:pack-candidates` | Read-only. Writes a CSV of items whose names look like packs, with what's open on each one. |
 | `php artisan items:convert-to-units` | Converts items from packs to units in one transaction per item. Has a dry run, writes a backup, and logs history. |
-| Item edit guard | Setting a pack size on an item that has stock asks the user to confirm the count is already single units. |
+| Item edit guard | Everywhere, including team locations: setting a pack size on an item that has stock asks the user to confirm the count is already single units. If they've been counting packs, it tells them to leave the pack size at 1. |
 
 ## 1. Before deploying
 
@@ -29,9 +31,8 @@ This branch adds three things to handle that:
 ## 3. Find the items counted in packs
 
 ```bash
-php artisan items:pack-candidates            # all locations
-php artisan items:pack-candidates --location-id=7
-php artisan items:pack-candidates --all      # every item with stock, not just pack-like names
+php artisan items:pack-candidates --location=<REFINERY location id>
+php artisan items:pack-candidates --location=<REFINERY location id> --all   # every item with stock, not just pack-like names
 ```
 
 The CSV goes to `storage/app/private/pack-size-transition/candidates-<timestamp>.csv`. Items that already have a pack size are left out. Name matching is a starting point: it misses packs named without a count and flags a few things sold singly.
@@ -41,16 +42,16 @@ Open it in a spreadsheet and fill in two columns for each row:
 - `decision`: `convert` (the item is a pack, so count it in units from now on), `merge` (there is also a singles item for the same part; see section 5), or `leave` (it really is one thing).
 - `pack_size`: units per pack, required when `decision` is `convert`.
 
-When the decision isn't obvious, ask the team that owns the location how they count it.
+Find the REFINERY location's ID in the admin area, or pass its exact name (`--location="..."`); a name shared by two locations is refused.
 
 ## 4. Convert
 
 Always dry-run first:
 
 ```bash
-php artisan items:convert-to-units --from-csv=path/to/candidates.csv --dry-run
+php artisan items:convert-to-units --location=<REFINERY location id> --from-csv=path/to/candidates.csv --dry-run
 # or individual items:
-php artisan items:convert-to-units 412 418 --pack-size=100 --dry-run
+php artisan items:convert-to-units --location=<REFINERY location id> 412 418 --pack-size=100 --dry-run
 ```
 
 Then run it for real with `--user-id=<your user id>`, so the history entries carry your name. It asks for confirmation unless you pass `--force`.
@@ -70,6 +71,7 @@ It writes no stock movements and sends no low-stock alerts, because this is a ch
 
 **Blocked items are skipped, and the command says why:**
 
+- **Belongs to another location:** it's outside this transition; leave it.
 - **Open checkout:** check it in first.
 - **On a pending or approved transfer** (as source, destination or merge target): complete or cancel it first.
 - **Already has a pack size:** its stock may already be in units, so check it by hand.
@@ -77,7 +79,7 @@ It writes no stock movements and sends no low-stock alerts, because this is a ch
 
 ### Order
 
-Before kickoff, convert only the consumables teams reorder during build season (hardware, zip ties, rivets, inserts). Do the rest as they come up, or in May–Jul. Build season is the worst time for a wrong count.
+Before kickoff, convert only the REFINERY consumables teams draw on during build season (hardware, zip ties, rivets, inserts). Do the rest as they come up, or in May–Jul. Build season is the worst time for a wrong count.
 
 ### Undo
 
@@ -94,10 +96,10 @@ There's no merge command yet. For "Screw" (singles) plus "Screw 25pk" (packs) at
 
 ## 6. Tell teams
 
-Post the announcement (draft in the PR description) before kickoff. The key points:
+Post the announcement (draft in the PR description) before kickoff. Teams' own inventories don't change, so it mostly matters for what they request from the REFINERY and for new items. The key points:
 
 - Shopping list quantities mean **units you need**, and TIMS rounds up to whole packs.
-- Don't set a pack size on an item you've been counting in packs; ask for a conversion instead.
+- On items you've been counting in packs, leave the pack size at 1.
 
 ## 7. First week after
 

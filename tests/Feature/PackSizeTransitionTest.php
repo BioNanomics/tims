@@ -98,7 +98,7 @@ class PackSizeTransitionTest extends TestCase
         $orderLine = $this->openOrderLine($item);
         $receivedLine = $this->openOrderLine($item, ['quantity_ordered' => 2, 'quantity_received' => 2, 'packs_ordered' => 2], PurchaseOrder::STATUS_RECEIVED);
 
-        $this->artisan('items:convert-to-units', ['items' => [$item->id], '--pack-size' => 100, '--force' => true, '--user-id' => $this->user->id])
+        $this->artisan('items:convert-to-units', ['--location' => $this->location->id, 'items' => [$item->id], '--pack-size' => 100, '--force' => true, '--user-id' => $this->user->id])
             ->assertSuccessful();
 
         $item->refresh();
@@ -146,7 +146,7 @@ class PackSizeTransitionTest extends TestCase
         $item->storageLocations()->attach($cage->id, ['quantity' => 3, 'restock_threshold' => 1]);
         $item->storageLocations()->attach($bin->id, ['quantity' => 2, 'restock_threshold' => null]);
 
-        $this->artisan('items:convert-to-units', ['items' => [$item->id], '--pack-size' => 100, '--force' => true])
+        $this->artisan('items:convert-to-units', ['--location' => $this->location->id, 'items' => [$item->id], '--pack-size' => 100, '--force' => true])
             ->assertSuccessful();
 
         $item->refresh();
@@ -162,7 +162,7 @@ class PackSizeTransitionTest extends TestCase
     {
         $item = $this->packItem();
 
-        $this->artisan('items:convert-to-units', ['items' => [$item->id], '--pack-size' => 100, '--dry-run' => true])
+        $this->artisan('items:convert-to-units', ['--location' => $this->location->id, 'items' => [$item->id], '--pack-size' => 100, '--dry-run' => true])
             ->expectsOutputToContain('1 ready, 0 blocked.')
             ->assertSuccessful();
 
@@ -176,7 +176,7 @@ class PackSizeTransitionTest extends TestCase
         $item = $this->packItem();
         ItemCheckout::factory()->create(['item_id' => $item->id, 'user_id' => $this->user->id, 'quantity' => 1]);
 
-        $this->artisan('items:convert-to-units', ['items' => [$item->id], '--pack-size' => 100, '--force' => true])
+        $this->artisan('items:convert-to-units', ['--location' => $this->location->id, 'items' => [$item->id], '--pack-size' => 100, '--force' => true])
             ->expectsOutputToContain('open checkout')
             ->assertFailed();
 
@@ -192,7 +192,7 @@ class PackSizeTransitionTest extends TestCase
         ]);
         TransferItem::factory()->create(['transfer_id' => $transfer->id, 'source_item_id' => $item->id, 'quantity' => 1]);
 
-        $this->artisan('items:convert-to-units', ['items' => [$item->id], '--pack-size' => 100, '--force' => true])
+        $this->artisan('items:convert-to-units', ['--location' => $this->location->id, 'items' => [$item->id], '--pack-size' => 100, '--force' => true])
             ->expectsOutputToContain("open transfer(s) #{$transfer->id}")
             ->assertFailed();
 
@@ -204,7 +204,7 @@ class PackSizeTransitionTest extends TestCase
         $item = $this->packItem();
         $item->vendors()->updateExistingPivot($this->vendor->id, ['pack_size' => 25]);
 
-        $this->artisan('items:convert-to-units', ['items' => [$item->id], '--pack-size' => 25, '--force' => true])
+        $this->artisan('items:convert-to-units', ['--location' => $this->location->id, 'items' => [$item->id], '--pack-size' => 25, '--force' => true])
             ->expectsOutputToContain('Already has a pack size')
             ->assertFailed();
 
@@ -216,12 +216,12 @@ class PackSizeTransitionTest extends TestCase
         // $8.99 / 100 = $0.0899 → $0.09, so a pack would add up to $9.00.
         $item = $this->packItem(['cost' => 8.99, 'price' => 8.99]);
 
-        $this->artisan('items:convert-to-units', ['items' => [$item->id], '--pack-size' => 100, '--force' => true])
+        $this->artisan('items:convert-to-units', ['--location' => $this->location->id, 'items' => [$item->id], '--pack-size' => 100, '--force' => true])
             ->expectsOutputToContain('$8.99 per pack becomes $0.09 per unit, so a pack of 100 adds up to $9.00 (+$0.01)')
             ->assertFailed();
         $this->assertSame(3, $item->fresh()->quantity_on_hand);
 
-        $this->artisan('items:convert-to-units', ['items' => [$item->id], '--pack-size' => 100, '--force' => true, '--allow-rounding' => true])
+        $this->artisan('items:convert-to-units', ['--location' => $this->location->id, 'items' => [$item->id], '--pack-size' => 100, '--force' => true, '--allow-rounding' => true])
             ->assertSuccessful();
         $this->assertEquals('0.09', $item->fresh()->cost);
         $this->assertSame(300, $item->fresh()->quantity_on_hand);
@@ -233,7 +233,7 @@ class PackSizeTransitionTest extends TestCase
         $singles = Vendor::factory()->create(['location_id' => $this->location->id]);
         $item->vendors()->attach($singles->id);
 
-        $this->artisan('items:convert-to-units', ['items' => [$item->id], '--pack-size' => 100, '--vendor' => [$this->vendor->id], '--force' => true])
+        $this->artisan('items:convert-to-units', ['--location' => $this->location->id, 'items' => [$item->id], '--pack-size' => 100, '--vendor' => [$this->vendor->id], '--force' => true])
             ->assertSuccessful();
 
         $packSizes = DB::table('item_vendor')->where('item_id', $item->id)->pluck('pack_size', 'vendor_id');
@@ -249,7 +249,7 @@ class PackSizeTransitionTest extends TestCase
         $csv = tempnam(sys_get_temp_dir(), 'packs');
         file_put_contents($csv, "item_id,name,decision,pack_size\n{$convert->id},Zip ties,convert,100\n{$leave->id},Battery,leave,\n");
 
-        $this->artisan('items:convert-to-units', ['--from-csv' => $csv, '--force' => true])->assertSuccessful();
+        $this->artisan('items:convert-to-units', ['--location' => $this->location->id, '--from-csv' => $csv, '--force' => true])->assertSuccessful();
 
         $this->assertSame(300, $convert->fresh()->quantity_on_hand);
         $this->assertSame(3, $leave->fresh()->quantity_on_hand);
@@ -262,7 +262,7 @@ class PackSizeTransitionTest extends TestCase
         $csv = tempnam(sys_get_temp_dir(), 'packs');
         file_put_contents($csv, "item_id,decision,pack_size\n{$item->id},convert,\n");
 
-        $this->artisan('items:convert-to-units', ['--from-csv' => $csv, '--force' => true])->assertFailed();
+        $this->artisan('items:convert-to-units', ['--location' => $this->location->id, '--from-csv' => $csv, '--force' => true])->assertFailed();
 
         $this->assertSame(3, $item->fresh()->quantity_on_hand);
         unlink($csv);
@@ -326,6 +326,50 @@ class PackSizeTransitionTest extends TestCase
         $this->assertSame('100', $rows[0]['guessed_pack_size']);
         $this->assertSame('1', $rows[0]['open_po_lines']);
         $this->assertSame('', $rows[0]['decision']);
+        unlink($csv);
+    }
+
+    public function test_refuses_items_from_any_other_location(): void
+    {
+        $ours = $this->packItem();
+        $team = Location::factory()->create(['name' => 'Team 1234']);
+        $theirs = $team->items()->create(['name' => 'Zip ties 100pk', 'quantity_on_hand' => 3, 'consumable' => true]);
+
+        $this->artisan('items:convert-to-units', ['--location' => $this->location->id, 'items' => [$ours->id, $theirs->id], '--pack-size' => 100, '--force' => true])
+            ->expectsOutputToContain("Belongs to location #{$team->id}")
+            ->assertFailed();
+
+        // The item at the chosen location is still converted; the other location's is not.
+        $this->assertSame(300, $ours->fresh()->quantity_on_hand);
+        $this->assertSame(3, $theirs->fresh()->quantity_on_hand);
+    }
+
+    public function test_location_is_required_and_can_be_given_by_name(): void
+    {
+        $item = $this->packItem();
+
+        $this->artisan('items:convert-to-units', ['items' => [$item->id], '--pack-size' => 100, '--force' => true])
+            ->expectsOutputToContain('--location is required')
+            ->assertFailed();
+        $this->assertSame(3, $item->fresh()->quantity_on_hand);
+
+        $this->artisan('items:convert-to-units', ['--location' => $this->location->name, 'items' => [$item->id], '--pack-size' => 100, '--force' => true])
+            ->assertSuccessful();
+        $this->assertSame(300, $item->fresh()->quantity_on_hand);
+    }
+
+    public function test_candidates_report_can_be_limited_to_one_location(): void
+    {
+        $ours = $this->packItem();
+        $team = Location::factory()->create();
+        $team->items()->create(['name' => 'Rivets 50pk', 'quantity_on_hand' => 2, 'consumable' => true]);
+
+        $csv = tempnam(sys_get_temp_dir(), 'candidates');
+        $this->artisan('items:pack-candidates', ['--location' => $this->location->id, '--output' => $csv])->assertSuccessful();
+
+        $lines = array_values(array_filter(explode("\n", file_get_contents($csv))));
+        $this->assertCount(2, $lines);
+        $this->assertStringStartsWith("{$ours->id},", $lines[1]);
         unlink($csv);
     }
 

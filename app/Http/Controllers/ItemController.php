@@ -1270,8 +1270,8 @@ class ItemController extends Controller
     /**
      * Stock is counted in single units, and a vendor pack size only changes how orders round up.
      * Setting a pack size on an item that already has stock is safe only if that stock was
-     * counted in single units: an item counted in packs needs items:convert-to-units instead, so
-     * its stock, prices and shopping list lines change with it. The user confirms which it is.
+     * counted in single units. An item counted in packs keeps a pack size of 1, or, at the
+     * location being transitioned, goes through items:convert-to-units. The user confirms which.
      *
      * @throws ValidationException
      */
@@ -1291,9 +1291,9 @@ class ItemController extends Controller
 
         if ($newlyPacked) {
             throw ValidationException::withMessages([
-                'pack_size_units_confirmed' => "This item has {$item->quantity_on_hand} on hand. TIMS counts stock in single units, and the pack size only changes how orders round up. "
+                'pack_size_units_confirmed' => "This item has {$item->quantity_on_hand} on hand. A pack size means that count is single units, and orders round up to whole packs. "
                     ."If {$item->quantity_on_hand} is single units, confirm below and save again. "
-                    ."If you've been counting packs, don't set a pack size here: ask a TIMS admin to convert the item, so its stock, prices and shopping list change with it.",
+                    ."If you've been counting packs, leave the pack size at 1 so your count, price and shopping list keep meaning packs.",
             ]);
         }
     }

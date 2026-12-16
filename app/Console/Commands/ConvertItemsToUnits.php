@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Item;
+use App\Models\Location;
 use App\Models\User;
 use App\Services\PackConversionService;
 use Illuminate\Console\Command;
@@ -11,6 +12,10 @@ use Illuminate\Support\Facades\Storage;
 /**
  * Converts items that have been counted in packs to single units, for the move to vendor pack
  * sizes (#253). See docs/runbooks/pack-size-transition.md.
+ *
+ * Every run is limited to one location (`--location`, an ID or exact name). Items that belong to
+ * any other location are refused, so a typo in a CSV or an ID can't convert another location's
+ * inventory.
  *
  * Items come from the command line (`items:convert-to-units 12 34 --pack-size=25`) or from the
  * candidates CSV written by items:pack-candidates, filled in by hand (`--from-csv=...`: rows whose
@@ -21,6 +26,7 @@ class ConvertItemsToUnits extends Command
 {
     protected $signature = 'items:convert-to-units
                             {items?* : Item IDs to convert}
+                            {--location= : Required. ID or exact name of the only location whose items may be converted}
                             {--pack-size= : Units per pack for the items given on the command line}
                             {--vendor=* : Only set the pack size on these vendor links (default: every vendor linked to the item)}
                             {--from-csv= : Candidates CSV from items:pack-candidates with decision and pack_size filled in}
@@ -47,6 +53,11 @@ class ConvertItemsToUnits extends Command
             }
         }
 
+        $location = $this->resolveLocation($this->option('location'));
+        if ($location === null) {
+            return self::FAILURE;
+        }
+
         $requests = $this->requests();
         if ($requests === null) {
             return self::FAILURE;
@@ -57,7 +68,7 @@ class ConvertItemsToUnits extends Command
             return self::SUCCESS;
         }
 
-        $this->info('=== Convert items to single units ('.($isDryRun ? 'DRY RUN' : 'LIVE').') ===');
+        $this->info('=== Convert items to single units ('.($isDryRun ? 'DRY RUN' : 'LIVE')."): {$location->name} (#{$location->id}) ===");
 
         $plans = [];
         foreach ($requests as $itemId => $packSize) {
@@ -67,7 +78,7 @@ class ConvertItemsToUnits extends Command
 
                 return self::FAILURE;
             }
-            $plans[] = $service->plan($item, $packSize, $vendorIds, $allowRounding);
+            $plans[] = $service->plan($item, $packSize, $vendorIds, $allowRounding, $location->id);
         }
 
         $this->table(
@@ -122,7 +133,7 @@ class ConvertItemsToUnits extends Command
         foreach ($ready as $plan) {
             $item = $plan['item'];
             try {
-                $result = $service->apply($item, $plan['pack_size'], $vendorIds, $allowRounding, $user, $backupFile);
+                $result = $service->apply($item, $plan['pack_size'], $vendorIds, $allowRounding, $user, $backupFile, $location->id);
                 if ($result['applied']) {
                     $converted++;
                     $this->line("  ✅ #{$item->id} {$item->name}");
@@ -216,6 +227,33 @@ class ConvertItemsToUnits extends Command
         fclose($handle);
 
         return $requests;
+    }
+
+    private function resolveLocation(?string $value): ?Location
+    {
+        if ($value === null || trim($value) === '') {
+            $this->error('--location is required: the ID or exact name of the location whose items to convert.');
+
+            return null;
+        }
+
+        $value = trim($value);
+        $matches = ctype_digit($value)
+            ? Location::whereKey((int) $value)->get()
+            : Location::where('name', $value)->get();
+
+        if ($matches->count() > 1) {
+            $this->error("More than one location is named \"{$value}\" (IDs ".$matches->pluck('id')->implode(', ').'). Use the ID.');
+
+            return null;
+        }
+        if ($matches->isEmpty()) {
+            $this->error("Location \"{$value}\" not found.");
+
+            return null;
+        }
+
+        return $matches->first();
     }
 
     /** @param  array{0: mixed, 1: mixed}  $change */
