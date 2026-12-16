@@ -74,6 +74,12 @@ class PackConversionService
                 .'), so its stock may already be in single units.';
         }
 
+        // The vendor pack size can't show this for an item with no vendor link, so check the history
+        // too: converting twice would multiply the stock twice.
+        if (ItemHistory::where('item_id', $item->id)->where('event_type', self::HISTORY_EVENT)->exists()) {
+            $blockers[] = 'Already converted to single units (see its history).';
+        }
+
         if ($targetVendorIds === []) {
             $warnings[] = 'No vendor linked, so the pack size will not be stored anywhere; only counts and prices change.';
         }

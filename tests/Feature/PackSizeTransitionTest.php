@@ -268,6 +268,46 @@ class PackSizeTransitionTest extends TestCase
         unlink($csv);
     }
 
+    public function test_running_again_does_not_convert_an_item_without_a_vendor_twice(): void
+    {
+        $item = $this->location->items()->create(['name' => 'Zip ties 100pk', 'quantity_on_hand' => 3, 'consumable' => true]);
+        $arguments = ['--location' => $this->location->id, 'items' => [$item->id], '--pack-size' => 100, '--force' => true];
+
+        $this->artisan('items:convert-to-units', $arguments)->assertSuccessful();
+        $this->assertSame(300, $item->fresh()->quantity_on_hand);
+
+        $this->artisan('items:convert-to-units', $arguments)
+            ->expectsOutputToContain('Already converted to single units')
+            ->assertFailed();
+        $this->assertSame(300, $item->fresh()->quantity_on_hand);
+    }
+
+    public function test_csv_row_without_its_trailing_empty_columns_is_still_converted(): void
+    {
+        $item = $this->packItem();
+        $csv = tempnam(sys_get_temp_dir(), 'packs');
+        file_put_contents($csv, "item_id,decision,pack_size,notes\n\n{$item->id},convert,100\n");
+
+        $this->artisan('items:convert-to-units', ['--location' => $this->location->id, '--from-csv' => $csv, '--force' => true])->assertSuccessful();
+
+        $this->assertSame(300, $item->fresh()->quantity_on_hand);
+        unlink($csv);
+    }
+
+    public function test_csv_row_with_extra_columns_stops_before_changing_anything(): void
+    {
+        $item = $this->packItem();
+        $csv = tempnam(sys_get_temp_dir(), 'packs');
+        file_put_contents($csv, "item_id,decision,pack_size\n{$item->id},convert,100,oops\n");
+
+        $this->artisan('items:convert-to-units', ['--location' => $this->location->id, '--from-csv' => $csv, '--force' => true])
+            ->expectsOutputToContain('Line 2: has more columns than the header')
+            ->assertFailed();
+
+        $this->assertSame(3, $item->fresh()->quantity_on_hand);
+        unlink($csv);
+    }
+
     private function updateItem(Item $item, int $packSize, array $extra = [])
     {
         return $this->actingAs($this->user)->patch(route('locations.items.update', [$this->location, $item]), array_merge([
@@ -370,6 +410,33 @@ class PackSizeTransitionTest extends TestCase
         $lines = array_values(array_filter(explode("\n", file_get_contents($csv))));
         $this->assertCount(2, $lines);
         $this->assertStringStartsWith("{$ours->id},", $lines[1]);
+        unlink($csv);
+    }
+
+    public function test_candidates_report_lists_every_item_when_there_are_more_than_one_chunk(): void
+    {
+        // Names in the opposite order to the IDs, so paging by one while sorting by the other shows.
+        $rows = [];
+        for ($i = 1; $i <= 600; $i++) {
+            $rows[] = [
+                'location_id' => $this->location->id,
+                'name' => sprintf('Part %03d 10pk', 601 - $i),
+                'quantity_on_hand' => 1,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ];
+        }
+        foreach (array_chunk($rows, 100) as $chunk) {
+            DB::table('items')->insert($chunk);
+        }
+
+        $csv = tempnam(sys_get_temp_dir(), 'candidates');
+        $this->artisan('items:pack-candidates', ['--location' => $this->location->id, '--output' => $csv])->assertSuccessful();
+
+        $lines = array_values(array_filter(explode("\n", file_get_contents($csv))));
+        $this->assertCount(601, $lines);
+        $this->assertStringContainsString('Part 001 10pk', $lines[1]);
+        $this->assertStringContainsString('Part 600 10pk', $lines[600]);
         unlink($csv);
     }
 

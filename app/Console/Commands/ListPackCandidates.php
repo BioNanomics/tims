@@ -63,9 +63,7 @@ class ListPackCandidates extends Command
 
         $query = Item::query()
             ->with(['vendors:id,name', 'location:id,name'])
-            ->whereDoesntHave('vendors', fn ($q) => $q->where('item_vendor.pack_size', '>', 1))
-            ->orderBy('location_id')
-            ->orderBy('name');
+            ->whereDoesntHave('vendors', fn ($q) => $q->where('item_vendor.pack_size', '>', 1));
 
         if ($locationId !== null) {
             $query->where('location_id', $locationId);
@@ -74,6 +72,7 @@ class ListPackCandidates extends Command
             $query->where('quantity_on_hand', '>', 0);
         }
 
+        // No orderBy on the query: chunkById pages by ID, and any other order makes it skip items.
         $candidates = collect();
         $query->chunkById(500, function (Collection $items) use (&$candidates, $all) {
             foreach ($items as $item) {
@@ -89,6 +88,10 @@ class ListPackCandidates extends Command
 
             return self::SUCCESS;
         }
+
+        $candidates = $candidates
+            ->sort(fn ($a, $b) => [$a[0]->location_id, strtolower($a[0]->name)] <=> [$b[0]->location_id, strtolower($b[0]->name)])
+            ->values();
 
         $ids = $candidates->map(fn ($c) => $c[0]->id)->all();
         $shoppingList = $this->countBy('shopping_list_items', 'item_id', $ids);

@@ -206,10 +206,15 @@ class ConvertItemsToUnits extends Command
         $line = 1;
         while (($row = fgetcsv($handle)) !== false) {
             $line++;
-            if (count($row) !== count($header)) {
-                continue;
+            // Spreadsheets can leave trailing empty cells off a row, or add some.
+            $extra = array_splice($row, count($header));
+            if (trim(implode('', $extra)) !== '') {
+                fclose($handle);
+                $this->error("Line {$line}: has more columns than the header.");
+
+                return null;
             }
-            $values = array_combine($header, $row);
+            $values = array_combine($header, array_map('strval', array_pad($row, count($header), '')));
             if (strtolower(trim($values['decision'])) !== 'convert') {
                 continue;
             }

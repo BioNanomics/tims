@@ -75,7 +75,10 @@ It writes no stock movements and sends no low-stock alerts, because this is a ch
 - **Open checkout:** check it in first.
 - **On a pending or approved transfer** (as source, destination or merge target): complete or cancel it first.
 - **Already has a pack size:** its stock may already be in units, so check it by hand.
+- **Already converted:** it has a "Converted to Single Units" history entry. Re-running the same CSV is safe; these are skipped.
 - **Price doesn't divide to the cent.** Prices are stored with 2 decimals, so $8.99 per 100 becomes $0.09 each, and a bag then adds up to $9.00. The command shows the exact difference. Re-run with `--allow-rounding` to accept it. See the caveat at the end.
+
+**Don't un-receive a PO created before the conversion** for an item that has since been converted. Fully received POs still count packs, so un-receiving 2 packs of 100 would take out 2 units, not 200; on partially received ones, the stock can come out of the wrong storage location. Correct the count with an inventory adjustment instead.
 
 ### Order
 
