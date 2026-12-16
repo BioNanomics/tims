@@ -14,7 +14,11 @@ class UpdateItemRequest extends FormRequest
 
     public function rules(): array
     {
-        return self::sharedItemRules();
+        return array_merge(self::sharedItemRules(), [
+            // Set when the user confirms an item's stock is already in single units while giving
+            // it a vendor pack size (ItemController::validatePackSizeKeepsUnits).
+            'pack_size_units_confirmed' => 'nullable|boolean',
+        ]);
     }
 
     /**

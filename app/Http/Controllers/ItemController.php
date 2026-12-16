@@ -878,6 +878,7 @@ class ItemController extends Controller
         $this->validateStorageLocationQuantities($splitByLocation, $storageLocationIds, $storageLocationQuantities, (int) $validated['quantity_on_hand']);
         $this->validateSplittingKeepsStock($item, $splitByLocation, $storageLocationIds, $storageLocationQuantities);
         $this->validateRobotQuantitiesLeaveCheckoutsOut($item, $splitByLocation, $robotLocationIds->all(), $storageLocationQuantities, (int) $validated['quantity_on_hand']);
+        $this->validatePackSizeKeepsUnits($item, $request);
         $validated['quantity_split_by_location'] = $splitByLocation;
 
         // Load relationships BEFORE updating to capture old values for change tracking
@@ -1262,6 +1263,37 @@ class ItemController extends Controller
         if (! $anyEntered) {
             throw ValidationException::withMessages([
                 'storage_location_quantities' => "This item has {$item->quantity_on_hand} on hand. Enter how many are at each storage location, or untick the locations it isn't in.",
+            ]);
+        }
+    }
+
+    /**
+     * Stock is counted in single units, and a vendor pack size only changes how orders round up.
+     * Setting a pack size on an item that already has stock is safe only if that stock was
+     * counted in single units: an item counted in packs needs items:convert-to-units instead, so
+     * its stock, prices and shopping list lines change with it. The user confirms which it is.
+     *
+     * @throws ValidationException
+     */
+    private function validatePackSizeKeepsUnits(Item $item, UpdateItemRequest $request): void
+    {
+        if (! $request->has('vendors') || $item->quantity_on_hand <= 0 || $request->boolean('pack_size_units_confirmed')) {
+            return;
+        }
+
+        $currentPackSizes = DB::table('item_vendor')->where('item_id', $item->id)->pluck('pack_size', 'vendor_id');
+
+        $newlyPacked = collect($request->input('vendors', []))->contains(function ($vendor) use ($currentPackSizes) {
+            $current = $currentPackSizes[$vendor['vendor_id'] ?? null] ?? null;
+
+            return self::packSizeFromInput($vendor) > 1 && ($current === null || (int) $current <= 1);
+        });
+
+        if ($newlyPacked) {
+            throw ValidationException::withMessages([
+                'pack_size_units_confirmed' => "This item has {$item->quantity_on_hand} on hand. TIMS counts stock in single units, and the pack size only changes how orders round up. "
+                    ."If {$item->quantity_on_hand} is single units, confirm below and save again. "
+                    ."If you've been counting packs, don't set a pack size here: ask a TIMS admin to convert the item, so its stock, prices and shopping list change with it.",
             ]);
         }
     }
