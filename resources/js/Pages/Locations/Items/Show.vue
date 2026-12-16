@@ -628,6 +628,7 @@ function formatEventType(eventType: string): string {
         'transfer_price_override_rejected': 'Price Override Rejected',
         'purchase_order_received': 'Purchase Order Received',
         'purchase_order_unreceived': 'Purchase Order Un-received',
+        'converted_to_units': 'Converted to Single Units',
         // Legacy event types (for backwards compatibility)
         'transfer_out': 'Transferred Out',
         'transfer_in': 'Transferred In',
