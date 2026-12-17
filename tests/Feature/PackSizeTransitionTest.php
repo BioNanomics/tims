@@ -374,13 +374,13 @@ class PackSizeTransitionTest extends TestCase
         $this->assertStringContainsString('with 300 on hand', $message);
         $this->assertStringContainsString('If 300 is single units', $message);
 
-        // Emptying the item leaves no count to ask about.
-        $this->updateItem($item, 100, ['quantity_on_hand' => 0])->assertSessionHasNoErrors();
+        // Emptying the item and clearing its threshold leaves no count to ask about.
+        $this->updateItem($item, 100, ['quantity_on_hand' => 0, 'restock_threshold' => null])->assertSessionHasNoErrors();
     }
 
-    public function test_no_confirmation_needed_without_stock_or_when_the_pack_size_was_already_set(): void
+    public function test_no_confirmation_needed_without_any_counts_or_when_the_pack_size_was_already_set(): void
     {
-        $empty = $this->packItem(['name' => 'Empty 100pk', 'quantity_on_hand' => 0]);
+        $empty = $this->packItem(['name' => 'Empty 100pk', 'quantity_on_hand' => 0, 'restock_threshold' => null]);
         $this->updateItem($empty, 100)->assertSessionHasNoErrors();
 
         $packed = $this->packItem(['name' => 'Packed 100pk']);
@@ -390,6 +390,43 @@ class PackSizeTransitionTest extends TestCase
 
         $singles = $this->packItem(['name' => 'Singles']);
         $this->updateItem($singles, 1)->assertSessionHasNoErrors();
+    }
+
+    public function test_empty_item_with_a_shopping_list_line_still_asks(): void
+    {
+        // 0 on hand, but the list asks for 2 bags: a pack size of 100 would order 2 zip ties.
+        $item = $this->packItem(['quantity_on_hand' => 0, 'restock_threshold' => null]);
+        ShoppingListItem::factory()->create([
+            'location_id' => $this->location->id,
+            'item_id' => $item->id,
+            'item_name' => $item->name,
+            'vendor_id' => $this->vendor->id,
+            'quantity' => 2,
+            'added_by' => $this->user->id,
+        ]);
+
+        $this->updateItem($item, 100)->assertSessionHasErrors('pack_size_units_confirmed');
+        $this->assertSame(1, (int) $item->vendors()->first()->pivot->pack_size);
+    }
+
+    public function test_empty_item_with_a_restock_threshold_or_open_order_line_still_asks(): void
+    {
+        $withThreshold = $this->packItem(['name' => 'Rivets 50pk', 'quantity_on_hand' => 0, 'restock_threshold' => 2]);
+        $this->updateItem($withThreshold, 50)->assertSessionHasErrors('pack_size_units_confirmed');
+
+        $onOrder = $this->packItem(['name' => 'Inserts 10pk', 'quantity_on_hand' => 0, 'restock_threshold' => null]);
+        $this->openOrderLine($onOrder, ['quantity_received' => 0]);
+        $this->updateItem($onOrder, 10)->assertSessionHasErrors('pack_size_units_confirmed');
+    }
+
+    public function test_restocking_an_empty_item_and_setting_a_pack_size_in_one_save_asks(): void
+    {
+        $item = $this->packItem(['quantity_on_hand' => 0, 'restock_threshold' => null]);
+        $item->quantity_on_hand = 4;
+
+        $this->updateItem($item, 100)->assertSessionHasErrors('pack_size_units_confirmed');
+        $this->assertStringContainsString("You're saving this item with 4 on hand.", session('errors')->first('pack_size_units_confirmed'));
+        $this->assertSame(0, $item->fresh()->quantity_on_hand);
     }
 
     public function test_candidates_report_lists_pack_like_names_with_open_lines(): void

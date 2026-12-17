@@ -8,6 +8,8 @@ use App\Models\Category;
 use App\Models\Item;
 use App\Models\ItemHistory;
 use App\Models\Location;
+use App\Models\PurchaseOrderItem;
+use App\Models\ShoppingListItem;
 use App\Models\StorageLocation;
 use App\Services\CategoryHierarchyService;
 use App\Services\CustomFieldFilterService;
@@ -878,7 +880,12 @@ class ItemController extends Controller
         $this->validateStorageLocationQuantities($splitByLocation, $storageLocationIds, $storageLocationQuantities, (int) $validated['quantity_on_hand']);
         $this->validateSplittingKeepsStock($item, $splitByLocation, $storageLocationIds, $storageLocationQuantities);
         $this->validateRobotQuantitiesLeaveCheckoutsOut($item, $splitByLocation, $robotLocationIds->all(), $storageLocationQuantities, (int) $validated['quantity_on_hand']);
-        $this->validatePackSizeKeepsUnits($item, $request, (int) $validated['quantity_on_hand']);
+        $this->validatePackSizeKeepsUnits(
+            $item,
+            $request,
+            (int) $validated['quantity_on_hand'],
+            array_key_exists('restock_threshold', $validated) ? $validated['restock_threshold'] : $item->restock_threshold,
+        );
         $validated['quantity_split_by_location'] = $splitByLocation;
 
         // Load relationships BEFORE updating to capture old values for change tracking
@@ -1275,9 +1282,9 @@ class ItemController extends Controller
      *
      * @throws ValidationException
      */
-    private function validatePackSizeKeepsUnits(Item $item, UpdateItemRequest $request, int $quantityOnHand): void
+    private function validatePackSizeKeepsUnits(Item $item, UpdateItemRequest $request, int $quantityOnHand, mixed $restockThreshold): void
     {
-        if (! $request->has('vendors') || $item->quantity_on_hand <= 0 || $quantityOnHand <= 0 || $request->boolean('pack_size_units_confirmed')) {
+        if (! $request->has('vendors') || $request->boolean('pack_size_units_confirmed')) {
             return;
         }
 
@@ -1289,13 +1296,34 @@ class ItemController extends Controller
             return self::packSizeFromInput($vendor) > 1 && ($current === null || (int) $current <= 1);
         });
 
-        if ($newlyPacked) {
-            throw ValidationException::withMessages([
-                'pack_size_units_confirmed' => "You're saving this item with {$quantityOnHand} on hand. A pack size means that count is single units, and orders round up to whole packs. "
-                    ."If {$quantityOnHand} is single units, confirm below and save again. "
-                    ."If you've been counting packs, leave the pack size at 1 so your count, price and shopping list keep meaning packs.",
-            ]);
+        if (! $newlyPacked) {
+            return;
         }
+
+        // Anything that will still hold a count can be in packs, not just stock: an empty item can
+        // have a restock threshold, shopping list lines or open order lines that a pack size would
+        // reinterpret. Stock and threshold are judged by the values being saved, so restocking an
+        // empty item in the same save asks, and emptying one with nothing else left doesn't.
+        $hasCounts = $quantityOnHand > 0
+            || (int) $restockThreshold > 0
+            || ShoppingListItem::where('item_id', $item->id)->exists()
+            || PurchaseOrderItem::where('item_id', $item->id)
+                ->whereHas('purchaseOrder', fn ($q) => $q->whereIn('status', ['draft', 'ordered', 'partially_received']))
+                ->exists();
+
+        if (! $hasCounts) {
+            return;
+        }
+
+        $message = $quantityOnHand > 0
+            ? "You're saving this item with {$quantityOnHand} on hand. A pack size means that count, the restock threshold and the shopping list are all single units, and orders round up to whole packs. "
+                ."If {$quantityOnHand} is single units, confirm below and save again. "
+            : 'This item has a restock threshold, shopping list lines or open order lines. A pack size means those are all single units, and orders round up to whole packs. '
+                .'If they are already single units, confirm below and save again. ';
+
+        throw ValidationException::withMessages([
+            'pack_size_units_confirmed' => $message."If you've been counting packs, leave the pack size at 1 so they keep meaning packs.",
+        ]);
     }
 
     /**
