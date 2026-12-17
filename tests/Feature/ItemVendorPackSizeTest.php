@@ -101,10 +101,12 @@ class ItemVendorPackSizeTest extends TestCase
         ]);
         $item->vendors()->attach($this->vendor->id, ['pack_size' => 1]);
 
+        // No stock and no threshold, so saving a pack size doesn't stop to ask about units.
         $this->actingAs($this->user)
             ->patch(route('locations.items.update', [$this->location, $item]), [
                 'name' => 'Zip Tie',
                 'quantity_on_hand' => 0,
+                'restock_threshold' => null,
                 'consumable' => true,
                 'vendors' => [['vendor_id' => $this->vendor->id, 'pack_size' => 100]],
             ])

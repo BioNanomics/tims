@@ -6,6 +6,8 @@ import BackButton from '@/Components/BackButton.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import DangerButton from '@/Components/DangerButton.vue';
+import Checkbox from '@/Components/Checkbox.vue';
+import InputError from '@/Components/InputError.vue';
 import ItemFormBody from '@/Components/ItemFormBody.vue';
 import { type CategoryWithHierarchy } from '@/Components/CategoryTreeSelect.vue';
 import { type StorageLocationNode } from '@/Components/StorageLocationInput.vue';
@@ -111,7 +113,13 @@ const form = useForm({
     category_ids: props.item.categories?.map(c => c.id) || [] as number[],
     vendors: initialVendors,
     custom_field_values: transformItemCustomFieldValuesForForm(props.categories, props.item.custom_field_values),
+    // Asked for only when a pack size is set on an item that already has stock (see the server's
+    // validatePackSizeKeepsUnits): confirms the stock count is single units, not packs.
+    pack_size_units_confirmed: false,
 });
+
+// Keep the confirmation visible after ticking it, until the save goes through.
+const needsPackSizeConfirmation = ref(false);
 
 const categoriesRef = toRef(props, 'categories');
 
@@ -127,6 +135,9 @@ const { addVendor, removeVendor, getAvailableVendors, handleVendorCreated } = us
 const maxVendorRows = computed(() => localVendors.value.length);
 
 const submit = () => {
+    if (form.errors.pack_size_units_confirmed) {
+        needsPackSizeConfirmation.value = true;
+    }
     form.patch(route('locations.items.update', [props.location.id, props.item.id]) + `?returnUrl=${encodeURIComponent(props.returnUrl)}`);
 };
 
@@ -169,6 +180,17 @@ const deleteItem = () => {
                             :on-product-link-input="handleProductLinkInput"
                         >
                             <template #actions>
+                                <div
+                                    v-if="form.errors.pack_size_units_confirmed || needsPackSizeConfirmation"
+                                    class="mb-4 rounded-md border border-amber-300 bg-amber-50 p-4"
+                                    role="alert"
+                                >
+                                    <InputError :message="form.errors.pack_size_units_confirmed" class="text-amber-900" />
+                                    <label class="mt-3 flex items-start gap-2 text-sm text-gray-900">
+                                        <Checkbox v-model:checked="form.pack_size_units_confirmed" class="mt-0.5" />
+                                        <span>This item's count, restock threshold and shopping list are single units, not packs.</span>
+                                    </label>
+                                </div>
                                 <div class="flex items-center justify-between">
                                     <div class="flex items-center gap-4">
                                         <Link :href="returnUrl">
