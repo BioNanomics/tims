@@ -78,6 +78,7 @@ class TrustRelationshipController extends Controller
                 'transfer_count' => $transferCount,
                 'awaiting_approval' => $awaitingApproval,
                 'is_outgoing' => $isOutgoing,
+                'is_refinery' => $relationship->isRefineryRelationship(),
             ];
         })->filter()->sortByDesc('date')->values();
 
@@ -258,6 +259,12 @@ class TrustRelationshipController extends Controller
             return back()->with('error', 'Only approved trust relationships can be revoked.');
         }
 
+        // The REFINERY relationship is required. Only a global admin may revoke it,
+        // e.g. in an emergency or before deleting a location.
+        if ($trustRelationship->isRefineryRelationship() && ! $request->user()->isAdmin()) {
+            abort(403, 'The required REFINERY trust relationship cannot be revoked.');
+        }
+
         // Determine partner location
         $partnerLocation = $trustRelationship->requester_location_id === $location->id
             ? $trustRelationship->requestedLocation
@@ -369,8 +376,12 @@ class TrustRelationshipController extends Controller
             'pendingIncomingRequests' => $pendingIncomingRequests,
             'pendingOutgoingRequests' => $pendingOutgoingRequests,
             'transactions' => $transactionHistory,
+            'isRefineryRelationship' => $trustRelationship->isRefineryRelationship(),
             'can' => [
                 'manageTrustRelationshipLifecycle' => Gate::allows('manageTrustRelationshipLifecycle', $location),
+                // The REFINERY relationship is locked: only a global admin may revoke it.
+                'revoke' => Gate::allows('manageTrustRelationshipLifecycle', $location)
+                    && (! $trustRelationship->isRefineryRelationship() || request()->user()->isAdmin()),
                 'viewTrustRelationshipSettings' => Gate::allows('viewTrustRelationshipSettings', $location),
                 'manageTrustRelationshipSettings' => Gate::allows('manageTrustRelationshipSettings', $location),
             ],

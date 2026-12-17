@@ -29,6 +29,7 @@ interface TrustRelationship {
     transfer_count: number;
     awaiting_approval: boolean;
     is_outgoing: boolean;
+    is_refinery: boolean;
 }
 
 interface InvitationToken {
@@ -349,6 +350,12 @@ const rejectTrustRequest = (relationshipId: number) => {
                                             <div class="text-sm font-medium text-gray-900">
                                                 {{ relationship.partner_location.name }}
                                             </div>
+                                            <span
+                                                v-if="relationship.is_refinery"
+                                                class="mt-1 inline-flex rounded-full bg-brand-100 px-2 py-0.5 text-xs font-semibold text-brand-800"
+                                            >
+                                                Required REFINERY relationship
+                                            </span>
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap">
                                             <div class="text-sm text-gray-500">
@@ -441,6 +448,12 @@ const rejectTrustRequest = (relationshipId: number) => {
                                 <div class="mb-3">
                                     <span class="text-gray-500 text-xs">Partner Location</span>
                                     <p class="font-semibold text-gray-900">{{ relationship.partner_location.name }}</p>
+                                    <span
+                                        v-if="relationship.is_refinery"
+                                        class="mt-1 inline-flex rounded-full bg-brand-100 px-2 py-0.5 text-xs font-semibold text-brand-800"
+                                    >
+                                        Required REFINERY relationship
+                                    </span>
                                 </div>
 
                                 <!-- Details Grid -->

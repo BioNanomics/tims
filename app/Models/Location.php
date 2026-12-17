@@ -75,6 +75,34 @@ class Location extends Model
     }
 
     /**
+     * The id of The REFINERY hub location (config tims.refinery_location_id), or null if unset.
+     */
+    public static function refineryId(): ?int
+    {
+        $id = config('tims.refinery_location_id');
+
+        return filled($id) ? (int) $id : null;
+    }
+
+    /**
+     * The REFINERY hub location, or null if it isn't configured or doesn't exist.
+     */
+    public static function refinery(): ?self
+    {
+        $id = static::refineryId();
+
+        return $id ? static::find($id) : null;
+    }
+
+    /**
+     * Whether this location is The REFINERY hub. Matched by id, never by name.
+     */
+    public function isRefinery(): bool
+    {
+        return $this->id !== null && $this->id === static::refineryId();
+    }
+
+    /**
      * Get all users associated with this location.
      */
     public function users(): BelongsToMany
