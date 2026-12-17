@@ -6,6 +6,7 @@ import SecondaryButton from '@/Components/SecondaryButton.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputError from '@/Components/InputError.vue';
+import { describeUnitsInPacks, splitIntoPacks } from '@/Utils/packUtils';
 
 interface Location {
     id: number;
@@ -23,6 +24,8 @@ interface OrderItem {
     item_name: string;
     quantity_ordered: number;
     quantity_received: number;
+    /** Units per vendor pack, saved on the line. Above 1, un-receiving is entered in packs. */
+    pack_size: number;
     unit_cost: number | null;
     quantity_to_unreceive: number;
 }
@@ -45,7 +48,11 @@ const props = defineProps<{
 const form = useForm({
     items: props.order.items.map(item => ({
         id: item.id,
-        quantity_to_unreceive: item.quantity_to_unreceive,
+        quantity_to_unreceive: item.quantity_to_unreceive as number | string,
+        // Lines ordered in packs: whole packs plus loose units, turned into units on the
+        // server with the pack size saved on the line (not the item's current one).
+        packs_to_unreceive: (item.pack_size > 1 ? 0 : null) as number | string | null,
+        loose_units: (item.pack_size > 1 ? 0 : null) as number | string | null,
     })),
 });
 
@@ -53,18 +60,35 @@ const submit = () => {
     form.post(route('locations.purchase-orders.process-unreceive', [props.location.id, props.order.id]));
 };
 
+const isPacked = (index: number) => props.order.items[index].pack_size > 1;
+
+/** Units this line will un-receive, from packs + loose units or the plain quantity. */
+const unitsToUnreceive = (index: number): number => {
+    const line = form.items[index];
+    if (isPacked(index)) {
+        return (Number(line.packs_to_unreceive) || 0) * props.order.items[index].pack_size + (Number(line.loose_units) || 0);
+    }
+    return Number(line.quantity_to_unreceive) || 0;
+};
+
+const setUnitsToUnreceive = (index: number, units: number) => {
+    if (isPacked(index)) {
+        const { packs, loose } = splitIntoPacks(units, props.order.items[index].pack_size);
+        form.items[index].packs_to_unreceive = packs;
+        form.items[index].loose_units = loose;
+    } else {
+        form.items[index].quantity_to_unreceive = units;
+    }
+};
+
 // Quick action: Set all to max unreceivable
 const unreceiveAll = () => {
-    props.order.items.forEach((item, index) => {
-        form.items[index].quantity_to_unreceive = item.quantity_received;
-    });
+    props.order.items.forEach((item, index) => setUnitsToUnreceive(index, item.quantity_received));
 };
 
 // Quick action: Clear all
 const clearAll = () => {
-    props.order.items.forEach((item, index) => {
-        form.items[index].quantity_to_unreceive = 0;
-    });
+    props.order.items.forEach((item, index) => setUnitsToUnreceive(index, 0));
 };
 </script>
 
@@ -168,13 +192,37 @@ const clearAll = () => {
                                                 {{ item.item_name }}
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap">
-                                                {{ item.quantity_ordered }}
+                                                {{ describeUnitsInPacks(item.quantity_ordered, item.pack_size) }}
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap">
-                                                {{ item.quantity_received }}
+                                                {{ describeUnitsInPacks(item.quantity_received, item.pack_size) }}
                                             </td>
                                             <td class="px-6 py-4">
+                                                <div v-if="isPacked(index)" class="flex items-start gap-2">
+                                                    <div>
+                                                        <label :for="`packs_to_unreceive_${index}`" class="block text-xs text-gray-500">Packs of {{ item.pack_size }}</label>
+                                                        <TextInput
+                                                            :id="`packs_to_unreceive_${index}`"
+                                                            v-model="form.items[index].packs_to_unreceive"
+                                                            type="number"
+                                                            min="0"
+                                                            class="w-20 min-h-[44px]"
+                                                        />
+                                                    </div>
+                                                    <div>
+                                                        <label :for="`unreceive_loose_units_${index}`" class="block text-xs text-gray-500">Loose units</label>
+                                                        <TextInput
+                                                            :id="`unreceive_loose_units_${index}`"
+                                                            v-model="form.items[index].loose_units"
+                                                            type="number"
+                                                            min="0"
+                                                            class="w-20 min-h-[44px]"
+                                                        />
+                                                    </div>
+                                                </div>
+                                                <p v-if="isPacked(index)" class="mt-1 text-xs text-gray-500">= {{ unitsToUnreceive(index) }} units</p>
                                                 <TextInput
+                                                    v-else
                                                     v-model="form.items[index].quantity_to_unreceive"
                                                     type="number"
                                                     min="0"
@@ -208,11 +256,11 @@ const clearAll = () => {
                                         <div class="grid grid-cols-2 gap-3">
                                             <div>
                                                 <p class="text-xs text-gray-500">Ordered</p>
-                                                <p class="text-sm font-medium">{{ item.quantity_ordered }}</p>
+                                                <p class="text-sm font-medium">{{ describeUnitsInPacks(item.quantity_ordered, item.pack_size) }}</p>
                                             </div>
                                             <div>
                                                 <p class="text-xs text-gray-500">Received</p>
-                                                <p class="text-sm font-medium text-green-fg">{{ item.quantity_received }}</p>
+                                                <p class="text-sm font-medium text-green-fg">{{ describeUnitsInPacks(item.quantity_received, item.pack_size) }}</p>
                                             </div>
                                         </div>
 
@@ -223,7 +271,33 @@ const clearAll = () => {
                                         </div>
 
                                         <!-- Quantity to Un-receive -->
-                                        <div>
+                                        <div v-if="isPacked(index)">
+                                            <div class="grid grid-cols-2 gap-3">
+                                                <div>
+                                                    <InputLabel :for="`packs_to_unreceive_mobile_${index}`" :value="`Packs of ${item.pack_size}`" />
+                                                    <TextInput
+                                                        :id="`packs_to_unreceive_mobile_${index}`"
+                                                        v-model="form.items[index].packs_to_unreceive"
+                                                        type="number"
+                                                        min="0"
+                                                        class="w-full mt-1 min-h-[44px]"
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <InputLabel :for="`unreceive_loose_units_mobile_${index}`" value="Loose units" />
+                                                    <TextInput
+                                                        :id="`unreceive_loose_units_mobile_${index}`"
+                                                        v-model="form.items[index].loose_units"
+                                                        type="number"
+                                                        min="0"
+                                                        class="w-full mt-1 min-h-[44px]"
+                                                    />
+                                                </div>
+                                            </div>
+                                            <p class="mt-1 text-xs text-gray-500">= {{ unitsToUnreceive(index) }} units</p>
+                                            <InputError :message="form.errors[`items.${index}.quantity_to_unreceive`]" class="mt-1" />
+                                        </div>
+                                        <div v-else>
                                             <InputLabel :for="`quantity_to_unreceive_${index}`" value="Quantity to Un-receive *" />
                                             <TextInput
                                                 :id="`quantity_to_unreceive_${index}`"

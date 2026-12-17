@@ -42,6 +42,8 @@ class ShoppingListController extends Controller
                     'item_id' => $listItem->item_id,
                     'item_name' => $listItem->item_name,
                     'quantity' => $listItem->quantity,
+                    // Units per pack from the line's vendor; the page works out packs to order from it.
+                    'pack_size' => $listItem->packSize(),
                     'notes' => $listItem->notes,
                     'product_url' => $listItem->product_url,
                     'needed_by' => $listItem->needed_by?->format('Y-m-d'),

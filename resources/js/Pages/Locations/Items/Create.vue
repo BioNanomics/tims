@@ -35,6 +35,7 @@ interface VendorAssociation {
     vendor_id: number | '';
     item_number: string;
     vendor_sku: string;
+    pack_size: number | string;
     product_link: string;
     preference: 'preferred' | 'discouraged' | '';
 }
@@ -64,6 +65,7 @@ interface CloneSearchItem {
         vendor_name?: string | null;
         item_number?: string | null;
         vendor_sku?: string | null;
+        pack_size?: number | null;
         product_link?: string | null;
         preference?: 'preferred' | 'discouraged' | null;
     }> | null;
@@ -234,6 +236,7 @@ const applyPrefillFromItem = (item: CloneSearchItem) => {
             vendor_id: assoc.vendor_id,
             item_number: assoc.item_number ?? '',
             vendor_sku: assoc.vendor_sku ?? '',
+            pack_size: assoc.pack_size ?? 1,
             product_link: assoc.product_link ?? '',
             preference: (assoc.preference === 'preferred' || assoc.preference === 'discouraged')
                 ? assoc.preference
@@ -254,6 +257,7 @@ const applyPrefillFromItem = (item: CloneSearchItem) => {
                 vendor_id: vendorId,
                 item_number: item.item_number ?? '',
                 vendor_sku: item.vendor_sku ?? '',
+                pack_size: 1,
                 product_link: item.product_link ?? '',
                 preference: 'preferred',
             }]

@@ -7,6 +7,7 @@ import InputLabel from '@/Components/InputLabel.vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputError from '@/Components/InputError.vue';
 import Checkbox from '@/Components/Checkbox.vue';
+import { describeUnitsInPacks, splitIntoPacks } from '@/Utils/packUtils';
 
 interface Location {
     id: number;
@@ -25,6 +26,8 @@ interface OrderItem {
     quantity_ordered: number;
     quantity_received: number;
     remaining_quantity: number;
+    /** Units per vendor pack, saved on the line. Above 1, receiving is entered in packs. */
+    pack_size: number;
     unit_cost: number | null;
     quantity_to_receive: number;
     // Set for items tracked per storage location: where received stock can go.
@@ -56,7 +59,11 @@ const props = defineProps<{
 const form = useForm({
     items: props.order.items.map(item => ({
         id: item.id,
-        quantity_to_receive: item.quantity_to_receive,
+        quantity_to_receive: item.quantity_to_receive as number | string,
+        // Lines ordered in packs: whole packs plus loose units (a short shipment or an
+        // opened pack). The server turns these into units with the line's pack size.
+        packs_to_receive: (item.pack_size > 1 ? 0 : null) as number | string | null,
+        loose_units: (item.pack_size > 1 ? 0 : null) as number | string | null,
         // Only chosen when there are 2+ locations; otherwise the server decides.
         storage_location_id: (item.storage_location_choices.length > 1
             ? item.default_storage_location_id ?? item.storage_location_choices[0]?.id ?? null
@@ -68,20 +75,39 @@ const submit = () => {
     form.post(route('locations.purchase-orders.process-receive', [props.location.id, props.order.id]));
 };
 
+const isPacked = (index: number) => props.order.items[index].pack_size > 1;
+
+/** Units this line will receive, from packs + loose units or the plain quantity. */
+const unitsToReceive = (index: number): number => {
+    const line = form.items[index];
+    if (isPacked(index)) {
+        return (Number(line.packs_to_receive) || 0) * props.order.items[index].pack_size + (Number(line.loose_units) || 0);
+    }
+    return Number(line.quantity_to_receive) || 0;
+};
+
+const setUnitsToReceive = (index: number, units: number) => {
+    if (isPacked(index)) {
+        const { packs, loose } = splitIntoPacks(units, props.order.items[index].pack_size);
+        form.items[index].packs_to_receive = packs;
+        form.items[index].loose_units = loose;
+    } else {
+        form.items[index].quantity_to_receive = units;
+    }
+};
+
 // Quick action: Clear all
 const clearAll = () => {
-    props.order.items.forEach((item, index) => {
-        form.items[index].quantity_to_receive = 0;
-    });
+    props.order.items.forEach((item, index) => setUnitsToReceive(index, 0));
 };
 
 const isLineFullyReceived = (index: number) => {
     const item = props.order.items[index];
-    return item.remaining_quantity > 0 && form.items[index].quantity_to_receive === item.remaining_quantity;
+    return item.remaining_quantity > 0 && unitsToReceive(index) === item.remaining_quantity;
 };
 
 const setLineFullyReceived = (index: number, checked: boolean) => {
-    form.items[index].quantity_to_receive = checked ? props.order.items[index].remaining_quantity : 0;
+    setUnitsToReceive(index, checked ? props.order.items[index].remaining_quantity : 0);
 };
 </script>
 
@@ -162,13 +188,13 @@ const setLineFullyReceived = (index: number, checked: boolean) => {
                                                 {{ item.item_name }}
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap">
-                                                {{ item.quantity_ordered }}
+                                                {{ describeUnitsInPacks(item.quantity_ordered, item.pack_size) }}
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap">
-                                                {{ item.quantity_received }}
+                                                {{ describeUnitsInPacks(item.quantity_received, item.pack_size) }}
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap">
-                                                {{ item.remaining_quantity }}
+                                                {{ describeUnitsInPacks(item.remaining_quantity, item.pack_size) }}
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap">
                                                 <Checkbox
@@ -178,7 +204,31 @@ const setLineFullyReceived = (index: number, checked: boolean) => {
                                                 />
                                             </td>
                                             <td class="px-6 py-4">
+                                                <div v-if="isPacked(index)" class="flex items-start gap-2">
+                                                    <div>
+                                                        <label :for="`packs_to_receive_${index}`" class="block text-xs text-gray-500">Packs of {{ item.pack_size }}</label>
+                                                        <TextInput
+                                                            :id="`packs_to_receive_${index}`"
+                                                            v-model="form.items[index].packs_to_receive"
+                                                            type="number"
+                                                            min="0"
+                                                            class="w-20 min-h-[44px]"
+                                                        />
+                                                    </div>
+                                                    <div>
+                                                        <label :for="`loose_units_${index}`" class="block text-xs text-gray-500">Loose units</label>
+                                                        <TextInput
+                                                            :id="`loose_units_${index}`"
+                                                            v-model="form.items[index].loose_units"
+                                                            type="number"
+                                                            min="0"
+                                                            class="w-20 min-h-[44px]"
+                                                        />
+                                                    </div>
+                                                </div>
+                                                <p v-if="isPacked(index)" class="mt-1 text-xs text-gray-500">= {{ unitsToReceive(index) }} units</p>
                                                 <TextInput
+                                                    v-else
                                                     v-model="form.items[index].quantity_to_receive"
                                                     type="number"
                                                     min="0"
@@ -225,15 +275,15 @@ const setLineFullyReceived = (index: number, checked: boolean) => {
                                         <div class="grid grid-cols-3 gap-3">
                                             <div>
                                                 <p class="text-xs text-gray-500">Ordered</p>
-                                                <p class="text-sm font-medium">{{ item.quantity_ordered }}</p>
+                                                <p class="text-sm font-medium">{{ describeUnitsInPacks(item.quantity_ordered, item.pack_size) }}</p>
                                             </div>
                                             <div>
                                                 <p class="text-xs text-gray-500">Received</p>
-                                                <p class="text-sm font-medium">{{ item.quantity_received }}</p>
+                                                <p class="text-sm font-medium">{{ describeUnitsInPacks(item.quantity_received, item.pack_size) }}</p>
                                             </div>
                                             <div>
                                                 <p class="text-xs text-gray-500">Remaining</p>
-                                                <p class="text-sm font-medium text-yellow-800">{{ item.remaining_quantity }}</p>
+                                                <p class="text-sm font-medium text-yellow-800">{{ describeUnitsInPacks(item.remaining_quantity, item.pack_size) }}</p>
                                             </div>
                                         </div>
 
@@ -255,7 +305,33 @@ const setLineFullyReceived = (index: number, checked: boolean) => {
                                         </label>
 
                                         <!-- Quantity to Receive -->
-                                        <div>
+                                        <div v-if="isPacked(index)">
+                                            <div class="grid grid-cols-2 gap-3">
+                                                <div>
+                                                    <InputLabel :for="`packs_to_receive_mobile_${index}`" :value="`Packs of ${item.pack_size}`" />
+                                                    <TextInput
+                                                        :id="`packs_to_receive_mobile_${index}`"
+                                                        v-model="form.items[index].packs_to_receive"
+                                                        type="number"
+                                                        min="0"
+                                                        class="w-full mt-1 min-h-[44px]"
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <InputLabel :for="`loose_units_mobile_${index}`" value="Loose units" />
+                                                    <TextInput
+                                                        :id="`loose_units_mobile_${index}`"
+                                                        v-model="form.items[index].loose_units"
+                                                        type="number"
+                                                        min="0"
+                                                        class="w-full mt-1 min-h-[44px]"
+                                                    />
+                                                </div>
+                                            </div>
+                                            <p class="mt-1 text-xs text-gray-500">= {{ unitsToReceive(index) }} units</p>
+                                            <InputError :message="form.errors[`items.${index}.quantity_to_receive`]" class="mt-1" />
+                                        </div>
+                                        <div v-else>
                                             <InputLabel :for="`quantity_to_receive_${index}`" value="Quantity to Receive *" />
                                             <TextInput
                                                 :id="`quantity_to_receive_${index}`"

@@ -683,6 +683,7 @@ class ItemController extends Controller
                 return [$vendor['vendor_id'] => [
                     'item_number' => $vendor['item_number'] ?? null,
                     'vendor_sku' => $vendor['vendor_sku'] ?? null,
+                    'pack_size' => self::packSizeFromInput($vendor),
                     'product_link' => $vendor['product_link'] ?? null,
                     'preference' => $vendor['preference'] ?? null,
                 ]];
@@ -910,6 +911,7 @@ class ItemController extends Controller
                 return [$vendor['vendor_id'] => [
                     'item_number' => $vendor['item_number'] ?? null,
                     'vendor_sku' => $vendor['vendor_sku'] ?? null,
+                    'pack_size' => self::packSizeFromInput($vendor),
                     'product_link' => $vendor['product_link'] ?? null,
                     'preference' => $vendor['preference'] ?? null,
                 ]];
@@ -1705,6 +1707,16 @@ class ItemController extends Controller
     }
 
     /**
+     * The pack size submitted for one vendor row; a blank value means the item is sold individually.
+     */
+    private static function packSizeFromInput(array $vendor): int
+    {
+        $packSize = $vendor['pack_size'] ?? null;
+
+        return ($packSize === null || $packSize === '') ? 1 : max(1, (int) $packSize);
+    }
+
+    /**
      * Track vendor relationship changes including pivot data.
      */
     private function trackVendorChanges(Item $item, ?array $newVendors, array &$changes): void
@@ -1714,6 +1726,7 @@ class ItemController extends Controller
                 'name' => $vendor->name,
                 'item_number' => $vendor->pivot->item_number,
                 'vendor_sku' => $vendor->pivot->vendor_sku,
+                'pack_size' => (int) ($vendor->pivot->pack_size ?? 1),
                 'product_link' => $vendor->pivot->product_link,
                 'preference' => $vendor->pivot->preference,
             ];
@@ -1730,6 +1743,7 @@ class ItemController extends Controller
                     'name' => $vendors[$vendorId] ?? "ID:{$vendorId}",
                     'item_number' => $vendorInfo['item_number'] ?? null,
                     'vendor_sku' => $vendorInfo['vendor_sku'] ?? null,
+                    'pack_size' => self::packSizeFromInput($vendorInfo),
                     'product_link' => $vendorInfo['product_link'] ?? null,
                     'preference' => $vendorInfo['preference'] ?? null,
                 ];
@@ -1767,6 +1781,10 @@ class ItemController extends Controller
                 $oldVal = $old['vendor_sku'] ?: '—';
                 $newVal = $new['vendor_sku'] ?: '—';
                 $vendorChanges[] = "Vendor SKU: '{$oldVal}' → '{$newVal}'";
+            }
+
+            if ($old['pack_size'] !== $new['pack_size']) {
+                $vendorChanges[] = "Pack size: {$old['pack_size']} → {$new['pack_size']}";
             }
 
             if ($old['product_link'] != $new['product_link']) {

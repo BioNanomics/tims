@@ -42,6 +42,7 @@ interface Vendor {
     pivot?: {
         item_number: string | null;
         vendor_sku: string | null;
+        pack_size?: number | null;
         product_link: string | null;
         preference: 'preferred' | 'discouraged' | null;
     };
@@ -1029,6 +1030,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Preference</th>
                                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Item Number</th>
                                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Vendor SKU</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Pack Size</th>
                                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Product Link</th>
                                     </tr>
                                 </thead>
@@ -1058,6 +1060,9 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                                             {{ vendor.pivot?.vendor_sku || '—' }}
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                            {{ (vendor.pivot?.pack_size ?? 1) > 1 ? `${vendor.pivot?.pack_size} per pack` : 'Single' }}
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm">
                                             <a v-if="vendor.pivot?.product_link" :href="vendor.pivot.product_link" target="_blank" class="text-link hover:text-brand-900">
@@ -1110,6 +1115,10 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                                     <div v-if="vendor.pivot?.vendor_sku">
                                         <span class="text-gray-500 text-xs">Vendor SKU</span>
                                         <p class="font-medium text-gray-900">{{ vendor.pivot.vendor_sku }}</p>
+                                    </div>
+                                    <div v-if="(vendor.pivot?.pack_size ?? 1) > 1">
+                                        <span class="text-gray-500 text-xs">Pack Size</span>
+                                        <p class="font-medium text-gray-900">{{ vendor.pivot?.pack_size }} per pack</p>
                                     </div>
                                     <div v-if="vendor.pivot?.product_link">
                                         <span class="text-gray-500 text-xs">Product Link</span>

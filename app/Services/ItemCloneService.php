@@ -157,6 +157,7 @@ class ItemCloneService
                     'vendor_name' => $vendor->name,
                     'item_number' => $vendor->pivot?->item_number,
                     'vendor_sku' => $vendor->pivot?->vendor_sku,
+                    'pack_size' => (int) ($vendor->pivot?->pack_size ?? 1),
                     'product_link' => $vendor->pivot?->product_link,
                     'preference' => $vendor->pivot?->preference,
                 ])->values()->all(),

@@ -42,6 +42,7 @@ interface CloneSearchItem {
         vendor_name?: string | null;
         item_number?: string | null;
         vendor_sku?: string | null;
+        pack_size?: number | null;
         product_link?: string | null;
         preference?: 'preferred' | 'discouraged' | null;
     }> | null;
