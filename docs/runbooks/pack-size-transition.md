@@ -99,7 +99,7 @@ There's no merge command yet. For "Screw" (singles) plus "Screw 25pk" (packs) at
 
 ## 6. Tell teams
 
-Post the announcement (draft in the PR description) before kickoff. Teams' own inventories don't change, so it mostly matters for what they request from the REFINERY and for new items. The key points:
+Post the announcement (draft in the PR description) before kickoff. Teams' own inventories don't change, so it mostly matters for what they request from the REFINERY and for new items. Post the REFINERY paragraph (transfers arriving as single pieces) separately, and only once step 4 has run on production; before that it isn't true. The key points:
 
 - Shopping list quantities mean **units you need**, and TIMS rounds up to whole packs.
 - On items you've been counting in packs, leave the pack size at 1.
