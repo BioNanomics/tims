@@ -419,6 +419,146 @@ class TransferService
     }
 
     /**
+     * The receiver cancels a transfer both sides approved (#231). Approval already took the
+     * stock from the sender and applied the charge, so cancelling doesn't undo anything by
+     * itself: it creates a return transfer from the receiver back to the sender, which the
+     * sender has to accept. Accepting puts the stock back and reverses the charge
+     * (acceptReturn()); rejecting leaves the original transfer approved, so the receiver keeps
+     * the items and completes it as usual.
+     *
+     * Call inside a transaction with the original transfer locked and checked: approved, not
+     * a return itself, and no return already pending.
+     */
+    public function requestReturn(Transfer $original, User $user): Transfer
+    {
+        $original->loadMissing('transferItems', 'sourceLocation', 'destinationLocation', 'trustRelationshipTransaction');
+
+        $quantity = (int) $original->transferItems->sum(fn (TransferItem $line) => $line->quantity_approved ?? $line->quantity);
+
+        $return = Transfer::create([
+            'source_location_id' => $original->destination_location_id,
+            'destination_location_id' => $original->source_location_id,
+            'status' => 'pending',
+            'is_trusted_transfer' => $original->is_trusted_transfer,
+            'quantity_requested' => $quantity,
+            'requested_by_user_id' => $user->id,
+            // The receiver asked for the return, so their side is approved; the sender decides.
+            'sender_approved_at' => now(),
+            'sender_approved_by_user_id' => $user->id,
+            // What accepting gives back: exactly what was charged, nothing recalculated.
+            'charge_amount' => $original->trustRelationshipTransaction?->amount,
+            'charge_applied' => false,
+            'notes' => "Return of transfer #{$original->id}",
+            'return_of_transfer_id' => $original->id,
+        ]);
+
+        foreach ($original->transferItems as $line) {
+            // No source item: the receiver never got the items into its inventory. The
+            // sender's item is the destination, at the storage location the stock left from.
+            // The name and the charged price are copied so the return shows what's coming back.
+            $itemName = $line->source_item_name ?? $line->sourceItem?->name;
+            $return->transferItems()->create([
+                'source_item_id' => null,
+                'destination_item_id' => $line->source_item_id,
+                'quantity' => $line->quantity_approved ?? $line->quantity,
+                'charged_unit_price' => $line->charged_unit_price,
+                'source_item_name' => $itemName,
+                'destination_item_name' => $itemName,
+                'transfer_type' => $line->transfer_type,
+                'destination_storage_location_id' => $line->source_storage_location_id,
+            ]);
+
+            if ($line->sourceItem) {
+                ItemHistory::log(
+                    $line->sourceItem,
+                    'transfer_return_requested',
+                    $user,
+                    null,
+                    "{$original->destinationLocation->name} cancelled transfer #{$original->id} and asked to send it back (Transfer #{$return->id})",
+                    ['transfer_id' => $original->id, 'return_transfer_id' => $return->id]
+                );
+            }
+        }
+
+        $this->sendApprovalNotification($return, 'receiver');
+
+        return $return;
+    }
+
+    /**
+     * The original sender accepts a return transfer (see requestReturn()): its stock goes
+     * back to the items and storage locations it left from, the original charge is reversed,
+     * the original transfer becomes cancelled and the return completed.
+     *
+     * Call inside a transaction with the return transfer locked and checked as pending.
+     */
+    public function acceptReturn(Transfer $return, User $user): void
+    {
+        $original = Transfer::lockForUpdate()->findOrFail($return->return_of_transfer_id);
+
+        if ($original->status !== 'approved') {
+            throw new \RuntimeException("Transfer #{$original->id} is no longer approved, so it can't be returned.");
+        }
+
+        $return->loadMissing('transferItems.destinationItem', 'sourceLocation');
+
+        foreach ($return->transferItems as $line) {
+            // Approval only takes stock for permanent lines; loans never left the sender's stock.
+            if ($line->isLoan() || ! $line->destinationItem) {
+                continue;
+            }
+
+            $quantity = (int) $line->quantity;
+            $this->placeReceivedStock(
+                $line->destinationItem,
+                $quantity,
+                $line->destination_storage_location_id,
+                "Returned by {$return->sourceLocation->name} (Transfer #{$return->id})"
+            );
+
+            ItemHistory::log(
+                $line->destinationItem,
+                'quantity_adjusted',
+                $user,
+                $quantity,
+                "Inventory restored: {$return->sourceLocation->name} returned transfer #{$original->id} (Transfer #{$return->id})",
+                ['transfer_id' => $return->id, 'transfer_item_id' => $line->id, 'return_of_transfer_id' => $original->id]
+            );
+        }
+
+        $updates = [];
+        $chargeTransaction = $original->trustRelationshipTransaction;
+        if ($chargeTransaction && $chargeTransaction->trustRelationship) {
+            // The charge was a credit by the sender; the same credit by the receiver cancels it
+            // out exactly, even if the relationship's settings changed since.
+            $reversal = $chargeTransaction->trustRelationship->credit(
+                (float) $chargeTransaction->amount,
+                $user,
+                $return->sourceLocation,
+                "Transfer #{$return->id}: return of transfer #{$original->id}",
+                $return
+            );
+            $updates['trust_relationship_transaction_id'] = $reversal->id;
+        }
+
+        $return->update($updates + [
+            'status' => 'completed',
+            'receiver_approved_at' => now(),
+            'receiver_approved_by_user_id' => $user->id,
+            'approved_by_user_id' => $user->id,
+            'quantity_approved' => $return->quantity_requested,
+            'completed_at' => now(),
+        ]);
+        foreach ($return->transferItems as $line) {
+            $line->update(['quantity_approved' => $line->quantity]);
+        }
+
+        $original->update(['status' => 'cancelled']);
+
+        $this->sendTransferApprovedNotification($return);
+    }
+
+    /**
      * Give an item newly created at the destination the source item's categories and vendors,
      * limited to what the destination can use. Categories belong to one location, so each is
      * mapped to the destination's category of the same name when there is exactly one, and

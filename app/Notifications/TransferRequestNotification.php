@@ -116,14 +116,14 @@ class TransferRequestNotification extends Notification implements ShouldQueue
         // Single item transfer
         if ($transferItems->count() === 1) {
             $item = $transferItems->first();
-            $itemName = $item->sourceItem?->name ?? 'Unknown Item';
+            $itemName = $item->sourceItem?->name ?? $item->source_item_name ?? 'Unknown Item';
             $quantity = $item->quantity;
             $message->line("Item: {$itemName} (Qty: {$quantity})");
         } else {
             // Multi-item transfer
             $message->line("Items:");
             foreach ($transferItems as $item) {
-                $itemName = $item->sourceItem?->name ?? 'Unknown Item';
+                $itemName = $item->sourceItem?->name ?? $item->source_item_name ?? 'Unknown Item';
                 $quantity = $item->quantity;
                 $message->line("  • {$itemName} (Qty: {$quantity})");
             }

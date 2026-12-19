@@ -25,6 +25,10 @@ class TransferApprovalController extends Controller
     {
         Gate::authorize('manageInventory', $location);
 
+        if ($transfer->isReturn()) {
+            return back()->withErrors(['error' => 'Accept or reject a return transfer instead of approving it.']);
+        }
+
         // Source location can approve, or global admin can approve from either side
         $isSource = $transfer->source_location_id === $location->id;
         $isGlobalAdmin = $request->user()->isAdmin();
@@ -293,6 +297,10 @@ class TransferApprovalController extends Controller
     public function receiverApprove(Request $request, Location $location, Transfer $transfer)
     {
         Gate::authorize('manageInventory', $location);
+
+        if ($transfer->isReturn()) {
+            return back()->withErrors(['error' => 'Accept or reject a return transfer instead of approving it.']);
+        }
 
         if ($transfer->destination_location_id !== $location->id) {
             return back()->withErrors(['error' => 'Only the destination location can provide receiver approval.']);
@@ -605,16 +613,20 @@ class TransferApprovalController extends Controller
                 'notes' => $validated['notes'] ?? $transfer->notes,
             ]);
 
-            // Log history
-            $sourceItem = $transfer->transferItems->first()->sourceItem;
-            ItemHistory::log(
-                $sourceItem,
-                'transfer_rejected',
-                $request->user(),
-                null,
-                "Transfer rejected by {$location->name} (Transfer #{$transfer->id})",
-                ['transfer_id' => $transfer->id]
-            );
+            // Log history. A return transfer has no source item: log on the item the stock
+            // would have gone back to.
+            $firstLine = $transfer->transferItems->first();
+            $historyItem = $firstLine?->sourceItem ?? $firstLine?->destinationItem;
+            if ($historyItem) {
+                ItemHistory::log(
+                    $historyItem,
+                    'transfer_rejected',
+                    $request->user(),
+                    null,
+                    "Transfer rejected by {$location->name} (Transfer #{$transfer->id})",
+                    ['transfer_id' => $transfer->id]
+                );
+            }
 
             // Send rejection notification to the counterparty location's managers
             $this->transferService->sendTransferRejectedNotification($transfer, $location);
@@ -632,6 +644,11 @@ class TransferApprovalController extends Controller
 
     /**
      * Cancel a transfer.
+     *
+     * A pending transfer is simply cancelled. A transfer both sides approved has already
+     * taken the sender's stock and applied the charge, so the receiver's cancel asks for a
+     * return instead: a new transfer back to the sender, which the sender accepts or rejects
+     * (#231, see TransferService::requestReturn()).
      */
     public function cancel(Request $request, Location $location, Transfer $transfer)
     {
@@ -641,15 +658,10 @@ class TransferApprovalController extends Controller
         $isDestination = $transfer->destination_location_id === $location->id;
         $isGlobalAdmin = $request->user()->isAdmin();
 
-        // Source can cancel approved transfers, destination can cancel pending requests, admin can cancel any
-        $canCancel = false;
-        if ($isGlobalAdmin) {
-            $canCancel = true;
-        } elseif ($isSource && $transfer->status === 'approved') {
-            $canCancel = true;
-        } elseif ($isDestination && $transfer->status === 'pending') {
-            $canCancel = true;
-        }
+        // Destination can cancel pending requests, destination can send approved transfers
+        // back, admin can do either
+        $canCancel = $isGlobalAdmin
+            || ($isDestination && in_array($transfer->status, ['pending', 'approved']));
 
         if (!$canCancel) {
             return back()->with('error', 'You cannot cancel this transfer.');
@@ -662,6 +674,34 @@ class TransferApprovalController extends Controller
 
         DB::beginTransaction();
         try {
+            $transfer = $this->lockTransfer($transfer);
+
+            if ($transfer->status === 'approved') {
+                if ($transfer->isReturn()) {
+                    DB::rollBack();
+
+                    return back()->with('error', 'A return transfer cannot be cancelled.');
+                }
+                if ($transfer->pendingReturn()) {
+                    DB::rollBack();
+
+                    return back()->with('error', 'A return for this transfer is already waiting for the sender.');
+                }
+
+                $return = $this->transferService->requestReturn($transfer, $request->user());
+
+                DB::commit();
+
+                return redirect()->route('locations.transfers.show', [$location, $return])
+                    ->with('success', "Return requested. {$transfer->sourceLocation->name} has to accept it before the stock and any charge go back.");
+            }
+
+            if ($transfer->status !== 'pending') {
+                DB::rollBack();
+
+                return back()->with('error', 'Transfer cannot be cancelled.');
+            }
+
             $transfer->update(['status' => 'cancelled']);
 
             // Log history (if source item exists - may be null for receiver-initiated transfers)
@@ -685,6 +725,45 @@ class TransferApprovalController extends Controller
             DB::rollBack();
             \Log::error('Failed to cancel transfer', ['exception' => $e, 'transfer_id' => $transfer->id]);
             return back()->with('error', 'Failed to cancel transfer. Please try again.');
+        }
+    }
+
+    /**
+     * The original sender accepts a return transfer: the stock goes back and the charge is
+     * reversed (see TransferService::acceptReturn()). Rejecting uses reject().
+     */
+    public function acceptReturn(Request $request, Location $location, Transfer $transfer)
+    {
+        Gate::authorize('manageInventory', $location);
+
+        if (!$transfer->isReturn()) {
+            return back()->with('error', 'This transfer is not a return.');
+        }
+
+        if ($transfer->destination_location_id !== $location->id && !$request->user()->isAdmin()) {
+            return back()->with('error', 'Only the location the items are going back to can accept a return.');
+        }
+
+        DB::beginTransaction();
+        try {
+            $transfer = $this->lockTransfer($transfer);
+
+            if ($transfer->status !== 'pending') {
+                DB::rollBack();
+
+                return back()->with('error', 'This return is no longer pending.');
+            }
+
+            $this->transferService->acceptReturn($transfer, $request->user());
+
+            DB::commit();
+
+            return redirect()->route('locations.transfers.show', [$location, $transfer])
+                ->with('success', 'Return accepted. The stock is back in your inventory and any charge was reversed.');
+        } catch (\Exception $e) {
+            DB::rollBack();
+            \Log::error('Failed to accept return transfer', ['exception' => $e, 'transfer_id' => $transfer->id]);
+            return back()->with('error', 'Failed to accept the return. Please try again.');
         }
     }
 

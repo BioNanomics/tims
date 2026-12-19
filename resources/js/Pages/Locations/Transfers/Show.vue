@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, Link, useForm } from '@inertiajs/vue3';
 import { ref, computed, reactive, watch } from 'vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import DangerButton from '@/Components/DangerButton.vue';
@@ -47,6 +47,9 @@ const props = defineProps<{
     canReceiverApprove: boolean;
     canCancel: boolean;
     canComplete: boolean;
+    canAcceptReturn: boolean;
+    returnOfTransferId: number | null;
+    pendingReturnId: number | null;
     isSource: boolean;
     isDestination: boolean;
     isGlobalAdmin: boolean;
@@ -534,7 +537,10 @@ const handleReceiverApprovalOptionChange = (option: string) => {
 };
 
 const reject = () => {
-    if (confirm('Are you sure you want to reject this transfer?')) {
+    const message = props.returnOfTransferId
+        ? 'Reject this return? The other location keeps the items and nothing is refunded.'
+        : 'Are you sure you want to reject this transfer?';
+    if (confirm(message)) {
         useForm({}).post(route('locations.transfers.reject', [props.location.id, props.transfer.id]), {
             preserveScroll: true,
             onError: (errors) => {
@@ -545,12 +551,23 @@ const reject = () => {
 };
 
 const cancel = () => {
-    if (confirm('Are you sure you want to cancel this transfer?')) {
+    const message = props.transfer.status === 'approved'
+        ? 'Send these items back? The sender has to accept the return before the stock and any charge go back. If they reject it, you keep the items.'
+        : 'Are you sure you want to cancel this transfer?';
+    if (confirm(message)) {
         useForm({}).post(route('locations.transfers.cancel', [props.location.id, props.transfer.id]), {
             preserveScroll: true,
             onError: (errors) => {
                 console.error('Transfer cancellation failed:', errors);
             }
+        });
+    }
+};
+
+const acceptReturn = () => {
+    if (confirm('Accept this return? The stock goes back into your inventory and any charge is reversed.')) {
+        useForm({}).post(route('locations.transfers.accept-return', [props.location.id, props.transfer.id]), {
+            preserveScroll: true,
         });
     }
 };
@@ -1188,12 +1205,41 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                         <SecondaryButton @click="cancel" class="min-h-[44px]">Cancel Request</SecondaryButton>
                     </div>
                 </div>
-                <!-- Source can cancel approved transfers -->
+                <!-- Destination can send an approved transfer back (a return the sender accepts or rejects) -->
                 <div v-if="canCancel && transfer.status === 'approved'" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
-                        <h3 class="text-lg font-medium text-gray-900 mb-4">Transfer Status</h3>
-                        <p class="text-sm text-gray-600 mb-4">This transfer has been approved and is waiting to be completed by the destination.</p>
-                        <SecondaryButton @click="cancel" class="min-h-[44px]">Cancel Transfer</SecondaryButton>
+                        <h3 class="text-lg font-medium text-gray-900 mb-4">No longer need these items?</h3>
+                        <p class="text-sm text-gray-600 mb-4">Cancelling sends a return to {{ transfer.source_location?.name ?? 'the sender' }}. If they accept it, the stock and any charge go back. If they reject it, you keep the items and complete this transfer as usual.</p>
+                        <SecondaryButton @click="cancel" class="min-h-[44px]">Cancel and Send Back</SecondaryButton>
+                    </div>
+                </div>
+
+                <!-- Approved transfer with a return waiting for the sender -->
+                <div v-if="pendingReturnId" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
+                    <div class="p-6">
+                        <h3 class="text-lg font-medium text-gray-900 mb-2">Return requested</h3>
+                        <p class="text-sm text-gray-600">
+                            This transfer was cancelled and is waiting for {{ transfer.source_location?.name ?? 'the sender' }} to accept the return
+                            (<Link :href="route('locations.transfers.show', [location.id, pendingReturnId])" class="text-indigo-600 hover:underline">Transfer #{{ pendingReturnId }}</Link>).
+                            If they reject it, this transfer can be completed as usual.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Return transfer: where it came from, and accept/reject for the original sender -->
+                <div v-if="returnOfTransferId" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
+                    <div class="p-6">
+                        <h3 class="text-lg font-medium text-gray-900 mb-2">Return of Transfer #{{ returnOfTransferId }}</h3>
+                        <p class="text-sm text-gray-600 mb-4">
+                            {{ transfer.source_location?.name ?? 'The receiver' }} cancelled
+                            <Link :href="route('locations.transfers.show', [location.id, returnOfTransferId])" class="text-indigo-600 hover:underline">Transfer #{{ returnOfTransferId }}</Link>
+                            after it was approved and is sending the items back.
+                            <template v-if="canAcceptReturn">Accepting puts the stock back where it came from and reverses any charge. Rejecting leaves the items with them and refunds nothing.</template>
+                        </p>
+                        <div v-if="canAcceptReturn" class="flex flex-col sm:flex-row gap-3">
+                            <PrimaryButton @click="acceptReturn" type="button" class="min-h-[44px] justify-center">Accept Return</PrimaryButton>
+                            <DangerButton @click="reject" type="button" class="min-h-[44px] justify-center">Reject Return</DangerButton>
+                        </div>
                     </div>
                 </div>
 
