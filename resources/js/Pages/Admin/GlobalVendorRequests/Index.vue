@@ -122,9 +122,14 @@ const formatDate = (dateString: string) => formatDateTime(dateString);
     <Head title="Global Vendor Requests" />
     <AuthenticatedLayout>
         <template #header>
-            <h2 class="text-xl font-semibold leading-tight text-gray-800">
-                Global Vendor Management
-            </h2>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-xl font-semibold leading-tight text-gray-800">
+                    Global Vendor Management
+                </h2>
+                <Link :href="route('admin.founder-invitations.index')" class="text-sm text-link hover:text-brand-900">
+                    Invite New Team Founder →
+                </Link>
+            </div>
         </template>
 
         <div class="py-12">
