@@ -42,7 +42,6 @@ const props = defineProps<{
     otherLocationName: string;
     transferValue: number;
     senderChargeSetting: 'always' | 'ask' | 'never' | null;
-    canApprove: boolean;
     canSenderApprove: boolean;
     canReceiverApprove: boolean;
     canCancel: boolean;
@@ -187,10 +186,6 @@ const isInitiator = () => {
     // So this case shouldn't happen, but let's default to showing to source
     return props.isSource;
 };
-
-const approveForm = useForm({
-    quantity_approved: props.transfer.quantity_requested,
-});
 
 // Determine default completion option based on existing config or suggested match
 const getDefaultCompletionOption = () => {
@@ -459,10 +454,6 @@ const rejectPriceOverride = () => {
             preserveScroll: true,
         });
     }
-};
-
-const approve = () => {
-    approveForm.post(route('locations.transfers.approve', [props.location.id, props.transfer.id]));
 };
 
 const senderApprove = () => {
@@ -1166,34 +1157,6 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                                 </div>
                             </div>
                         </div>
-                    </div>
-                </div>
-
-                <!-- Pending Actions (Source can approve/reject, or global admin from either side) -->
-                <div v-if="canApprove" class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
-                    <div class="p-6">
-                        <h3 class="text-lg font-medium text-gray-900 mb-4">
-                            Approve Transfer
-                            <span v-if="isGlobalAdmin && !isSource" class="text-sm font-normal text-link">(Admin Override)</span>
-                        </h3>
-                        <form @submit.prevent="approve" class="space-y-4">
-                            <div>
-                                <InputLabel for="quantity_approved" value="Quantity to Approve" />
-                                <TextInput
-                                    id="quantity_approved"
-                                    v-model="approveForm.quantity_approved"
-                                    type="number"
-                                    min="1"
-                                    :max="transfer.quantity_requested"
-                                    class="mt-1 block w-full"
-                                />
-                                <InputError :message="approveForm.errors.quantity_approved" class="mt-2" />
-                            </div>
-                            <div class="flex flex-col sm:flex-row gap-3">
-                                <PrimaryButton :disabled="approveForm.processing" class="min-h-[44px] justify-center">Approve</PrimaryButton>
-                                <DangerButton @click="reject" type="button" class="min-h-[44px] justify-center">Reject</DangerButton>
-                            </div>
-                        </form>
                     </div>
                 </div>
 

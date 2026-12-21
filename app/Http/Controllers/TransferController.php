@@ -1482,7 +1482,6 @@ class TransferController extends Controller
             $canSenderApprove = false;
             $canReceiverApprove = false;
         }
-        $canApprove = false; // Legacy single approval not used
 
         // Destination can cancel pending, destination can send approved transfers back (a
         // return the sender has to accept, #231), admin can do either
@@ -1577,7 +1576,6 @@ class TransferController extends Controller
             'otherLocationName' => $otherLocationName,
             'transferValue' => $transferValue,
             'senderChargeSetting' => $senderChargeSetting,
-            'canApprove' => $canApprove,
             'canSenderApprove' => $canSenderApprove,
             'canReceiverApprove' => $canReceiverApprove,
             'canCancel' => $canCancel,

@@ -455,8 +455,6 @@ Route::middleware(['auth', 'verified', 'location.not-suspended'])->group(functio
             ->name('locations.transfers.suggested-matches');
         Route::post('/locations/{location}/transfers', [TransferController::class, 'store'])
             ->name('locations.transfers.store');
-        Route::post('/locations/{location}/transfers/{transfer}/approve', [TransferApprovalController::class, 'approve'])
-            ->name('locations.transfers.approve');
         Route::post('/locations/{location}/transfers/{transfer}/sender-approve', [TransferApprovalController::class, 'senderApprove'])
             ->name('locations.transfers.sender-approve');
         Route::post('/locations/{location}/transfers/{transfer}/receiver-approve', [TransferApprovalController::class, 'receiverApprove'])
