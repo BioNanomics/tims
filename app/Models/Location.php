@@ -233,6 +233,22 @@ class Location extends Model
     }
 
     /**
+     * The team's finance accounts: the built-in REFINERY account and its own accounts.
+     */
+    public function financeAccounts(): HasMany
+    {
+        return $this->hasMany(FinanceAccount::class)->orderBy('sort_order')->orderBy('name');
+    }
+
+    /**
+     * The team's finance categories (Donations, Robot Parts, ...).
+     */
+    public function financeCategories(): HasMany
+    {
+        return $this->hasMany(FinanceCategory::class)->orderBy('sort_order')->orderBy('name');
+    }
+
+    /**
      * Get all categories for this location.
      */
     public function categories(): HasMany

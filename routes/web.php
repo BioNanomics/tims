@@ -3,6 +3,7 @@
 use App\Http\Controllers\AccessRequestController;
 use App\Http\Controllers\Admin\GlobalVendorApprovalController;
 use App\Http\Controllers\CategoryController;
+use App\Http\Controllers\FinanceController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GlobalItemSearchController;
 use App\Http\Controllers\ItemCheckoutController;
@@ -383,6 +384,26 @@ Route::middleware(['auth', 'verified', 'location.not-suspended'])->group(functio
     Route::post('/locations/{location}/items/{item}/add-to-shopping-list', [ShoppingListController::class, 'addItem'])
         ->middleware(['throttle:60,1'])
         ->name('locations.items.add-to-shopping-list');
+
+    // Team finances (#297)
+    Route::get('/locations/{location}/finances', [FinanceController::class, 'index'])
+        ->name('locations.finances.index');
+    Route::middleware(['throttle:60,1'])->group(function () {
+        Route::post('/locations/{location}/finances/accounts', [FinanceController::class, 'storeAccount'])
+            ->name('locations.finances.accounts.store');
+        Route::patch('/locations/{location}/finances/accounts/{account}', [FinanceController::class, 'updateAccount'])
+            ->name('locations.finances.accounts.update');
+        Route::delete('/locations/{location}/finances/accounts/{account}', [FinanceController::class, 'destroyAccount'])
+            ->name('locations.finances.accounts.destroy');
+        Route::post('/locations/{location}/finances/categories', [FinanceController::class, 'storeCategory'])
+            ->name('locations.finances.categories.store');
+        Route::patch('/locations/{location}/finances/categories/{financeCategory}', [FinanceController::class, 'updateCategory'])
+            ->name('locations.finances.categories.update');
+        Route::delete('/locations/{location}/finances/categories/{financeCategory}', [FinanceController::class, 'destroyCategory'])
+            ->name('locations.finances.categories.destroy');
+        Route::put('/locations/{location}/finances/category-mappings', [FinanceController::class, 'updateMappings'])
+            ->name('locations.finances.category-mappings.update');
+    });
 
     // Purchase Order routes
     Route::get('/locations/{location}/purchase-orders', [PurchaseOrderController::class, 'index'])
