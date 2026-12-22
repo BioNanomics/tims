@@ -5,12 +5,18 @@ import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
 
 defineProps<{
     canResetPassword?: boolean;
     status?: string;
 }>();
+
+// GuestLayout doesn't show server flash toasts, so show a redirect's error here
+// (e.g. an expired, revoked or used founder invitation link).
+const page = usePage();
+const flashError = computed(() => (page.props.flash as { error?: string } | undefined)?.error);
 
 const form = useForm({
     email: '',
@@ -30,6 +36,10 @@ const submit = () => {
 <template>
     <GuestLayout>
         <Head title="Log in" />
+
+        <div v-if="flashError" role="alert" class="mb-4 text-sm font-medium text-red-fg">
+            {{ flashError }}
+        </div>
 
         <div v-if="status" class="mb-4 text-sm font-medium text-green-fg">
             {{ status }}

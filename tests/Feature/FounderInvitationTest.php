@@ -8,6 +8,7 @@ use App\Notifications\FounderInvitationNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Notification;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 /**
@@ -250,5 +251,104 @@ class FounderInvitationTest extends TestCase
         ])->assertRedirect(route('dashboard', absolute: false));
 
         $this->assertNotNull(User::where('email', 'regular@example.com')->first());
+    }
+
+    private const BAD_LINK_MESSAGE = 'This invitation link is invalid, has expired or was already used.';
+
+    /**
+     * Follow a bad invitation link to the login page and check it says why.
+     */
+    private function assertLoginShowsBadLinkMessage(string $url): void
+    {
+        $this->followingRedirects()
+            ->get($url)
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Auth/Login')
+                ->where('flash.error', self::BAD_LINK_MESSAGE));
+    }
+
+    public function test_bad_links_explain_why_on_the_login_page(): void
+    {
+        $expired = $this->invite('expired@example.com');
+        $expired->update(['expires_at' => now()->subMinute()]);
+
+        $revoked = $this->invite('revoked@example.com');
+        $this->actingAs($this->admin)->delete(route('admin.founder-invitations.destroy', $revoked));
+
+        $used = $this->invite('used@example.com');
+        auth()->logout();
+        $this->register($used)->assertRedirect(route('locations.create'));
+        auth()->logout();
+
+        foreach ([$expired, $revoked, $used] as $invitation) {
+            $this->assertLoginShowsBadLinkMessage(route('founder-invitations.show', $invitation->token));
+            $this->assertLoginShowsBadLinkMessage(route('register', ['founder_invitation' => $invitation->token]));
+        }
+
+        $this->assertLoginShowsBadLinkMessage(route('founder-invitations.show', 'not-a-real-token'));
+    }
+
+    public function test_registering_with_a_bad_link_explains_why_on_the_login_page(): void
+    {
+        $invitation = $this->invite();
+        $invitation->update(['expires_at' => now()->subMinute()]);
+        auth()->logout();
+
+        $this->followingRedirects()
+            ->post(route('register'), [
+                'name' => 'New Founder',
+                'email' => $invitation->email,
+                'password' => 'Password123!',
+                'password_confirmation' => 'Password123!',
+                'founder_invitation' => $invitation->token,
+            ])
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Auth/Login')
+                ->where('flash.error', self::BAD_LINK_MESSAGE));
+    }
+
+    public function test_inviting_again_after_expiry_reuses_the_old_invitation(): void
+    {
+        $old = $this->invite();
+        $oldToken = $old->token;
+        $old->update(['expires_at' => now()->subMinute()]);
+
+        $again = $this->invite(note: 'Second try');
+
+        $this->assertSame($old->id, $again->id);
+        $this->assertSame(1, FounderInvitation::where('email', $old->email)->count());
+        $this->assertSame('pending', $again->status);
+        $this->assertNotSame($oldToken, $again->token);
+        $this->assertTrue($again->expires_at->isFuture());
+        $this->assertSame('Second try', $again->note);
+
+        // Only the new link works, including after a resend.
+        $this->actingAs($this->admin)
+            ->post(route('admin.founder-invitations.resend', $again))
+            ->assertSessionHas('success');
+        auth()->logout();
+        $this->get(route('founder-invitations.show', $oldToken))->assertRedirect(route('login'));
+        $this->get(route('founder-invitations.show', $again->token))
+            ->assertRedirect(route('register', ['founder_invitation' => $again->token]));
+    }
+
+    public function test_inviting_again_revokes_extra_expired_invitations(): void
+    {
+        // Rows left from before invitations were reused: two expired pending ones.
+        $first = $this->invite();
+        $first->update(['expires_at' => now()->subDays(2)]);
+        $second = FounderInvitation::create([
+            'email' => $first->email,
+            'token' => FounderInvitation::generateToken(),
+            'invited_by_user_id' => $this->admin->id,
+            'expires_at' => now()->subDay(),
+        ]);
+
+        $again = $this->invite();
+
+        $this->assertSame($second->id, $again->id);
+        $this->assertSame('revoked', $first->fresh()->status);
+        $this->assertSame(1, FounderInvitation::pending()->where('email', $first->email)->count());
     }
 }

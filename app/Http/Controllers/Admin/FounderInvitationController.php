@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Notifications\FounderInvitationNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
@@ -63,13 +64,26 @@ class FounderInvitationController extends Controller
             return back()->withErrors(['email' => 'An invitation to this email is already waiting. Resend it from the list below.']);
         }
 
-        $invitation = FounderInvitation::create([
-            'email' => $email,
-            'token' => FounderInvitation::generateToken(),
-            'note' => $validated['note'] ?? null,
-            'invited_by_user_id' => $request->user()->id,
-            'expires_at' => now()->addDays(FounderInvitation::EXPIRES_AFTER_DAYS),
-        ]);
+        // An earlier invitation to this email that expired is reused with a new link, so the
+        // email never has two pending invitations (resending the old one would revive its link).
+        $invitation = DB::transaction(function () use ($email, $validated, $request) {
+            $expired = FounderInvitation::pending()->where('email', $email)->latest('id')->lockForUpdate()->get();
+            $attributes = [
+                'token' => FounderInvitation::generateToken(),
+                'note' => $validated['note'] ?? null,
+                'invited_by_user_id' => $request->user()->id,
+                'expires_at' => now()->addDays(FounderInvitation::EXPIRES_AFTER_DAYS),
+            ];
+
+            if ($reused = $expired->shift()) {
+                $expired->each->update(['status' => 'revoked']);
+                $reused->update($attributes);
+
+                return $reused;
+            }
+
+            return FounderInvitation::create(['email' => $email] + $attributes);
+        });
 
         return $this->send($invitation, 'Invitation sent to '.$email.'.');
     }
