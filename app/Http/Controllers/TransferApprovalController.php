@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Item;
+use App\Exceptions\ReturnNotAcceptableException;
 use App\Models\ItemHistory;
 use App\Models\Location;
 use App\Models\Transfer;
@@ -760,6 +761,10 @@ class TransferApprovalController extends Controller
 
             return redirect()->route('locations.transfers.show', [$location, $transfer])
                 ->with('success', 'Return accepted. The stock is back in your inventory and any charge was reversed.');
+        } catch (ReturnNotAcceptableException $e) {
+            DB::rollBack();
+
+            return back()->with('error', $e->getMessage());
         } catch (\Exception $e) {
             DB::rollBack();
             \Log::error('Failed to accept return transfer', ['exception' => $e, 'transfer_id' => $transfer->id]);

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\ReturnNotAcceptableException;
 use App\Models\Category;
 use App\Models\Item;
 use App\Models\ItemHistory;
@@ -271,6 +272,49 @@ class TransferService
         return $this->outgoingStorageLocation($sourceItem, $transferItem)?->id;
     }
 
+    /**
+     * An item's quantity per storage location, or null if it isn't split by location.
+     *
+     * @return array<int, int>|null
+     */
+    private function storageLocationQuantities(Item $item): ?array
+    {
+        if (! $item->quantity_split_by_location) {
+            return null;
+        }
+
+        return DB::table('item_storage_location')
+            ->where('item_id', $item->id)
+            ->pluck('quantity', 'storage_location_id')
+            ->map(fn ($quantity) => (int) $quantity)
+            ->all();
+    }
+
+    /**
+     * What a stock take removed, worked out from the item's per-location quantities before
+     * and after it. Items not split by location just lose $quantity from their total.
+     *
+     * @param  array<int, int>|null  $before
+     * @return list<array{storage_location_id: int|null, quantity: int}>
+     */
+    private function stockTaken(Item $item, ?array $before, int $quantity): array
+    {
+        if ($before === null) {
+            return [['storage_location_id' => null, 'quantity' => $quantity]];
+        }
+
+        $after = $this->storageLocationQuantities($item) ?? [];
+        $taken = [];
+        foreach ($before as $storageLocationId => $was) {
+            $removed = $was - ($after[$storageLocationId] ?? 0);
+            if ($removed > 0) {
+                $taken[] = ['storage_location_id' => (int) $storageLocationId, 'quantity' => $removed];
+            }
+        }
+
+        return $taken;
+    }
+
     private function outgoingStorageLocation(Item $sourceItem, TransferItem $transferItem): ?StorageLocation
     {
         if (! $sourceItem->quantity_split_by_location || $transferItem->source_storage_location_id === null) {
@@ -466,6 +510,7 @@ class TransferService
                 'destination_item_name' => $itemName,
                 'transfer_type' => $line->transfer_type,
                 'destination_storage_location_id' => $line->source_storage_location_id,
+                'stock_taken' => $line->stock_taken,
             ]);
 
             if ($line->sourceItem) {
@@ -497,24 +542,42 @@ class TransferService
         $original = Transfer::lockForUpdate()->findOrFail($return->return_of_transfer_id);
 
         if ($original->status !== 'approved') {
-            throw new \RuntimeException("Transfer #{$original->id} is no longer approved, so it can't be returned.");
+            throw new ReturnNotAcceptableException("Transfer #{$original->id} is no longer approved, so it can't be returned.");
         }
 
         $return->loadMissing('transferItems.destinationItem', 'sourceLocation');
 
-        foreach ($return->transferItems as $line) {
-            // Approval only takes stock for permanent lines; loans never left the sender's stock.
-            if ($line->isLoan() || ! $line->destinationItem) {
-                continue;
-            }
+        // Approval only takes stock for permanent lines; loans never left the sender's stock.
+        $stockLines = $return->transferItems->reject(fn (TransferItem $line) => $line->isLoan());
 
-            $quantity = (int) $line->quantity;
-            $this->placeReceivedStock(
-                $line->destinationItem,
-                $quantity,
-                $line->destination_storage_location_id,
-                "Returned by {$return->sourceLocation->name} (Transfer #{$return->id})"
-            );
+        // An item deleted while the return was pending has nowhere to put its stock back.
+        // Refuse before changing anything, rather than reversing the charge without it.
+        $missing = $stockLines->filter(fn (TransferItem $line) => ! $line->destinationItem);
+        if ($missing->isNotEmpty()) {
+            $names = $missing->map(fn (TransferItem $line) => $line->destination_item_name ?? $line->source_item_name ?? 'An item')->unique()->implode(', ');
+
+            throw new ReturnNotAcceptableException("{$names} ".($missing->count() > 1 ? 'were' : 'was')." deleted from your inventory, so the stock can't be put back. Restore the item first, or reject the return.");
+        }
+
+        $reason = "Returned by {$return->sourceLocation->name} (Transfer #{$return->id})";
+
+        foreach ($stockLines as $line) {
+            if (is_array($line->stock_taken)) {
+                // Put back exactly what approval took, where it took it from.
+                $quantity = 0;
+                foreach ($line->stock_taken as $taken) {
+                    $amount = (int) $taken['quantity'];
+                    $this->placeReceivedStock($line->destinationItem, $amount, $taken['storage_location_id'], $reason);
+                    $quantity += $amount;
+                }
+                if ($quantity === 0) {
+                    continue;
+                }
+            } else {
+                // Approved before stock_taken was recorded.
+                $quantity = (int) $line->quantity;
+                $this->placeReceivedStock($line->destinationItem, $quantity, $line->destination_storage_location_id, $reason);
+            }
 
             ItemHistory::log(
                 $line->destinationItem,
@@ -1037,10 +1100,17 @@ class TransferService
                         'transfer_item_id' => $transferItem->id,
                     ]);
 
+                    // Nothing was taken for this line, so a return must not put anything back.
+                    if ($transferItem->stock_taken === null) {
+                        $transferItem->update(['stock_taken' => []]);
+                    }
+
                     continue;
                 }
 
+                $before = $this->storageLocationQuantities($sourceItem);
                 $this->takeOutgoingStock($sourceItem, $transferItem, $quantityApproved, 'Approved transfer to '.$transfer->destinationLocation->name);
+                $transferItem->update(['stock_taken' => $this->stockTaken($sourceItem, $before, $quantityApproved)]);
 
                 ItemHistory::log(
                     $sourceItem,
