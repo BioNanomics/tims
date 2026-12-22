@@ -26,6 +26,7 @@ class Transfer extends Model
         'charge_applied',
         'charge_amount',
         'notes',
+        'return_of_transfer_id',
         // Dual approval fields
         'is_trusted_transfer',
         'sender_approved_at',
@@ -129,6 +130,38 @@ class Transfer extends Model
     public function receiverApprovedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'receiver_approved_by_user_id');
+    }
+
+    /**
+     * The approved transfer this one sends back, when it's a return transfer (#231).
+     */
+    public function returnOf(): BelongsTo
+    {
+        return $this->belongsTo(Transfer::class, 'return_of_transfer_id');
+    }
+
+    /**
+     * Return transfers created by cancelling this transfer after it was approved.
+     */
+    public function returnTransfers(): HasMany
+    {
+        return $this->hasMany(Transfer::class, 'return_of_transfer_id');
+    }
+
+    /**
+     * Whether this transfer sends the items of another, cancelled transfer back.
+     */
+    public function isReturn(): bool
+    {
+        return $this->return_of_transfer_id !== null;
+    }
+
+    /**
+     * The return transfer still waiting for the original sender to accept or reject it.
+     */
+    public function pendingReturn(): ?Transfer
+    {
+        return $this->returnTransfers()->where('status', 'pending')->first();
     }
 
     /**

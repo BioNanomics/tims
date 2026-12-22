@@ -1484,12 +1484,21 @@ class TransferController extends Controller
         }
         $canApprove = false; // Legacy single approval not used
 
-        // Destination can cancel pending, source can cancel approved, admin can cancel any
-        $canCancel = $canManageInventory && in_array($transfer->status, ['pending', 'approved']) && (
-            $isGlobalAdmin ||
-            ($isDestination && $transfer->status === 'pending') ||
-            ($isSource && $transfer->status === 'approved')
-        );
+        // Destination can cancel pending, destination can send approved transfers back (a
+        // return the sender has to accept, #231), admin can do either
+        $pendingReturn = $transfer->status === 'approved' ? $transfer->pendingReturn() : null;
+        $canCancel = $canManageInventory && in_array($transfer->status, ['pending', 'approved'])
+            && ($isGlobalAdmin || $isDestination)
+            && ! ($transfer->status === 'approved' && ($transfer->isReturn() || $pendingReturn));
+
+        // A return is accepted or rejected by the location the items go back to; it's never
+        // approved or completed through the normal flow
+        $canAcceptReturn = $transfer->isReturn() && $transfer->status === 'pending' && $canManageInventory
+            && ($isDestination || $isGlobalAdmin);
+        if ($transfer->isReturn()) {
+            $canSenderApprove = false;
+            $canReceiverApprove = false;
+        }
 
         // Destination can configure merge settings (and complete) in these scenarios:
         // 1. Transfer is approved (both parties approved) - can complete the transfer
@@ -1522,7 +1531,7 @@ class TransferController extends Controller
             ($transfer->status === 'pending' && $isSenderInitiated && $sourceItem) ||
             // For receiver-initiated: only allow configuration after sender approves (sequential workflow)
             ($transfer->status === 'pending' && ! $isSenderInitiated && $transfer->sender_approved_at && $sourceItem)
-        );
+        ) && ! $transfer->isReturn() && ! $pendingReturn;
 
         // Add join_url to transfer if it has a join_token
         $transferData = $transfer->toArray();
@@ -1573,6 +1582,9 @@ class TransferController extends Controller
             'canReceiverApprove' => $canReceiverApprove,
             'canCancel' => $canCancel,
             'canComplete' => $canComplete,
+            'canAcceptReturn' => $canAcceptReturn,
+            'returnOfTransferId' => $transfer->return_of_transfer_id,
+            'pendingReturnId' => $pendingReturn?->id,
             'isSource' => $isSource,
             'isDestination' => $isDestination,
             'isGlobalAdmin' => $isGlobalAdmin,

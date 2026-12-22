@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\ReturnNotAcceptableException;
 use App\Models\Category;
 use App\Models\Item;
 use App\Models\ItemHistory;
@@ -271,6 +272,49 @@ class TransferService
         return $this->outgoingStorageLocation($sourceItem, $transferItem)?->id;
     }
 
+    /**
+     * An item's quantity per storage location, or null if it isn't split by location.
+     *
+     * @return array<int, int>|null
+     */
+    private function storageLocationQuantities(Item $item): ?array
+    {
+        if (! $item->quantity_split_by_location) {
+            return null;
+        }
+
+        return DB::table('item_storage_location')
+            ->where('item_id', $item->id)
+            ->pluck('quantity', 'storage_location_id')
+            ->map(fn ($quantity) => (int) $quantity)
+            ->all();
+    }
+
+    /**
+     * What a stock take removed, worked out from the item's per-location quantities before
+     * and after it. Items not split by location just lose $quantity from their total.
+     *
+     * @param  array<int, int>|null  $before
+     * @return list<array{storage_location_id: int|null, quantity: int}>
+     */
+    private function stockTaken(Item $item, ?array $before, int $quantity): array
+    {
+        if ($before === null) {
+            return [['storage_location_id' => null, 'quantity' => $quantity]];
+        }
+
+        $after = $this->storageLocationQuantities($item) ?? [];
+        $taken = [];
+        foreach ($before as $storageLocationId => $was) {
+            $removed = $was - ($after[$storageLocationId] ?? 0);
+            if ($removed > 0) {
+                $taken[] = ['storage_location_id' => (int) $storageLocationId, 'quantity' => $removed];
+            }
+        }
+
+        return $taken;
+    }
+
     private function outgoingStorageLocation(Item $sourceItem, TransferItem $transferItem): ?StorageLocation
     {
         if (! $sourceItem->quantity_split_by_location || $transferItem->source_storage_location_id === null) {
@@ -416,6 +460,165 @@ class TransferService
             $this->autoCompleteWithConfiguration($transfer, $user);
             $transfer->refresh();
         }
+    }
+
+    /**
+     * The receiver cancels a transfer both sides approved (#231). Approval already took the
+     * stock from the sender and applied the charge, so cancelling doesn't undo anything by
+     * itself: it creates a return transfer from the receiver back to the sender, which the
+     * sender has to accept. Accepting puts the stock back and reverses the charge
+     * (acceptReturn()); rejecting leaves the original transfer approved, so the receiver keeps
+     * the items and completes it as usual.
+     *
+     * Call inside a transaction with the original transfer locked and checked: approved, not
+     * a return itself, and no return already pending.
+     */
+    public function requestReturn(Transfer $original, User $user): Transfer
+    {
+        $original->loadMissing('transferItems', 'sourceLocation', 'destinationLocation', 'trustRelationshipTransaction');
+
+        $quantity = (int) $original->transferItems->sum(fn (TransferItem $line) => $line->quantity_approved ?? $line->quantity);
+
+        $return = Transfer::create([
+            'source_location_id' => $original->destination_location_id,
+            'destination_location_id' => $original->source_location_id,
+            'status' => 'pending',
+            'is_trusted_transfer' => $original->is_trusted_transfer,
+            'quantity_requested' => $quantity,
+            'requested_by_user_id' => $user->id,
+            // The receiver asked for the return, so their side is approved; the sender decides.
+            'sender_approved_at' => now(),
+            'sender_approved_by_user_id' => $user->id,
+            // What accepting gives back: exactly what was charged, nothing recalculated.
+            'charge_amount' => $original->trustRelationshipTransaction?->amount,
+            'charge_applied' => false,
+            'notes' => "Return of transfer #{$original->id}",
+            'return_of_transfer_id' => $original->id,
+        ]);
+
+        foreach ($original->transferItems as $line) {
+            // No source item: the receiver never got the items into its inventory. The
+            // sender's item is the destination, at the storage location the stock left from.
+            // The name and the charged price are copied so the return shows what's coming back.
+            $itemName = $line->source_item_name ?? $line->sourceItem?->name;
+            $return->transferItems()->create([
+                'source_item_id' => null,
+                'destination_item_id' => $line->source_item_id,
+                'quantity' => $line->quantity_approved ?? $line->quantity,
+                'charged_unit_price' => $line->charged_unit_price,
+                'source_item_name' => $itemName,
+                'destination_item_name' => $itemName,
+                'transfer_type' => $line->transfer_type,
+                'destination_storage_location_id' => $line->source_storage_location_id,
+                'stock_taken' => $line->stock_taken,
+            ]);
+
+            if ($line->sourceItem) {
+                ItemHistory::log(
+                    $line->sourceItem,
+                    'transfer_return_requested',
+                    $user,
+                    null,
+                    "{$original->destinationLocation->name} cancelled transfer #{$original->id} and asked to send it back (Transfer #{$return->id})",
+                    ['transfer_id' => $original->id, 'return_transfer_id' => $return->id]
+                );
+            }
+        }
+
+        $this->sendApprovalNotification($return, 'receiver');
+
+        return $return;
+    }
+
+    /**
+     * The original sender accepts a return transfer (see requestReturn()): its stock goes
+     * back to the items and storage locations it left from, the original charge is reversed,
+     * the original transfer becomes cancelled and the return completed.
+     *
+     * Call inside a transaction with the return transfer locked and checked as pending.
+     */
+    public function acceptReturn(Transfer $return, User $user): void
+    {
+        $original = Transfer::lockForUpdate()->findOrFail($return->return_of_transfer_id);
+
+        if ($original->status !== 'approved') {
+            throw new ReturnNotAcceptableException("Transfer #{$original->id} is no longer approved, so it can't be returned.");
+        }
+
+        $return->loadMissing('transferItems.destinationItem', 'sourceLocation');
+
+        // Approval only takes stock for permanent lines; loans never left the sender's stock.
+        $stockLines = $return->transferItems->reject(fn (TransferItem $line) => $line->isLoan());
+
+        // An item deleted while the return was pending has nowhere to put its stock back.
+        // Refuse before changing anything, rather than reversing the charge without it.
+        $missing = $stockLines->filter(fn (TransferItem $line) => ! $line->destinationItem);
+        if ($missing->isNotEmpty()) {
+            $names = $missing->map(fn (TransferItem $line) => $line->destination_item_name ?? $line->source_item_name ?? 'An item')->unique()->implode(', ');
+
+            throw new ReturnNotAcceptableException("{$names} ".($missing->count() > 1 ? 'were' : 'was')." deleted from your inventory, so the stock can't be put back. Restore the item first, or reject the return.");
+        }
+
+        $reason = "Returned by {$return->sourceLocation->name} (Transfer #{$return->id})";
+
+        foreach ($stockLines as $line) {
+            if (is_array($line->stock_taken)) {
+                // Put back exactly what approval took, where it took it from.
+                $quantity = 0;
+                foreach ($line->stock_taken as $taken) {
+                    $amount = (int) $taken['quantity'];
+                    $this->placeReceivedStock($line->destinationItem, $amount, $taken['storage_location_id'], $reason);
+                    $quantity += $amount;
+                }
+                if ($quantity === 0) {
+                    continue;
+                }
+            } else {
+                // Approved before stock_taken was recorded.
+                $quantity = (int) $line->quantity;
+                $this->placeReceivedStock($line->destinationItem, $quantity, $line->destination_storage_location_id, $reason);
+            }
+
+            ItemHistory::log(
+                $line->destinationItem,
+                'quantity_adjusted',
+                $user,
+                $quantity,
+                "Inventory restored: {$return->sourceLocation->name} returned transfer #{$original->id} (Transfer #{$return->id})",
+                ['transfer_id' => $return->id, 'transfer_item_id' => $line->id, 'return_of_transfer_id' => $original->id]
+            );
+        }
+
+        $updates = [];
+        $chargeTransaction = $original->trustRelationshipTransaction;
+        if ($chargeTransaction && $chargeTransaction->trustRelationship) {
+            // The charge was a credit by the sender; the same credit by the receiver cancels it
+            // out exactly, even if the relationship's settings changed since.
+            $reversal = $chargeTransaction->trustRelationship->credit(
+                (float) $chargeTransaction->amount,
+                $user,
+                $return->sourceLocation,
+                "Transfer #{$return->id}: return of transfer #{$original->id}",
+                $return
+            );
+            $updates['trust_relationship_transaction_id'] = $reversal->id;
+        }
+
+        $return->update($updates + [
+            'status' => 'completed',
+            'receiver_approved_at' => now(),
+            'receiver_approved_by_user_id' => $user->id,
+            'approved_by_user_id' => $user->id,
+            'quantity_approved' => $return->quantity_requested,
+            'completed_at' => now(),
+        ]);
+        foreach ($return->transferItems as $line) {
+            $line->update(['quantity_approved' => $line->quantity]);
+        }
+
+        $original->update(['status' => 'cancelled']);
+
+        $this->sendTransferApprovedNotification($return);
     }
 
     /**
@@ -897,10 +1100,17 @@ class TransferService
                         'transfer_item_id' => $transferItem->id,
                     ]);
 
+                    // Nothing was taken for this line, so a return must not put anything back.
+                    if ($transferItem->stock_taken === null) {
+                        $transferItem->update(['stock_taken' => []]);
+                    }
+
                     continue;
                 }
 
+                $before = $this->storageLocationQuantities($sourceItem);
                 $this->takeOutgoingStock($sourceItem, $transferItem, $quantityApproved, 'Approved transfer to '.$transfer->destinationLocation->name);
+                $transferItem->update(['stock_taken' => $this->stockTaken($sourceItem, $before, $quantityApproved)]);
 
                 ItemHistory::log(
                     $sourceItem,

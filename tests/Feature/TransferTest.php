@@ -356,7 +356,7 @@ class TransferTest extends TestCase
         ]);
     }
 
-    public function test_source_can_cancel_approved_transfer(): void
+    public function test_source_cannot_cancel_approved_transfer(): void
     {
         $userA = User::factory()->create();
         $userB = User::factory()->create();
@@ -373,7 +373,8 @@ class TransferTest extends TestCase
             'consumable' => false,
         ]);
 
-        // Source can cancel APPROVED transfers (before destination completes them)
+        // Approval already took the sender's stock, so the sender can't just cancel: only the
+        // receiver can, by sending the items back (see TransferReturnTest, #231).
         $transfer = Transfer::create([
             'source_location_id' => $locationA->id,
             'destination_location_id' => $locationB->id,
@@ -390,11 +391,12 @@ class TransferTest extends TestCase
             'transfer_type' => 'permanent',
         ]);
 
-        $response = $this->actingAs($userA)->post(route('locations.transfers.cancel', [$locationA, $transfer]));
+        $this->actingAs($userA)->post(route('locations.transfers.cancel', [$locationA, $transfer]))
+            ->assertSessionHas('error');
 
         $this->assertDatabaseHas('transfers', [
             'id' => $transfer->id,
-            'status' => 'cancelled',
+            'status' => 'approved',
         ]);
     }
 

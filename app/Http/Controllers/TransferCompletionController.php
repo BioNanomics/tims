@@ -236,6 +236,16 @@ class TransferCompletionController extends Controller
             return back()->withErrors(['error' => 'Only the destination location can complete transfers.']);
         }
 
+        // A return goes back into the sender's original items when accepted; it's never completed here
+        if ($transfer->isReturn()) {
+            return back()->withErrors(['error' => 'Accept or reject a return transfer instead of completing it.']);
+        }
+
+        // While the sender decides on a return, the items may still go back
+        if ($transfer->pendingReturn()) {
+            return back()->withErrors(['error' => 'This transfer has a return waiting for the sender. You can complete it if they reject the return.']);
+        }
+
         // Scenarios for configuring receipt settings:
         // 1. Transfer is approved (both parties approved) - complete the transfer
         // 2. Transfer is pending but receiver has approved - save merge settings for later completion
