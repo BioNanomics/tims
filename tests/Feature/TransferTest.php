@@ -148,6 +148,9 @@ class TransferTest extends TestCase
             'status' => 'pending',
             'quantity_requested' => 5,
             'requested_by_user_id' => $userB->id,
+            'is_trusted_transfer' => true,
+            'receiver_approved_at' => now(),
+            'receiver_approved_by_user_id' => $userB->id,
         ]);
 
         TransferItem::create([
@@ -157,66 +160,14 @@ class TransferTest extends TestCase
             'transfer_type' => 'permanent',
         ]);
 
-        // Source (locationA) approves the request
-        $response = $this->actingAs($userA)->post(route('locations.transfers.approve', [$locationA, $transfer]), [
-            'quantity_approved' => 5,
-        ]);
+        // Source (locationA) gives the second approval
+        $this->actingAs($userA)->post(route('locations.transfers.sender-approve', [$locationA, $transfer]));
 
         $this->assertDatabaseHas('transfers', [
             'id' => $transfer->id,
             'status' => 'approved',
             'quantity_approved' => 5,
             'approved_by_user_id' => $userA->id,
-        ]);
-    }
-
-    public function test_source_can_partially_approve_transfer(): void
-    {
-        $userA = User::factory()->create();
-        $userB = User::factory()->create();
-        $locationA = Location::factory()->create();
-        $locationB = Location::factory()->create();
-        $locationA->addUser($userA, 'admin');
-        $locationB->addUser($userB, 'admin');
-
-        $this->createTrustRelationship($locationA, $locationB);
-
-        $item = $locationA->items()->create([
-            'name' => 'Test Item',
-            'quantity_on_hand' => 10,
-            'consumable' => false,
-        ]);
-
-        // LocationB requests items FROM LocationA
-        $transfer = Transfer::create([
-            'source_location_id' => $locationA->id,
-            'destination_location_id' => $locationB->id,
-            'status' => 'pending',
-            'quantity_requested' => 10,
-            'requested_by_user_id' => $userB->id,
-        ]);
-
-        TransferItem::create([
-            'transfer_id' => $transfer->id,
-            'source_item_id' => $item->id,
-            'quantity' => 10,
-            'transfer_type' => 'permanent',
-        ]);
-
-        // Source (locationA) partially approves
-        $response = $this->actingAs($userA)->post(route('locations.transfers.approve', [$locationA, $transfer]), [
-            'quantity_approved' => 5,
-        ]);
-
-        $this->assertDatabaseHas('transfers', [
-            'id' => $transfer->id,
-            'status' => 'approved',
-            'quantity_approved' => 5,
-        ]);
-
-        $this->assertDatabaseHas('transfer_items', [
-            'transfer_id' => $transfer->id,
-            'quantity' => 5,
         ]);
     }
 
@@ -1388,66 +1339,6 @@ class TransferTest extends TestCase
 
         $response->assertSessionHasErrors('quantity');
         $this->assertEquals(0, Transfer::count());
-    }
-
-    public function test_cannot_approve_transfer_exceeding_available_quantity(): void
-    {
-        $user = User::factory()->create();
-        $locationA = Location::factory()->create(['name' => 'Location A']);
-        $locationB = Location::factory()->create(['name' => 'Location B']);
-
-        $locationA->users()->attach($user, ['role' => 'admin']);
-        $locationB->users()->attach($user, ['role' => 'admin']);
-
-        $this->createTrustRelationship($locationA, $locationB);
-
-        // Create item with 10 units
-        $item = Item::factory()->create([
-            'location_id' => $locationA->id,
-            'quantity_on_hand' => 10,
-        ]);
-
-        // Create transfer for 8 units
-        $transfer = Transfer::create([
-            'source_location_id' => $locationA->id,
-            'destination_location_id' => $locationB->id,
-            'status' => 'pending',
-            'quantity_requested' => 8,
-            'requested_by_user_id' => $user->id,
-            'is_trusted_transfer' => true,
-            'sender_approved_at' => now(),
-            'sender_approved_by_user_id' => $user->id,
-        ]);
-
-        TransferItem::create([
-            'transfer_id' => $transfer->id,
-            'source_item_id' => $item->id,
-            'quantity' => 8,
-            'transfer_type' => 'permanent',
-        ]);
-
-        // Reduce available quantity (e.g., by checking out 5 units)
-        $item->checkouts()->create([
-            'user_id' => $user->id,
-            'quantity' => 5,
-            'checked_out_at' => now(),
-        ]);
-
-        // Refresh item to get updated available_quantity
-        // Available = 10 - 5 (checkout) - 8 (pending transfer) = -3
-        $item->refresh();
-        $this->assertEquals(-3, $item->available_quantity);
-
-        // Try to approve 8 units (more than available when excluding this transfer)
-        // When excluding this transfer: available = 10 - 5 (checkout) = 5
-        // So approving 8 units should fail
-        $response = $this->actingAs($user)->post(route('locations.transfers.approve', [$locationA, $transfer]), [
-            'quantity_approved' => 8,
-        ]);
-
-        $response->assertSessionHasErrors('quantity_approved');
-        $transfer->refresh();
-        $this->assertEquals('pending', $transfer->status);
     }
 
     public function test_cannot_sender_approve_adhoc_transfer_exceeding_available_quantity(): void
@@ -3557,58 +3448,7 @@ class TransferTest extends TestCase
     }
 
     /**
-     * Test that transfer approval validates quantity inside transaction.
-     * This tests Issue 1.2 fix: Transaction boundary in transfer approval.
-     */
-    public function test_approve_transfer_validates_quantity_within_transaction(): void
-    {
-        $userA = User::factory()->create();
-        $userB = User::factory()->create();
-        $locationA = Location::factory()->create();
-        $locationB = Location::factory()->create();
-        $locationA->addUser($userA, 'admin');
-        $locationB->addUser($userB, 'admin');
-
-        $this->createTrustRelationship($locationA, $locationB);
-
-        // Create item with exact quantity needed
-        $item = $locationA->items()->create([
-            'name' => 'Test Item',
-            'quantity_on_hand' => 5,
-            'consumable' => false,
-        ]);
-
-        // LocationB requests items FROM LocationA
-        $transfer = Transfer::create([
-            'source_location_id' => $locationA->id,
-            'destination_location_id' => $locationB->id,
-            'status' => 'pending',
-            'quantity_requested' => 5,
-            'requested_by_user_id' => $userB->id,
-        ]);
-
-        TransferItem::create([
-            'transfer_id' => $transfer->id,
-            'source_item_id' => $item->id,
-            'quantity' => 5,
-            'transfer_type' => 'permanent',
-        ]);
-
-        // Approve with valid quantity - should succeed
-        $response = $this->actingAs($userA)->post(route('locations.transfers.approve', [$locationA, $transfer]), [
-            'quantity_approved' => 5,
-        ]);
-
-        $this->assertDatabaseHas('transfers', [
-            'id' => $transfer->id,
-            'status' => 'approved',
-            'quantity_approved' => 5,
-        ]);
-    }
-
-    /**
-     * Test that transfer approval rejects when quantity exceeds available stock.
-     * This verifies the fix validates within transaction boundaries.
+     * Sender approval is refused when the source doesn't hold enough stock.
      */
     public function test_approve_transfer_rejects_when_quantity_exceeds_available(): void
     {
@@ -3635,6 +3475,9 @@ class TransferTest extends TestCase
             'status' => 'pending',
             'quantity_requested' => 10,
             'requested_by_user_id' => $userB->id,
+            'is_trusted_transfer' => true,
+            'receiver_approved_at' => now(),
+            'receiver_approved_by_user_id' => $userB->id,
         ]);
 
         TransferItem::create([
@@ -3645,9 +3488,7 @@ class TransferTest extends TestCase
         ]);
 
         // Attempt to approve more than available - should fail
-        $response = $this->actingAs($userA)->post(route('locations.transfers.approve', [$locationA, $transfer]), [
-            'quantity_approved' => 10,
-        ]);
+        $response = $this->actingAs($userA)->post(route('locations.transfers.sender-approve', [$locationA, $transfer]));
 
         // Transfer should still be pending
         $this->assertDatabaseHas('transfers', [
@@ -3656,12 +3497,11 @@ class TransferTest extends TestCase
         ]);
 
         // Verify the error was returned
-        $response->assertSessionHasErrors('quantity_approved');
+        $response->assertSessionHasErrors('error');
     }
 
     /**
-     * Test that multi-item transfer preserves individual item quantities.
-     * This tests Issue 2.3 fix: Inconsistent transfer item quantity update.
+     * Approving a multi-item transfer keeps each line's own quantity.
      */
     public function test_multi_item_transfer_preserves_individual_quantities(): void
     {
@@ -3697,8 +3537,10 @@ class TransferTest extends TestCase
             'destination_location_id' => $locationB->id,
             'status' => 'pending',
             'quantity_requested' => 15, // Total of all items
-            'requested_by_user_id' => $userA->id,
+            'requested_by_user_id' => $userB->id,
             'is_trusted_transfer' => true,
+            'receiver_approved_at' => now(),
+            'receiver_approved_by_user_id' => $userB->id,
         ]);
 
         // Create transfer items with DIFFERENT quantities
@@ -3721,39 +3563,24 @@ class TransferTest extends TestCase
             'transfer_type' => 'permanent',
         ]);
 
-        // Verify each transfer item has its own quantity
-        $this->assertDatabaseHas('transfer_items', [
-            'id' => $ti1->id,
-            'quantity' => 3,
-        ]);
-        $this->assertDatabaseHas('transfer_items', [
-            'id' => $ti2->id,
-            'quantity' => 5,
-        ]);
-        $this->assertDatabaseHas('transfer_items', [
-            'id' => $ti3->id,
-            'quantity' => 7,
-        ]);
+        // The source gives the second approval through the dual-approval path
+        $this->actingAs($userA)
+            ->post(route('locations.transfers.sender-approve', [$locationA, $transfer]))
+            ->assertSessionHasNoErrors();
 
-        // Simulate setting quantity_approved to match individual quantities
-        // This verifies the fix doesn't overwrite with a single value
-        $ti1->update(['quantity_approved' => $ti1->quantity]);
-        $ti2->update(['quantity_approved' => $ti2->quantity]);
-        $ti3->update(['quantity_approved' => $ti3->quantity]);
+        $transfer->refresh();
+        $this->assertEquals('approved', $transfer->status);
+        $this->assertEquals(15, $transfer->quantity_approved);
 
-        // Verify each transfer item's quantity_approved matches its own quantity
-        $this->assertDatabaseHas('transfer_items', [
-            'id' => $ti1->id,
-            'quantity_approved' => 3,
-        ]);
-        $this->assertDatabaseHas('transfer_items', [
-            'id' => $ti2->id,
-            'quantity_approved' => 5,
-        ]);
-        $this->assertDatabaseHas('transfer_items', [
-            'id' => $ti3->id,
-            'quantity_approved' => 7,
-        ]);
+        // Each line keeps its own quantity instead of taking the first line's number (#239)
+        $this->assertEquals(3, $ti1->fresh()->quantity_approved);
+        $this->assertEquals(5, $ti2->fresh()->quantity_approved);
+        $this->assertEquals(7, $ti3->fresh()->quantity_approved);
+
+        // And the source loses exactly that much of each item
+        $this->assertEquals(7, $item1->fresh()->quantity_on_hand);
+        $this->assertEquals(15, $item2->fresh()->quantity_on_hand);
+        $this->assertEquals(23, $item3->fresh()->quantity_on_hand);
     }
 
     /**
