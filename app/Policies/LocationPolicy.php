@@ -385,4 +385,22 @@ class LocationPolicy
     {
         return $user->isAdmin() || $location->userHasRole($user, 'inventory_manager');
     }
+
+    /**
+     * Determine whether the user can view the team's finances (accounts, categories, mapping).
+     * Location-level: member role and above.
+     */
+    public function viewFinances(User $user, Location $location): bool
+    {
+        return $user->isAdmin() || $location->userHasRole($user, 'member');
+    }
+
+    /**
+     * Determine whether the user can edit the team's finance accounts, categories and mapping.
+     * Location-level: inventory_manager role and above.
+     */
+    public function manageFinances(User $user, Location $location): bool
+    {
+        return $user->isAdmin() || $location->userHasRole($user, 'inventory_manager');
+    }
 }
