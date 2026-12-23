@@ -9,6 +9,7 @@ use App\Models\FinanceCategoryMapping;
 use App\Models\Location;
 use App\Services\FinanceService;
 use App\Support\Season;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -59,6 +60,7 @@ class FinanceController extends Controller
             'refineryConfigured' => $refineryId !== null,
             'can' => [
                 'manageFinances' => Gate::allows('manageFinances', $location),
+                'viewTrustRelationships' => Gate::allows('viewTrustRelationships', $location),
             ],
         ]);
     }
@@ -68,7 +70,7 @@ class FinanceController extends Controller
         Gate::authorize('manageFinances', $location);
 
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:100', Rule::unique('finance_accounts')->where('location_id', $location->id)],
+            'name' => ['required', 'string', 'max:100', $this->notReservedName(), Rule::unique('finance_accounts')->where('location_id', $location->id)],
             'opening_balance' => ['required', 'numeric', 'between:-99999999.99,99999999.99'],
         ]);
 
@@ -93,7 +95,7 @@ class FinanceController extends Controller
         }
 
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:100', Rule::unique('finance_accounts')->where('location_id', $location->id)->ignore($account->id)],
+            'name' => ['required', 'string', 'max:100', $this->notReservedName(), Rule::unique('finance_accounts')->where('location_id', $location->id)->ignore($account->id)],
             'opening_balance' => ['required', 'numeric', 'between:-99999999.99,99999999.99'],
         ]);
 
@@ -156,10 +158,12 @@ class FinanceController extends Controller
             return back()->with('error', "\"{$financeCategory->name}\" catches anything that isn't mapped, so it can't be removed. You can rename it.");
         }
 
-        // Its mappings are deleted with it, so those item categories fall back to "Other".
+        // Its mappings are deleted with it, so those item categories use their parent's or the fallback.
         $financeCategory->delete();
 
-        return back()->with('success', 'Category removed. Item categories mapped to it now count as Other.');
+        $fallback = $location->financeCategories()->where('is_fallback', true)->value('name');
+
+        return back()->with('success', "Category removed. Item categories mapped to it now use their parent's choice, or {$fallback}.");
     }
 
     /**
@@ -194,6 +198,19 @@ class FinanceController extends Controller
         });
 
         return back()->with('success', 'Category mapping saved.');
+    }
+
+    /**
+     * "REFINERY" belongs to the built-in account. A team's own account with that name would
+     * stop the built-in one from being created once the team is connected to The REFINERY.
+     */
+    private function notReservedName(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) {
+            if (is_string($value) && strcasecmp(trim($value), FinanceAccount::REFINERY_NAME) === 0) {
+                $fail('"REFINERY" is the name of the built-in account. Please choose another name.');
+            }
+        };
     }
 
     private function ensureBelongs(int $locationId, Location $location): void

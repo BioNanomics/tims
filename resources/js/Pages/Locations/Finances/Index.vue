@@ -41,7 +41,7 @@ const props = defineProps<{
     mappings: Record<string, number>;
     isRefinery: boolean;
     refineryConfigured: boolean;
-    can: { manageFinances: boolean };
+    can: { manageFinances: boolean; viewTrustRelationships: boolean };
 }>();
 
 const formatDate = (iso: string) =>
@@ -103,8 +103,11 @@ const saveCategory = (category: FinanceCategory) => {
     });
 };
 const removeCategory = (category: FinanceCategory) => {
-    if (confirm(`Remove "${category.name}"? Item categories mapped to it will count as ${fallbackName.value}.`)) {
-        router.delete(route('locations.finances.categories.destroy', [props.location.id, category.id]), { preserveScroll: true });
+    if (confirm(`Remove "${category.name}"? Item categories mapped to it will use their parent's choice, or ${fallbackName.value}.`)) {
+        router.delete(route('locations.finances.categories.destroy', [props.location.id, category.id]), {
+            preserveScroll: true,
+            onSuccess: () => forgetFinanceCategory(category.id),
+        });
     }
 };
 
@@ -119,6 +122,19 @@ const mappingForm = useForm({
         finance_category_id: (props.mappings[c.id] ?? null) as number | null,
     })),
 });
+
+// The server drops a removed category's mappings; do the same here, so the next save doesn't
+// send its id. Other unsaved choices are kept.
+const forgetFinanceCategory = (id: number) => {
+    const without = (rows: typeof mappingForm.mappings) =>
+        rows.map((m) => ({ ...m, finance_category_id: m.finance_category_id === id ? null : m.finance_category_id }));
+    mappingForm.defaults({
+        mappings: without(props.itemCategories.map((c) => ({ category_id: c.id, finance_category_id: props.mappings[c.id] ?? null }))),
+    });
+    mappingForm.mappings = without(mappingForm.mappings);
+};
+
+const mappingError = computed(() => Object.values(mappingForm.errors)[0] as string | undefined);
 
 // What an unmapped item category counts as: its nearest mapped parent, else the fallback.
 const inheritedName = (category: ItemCategory): string => {
@@ -201,7 +217,7 @@ const saveMappings = () => {
                                     <p v-if="account.type === 'refinery'" class="text-sm text-gray-500">
                                         Your balance with The REFINERY.
                                         <Link
-                                            v-if="account.trust_relationship_id"
+                                            v-if="account.trust_relationship_id && can.viewTrustRelationships"
                                             :href="route('locations.trust-relationships.show', [location.id, account.trust_relationship_id])"
                                             class="text-brand-600 hover:underline"
                                         >See its history</Link>
@@ -300,6 +316,7 @@ const saveMappings = () => {
                                 </select>
                             </li>
                         </ul>
+                        <InputError v-if="mappingError" :message="`The mapping wasn't saved: ${mappingError} Reload the page and try again.`" class="mt-4" />
                         <div v-if="can.manageFinances" class="mt-4 flex items-center gap-3">
                             <PrimaryButton :disabled="mappingForm.processing || !mappingForm.isDirty">Save mapping</PrimaryButton>
                             <span v-if="mappingForm.isDirty" class="text-sm text-gray-500">Unsaved changes</span>

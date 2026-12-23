@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 class FinanceService
 {
     /**
-     * Make sure the team has its default finance categories and, when it has a trust
+     * Make sure the team has its default finance categories and, when it has an active trust
      * relationship with The REFINERY, its REFINERY account. Safe to call on every request.
      */
     public function ensureSetup(Location $location): void
@@ -60,20 +60,19 @@ class FinanceService
             return;
         }
 
-        if (! TrustRelationship::betweenLocations($location, $refineryId)->exists()) {
+        if (! TrustRelationship::betweenLocations($location, $refineryId)->active()->exists()) {
             return;
         }
 
         try {
             $location->financeAccounts()->create([
                 'type' => FinanceAccount::TYPE_REFINERY,
-                'name' => 'REFINERY',
+                'name' => FinanceAccount::REFINERY_NAME,
                 'opening_balance' => 0,
                 'sort_order' => 0,
             ]);
         } catch (UniqueConstraintViolationException) {
-            // Created by another request, or the team already has a manual account named
-            // "REFINERY"; either way there's nothing more to do here.
+            // Another request created it first.
         }
     }
 

@@ -159,6 +159,59 @@ class FinanceSetupTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page->has('accounts', 0)->where('refineryConfigured', false));
     }
 
+    public function test_no_refinery_account_while_the_relationship_is_pending(): void
+    {
+        $this->relationship()->update(['status' => 'pending']);
+
+        $this->actingAs($this->admin)
+            ->get(route('locations.finances.index', $this->team))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->has('accounts', 0));
+    }
+
+    public function test_refinery_account_follows_the_active_relationship_when_there_are_two(): void
+    {
+        app(FinanceService::class)->ensureSetup($this->team);
+        $old = $this->relationship();
+        $old->forceFill(['status' => 'revoked', 'revoked_at' => now(), 'balance' => 999])->save();
+        $active = TrustRelationship::create([
+            'requester_location_id' => $old->requested_location_id,
+            'requested_location_id' => $old->requester_location_id,
+            'status' => 'approved',
+        ]);
+        $active->forceFill(['balance' => 40])->save();
+
+        $account = $this->refineryAccount();
+        $this->assertSame($active->id, $account->refineryRelationship()->id);
+        $this->assertSame(40.0, abs($account->currentBalance()));
+    }
+
+    public function test_zero_refinery_balance_is_not_negative_zero_from_either_side(): void
+    {
+        app(FinanceService::class)->ensureSetup($this->team);
+        $relationship = $this->relationship();
+
+        $this->assertSame('0.0', json_encode($this->refineryAccount()->currentBalance(), JSON_PRESERVE_ZERO_FRACTION));
+
+        $relationship->update([
+            'requester_location_id' => $relationship->requested_location_id,
+            'requested_location_id' => $relationship->requester_location_id,
+        ]);
+        $this->assertSame('0.0', json_encode($this->refineryAccount()->currentBalance(), JSON_PRESERVE_ZERO_FRACTION));
+    }
+
+    public function test_only_users_who_can_open_the_trust_page_get_its_link(): void
+    {
+        foreach ([[$this->member, false], [$this->manager, true]] as [$user, $allowed]) {
+            $this->actingAs($user)
+                ->get(route('locations.finances.index', $this->team))
+                ->assertInertia(fn (Assert $page) => $page->where('can.viewTrustRelationships', $allowed));
+            $this->actingAs($user)
+                ->get(route('locations.trust-relationships.show', [$this->team, $this->relationship()]))
+                ->assertStatus($allowed ? 200 : 403);
+        }
+    }
+
     public function test_refinery_itself_gets_no_refinery_account(): void
     {
         $user = User::factory()->create();
@@ -273,6 +326,21 @@ class FinanceSetupTest extends TestCase
         $this->actingAs($this->manager)->post(route('locations.finances.accounts.store', $otherTeam), [
             'name' => 'School', 'opening_balance' => 1,
         ])->assertSessionHasNoErrors();
+    }
+
+    public function test_refinery_name_is_reserved_for_the_built_in_account(): void
+    {
+        $account = $this->team->financeAccounts()->create(['type' => 'manual', 'name' => 'FIRST', 'opening_balance' => 0]);
+
+        $this->actingAs($this->manager)->post(route('locations.finances.accounts.store', $this->team), [
+            'name' => 'Refinery', 'opening_balance' => 1,
+        ])->assertSessionHasErrors('name');
+        $this->actingAs($this->manager)->patch(route('locations.finances.accounts.update', [$this->team, $account]), [
+            'name' => 'REFINERY', 'opening_balance' => 1,
+        ])->assertSessionHasErrors('name');
+
+        app(FinanceService::class)->ensureSetup($this->team);
+        $this->assertSame('REFINERY', $this->refineryAccount()->name);
     }
 
     public function test_opening_balance_is_validated(): void

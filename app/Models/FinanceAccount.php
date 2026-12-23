@@ -15,6 +15,9 @@ class FinanceAccount extends Model
 
     public const TYPE_MANUAL = 'manual';
 
+    /** Reserved for the built-in account; a team can't use it for its own. */
+    public const REFINERY_NAME = 'REFINERY';
+
     protected $fillable = [
         'location_id',
         'type',
@@ -42,7 +45,8 @@ class FinanceAccount extends Model
 
     /**
      * The team's trust relationship with The REFINERY, which this account mirrors.
-     * Null for manual accounts, or when the relationship doesn't exist.
+     * Null for manual accounts, or when the relationship doesn't exist. The active one wins
+     * if there are two rows (one per direction); a revoked one still has its balance.
      */
     public function refineryRelationship(): ?TrustRelationship
     {
@@ -52,7 +56,9 @@ class FinanceAccount extends Model
             return null;
         }
 
-        return TrustRelationship::betweenLocations($this->location_id, $refineryId)->first();
+        $relationships = TrustRelationship::betweenLocations($this->location_id, $refineryId)->orderBy('id')->get();
+
+        return $relationships->first(fn (TrustRelationship $r) => $r->isActive()) ?? $relationships->first();
     }
 
     /**
@@ -65,7 +71,9 @@ class FinanceAccount extends Model
         if ($this->isRefinery()) {
             $relationship = $this->refineryRelationship();
 
-            return $relationship ? $relationship->getBalanceForLocation($this->location_id) : 0.0;
+            // Adding 0.0 turns -0.0 (a zero balance read from the other side) into 0.0, so it
+            // doesn't show as "-$0.00".
+            return $relationship ? $relationship->getBalanceForLocation($this->location_id) + 0.0 : 0.0;
         }
 
         return (float) $this->opening_balance;
