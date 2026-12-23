@@ -256,4 +256,99 @@ class TransferReturnTest extends TestCase
         $this->assertSame('approved', $transfer->fresh()->status);
         $this->assertSame(0, Transfer::where('return_of_transfer_id', $transfer->id)->count());
     }
+
+    public function test_a_return_cannot_be_accepted_once_its_item_was_deleted(): void
+    {
+        $item = Item::factory()->create(['location_id' => $this->locationA->id, 'price' => 5.00, 'quantity_on_hand' => 20]);
+        $transfer = $this->approvedTransfer($item);
+        $return = $this->cancelAsReceiver($transfer);
+
+        $item->delete();
+
+        $this->actingAs($this->userA)->post(route('locations.transfers.accept-return', [$this->locationA, $return]))
+            ->assertSessionHas('error', fn (string $message) => str_contains($message, "{$item->name} was deleted from your inventory"));
+
+        // Nothing changed: no refund without the stock, and A can still reject the return.
+        $this->assertSame('pending', $return->fresh()->status);
+        $this->assertSame('approved', $transfer->fresh()->status);
+        $this->assertEquals(50.00, $this->balanceOfA());
+        $this->assertSame(10, Item::withTrashed()->find($item->id)->quantity_on_hand);
+    }
+
+    public function test_the_same_item_on_two_lines_only_gets_back_what_approval_took(): void
+    {
+        $item = Item::factory()->create(['location_id' => $this->locationA->id, 'price' => 5.00, 'quantity_on_hand' => 20]);
+
+        $this->actingAs($this->userA)->post(route('locations.transfers.store', $this->locationA), [
+            'direction' => 'outgoing',
+            'other_location_id' => $this->locationB->id,
+            'items' => [
+                ['item_id' => $item->id, 'quantity' => 4, 'transfer_type' => 'permanent'],
+                ['item_id' => $item->id, 'quantity' => 3, 'transfer_type' => 'permanent'],
+            ],
+        ]);
+        $transfer = Transfer::where('source_location_id', $this->locationA->id)->latest('id')->firstOrFail();
+        $this->assertCount(2, $transfer->transferItems);
+
+        $this->actingAs($this->userB)->post(route('locations.transfers.receiver-approve', [$this->locationB, $transfer]));
+        $this->assertSame('approved', $transfer->fresh()->status);
+        // The existing guard on main only takes stock for the first line of an item.
+        $after = $item->fresh()->quantity_on_hand;
+        $this->assertSame(16, $after);
+        $balanceAfterApproval = $this->balanceOfA();
+
+        $return = $this->cancelAsReceiver($transfer);
+        $this->actingAs($this->userA)->post(route('locations.transfers.accept-return', [$this->locationA, $return]))
+            ->assertSessionHas('success');
+
+        $this->assertSame(20, $item->fresh()->quantity_on_hand);
+        $this->assertEquals(0.00, $this->balanceOfA());
+        $this->assertNotEquals(0.00, $balanceAfterApproval);
+    }
+
+    public function test_split_stock_goes_back_to_the_locations_it_was_taken_from(): void
+    {
+        $this->locationA->update(['storage_location_mode' => 'hierarchy']);
+        $pit = $this->locationA->storageLocations()->create(['name' => 'Pit', 'sort_order' => 0]);
+        $backstock = $this->locationA->storageLocations()->create(['name' => 'Backstock', 'sort_order' => 1]);
+
+        $item = $this->locationA->items()->create([
+            'name' => 'Spare Belt',
+            'price' => 5.00,
+            'quantity_on_hand' => 20,
+            'consumable' => false,
+            'quantity_split_by_location' => true,
+        ]);
+        $item->storageLocations()->attach([
+            $pit->id => ['quantity' => 5],
+            $backstock->id => ['quantity' => 15],
+        ]);
+
+        // No source storage location chosen: approval picks where to take the 10 from.
+        $transfer = $this->approvedTransfer($item);
+        $taken = $transfer->transferItems->sole()->fresh()->stock_taken;
+        $this->assertSame(10, array_sum(array_column($taken, 'quantity')));
+
+        $return = $this->cancelAsReceiver($transfer);
+        $this->actingAs($this->userA)->post(route('locations.transfers.accept-return', [$this->locationA, $return]))
+            ->assertSessionHas('success');
+
+        $item->refresh();
+        $this->assertSame(20, $item->quantity_on_hand);
+        $this->assertSame(5, $item->storageLocations()->find($pit->id)->pivot->quantity);
+        $this->assertSame(15, $item->storageLocations()->find($backstock->id)->pivot->quantity);
+    }
+
+    public function test_a_line_approved_before_stock_was_recorded_still_returns_its_quantity(): void
+    {
+        $item = Item::factory()->create(['location_id' => $this->locationA->id, 'price' => 5.00, 'quantity_on_hand' => 20]);
+        $transfer = $this->approvedTransfer($item);
+        $transfer->transferItems()->update(['stock_taken' => null]);
+
+        $return = $this->cancelAsReceiver($transfer);
+        $this->actingAs($this->userA)->post(route('locations.transfers.accept-return', [$this->locationA, $return]))
+            ->assertSessionHas('success');
+
+        $this->assertSame(20, $item->fresh()->quantity_on_hand);
+    }
 }
