@@ -8,6 +8,7 @@ import TextInput from '@/Components/TextInput.vue';
 import InputError from '@/Components/InputError.vue';
 import Checkbox from '@/Components/Checkbox.vue';
 import { describeUnitsInPacks, splitIntoPacks } from '@/Utils/packUtils';
+import { formatUnitPrice } from '@/Utils/currencyUtils';
 
 interface Location {
     id: number;
@@ -251,7 +252,7 @@ const setLineFullyReceived = (index: number, checked: boolean) => {
                                                 </div>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap">
-                                                {{ item.unit_cost ? `$${item.unit_cost}` : '-' }}
+                                                {{ item.unit_cost ? formatUnitPrice(item.unit_cost) : '-' }}
                                             </td>
                                         </tr>
                                     </tbody>
@@ -290,7 +291,7 @@ const setLineFullyReceived = (index: number, checked: boolean) => {
                                         <!-- Unit Cost -->
                                         <div v-if="item.unit_cost">
                                             <p class="text-xs text-gray-500">Unit Cost</p>
-                                            <p class="text-sm font-medium">${{ item.unit_cost }}</p>
+                                            <p class="text-sm font-medium">{{ formatUnitPrice(item.unit_cost) }}</p>
                                         </div>
 
                                         <!-- Fully Received -->

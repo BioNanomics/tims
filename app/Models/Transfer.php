@@ -66,7 +66,7 @@ class Transfer extends Model
         'join_token_expires_at' => 'datetime',
         'completed_at' => 'datetime',
         'receipt_configured_at' => 'datetime',
-        'new_item_price' => 'decimal:2',
+        'new_item_price' => 'decimal:4',
         'charge_applied' => 'boolean',
         'charge_amount' => 'decimal:2',
         // Price override casts
@@ -434,10 +434,20 @@ class Transfer extends Model
      * Calculate total transfer value based on all items.
      * Only permanent transfers are included in the charge calculation.
      * Loan items are excluded since they are expected to be returned.
+     * Rounded to the cent here, once: unit prices can be fractions of a cent.
      */
     public function calculateTotalValue(): float
     {
-        return (float) $this->transferItems->sum(fn (TransferItem $item) => $item->chargeableValue());
+        return self::roundTotal((float) $this->transferItems->sum(fn (TransferItem $item) => $item->chargeableValue()));
+    }
+
+    /**
+     * Round a sum of quantity × unit price to the cent. Those sums have at most 4 decimals, so
+     * rounding to 4 first clears float noise that could tip a half cent the wrong way.
+     */
+    public static function roundTotal(float $total): float
+    {
+        return round(round($total, 4), 2);
     }
 
     /**

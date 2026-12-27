@@ -1431,7 +1431,7 @@ class ItemImportService
             $oldValue = $existingItem->{$field};
 
             // Type-specific comparison
-            if ($field === 'price') {
+            if ($field === 'price' || $field === 'cost') {
                 $newValue = $this->parsePriceValue($newValue);
                 $oldValue = $oldValue !== null ? (float) $oldValue : null;
             } elseif ($field === 'quantity_on_hand' || $field === 'restock_threshold') {

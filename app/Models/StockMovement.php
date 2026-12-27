@@ -33,7 +33,7 @@ class StockMovement extends Model
 
     protected $casts = [
         'quantity' => 'integer',
-        'unit_cost' => 'decimal:2',
+        'unit_cost' => 'decimal:4',
     ];
 
     public function item(): BelongsTo

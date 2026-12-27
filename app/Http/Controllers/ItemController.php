@@ -19,6 +19,7 @@ use App\Services\ItemCloneService;
 use App\Services\ItemImportService;
 use App\Services\ItemStockMoveService;
 use App\Services\SearchSynonymService;
+use App\Support\UnitPrice;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -545,8 +546,8 @@ class ItemController extends Controller
             $row = [
                 $item->name,
                 $item->sku ?? '',
-                $item->price !== null ? number_format($item->price, 2, '.', '') : '',
-                $item->cost !== null ? number_format($item->cost, 2, '.', '') : '',
+                $item->price !== null ? UnitPrice::format($item->price) : '',
+                $item->cost !== null ? UnitPrice::format($item->cost) : '',
                 $item->quantity_on_hand ?? '',
                 $item->restock_threshold ?? '',
                 $item->consumable ? 'true' : 'false',
@@ -1665,8 +1666,8 @@ class ItemController extends Controller
             $newValue = $validated[$field] ?? null;
 
             if ($oldValue != $newValue) {
-                $oldDisplay = $oldValue !== null ? '$'.number_format($oldValue, 2) : '—';
-                $newDisplay = $newValue !== null ? '$'.number_format($newValue, 2) : '—';
+                $oldDisplay = $oldValue !== null ? '$'.UnitPrice::format($oldValue, ',') : '—';
+                $newDisplay = $newValue !== null ? '$'.UnitPrice::format($newValue, ',') : '—';
                 $changes[] = "{$label}: {$oldDisplay} → {$newDisplay}";
             }
         }

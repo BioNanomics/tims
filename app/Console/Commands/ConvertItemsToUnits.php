@@ -30,7 +30,7 @@ class ConvertItemsToUnits extends Command
                             {--pack-size= : Units per pack for the items given on the command line}
                             {--vendor=* : Only set the pack size on these vendor links (default: every vendor linked to the item)}
                             {--from-csv= : Candidates CSV from items:pack-candidates with decision and pack_size filled in}
-                            {--allow-rounding : Accept per-unit prices that, rounded to the cent, change what a pack adds up to}
+                            {--allow-rounding : Accept per-unit prices that, rounded to 4 decimals, change what a pack adds up to}
                             {--dry-run : Show what would change without changing anything}
                             {--force : Do not ask for confirmation}
                             {--user-id= : User to attribute the history entries to}';

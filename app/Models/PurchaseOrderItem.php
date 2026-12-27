@@ -29,7 +29,7 @@ class PurchaseOrderItem extends Model
         'quantity_received' => 'integer',
         'pack_size' => 'integer',
         'packs_ordered' => 'integer',
-        'unit_cost' => 'decimal:2',
+        'unit_cost' => 'decimal:4',
     ];
 
     /**

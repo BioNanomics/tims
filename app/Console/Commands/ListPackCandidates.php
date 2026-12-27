@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\Item;
 use App\Models\Location;
+use App\Support\UnitPrice;
 use Illuminate\Console\Command;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -129,8 +130,8 @@ class ListPackCandidates extends Command
                 $item->sku,
                 $item->quantity_on_hand,
                 $item->restock_threshold,
-                $item->cost,
-                $item->price,
+                $item->cost === null ? null : UnitPrice::format($item->cost),
+                $item->price === null ? null : UnitPrice::format($item->price),
                 $item->vendors->pluck('name')->implode('; '),
                 $guess,
                 (int) ($shoppingList[$item->id] ?? 0),

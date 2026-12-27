@@ -6,6 +6,7 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import PurchaseOrderFormFields from '@/Components/PurchaseOrderFormFields.vue';
 import PurchaseOrderLineItemsEditor from '@/Components/PurchaseOrderLineItemsEditor.vue';
+import { unitPriceInput } from '@/Utils/currencyUtils';
 
 interface Location {
     id: number;
@@ -66,7 +67,7 @@ const form = useForm({
         quantity_received: item.quantity_received,
         pack_size: item.pack_size ?? 1,
         packs_ordered: (item.packs_ordered ?? item.quantity_ordered) as number | string,
-        unit_cost: item.unit_cost || '',
+        unit_cost: unitPriceInput(item.unit_cost),
         notes: item.notes || '',
     })),
 });

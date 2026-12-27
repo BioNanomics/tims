@@ -104,8 +104,8 @@ class PackSizeTransitionTest extends TestCase
         $item->refresh();
         $this->assertSame(300, $item->quantity_on_hand);
         $this->assertSame(100, $item->restock_threshold);
-        $this->assertEquals('0.05', $item->cost);
-        $this->assertEquals('0.05', $item->price);
+        $this->assertEquals('0.0500', $item->cost);
+        $this->assertEquals('0.0500', $item->price);
         $this->assertSame(100, (int) $item->vendors()->first()->pivot->pack_size);
 
         // The shopping list now asks for units: 200 units = the same 2 packs from this vendor.
@@ -119,7 +119,7 @@ class PackSizeTransitionTest extends TestCase
         $this->assertSame(100, $orderLine->quantity_received);
         $this->assertSame(4, $orderLine->packs_ordered);
         $this->assertSame(100, $orderLine->pack_size);
-        $this->assertEquals('0.05', $orderLine->unit_cost);
+        $this->assertEquals('0.0500', $orderLine->unit_cost);
 
         // Received orders are history and stay as they were.
         $receivedLine->refresh();
@@ -211,20 +211,45 @@ class PackSizeTransitionTest extends TestCase
         $this->assertSame(3, $item->fresh()->quantity_on_hand);
     }
 
-    public function test_refuses_prices_that_do_not_divide_to_the_cent_unless_rounding_is_allowed(): void
+    public function test_sub_cent_unit_prices_convert_exactly(): void
     {
-        // $8.99 / 100 = $0.0899 → $0.09, so a pack would add up to $9.00.
-        $item = $this->packItem(['cost' => 8.99, 'price' => 8.99]);
+        // The REFINERY cases from #358: $5.50 and $20.23 per 100.
+        $item = $this->packItem(['cost' => 5.50, 'price' => 20.23]);
 
         $this->artisan('items:convert-to-units', ['--location' => $this->location->id, 'items' => [$item->id], '--pack-size' => 100, '--force' => true])
-            ->expectsOutputToContain('$8.99 per pack becomes $0.09 per unit, so a pack of 100 adds up to $9.00 (+$0.01)')
+            ->expectsOutputToContain('5.50 → 0.055')
+            ->assertSuccessful();
+
+        $this->assertSame('0.0550', $item->fresh()->cost);
+        $this->assertSame('0.2023', $item->fresh()->price);
+    }
+
+    public function test_allows_drift_too_small_to_change_what_a_pack_adds_up_to(): void
+    {
+        // $8.99 / 12 = $0.74917 → $0.7492, so a pack adds up to $8.9904: still $8.99.
+        $item = $this->packItem(['cost' => 8.99, 'price' => 8.99]);
+
+        $plan = app(PackConversionService::class)->plan($item, 12);
+
+        $this->assertSame([], $plan['blockers']);
+        $this->assertSame([], $plan['warnings']);
+        $this->assertSame(['8.99', '0.7492'], $plan['changes']['cost']);
+    }
+
+    public function test_refuses_prices_that_change_a_packs_total_unless_rounding_is_allowed(): void
+    {
+        // $8.99 / 1000 = $0.00899 → $0.009, so a pack would add up to $9.00.
+        $item = $this->packItem(['cost' => 8.99, 'price' => 8.99]);
+
+        $this->artisan('items:convert-to-units', ['--location' => $this->location->id, 'items' => [$item->id], '--pack-size' => 1000, '--force' => true])
+            ->expectsOutputToContain('$8.99 per pack becomes $0.009 per unit, so a pack of 1000 adds up to $9.00 (+$0.01)')
             ->assertFailed();
         $this->assertSame(3, $item->fresh()->quantity_on_hand);
 
-        $this->artisan('items:convert-to-units', ['--location' => $this->location->id, 'items' => [$item->id], '--pack-size' => 100, '--force' => true, '--allow-rounding' => true])
+        $this->artisan('items:convert-to-units', ['--location' => $this->location->id, 'items' => [$item->id], '--pack-size' => 1000, '--force' => true, '--allow-rounding' => true])
             ->assertSuccessful();
-        $this->assertEquals('0.09', $item->fresh()->cost);
-        $this->assertSame(300, $item->fresh()->quantity_on_hand);
+        $this->assertSame('0.0090', $item->fresh()->cost);
+        $this->assertSame(3000, $item->fresh()->quantity_on_hand);
     }
 
     public function test_only_sets_the_pack_size_on_the_vendors_given(): void
@@ -258,7 +283,7 @@ class PackSizeTransitionTest extends TestCase
         $singlesLine->refresh();
         $this->assertSame([400, 400, 1], [$singlesLine->quantity_ordered, $singlesLine->packs_ordered, $singlesLine->pack_size]);
         $this->assertSame(100, $singlesLine->quantity_received);
-        $this->assertEquals('0.05', $singlesLine->unit_cost);
+        $this->assertEquals('0.0500', $singlesLine->unit_cost);
     }
 
     public function test_reads_a_csv_saved_by_excel_as_utf8(): void

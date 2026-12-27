@@ -2340,7 +2340,7 @@ class TransferTest extends TestCase
         $transfer->refresh();
         $this->assertNotNull($transfer->trust_relationship_transaction_id);
         $this->assertEquals(50.00, $transfer->charge_amount);
-        $this->assertSame('5.00', $transfer->transferItems->first()->charged_unit_price);
+        $this->assertSame('5.0000', $transfer->transferItems->first()->charged_unit_price);
     }
 
     public function test_creation_rejects_a_stale_total_from_the_form(): void
@@ -2419,7 +2419,7 @@ class TransferTest extends TestCase
         $transfer = Transfer::with('transferItems')->firstOrFail();
         $this->assertEquals(10.00, $transfer->calculated_charge_amount);
         $lines = $transfer->transferItems->keyBy('source_item_id');
-        $this->assertSame('2.50', $lines[$bolt->id]->charged_unit_price);
+        $this->assertSame('2.5000', $lines[$bolt->id]->charged_unit_price);
         $this->assertNull($lines[$tool->id]->charged_unit_price);
     }
 
@@ -2478,7 +2478,7 @@ class TransferTest extends TestCase
 
         $transfer->refresh();
         $this->assertEquals(50.00, $transfer->calculated_charge_amount);
-        $this->assertSame('5.00', $transfer->transferItems->first()->charged_unit_price);
+        $this->assertSame('5.0000', $transfer->transferItems->first()->charged_unit_price);
     }
 
     public function test_sender_approval_fills_prices_for_trusted_transfers_created_before_they_were_saved(): void
@@ -2490,7 +2490,7 @@ class TransferTest extends TestCase
 
         $transfer->refresh();
         $this->assertEquals(80.00, $transfer->calculated_charge_amount);
-        $this->assertSame('8.00', $transfer->transferItems->first()->charged_unit_price);
+        $this->assertSame('8.0000', $transfer->transferItems->first()->charged_unit_price);
     }
 
     public function test_sender_approval_does_not_save_prices_on_ad_hoc_transfers(): void
@@ -2516,7 +2516,7 @@ class TransferTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('transferValue', 50)
-                ->where('transfer.transfer_items.0.charged_unit_price', '5.00'));
+                ->where('transfer.transfer_items.0.charged_unit_price', '5.0000'));
     }
 
     public function test_pdf_invoice_lines_use_the_unit_price_the_transfer_was_charged_at(): void

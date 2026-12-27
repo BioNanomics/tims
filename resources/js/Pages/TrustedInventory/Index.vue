@@ -11,7 +11,7 @@ import Toast from '@/Components/Toast.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import { decimalToFraction } from '@/Utils/fractionUtils';
-import { formatCurrency } from '@/Utils/currencyUtils';
+import { formatUnitPrice } from '@/Utils/currencyUtils';
 import { buildItemsIndexFilterQuery } from '@/composables/itemsIndexFilterQuery';
 import { useItemsIndexApplyFilters } from '@/composables/useItemsIndexApplyFilters';
 import type {
@@ -1309,7 +1309,7 @@ const sortedVendors = computed(() => {
                                                 <span v-else class="text-sm text-gray-500">—</span>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">
-                                                <span v-if="item.price !== null">{{ formatCurrency(item.price) }}</span>
+                                                <span v-if="item.price !== null">{{ formatUnitPrice(item.price) }}</span>
                                                 <span v-else class="text-gray-500">—</span>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-right">
@@ -1414,7 +1414,7 @@ const sortedVendors = computed(() => {
                                         <div>
                                             <span class="text-gray-500 text-xs">Price</span>
                                             <p class="font-medium text-gray-900">
-                                                <span v-if="item.price !== null">{{ formatCurrency(item.price) }}</span>
+                                                <span v-if="item.price !== null">{{ formatUnitPrice(item.price) }}</span>
                                                 <span v-else class="text-gray-500">—</span>
                                             </p>
                                         </div>
@@ -1557,7 +1557,7 @@ const sortedVendors = computed(() => {
                             <div>
                                 <dt class="text-xs font-medium text-gray-500">Price</dt>
                                 <dd class="mt-1 text-sm text-gray-900">
-                                    <span v-if="selectedItem.price !== null">{{ formatCurrency(selectedItem.price) }}</span>
+                                    <span v-if="selectedItem.price !== null">{{ formatUnitPrice(selectedItem.price) }}</span>
                                     <span v-else class="text-gray-500">—</span>
                                 </dd>
                             </div>

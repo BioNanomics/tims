@@ -74,14 +74,14 @@ const { isSplitByLocation, seededLocationPath } = useStorageLocationSplit(props.
 
             <div>
                 <InputLabel for="price" value="Price (Optional)" />
-                <TextInput id="price" v-model="form.price" type="number" step="0.01" min="0" class="mt-1 block w-full" placeholder="0.00" />
+                <TextInput id="price" v-model="form.price" type="number" step="0.0001" min="0" class="mt-1 block w-full" placeholder="0.00" />
                 <InputError :message="formError('price')" class="mt-2" />
                 <p class="mt-1 text-xs text-gray-500">Transfer price charged to other locations</p>
             </div>
 
             <div>
                 <InputLabel for="cost" value="Cost (Optional)" />
-                <TextInput id="cost" v-model="form.cost" type="number" step="0.01" min="0" class="mt-1 block w-full" placeholder="0.00" />
+                <TextInput id="cost" v-model="form.cost" type="number" step="0.0001" min="0" class="mt-1 block w-full" placeholder="0.00" />
                 <InputError :message="formError('cost')" class="mt-2" />
                 <p class="mt-1 text-xs text-gray-500">Purchase cost from vendors</p>
             </div>

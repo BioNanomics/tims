@@ -11,7 +11,7 @@ import InputError from '@/Components/InputError.vue';
 import Modal from '@/Components/Modal.vue';
 import SearchableSelect from '@/Components/SearchableSelect.vue';
 import { formatDate, formatDateTime } from '@/Utils/dateUtils';
-import { formatCurrency } from '@/Utils/currencyUtils';
+import { formatCurrency, unitPriceInput } from '@/Utils/currencyUtils';
 import { getTransferStatusBadgeClass } from '@/Utils/statusColors';
 import TransferStatusHeader from '@/Components/Locations/Transfers/TransferStatusHeader.vue';
 import TransferApprovalActions from '@/Components/Locations/Transfers/TransferApprovalActions.vue';
@@ -217,7 +217,7 @@ const getInitialNewItemFields = () => {
         return {
             new_item_name: props.transfer.new_item_name,
             new_item_sku: props.transfer.new_item_sku || '',
-            new_item_price: props.transfer.new_item_price || '',
+            new_item_price: unitPriceInput(props.transfer.new_item_price),
             new_item_notes: props.transfer.new_item_notes || '',
         };
     }
@@ -227,7 +227,7 @@ const getInitialNewItemFields = () => {
         return {
             new_item_name: sourceItem.name,
             new_item_sku: sourceItem.sku || '',
-            new_item_price: sourceItem.price?.toString() || '',
+            new_item_price: unitPriceInput(sourceItem.price),
             new_item_notes: sourceItem.notes || '',
         };
     }
@@ -272,7 +272,7 @@ const itemForms = reactive<TransferReceiptItemFormState[]>(
         destination_storage_location_id: item.destination_storage_location_id ?? null,
         new_item_name: item.new_item_name ?? item.source_item?.name ?? '',
         new_item_sku: item.new_item_sku ?? item.source_item?.sku ?? '',
-        new_item_price: item.new_item_price ?? item.source_item?.price ?? null,
+        new_item_price: unitPriceInput(item.new_item_price ?? item.source_item?.price),
         new_item_notes: item.new_item_notes ?? '',
     }))
 );
@@ -527,7 +527,7 @@ const handleReceiverApprovalOptionChange = (option: string) => {
         if (sourceItem) {
             receiverApprovalForm.new_item_name = sourceItem.name;
             receiverApprovalForm.new_item_sku = sourceItem.sku || '';
-            receiverApprovalForm.new_item_price = sourceItem.price?.toString() || '';
+            receiverApprovalForm.new_item_price = unitPriceInput(sourceItem.price);
             receiverApprovalForm.new_item_notes = sourceItem.notes || '';
         }
     }
@@ -573,7 +573,7 @@ const handleCompletionOptionChange = (option: string) => {
         if (sourceItem) {
             completeForm.new_item_name = sourceItem.name;
             completeForm.new_item_sku = sourceItem.sku || '';
-            completeForm.new_item_price = sourceItem.price?.toString() || '';
+            completeForm.new_item_price = unitPriceInput(sourceItem.price);
             completeForm.new_item_notes = sourceItem.notes || '';
         }
     }
@@ -596,7 +596,7 @@ const handleItemCompletionOptionChange = (index: number, option: 'merge_suggeste
         if (transferItem.source_item) {
             itemForm.new_item_name = transferItem.source_item.name;
             itemForm.new_item_sku = transferItem.source_item.sku || '';
-            itemForm.new_item_price = transferItem.source_item.price ?? null;
+            itemForm.new_item_price = unitPriceInput(transferItem.source_item.price);
             itemForm.new_item_notes = '';
         }
     }
@@ -715,7 +715,6 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                     :is-global-admin="isGlobalAdmin"
                     :is-source="isSource"
                     :is-destination="isDestination"
-                    :format-currency="formatCurrency"
                     :get-confidence-color="getConfidenceColor"
                     :handle-completion-option-change="handleCompletionOptionChange"
                     :handle-item-completion-option-change="handleItemCompletionOptionChange"
@@ -1027,7 +1026,7 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                                                             id="receiver_new_item_price"
                                                             v-model="receiverApprovalForm.new_item_price"
                                                             type="number"
-                                                            step="0.01"
+                                                            step="0.0001"
                                                             min="0"
                                                             class="mt-1 block w-full"
                                                         />

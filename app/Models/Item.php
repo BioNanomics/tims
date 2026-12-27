@@ -35,8 +35,8 @@ class Item extends Model
     ];
 
     protected $casts = [
-        'price' => 'decimal:2',
-        'cost' => 'decimal:2',
+        'price' => 'decimal:4',
+        'cost' => 'decimal:4',
         'quantity_on_hand' => 'integer',
         'restock_threshold' => 'integer',
         'last_low_stock_notification_sent_at' => 'datetime',
@@ -1564,7 +1564,7 @@ class Item extends Model
         // Price match: +10 points (if both have price and they match)
         if ($this->price && $candidate->price) {
             $priceDiff = abs($this->price - $candidate->price);
-            if ($priceDiff < 0.01) {
+            if ($priceDiff < 0.00005) {
                 $score += 10;
             } elseif ($priceDiff < ($this->price * 0.1)) {
                 // Within 10% of price: +5 points
