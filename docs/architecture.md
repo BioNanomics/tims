@@ -589,7 +589,7 @@
 
 | Route Group | Prefix / Pattern | Middleware | Description |
 | --- | --- | --- | --- |
-| **Public** | `/` | — | Welcome page (Inertia) |
+| **Public** | `/` | — | Redirects to `/login`, or `/dashboard` when signed in |
 | **Public** | `/transfers/join/{token}` | — | Public transfer join page |
 | **Dashboard** | `/dashboard` | `auth`, `verified` | Main dashboard |
 | **Profile** | `/profile` | `auth`, `verified` | User profile CRUD |
@@ -854,15 +854,16 @@ Clears `location.{id}.storage_locations.tree` cache on StorageLocation create/up
 
 ```
 Pages/
-├── Welcome.vue                          # Landing page
 ├── Dashboard.vue                        # Main dashboard
 ├── Admin/
 │   └── GlobalVendorRequests/Index.vue   # Admin: global vendor approvals
 ├── Auth/
 │   ├── ConfirmPassword.vue
 │   ├── ForgotPassword.vue
+│   ├── InviteOnly.vue                   # /register without a valid invitation
+│   ├── JoinLink.vue                     # A team's join link, opened signed out
 │   ├── Login.vue
-│   ├── Register.vue
+│   ├── Register.vue                     # Needs an invitation or join link
 │   ├── ResetPassword.vue
 │   └── VerifyEmail.vue
 ├── Locations/

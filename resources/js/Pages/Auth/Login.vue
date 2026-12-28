@@ -14,7 +14,7 @@ defineProps<{
 }>();
 
 // GuestLayout doesn't show server flash toasts, so show a redirect's error here
-// (e.g. an expired, revoked or used founder invitation link).
+// (e.g. an expired, revoked or used invitation link).
 const page = usePage();
 const flashError = computed(() => (page.props.flash as { error?: string } | undefined)?.error);
 
@@ -104,17 +104,5 @@ const submit = () => {
                 </PrimaryButton>
             </div>
         </form>
-
-        <div class="mt-6 text-center">
-            <p class="text-sm text-gray-600">
-                Don't have an account?
-                <Link
-                    :href="route('register')"
-                    class="font-medium text-link hover:text-brand-800 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2"
-                >
-                    Create Account
-                </Link>
-            </p>
-        </div>
     </GuestLayout>
 </template>

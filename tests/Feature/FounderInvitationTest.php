@@ -140,7 +140,7 @@ class FounderInvitationTest extends TestCase
 
         auth()->logout();
         $this->get(route('founder-invitations.show', $invitation->token))->assertRedirect(route('login'));
-        $this->register($invitation->fresh())->assertRedirect(route('login'));
+        $this->register($invitation->fresh())->assertRedirect(route('register', ['founder_invitation' => $invitation->token]));
         $this->assertNull(User::where('email', $invitation->email)->first());
 
         // Revoked invitations can't be resent either.
@@ -156,8 +156,9 @@ class FounderInvitationTest extends TestCase
         auth()->logout();
 
         $this->get(route('founder-invitations.show', $invitation->token))->assertRedirect(route('login'));
-        $this->get(route('register', ['founder_invitation' => $invitation->token]))->assertRedirect(route('login'));
-        $this->register($invitation)->assertRedirect(route('login'));
+        $url = route('register', ['founder_invitation' => $invitation->token]);
+        $this->get($url)->assertInertia(fn (Assert $page) => $page->component('Auth/InviteOnly'));
+        $this->register($invitation)->assertRedirect($url);
 
         $this->assertNull(User::where('email', $invitation->email)->first());
         $this->assertSame('pending', $invitation->fresh()->status);
@@ -175,7 +176,7 @@ class FounderInvitationTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Auth/Register')
-                ->where('founderInvitation.email', 'new.founder@example.com'));
+                ->where('invitation.email', 'new.founder@example.com'));
 
         $this->register($invitation)->assertRedirect(route('locations.create'));
 
@@ -210,7 +211,7 @@ class FounderInvitationTest extends TestCase
         $this->register($invitation)->assertRedirect(route('locations.create'));
 
         auth()->logout();
-        $this->register($invitation, ['email' => 'second@example.com'])->assertRedirect(route('login'));
+        $this->register($invitation, ['email' => 'second@example.com'])->assertRedirect(route('register', ['founder_invitation' => $invitation->token]));
 
         $this->assertSame(1, User::where('is_admin', false)->count());
     }
@@ -239,18 +240,6 @@ class FounderInvitationTest extends TestCase
         $this->assertTrue($this->admin->can('create', FounderInvitation::class));
         $this->assertSame('pending', $invitation->fresh()->status);
         $this->assertSame(1, FounderInvitation::count());
-    }
-
-    public function test_normal_registration_still_works_without_a_token(): void
-    {
-        $this->post(route('register'), [
-            'name' => 'Regular User',
-            'email' => 'regular@example.com',
-            'password' => 'Password123!',
-            'password_confirmation' => 'Password123!',
-        ])->assertRedirect(route('dashboard', absolute: false));
-
-        $this->assertNotNull(User::where('email', 'regular@example.com')->first());
     }
 
     private const BAD_LINK_MESSAGE = 'This invitation link is invalid, has expired or was already used.';
@@ -283,13 +272,12 @@ class FounderInvitationTest extends TestCase
 
         foreach ([$expired, $revoked, $used] as $invitation) {
             $this->assertLoginShowsBadLinkMessage(route('founder-invitations.show', $invitation->token));
-            $this->assertLoginShowsBadLinkMessage(route('register', ['founder_invitation' => $invitation->token]));
         }
 
         $this->assertLoginShowsBadLinkMessage(route('founder-invitations.show', 'not-a-real-token'));
     }
 
-    public function test_registering_with_a_bad_link_explains_why_on_the_login_page(): void
+    public function test_registering_with_a_bad_link_explains_why(): void
     {
         $invitation = $this->invite();
         $invitation->update(['expires_at' => now()->subMinute()]);
@@ -304,8 +292,8 @@ class FounderInvitationTest extends TestCase
                 'founder_invitation' => $invitation->token,
             ])
             ->assertInertia(fn (Assert $page) => $page
-                ->component('Auth/Login')
-                ->where('flash.error', self::BAD_LINK_MESSAGE));
+                ->component('Auth/InviteOnly')
+                ->where('badLink', true));
     }
 
     public function test_inviting_again_after_expiry_reuses_the_old_invitation(): void

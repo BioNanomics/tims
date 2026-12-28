@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\FounderInvitation;
+use App\Support\SignupInvitation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -24,6 +25,6 @@ class FounderInvitationController extends Controller
                 ->with('info', 'This invitation is for creating a new account. Log out first to use it.');
         }
 
-        return redirect()->route('register', ['founder_invitation' => $token]);
+        return redirect()->route('register', [SignupInvitation::FOUNDER => $token]);
     }
 }

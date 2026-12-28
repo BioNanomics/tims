@@ -6,7 +6,7 @@ use App\Models\Location;
 use App\Models\LocationJoinToken;
 use App\Models\LocationMemberAuditLog;
 use App\Models\LocationPendingJoin;
-use App\Notifications\LocationJoinRequestNotification;
+use App\Services\LocationJoinService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -16,6 +16,8 @@ use Inertia\Response;
 
 class LocationJoinController extends Controller
 {
+    public function __construct(private LocationJoinService $joins) {}
+
     /**
      * Create a new join token for a location.
      */
@@ -91,9 +93,13 @@ class LocationJoinController extends Controller
     /**
      * Show the join page for a token.
      */
-    public function show(string $token): Response|RedirectResponse
+    public function show(Request $request, string $token): Response|RedirectResponse
     {
         $joinToken = LocationJoinToken::byToken($token)->with('location')->first();
+
+        if (! $request->user()) {
+            return $this->showToGuest($request, $joinToken);
+        }
 
         if (!$joinToken) {
             return redirect()->route('dashboard')
@@ -121,6 +127,26 @@ class LocationJoinController extends Controller
             ],
             'token' => $token,
             'role' => $joinToken->default_role,
+        ]);
+    }
+
+    /**
+     * Someone signed out: they create an account through this link (#255), or log in and come
+     * back to it.
+     */
+    private function showToGuest(Request $request, ?LocationJoinToken $joinToken): Response|RedirectResponse
+    {
+        if (! $joinToken?->isValid() || ! $joinToken->location) {
+            return redirect()->route('login')
+                ->with('error', 'This join link is invalid or has expired.');
+        }
+
+        $request->session()->put('url.intended', $joinToken->getJoinUrl());
+
+        return Inertia::render('Auth/JoinLink', [
+            'team' => $joinToken->location->only(['name', 'description']),
+            'role' => $joinToken->default_role,
+            'token' => $joinToken->token,
         ]);
     }
 
@@ -157,43 +183,9 @@ class LocationJoinController extends Controller
                 ->with('info', 'Your request to join ' . $location->name . ' is pending approval.');
         }
 
-        // Create a pending join request instead of immediately adding the user
-        $pendingJoin = LocationPendingJoin::create([
-            'location_id' => $location->id,
-            'join_token_id' => $joinToken->id,
-            'type' => 'join_link_request',
-            'user_id' => $user->id,
-            'email' => $user->email,
-            'role' => $joinToken->default_role,
-            'status' => 'pending',
-            'expires_at' => $joinToken->expires_at, // Use the same expiration as the join token
-        ]);
-
-        // Increment uses count (as per requirement)
-        $joinToken->incrementUses();
-
-        // Log the action
-        LocationMemberAuditLog::log(
-            $location,
-            $user,
-            'join_request_created',
-            $user,
-            null,
-            ['role' => $joinToken->default_role],
-            [
-                'via' => 'join_link',
-                'token_id' => $joinToken->id,
-                'pending_join_id' => $pendingJoin->id,
-            ]
-        );
-
-        // Notify location admins and managers about the join request
-        $adminsAndManagers = $location->users()
-            ->wherePivotIn('role', ['admin', 'inventory_manager'])
-            ->get();
-
-        foreach ($adminsAndManagers as $admin) {
-            $admin->notify(new LocationJoinRequestNotification($pendingJoin));
+        if (! $this->joins->requestToJoin($joinToken, $user)) {
+            return redirect()->route('dashboard')
+                ->with('error', 'This join link is invalid or has expired.');
         }
 
         return redirect()->route('dashboard')

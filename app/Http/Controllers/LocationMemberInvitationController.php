@@ -7,6 +7,7 @@ use App\Models\LocationMemberAuditLog;
 use App\Models\LocationPendingJoin;
 use App\Models\User;
 use App\Notifications\LocationMemberInvitationNotification;
+use App\Support\SignupInvitation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -130,11 +131,24 @@ class LocationMemberInvitationController extends Controller
     /**
      * Show the invitation acceptance page.
      */
-    public function show(string $token): Response|RedirectResponse
+    public function show(Request $request, string $token): Response|RedirectResponse
     {
         $invitation = LocationPendingJoin::byToken($token)
             ->with(['location', 'invitedBy'])
             ->first();
+
+        // Someone signed out creates an account with the invited email (#255). The registration
+        // page sends them to log in instead if they already have one.
+        if (! $request->user()) {
+            return $invitation?->isValid()
+                ? redirect()->route('register', [SignupInvitation::MEMBER => $token])
+                : redirect()->route('login')->with('error', 'This invitation link is invalid, has expired or was already used.');
+        }
+
+        // This route skips the 'verified' middleware to let guests in, so check it here.
+        if (! $request->user()->hasVerifiedEmail()) {
+            return redirect()->guest(route('verification.notice'));
+        }
 
         if (!$invitation) {
             return redirect()->route('dashboard')

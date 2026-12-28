@@ -7,17 +7,22 @@ import TextInput from '@/Components/TextInput.vue';
 import PasswordRequirements from '@/Components/PasswordRequirements.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 
-// A founder invitation (#256) fills in and locks the invited email.
+// Registering needs an invitation (#255). One that was emailed locks the address.
 const props = defineProps<{
-    founderInvitation?: { token: string; email: string } | null;
+    invitation: {
+        type: 'founder_invitation' | 'member_invitation' | 'join_link';
+        token: string;
+        email: string | null;
+        team: string | null;
+    };
 }>();
 
 const form = useForm({
     name: '',
-    email: props.founderInvitation?.email ?? '',
+    email: props.invitation.email ?? '',
     password: '',
     password_confirmation: '',
-    founder_invitation: props.founderInvitation?.token ?? null,
+    [props.invitation.type]: props.invitation.token,
 });
 
 const submit = () => {
@@ -33,8 +38,16 @@ const submit = () => {
     <GuestLayout>
         <Head title="Register" />
 
-        <div v-if="founderInvitation" class="mb-4 rounded-md bg-brand-50 p-3 text-sm text-gray-700">
-            You've been invited to set up your team in TIMS. Create your account, then you'll set up your team.
+        <div class="mb-4 break-words rounded-md bg-brand-50 p-3 text-sm text-gray-700">
+            <template v-if="invitation.type === 'founder_invitation'">
+                You've been invited to set up your team in TIMS. Create your account, then you'll set up your team.
+            </template>
+            <template v-else-if="invitation.type === 'member_invitation'">
+                You've been invited to join {{ invitation.team }}. Create your account to join.
+            </template>
+            <template v-else>
+                Create your account to ask to join {{ invitation.team }}. A team admin will approve your request.
+            </template>
         </div>
 
         <form @submit.prevent="submit">
@@ -64,8 +77,8 @@ const submit = () => {
                     v-model="form.email"
                     required
                     autocomplete="username"
-                    :readonly="!!founderInvitation"
-                    :class="{ 'bg-gray-100 cursor-not-allowed': founderInvitation }"
+                    :readonly="!!invitation.email"
+                    :class="{ 'bg-gray-100 cursor-not-allowed': invitation.email }"
                 />
 
                 <InputError class="mt-2" :message="form.errors.email" />

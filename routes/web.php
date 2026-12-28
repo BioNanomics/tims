@@ -37,18 +37,10 @@ use App\Http\Controllers\TrustInvitationTokenController;
 use App\Http\Controllers\TrustRelationshipController;
 use App\Http\Controllers\VendorContactController;
 use App\Http\Controllers\VendorController;
-use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
-use Inertia\Inertia;
 
-Route::get('/', function () {
-    return Inertia::render('Welcome', [
-        'canLogin' => Route::has('login'),
-        'canRegister' => Route::has('register'),
-        'laravelVersion' => Application::VERSION,
-        'phpVersion' => PHP_VERSION,
-    ]);
-});
+// TIMS is invite-only, so there is no landing page (#255).
+Route::get('/', fn () => redirect()->route(auth()->check() ? 'dashboard' : 'login'));
 
 // Public transfer join route (no auth required to view the join page)
 Route::get('/transfers/join/{token}', [TransferJoinController::class, 'showJoinByToken'])
@@ -119,19 +111,20 @@ Route::middleware(['auth', 'verified', 'location.not-suspended'])->group(functio
     Route::delete('/locations/{location}/invitations/{invitation}', [LocationMemberInvitationController::class, 'destroy'])
         ->name('locations.invitations.destroy');
 
-    // Join location via token (public-ish, but requires auth).
+    // Join location via token. Guests can open the link to create an account or log in (#255).
     // Not gated by 'verified' — a freshly-registered user's email isn't verified yet,
     // and joining only creates a pending request that a location admin must approve anyway.
     Route::get('/locations/join/{token}', [LocationJoinController::class, 'show'])
         ->name('locations.join.show')
-        ->withoutMiddleware('verified');
+        ->withoutMiddleware(['auth', 'verified']);
     Route::post('/locations/join/{token}', [LocationJoinController::class, 'join'])
         ->name('locations.join')
         ->withoutMiddleware('verified');
 
     // Accept invitation via token
     Route::get('/locations/invitations/{token}', [LocationMemberInvitationController::class, 'show'])
-        ->name('locations.invitations.show');
+        ->name('locations.invitations.show')
+        ->withoutMiddleware(['auth', 'verified']); // Guests go on to create an account (#255).
     Route::post('/locations/invitations/{token}/accept', [LocationMemberInvitationController::class, 'accept'])
         ->name('locations.invitations.accept');
 
