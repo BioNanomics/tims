@@ -8,6 +8,7 @@ import SecondaryButton from '@/Components/SecondaryButton.vue';
 import PurchaseOrderFormFields from '@/Components/PurchaseOrderFormFields.vue';
 import PurchaseOrderLineItemsEditor from '@/Components/PurchaseOrderLineItemsEditor.vue';
 import type { ItemSuggestion } from '@/Components/ItemAutocomplete.vue';
+import { unitPriceInput } from '@/Utils/currencyUtils';
 
 interface Location {
     id: number;
@@ -82,7 +83,7 @@ const form = useForm({
               quantity_ordered: item.quantity,
               pack_size: 1,
               packs_ordered: item.quantity,
-              unit_cost: item.unit_cost ? item.unit_cost.toString() : '',
+              unit_cost: unitPriceInput(item.unit_cost),
               notes: item.notes || '',
               units_needed: item.quantity,
               pack_sizes: item.pack_sizes ?? {},
@@ -130,7 +131,7 @@ const handleItemSelect = (index: number, item: ItemSuggestion | null) => {
     if (item) {
         form.items[index].item_id = item.id;
         if (item.cost) {
-            form.items[index].unit_cost = item.cost.toString();
+            form.items[index].unit_cost = unitPriceInput(item.cost);
         }
     } else {
         form.items[index].item_id = null;

@@ -1142,8 +1142,8 @@ class TransferServiceTest extends TestCase
 
         $this->assertTrue($this->service->applyTrustCharge($transfer, $user, 50.00));
 
-        $this->assertSame('40.00', $drill->fresh()->charged_unit_price);
-        $this->assertSame('2.50', $bolts->fresh()->charged_unit_price);
+        $this->assertSame('40.0000', $drill->fresh()->charged_unit_price);
+        $this->assertSame('2.5000', $bolts->fresh()->charged_unit_price);
         $this->assertNull($loan->fresh()->charged_unit_price);
     }
 
@@ -1154,8 +1154,8 @@ class TransferServiceTest extends TestCase
         $this->service->applyTrustChargeOnApproval($transfer, $user);
 
         $this->assertNotNull($transfer->fresh()->trust_relationship_transaction_id);
-        $this->assertSame('40.00', $drill->fresh()->charged_unit_price);
-        $this->assertSame('2.50', $bolts->fresh()->charged_unit_price);
+        $this->assertSame('40.0000', $drill->fresh()->charged_unit_price);
+        $this->assertSame('2.5000', $bolts->fresh()->charged_unit_price);
     }
 
     public function test_apply_completion_trust_charge_records_unit_prices(): void
@@ -1165,8 +1165,8 @@ class TransferServiceTest extends TestCase
         $this->service->applyCompletionTrustCharge($transfer, $user, 50.00, 2);
 
         $this->assertNotNull($transfer->fresh()->trust_relationship_transaction_id);
-        $this->assertSame('40.00', $drill->fresh()->charged_unit_price);
-        $this->assertSame('2.50', $bolts->fresh()->charged_unit_price);
+        $this->assertSame('40.0000', $drill->fresh()->charged_unit_price);
+        $this->assertSame('2.5000', $bolts->fresh()->charged_unit_price);
         $this->assertNull($loan->fresh()->charged_unit_price);
     }
 
@@ -1196,8 +1196,8 @@ class TransferServiceTest extends TestCase
         $transfer->refresh();
         $this->assertNotNull($transfer->trust_relationship_transaction_id);
         $this->assertEquals(50.00, $transfer->charge_amount); // 40 + 4 × 2.50; the $99 loan is not charged
-        $this->assertSame('40.00', $drill->fresh()->charged_unit_price);
-        $this->assertSame('2.50', $bolts->fresh()->charged_unit_price);
+        $this->assertSame('40.0000', $drill->fresh()->charged_unit_price);
+        $this->assertSame('2.5000', $bolts->fresh()->charged_unit_price);
         $this->assertNull($loan->fresh()->charged_unit_price);
         $this->assertEqualsWithDelta(50.00, $transfer->load('transferItems.sourceItem')->calculateTotalValue(), 0.001);
     }
@@ -1212,8 +1212,8 @@ class TransferServiceTest extends TestCase
 
         $this->assertTrue($this->service->applyTrustCharge($transfer, $user, 50.00));
 
-        $this->assertSame('40.00', $drill->fresh()->charged_unit_price);
-        $this->assertSame('2.50', $bolts->fresh()->charged_unit_price);
+        $this->assertSame('40.0000', $drill->fresh()->charged_unit_price);
+        $this->assertSame('2.5000', $bolts->fresh()->charged_unit_price);
     }
 
     public function test_skipped_charge_does_not_fill_missing_unit_prices(): void
@@ -1289,7 +1289,7 @@ class TransferServiceTest extends TestCase
         $transfer->recordChargeUnitPrices();
 
         $this->assertSame($loaded, $transfer->transferItems->firstWhere('id', $drill->id));
-        $this->assertSame('40.00', $loaded->charged_unit_price);
+        $this->assertSame('40.0000', $loaded->charged_unit_price);
         $this->assertFalse($loaded->isDirty());
     }
 

@@ -9,6 +9,7 @@ use App\Models\PurchaseOrderItem;
 use App\Models\ShoppingListItem;
 use App\Models\TransferItem;
 use App\Models\User;
+use App\Support\UnitPrice;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
@@ -269,8 +270,9 @@ class PackConversionService
     }
 
     /**
-     * A per-pack amount as a per-unit amount, rounded to the cent the column holds. When that
-     * rounding changes what a whole pack adds up to, it's a blocker unless rounding is allowed.
+     * A per-pack amount as a per-unit amount, rounded to the 4 decimals the column holds. That
+     * can leave a pack a fraction of a cent off, which disappears when a total is rounded. Half a
+     * cent or more per pack is a blocker unless rounding is allowed.
      *
      * @return array{0: string|null, 1: string|null}
      */
@@ -280,28 +282,30 @@ class PackConversionService
             return [$perPack === null ? null : (string) $perPack, $perPack === null ? null : (string) $perPack];
         }
 
-        $perPackCents = (int) round(((float) $perPack) * 100);
-        $perUnitCents = (int) round($perPackCents / $packSize);
-        $before = number_format($perPackCents / 100, 2, '.', '');
-        $after = number_format($perUnitCents / 100, 2, '.', '');
-        $driftCents = $perUnitCents * $packSize - $perPackCents;
+        // Whole ten-thousandths of a dollar, so the comparison below is exact.
+        $scale = 10 ** UnitPrice::DECIMALS;
+        $perPackScaled = (int) round(((float) $perPack) * $scale);
+        $perUnitScaled = (int) round($perPackScaled / $packSize);
+        $before = UnitPrice::format($perPackScaled / $scale);
+        $after = UnitPrice::format($perUnitScaled / $scale);
+        $drift = $perUnitScaled * $packSize - $perPackScaled;
 
-        if ($driftCents !== 0) {
+        if (abs($drift) >= $scale / 200) {
             $message = sprintf(
                 '%s: $%s per pack becomes $%s per unit, so a pack of %d adds up to $%s (%s$%s).',
                 ucfirst($label),
                 $before,
                 $after,
                 $packSize,
-                number_format($perUnitCents * $packSize / 100, 2, '.', ''),
-                $driftCents > 0 ? '+' : '-',
-                number_format(abs($driftCents) / 100, 2, '.', ''),
+                UnitPrice::format($perUnitScaled * $packSize / $scale),
+                $drift > 0 ? '+' : '-',
+                UnitPrice::format(abs($drift) / $scale),
             );
 
             if ($allowRounding) {
                 $warnings[] = $message;
             } else {
-                $blockers[] = $message.' Prices are stored to the cent; re-run with --allow-rounding to accept this.';
+                $blockers[] = $message.' Unit prices are stored to 4 decimals; re-run with --allow-rounding to accept this.';
             }
         }
 

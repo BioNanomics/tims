@@ -10,7 +10,7 @@ import BarcodeScanner from '@/Components/BarcodeScanner.vue';
 import AutocompleteInput from '@/Components/AutocompleteInput.vue';
 import { ref, watch, computed, onMounted, nextTick } from 'vue';
 import { decimalToFraction } from '@/Utils/fractionUtils';
-import { formatCurrency } from '@/Utils/currencyUtils';
+import { formatUnitPrice } from '@/Utils/currencyUtils';
 import { buildItemsIndexFilterQuery } from '@/composables/itemsIndexFilterQuery';
 import { useItemsIndexApplyFilters } from '@/composables/useItemsIndexApplyFilters';
 
@@ -1259,7 +1259,7 @@ const navigateToCreate = (): void => {
                                                 {{ item.available_quantity }}
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                                                <template v-if="item.price !== null">{{ formatCurrency(item.price) }}</template>
+                                                <template v-if="item.price !== null">{{ formatUnitPrice(item.price) }}</template>
                                                 <span v-else class="text-gray-500">—</span>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ item.consumable ? 'Consumable' : 'Durable' }}</td>
@@ -1330,7 +1330,7 @@ const navigateToCreate = (): void => {
                                         <div>
                                             <span class="text-gray-500 text-xs">Price</span>
                                             <p class="font-medium text-gray-900">
-                                                <template v-if="item.price !== null">{{ formatCurrency(item.price) }}</template>
+                                                <template v-if="item.price !== null">{{ formatUnitPrice(item.price) }}</template>
                                                 <span v-else class="text-gray-500">—</span>
                                             </p>
                                         </div>

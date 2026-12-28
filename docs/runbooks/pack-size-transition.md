@@ -62,7 +62,7 @@ For each item, one transaction:
 |---|---|
 | `quantity_on_hand`, `restock_threshold` | Completed transfers and their `charged_unit_price` |
 | `item_storage_location.quantity` and its `restock_threshold` | Received and cancelled purchase orders |
-| `cost`, `price` (÷, to the cent) | `stock_movements` and earlier item history |
+| `cost`, `price` (÷, to 4 decimals) | `stock_movements` and earlier item history |
 | `item_vendor.pack_size` on every linked vendor, or only the ones named with `--vendor=` | |
 | Open shopping list lines (`quantity`) | |
 | Lines on draft, ordered and partially received POs: `quantity_ordered`, `quantity_received`, `unit_cost`, `pack_size`, `packs_ordered` (with `--vendor=`, lines from the other linked vendors are scaled too but stay at pack size 1) | |
@@ -76,7 +76,7 @@ It writes no stock movements and sends no low-stock alerts, because this is a ch
 - **On a pending or approved transfer** (as source, destination or merge target): complete or cancel it first.
 - **Already has a pack size:** its stock may already be in units, so check it by hand.
 - **Already converted:** it has a "Converted to Single Units" history entry. Re-running the same CSV is safe; these are skipped.
-- **Price doesn't divide to the cent.** Prices are stored with 2 decimals, so $8.99 per 100 becomes $0.09 each, and a bag then adds up to $9.00. The command shows the exact difference. Re-run with `--allow-rounding` to accept it. See the caveat at the end.
+- **Price changes what a pack adds up to.** Unit prices are stored with 4 decimals, so $5.50 per 100 is exactly $0.055 each. Very large packs can still drift: $8.99 per 1,000 becomes $0.009 each, and a pack then adds up to $9.00. The command blocks when a pack would be off by half a cent or more, and shows the difference. Re-run with `--allow-rounding` to accept it.
 
 **Don't un-receive a PO created before the conversion** for an item that has since been converted. Fully received POs still count packs, so un-receiving 2 packs of 100 would take out 2 units, not 200; on partially received ones, the stock can come out of the wrong storage location. Correct the count with an inventory adjustment instead.
 
@@ -112,6 +112,6 @@ Post the announcement (draft in the PR description) before kickoff. Teams' own i
 - [ ] Completed REFINERY → team transfers of converted items that merged into an existing team item: check the team's count jumped by bags, not by single pieces.
 - [ ] Any item that got a pack size above 1 without a "Converted to Single Units" history entry: check that the confirmation was right.
 
-## Caveat: sub-cent unit prices
+## Sub-cent unit prices
 
-`items.price`, `items.cost`, `purchase_order_items.unit_cost`, `stock_movements.unit_cost` and `transfer_items.charged_unit_price` are all `decimal(10,2)`. Once stock is counted in units, cheap hardware has real per-unit prices below a cent ($3.50 per 100 zip ties is $0.035 each), which can't be stored. Teams are charged item prices on transfers, so that rounding turns into real money once a few hundred units move. The conversion command refuses to round silently. The lasting fix is to widen these columns (e.g. `decimal(12,4)`). That needs its own PR, because many pages print prices raw (`${{ item.unit_cost }}`) and would show four decimals.
+Unit prices and costs (`items`, `purchase_order_items`, `stock_movements`, `transfer_items`, `transfers.new_item_price`) are `decimal(12,4)` since #358, so per-piece prices such as $0.055 are stored exactly. Totals (transfer charges, trust balances, transactions) stay at 2 decimals and are rounded once, at the total. Deploy that migration before converting: without it the database rounds unit prices to the cent.

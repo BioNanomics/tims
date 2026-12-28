@@ -116,7 +116,7 @@ class PurchaseOrderItemTest extends TestCase
             'unit_cost' => 12.5,
         ]);
 
-        $this->assertEquals('12.50', $orderItem->unit_cost);
+        $this->assertEquals('12.5000', $orderItem->unit_cost);
     }
 
     public function test_unit_cost_can_be_null(): void

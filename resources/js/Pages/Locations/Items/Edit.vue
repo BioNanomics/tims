@@ -14,6 +14,7 @@ import { type StorageLocationNode } from '@/Components/StorageLocationInput.vue'
 import { transformItemCustomFieldValuesForForm } from '@/composables/useItemEditCustomFieldValues';
 import { useItemFormScrapeAndCustomFields, type ItemFormVendorLike } from '@/composables/useItemForm';
 import { useVendorAssociations } from '@/composables/useVendorAssociations';
+import { unitPriceInput } from '@/Utils/currencyUtils';
 
 interface Vendor {
     id: number;
@@ -99,8 +100,8 @@ for (const loc of props.item.storage_locations || []) {
 const form = useForm({
     name: props.item.name,
     sku: props.item.sku || '',
-    price: props.item.price ?? '',
-    cost: props.item.cost ?? '',
+    price: unitPriceInput(props.item.price),
+    cost: unitPriceInput(props.item.cost),
     quantity_on_hand: props.item.quantity_on_hand,
     restock_threshold: props.item.restock_threshold ?? '',
     consumable: props.item.consumable,

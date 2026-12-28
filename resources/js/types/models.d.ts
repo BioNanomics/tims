@@ -155,7 +155,7 @@ export interface TransferReceiptItemFormState {
     destination_storage_location_id: number | null;
     new_item_name: string;
     new_item_sku: string;
-    new_item_price: number | null;
+    new_item_price: string | number | null;
     new_item_notes: string;
 }
 

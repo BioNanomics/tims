@@ -2,7 +2,7 @@
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import BarcodeScanner from '@/Components/BarcodeScanner.vue';
 import { normalizeAndSplitSearchQuery, fuzzyMatchAny } from '@/Utils/searchUtils';
-import { formatCurrency } from '@/Utils/currencyUtils';
+import { formatUnitPrice } from '@/Utils/currencyUtils';
 
 export interface SearchableOption {
     id: number | string;
@@ -296,7 +296,7 @@ watch(filteredOptions, () => {
                                         Vendor #: {{ option.vendor_item_numbers.join(', ') }}
                                     </span>
                                     <span v-if="option.price !== undefined && option.price !== null">
-                                        Price: {{ formatCurrency(option.price) }}
+                                        Price: {{ formatUnitPrice(option.price) }}
                                     </span>
                                     <span v-else-if="option.price === null || option.price === undefined">
                                         Price: N/A

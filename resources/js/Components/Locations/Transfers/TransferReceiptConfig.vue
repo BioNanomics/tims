@@ -5,6 +5,7 @@ import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
 import SearchableSelect from '@/Components/SearchableSelect.vue';
 import ReceiveIntoSelect from '@/Components/Locations/Transfers/ReceiveIntoSelect.vue';
+import { formatUnitPrice } from '@/Utils/currencyUtils';
 import type { StorageLocationChoice } from '@/Utils/receiptStorageLocation';
 import type { InertiaForm } from '@inertiajs/vue3';
 import type {
@@ -39,7 +40,6 @@ defineProps<{
     isGlobalAdmin: boolean;
     isSource: boolean;
     isDestination: boolean;
-    formatCurrency: (amount: number | null) => string;
     getConfidenceColor: (confidence: number) => string;
     handleCompletionOptionChange: (option: string) => void;
     handleItemCompletionOptionChange: (
@@ -125,7 +125,7 @@ const emit = defineEmits<{ complete: [] }>();
                     </div>
                     <div>
                         <span class="text-gray-500">Price:</span>
-                        <span class="ml-2 font-medium">{{ formatCurrency(transfer.transfer_items?.[0]?.source_item?.price ?? null) }}</span>
+                        <span class="ml-2 font-medium">{{ formatUnitPrice(transfer.transfer_items?.[0]?.source_item?.price ?? null) }}</span>
                     </div>
                     <div>
                         <span class="text-gray-500">Quantity:</span>
@@ -149,7 +149,7 @@ const emit = defineEmits<{ complete: [] }>();
                             <p class="text-sm text-gray-500">
                                 Quantity: {{ transferItemsData?.[index]?.quantity ?? 0 }}
                                 <span v-if="transferItemsData?.[index]?.source_item?.sku"> · SKU: {{ transferItemsData[index].source_item?.sku }}</span>
-                                <span v-if="transferItemsData?.[index]?.source_item?.price"> · {{ formatCurrency(transferItemsData[index].source_item?.price ?? null) }}</span>
+                                <span v-if="transferItemsData?.[index]?.source_item?.price"> · {{ formatUnitPrice(transferItemsData[index].source_item?.price ?? null) }}</span>
                             </p>
                         </div>
                         <span v-if="transferItemsData?.[index]?.receipt_configured_at" class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
@@ -246,7 +246,7 @@ const emit = defineEmits<{ complete: [] }>();
                                             <div>
                                                 <InputLabel :for="`new_item_price_${index}`" value="Price" />
                                                 <TextInput :id="`new_item_price_${index}`" v-model="itemForm.new_item_price"
-                                                            type="number" step="0.01" class="mt-1 block w-full" />
+                                                            type="number" step="0.0001" class="mt-1 block w-full" />
                                             </div>
                                         </div>
                                         <div>
@@ -302,7 +302,7 @@ const emit = defineEmits<{ complete: [] }>();
                                 <div><span class="font-medium">Item:</span> {{ suggestedMatch.name }}</div>
                                 <div><span class="font-medium">SKU:</span> {{ suggestedMatch.sku || 'N/A' }}</div>
                                 <div><span class="font-medium">Current Quantity:</span> {{ suggestedMatch.quantity_on_hand }}</div>
-                                <div><span class="font-medium">Price:</span> {{ formatCurrency(suggestedMatch.price ?? null) }}</div>
+                                <div><span class="font-medium">Price:</span> {{ formatUnitPrice(suggestedMatch.price ?? null) }}</div>
                                 <div class="text-xs text-gray-500 mt-2">
                                     The transferred quantity will be added to this existing item.
                                 </div>
@@ -402,7 +402,7 @@ const emit = defineEmits<{ complete: [] }>();
                                             id="new_item_price"
                                             v-model="completeForm.new_item_price"
                                             type="number"
-                                            step="0.01"
+                                            step="0.0001"
                                             class="mt-1 block w-full"
                                         />
                                         <InputError :message="completeForm.errors.new_item_price" class="mt-2" />

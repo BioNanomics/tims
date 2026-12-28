@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatCurrency } from '@/Utils/currencyUtils';
+import { formatCurrency, formatUnitPrice } from '@/Utils/currencyUtils';
 import type { Transfer, TransferItem } from '@/types';
 
 defineProps<{
@@ -105,7 +105,7 @@ const lineTotal = (item: TransferItem): number | null => {
                                     <span class="italic">—</span>
                                 </template>
                                 <template v-else>
-                                    {{ formatCurrency(unitPrice(item)) }}
+                                    {{ formatUnitPrice(unitPrice(item)) }}
                                 </template>
                             </td>
                             <td class="px-6 py-4 whitespace-nowrap text-sm" :class="willChargeBeApplied === false || item.transfer_type === 'loan' ? 'text-gray-500' : 'text-gray-900'">
@@ -182,7 +182,7 @@ const lineTotal = (item: TransferItem): number | null => {
                                     —
                                 </template>
                                 <template v-else>
-                                    {{ formatCurrency(unitPrice(item)) }}
+                                    {{ formatUnitPrice(unitPrice(item)) }}
                                 </template>
                             </p>
                         </div>

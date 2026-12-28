@@ -39,9 +39,9 @@ class TransferItem extends Model
     protected $casts = [
         'quantity' => 'integer',
         'quantity_approved' => 'integer',
-        'charged_unit_price' => 'decimal:2',
+        'charged_unit_price' => 'decimal:4',
         'merged' => 'boolean',
-        'new_item_price' => 'decimal:2',
+        'new_item_price' => 'decimal:4',
         'receipt_configured_at' => 'datetime',
         'expected_return_at' => 'datetime',
         'actual_return_at' => 'datetime',
@@ -140,6 +140,7 @@ class TransferItem extends Model
     /**
      * Value this line contributes to a trust charge: effective quantity × unit price.
      * Loans are never charged because they are expected to come back.
+     * Not rounded: unit prices can be fractions of a cent, so only the transfer's total is.
      */
     public function chargeableValue(): float
     {

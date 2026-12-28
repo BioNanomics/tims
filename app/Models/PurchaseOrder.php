@@ -175,13 +175,15 @@ class PurchaseOrder extends Model
     }
 
     /**
-     * Get total cost.
+     * Get total cost, rounded once to the cent (unit costs can be fractions of a cent).
      */
     public function getTotalCostAttribute(): float
     {
-        return $this->items()
+        $total = $this->items()
             ->selectRaw('SUM(quantity_ordered * COALESCE(unit_cost, 0)) as total')
-            ->value('total') ?? 0;
+            ->value('total');
+
+        return round(round((float) $total, 4), 2);
     }
 }
 

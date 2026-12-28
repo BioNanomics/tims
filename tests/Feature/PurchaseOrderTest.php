@@ -465,7 +465,7 @@ class PurchaseOrderTest extends TestCase
             ->where('selectedItems.0.item_id', $item->id)
             ->where('selectedItems.0.item_name', $item->name)
             ->where('selectedItems.0.quantity', 5)
-            ->where('selectedItems.0.unit_cost', '15.99')
+            ->where('selectedItems.0.unit_cost', '15.9900')
         );
     }
 
