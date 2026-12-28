@@ -7,6 +7,7 @@ use App\Http\Controllers\FounderInvitationController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\FinanceBudgetController;
 use App\Http\Controllers\FinanceController;
+use App\Http\Controllers\FinanceTransactionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GlobalItemSearchController;
 use App\Http\Controllers\ItemCheckoutController;
@@ -393,6 +394,8 @@ Route::middleware(['auth', 'verified', 'location.not-suspended'])->group(functio
         ->name('locations.finances.index');
     Route::get('/locations/{location}/finances/budget', [FinanceBudgetController::class, 'index'])
         ->name('locations.finances.budget.index');
+    Route::get('/locations/{location}/finances/transactions', [FinanceTransactionController::class, 'index'])
+        ->name('locations.finances.transactions.index');
     Route::middleware(['throttle:60,1'])->group(function () {
         Route::post('/locations/{location}/finances/accounts', [FinanceController::class, 'storeAccount'])
             ->name('locations.finances.accounts.store');
@@ -414,6 +417,12 @@ Route::middleware(['auth', 'verified', 'location.not-suspended'])->group(functio
             ->name('locations.finances.budget.update');
         Route::delete('/locations/{location}/finances/budget/{budgetLine}', [FinanceBudgetController::class, 'destroy'])
             ->name('locations.finances.budget.destroy');
+        Route::post('/locations/{location}/finances/transactions', [FinanceTransactionController::class, 'store'])
+            ->name('locations.finances.transactions.store');
+        Route::patch('/locations/{location}/finances/transactions/{transaction}', [FinanceTransactionController::class, 'update'])
+            ->name('locations.finances.transactions.update');
+        Route::delete('/locations/{location}/finances/transactions/{transaction}', [FinanceTransactionController::class, 'destroy'])
+            ->name('locations.finances.transactions.destroy');
     });
 
     // Purchase Order routes

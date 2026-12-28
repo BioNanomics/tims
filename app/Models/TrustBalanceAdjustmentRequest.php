@@ -118,10 +118,14 @@ class TrustBalanceAdjustmentRequest extends Model
 
             $description = $request->description . ' (Approved request #' . $request->id . ')';
             if ($request->type === 'credit') {
-                $relationship->credit($request->amount, $approver, $request->requestedByLocation, $description);
+                $ledgerRow = $relationship->credit($request->amount, $approver, $request->requestedByLocation, $description);
             } else {
-                $relationship->debit($request->amount, $approver, $request->requestedByLocation, $description);
+                $ledgerRow = $relationship->debit($request->amount, $approver, $request->requestedByLocation, $description);
             }
+
+            // If a team asked for this to move money out of its REFINERY account (#299), the
+            // move now counts, in the same database transaction as the balance change.
+            FinanceTransaction::where('trust_request_id', $request->id)->update(['trust_transaction_id' => $ledgerRow->id]);
 
             $this->respond($request, 'approved', $approver);
         });
