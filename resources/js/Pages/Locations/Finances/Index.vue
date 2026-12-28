@@ -3,6 +3,7 @@ import { ref, computed } from 'vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, useForm, router } from '@inertiajs/vue3';
 import BackButton from '@/Components/BackButton.vue';
+import FinanceTabNav from '@/Components/Locations/Finances/FinanceTabNav.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import InputLabel from '@/Components/InputLabel.vue';
@@ -75,7 +76,7 @@ const saveAccount = (account: Account) => {
     });
 };
 const removeAccount = (account: Account) => {
-    if (confirm(`Remove the "${account.name}" account?`)) {
+    if (confirm(`Remove the "${account.name}" account? Budget lines that use it stay, with no account.`)) {
         router.delete(route('locations.finances.accounts.destroy', [props.location.id, account.id]), { preserveScroll: true });
     }
 };
@@ -103,7 +104,7 @@ const saveCategory = (category: FinanceCategory) => {
     });
 };
 const removeCategory = (category: FinanceCategory) => {
-    if (confirm(`Remove "${category.name}"? Item categories mapped to it will use their parent's choice, or ${fallbackName.value}.`)) {
+    if (confirm(`Remove "${category.name}"? Its budget lines move to ${fallbackName.value}. Item categories mapped to it will use their parent's choice, or ${fallbackName.value}.`)) {
         router.delete(route('locations.finances.categories.destroy', [props.location.id, category.id]), {
             preserveScroll: true,
             onSuccess: () => forgetFinanceCategory(category.id),
@@ -174,6 +175,8 @@ const saveMappings = () => {
 
         <div class="py-12">
             <div class="mx-auto max-w-5xl sm:px-6 lg:px-8 space-y-6">
+                <FinanceTabNav :location-id="location.id" active="accounts" />
+
                 <!-- Accounts -->
                 <section class="overflow-hidden bg-surface shadow-sm sm:rounded-lg p-4 sm:p-6">
                     <h3 class="text-lg font-medium text-gray-900">Accounts</h3>

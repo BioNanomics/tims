@@ -4,11 +4,13 @@ namespace App\Services;
 
 use App\Models\Category;
 use App\Models\FinanceAccount;
+use App\Models\FinanceBudgetLine;
 use App\Models\FinanceCategory;
 use App\Models\FinanceCategoryMapping;
 use App\Models\Location;
 use App\Models\TrustRelationship;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -74,6 +76,48 @@ class FinanceService
         } catch (UniqueConstraintViolationException) {
             // Another request created it first.
         }
+    }
+
+    /**
+     * Remove a finance category. Its budget lines move to the team's fallback ("Other")
+     * category, so nothing planned is lost; its item-category mappings are deleted with it.
+     */
+    public function removeCategory(FinanceCategory $category): FinanceCategory
+    {
+        return DB::transaction(function () use ($category) {
+            // Locked so a line can't be added to the category between the move and the delete.
+            FinanceCategory::whereKey($category->id)->lockForUpdate()->first();
+            $fallback = FinanceCategory::where('location_id', $category->location_id)->where('is_fallback', true)->firstOrFail();
+
+            FinanceBudgetLine::where('finance_category_id', $category->id)->update(['finance_category_id' => $fallback->id]);
+            $category->delete();
+
+            return $fallback;
+        });
+    }
+
+    /**
+     * Totals of budget lines, per finance category and overall, in dollars. `net` is what's
+     * left when all of it happens: income minus expenses.
+     *
+     * @param  Collection<int, FinanceBudgetLine>  $lines
+     * @return array{totals: array{income: float, expenses: float, net: float}, categories: array<int, array{income: float, expenses: float, net: float}>}
+     */
+    public function budgetSummary(Collection $lines): array
+    {
+        // Added up in whole cents, so there's no float drift however many lines there are.
+        $total = function (Collection $lines): array {
+            $cents = fn (string $type) => $lines->where('type', $type)->sum(fn (FinanceBudgetLine $line) => $line->totalCents());
+            $income = $cents(FinanceBudgetLine::TYPE_INCOME);
+            $expenses = $cents(FinanceBudgetLine::TYPE_EXPENSE);
+
+            return ['income' => $income / 100, 'expenses' => $expenses / 100, 'net' => ($income - $expenses) / 100];
+        };
+
+        return [
+            'totals' => $total($lines),
+            'categories' => $lines->groupBy('finance_category_id')->map($total)->all(),
+        ];
     }
 
     /**

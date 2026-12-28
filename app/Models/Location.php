@@ -249,6 +249,14 @@ class Location extends Model
     }
 
     /**
+     * The team's budget lines, for every season.
+     */
+    public function financeBudgetLines(): HasMany
+    {
+        return $this->hasMany(FinanceBudgetLine::class);
+    }
+
+    /**
      * Get all categories for this location.
      */
     public function categories(): HasMany

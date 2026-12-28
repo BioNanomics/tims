@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\GlobalVendorApprovalController;
 use App\Http\Controllers\Admin\FounderInvitationController as FounderInvitationAdminController;
 use App\Http\Controllers\FounderInvitationController;
 use App\Http\Controllers\CategoryController;
+use App\Http\Controllers\FinanceBudgetController;
 use App\Http\Controllers\FinanceController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GlobalItemSearchController;
@@ -390,6 +391,8 @@ Route::middleware(['auth', 'verified', 'location.not-suspended'])->group(functio
     // Team finances (#297)
     Route::get('/locations/{location}/finances', [FinanceController::class, 'index'])
         ->name('locations.finances.index');
+    Route::get('/locations/{location}/finances/budget', [FinanceBudgetController::class, 'index'])
+        ->name('locations.finances.budget.index');
     Route::middleware(['throttle:60,1'])->group(function () {
         Route::post('/locations/{location}/finances/accounts', [FinanceController::class, 'storeAccount'])
             ->name('locations.finances.accounts.store');
@@ -405,6 +408,12 @@ Route::middleware(['auth', 'verified', 'location.not-suspended'])->group(functio
             ->name('locations.finances.categories.destroy');
         Route::put('/locations/{location}/finances/category-mappings', [FinanceController::class, 'updateMappings'])
             ->name('locations.finances.category-mappings.update');
+        Route::post('/locations/{location}/finances/budget', [FinanceBudgetController::class, 'store'])
+            ->name('locations.finances.budget.store');
+        Route::patch('/locations/{location}/finances/budget/{budgetLine}', [FinanceBudgetController::class, 'update'])
+            ->name('locations.finances.budget.update');
+        Route::delete('/locations/{location}/finances/budget/{budgetLine}', [FinanceBudgetController::class, 'destroy'])
+            ->name('locations.finances.budget.destroy');
     });
 
     // Purchase Order routes
