@@ -7,7 +7,11 @@ use App\Models\Location;
 use App\Models\Transfer;
 use App\Models\TrustRelationship;
 use App\Models\User;
+use App\Notifications\TransferRejectedNotification;
+use App\Notifications\TransferReturnWithdrawnNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
+use Inertia\Testing\AssertableInertia;
 use Tests\TestCase;
 
 /**
@@ -56,15 +60,15 @@ class TransferReturnTest extends TestCase
      * A sends 10 of the item to B through the real flow; B approves, so A's stock is taken
      * and B is charged 10 × $5.
      */
-    private function approvedTransfer(Item $item, ?callable $beforeApproval = null): Transfer
+    private function approvedTransfer(Item $item, ?callable $beforeApproval = null, string $type = 'permanent'): Transfer
     {
         $this->actingAs($this->userA)->post(route('locations.transfers.store', $this->locationA), [
             'direction' => 'outgoing',
             'other_location_id' => $this->locationB->id,
             'item_id' => $item->id,
             'quantity' => 10,
-            'transfer_type' => 'permanent',
-        ]);
+            'transfer_type' => $type,
+        ] + ($type === 'loan' ? ['expected_return_at' => now()->addWeek()->toDateString()] : []));
         $transfer = Transfer::where('source_location_id', $this->locationA->id)->latest('id')->firstOrFail();
 
         if ($beforeApproval) {
@@ -75,8 +79,9 @@ class TransferReturnTest extends TestCase
 
         $transfer->refresh();
         $this->assertSame('approved', $transfer->status);
-        $this->assertSame(10, $item->fresh()->quantity_on_hand);
-        $this->assertEquals(50.00, $this->balanceOfA());
+        // Loans don't take stock or charge anything on approval.
+        $this->assertSame($type === 'loan' ? 20 : 10, $item->fresh()->quantity_on_hand);
+        $this->assertEquals($type === 'loan' ? 0.00 : 50.00, $this->balanceOfA());
 
         return $transfer;
     }
@@ -350,5 +355,93 @@ class TransferReturnTest extends TestCase
             ->assertSessionHas('success');
 
         $this->assertSame(20, $item->fresh()->quantity_on_hand);
+    }
+
+    public function test_a_returned_loan_cannot_be_marked_as_returned_again(): void
+    {
+        $item = Item::factory()->create(['location_id' => $this->locationA->id, 'price' => 5.00, 'quantity_on_hand' => 20]);
+        $transfer = $this->approvedTransfer($item, type: 'loan');
+        $this->assertSame(20, $item->fresh()->quantity_on_hand);
+
+        $return = $this->cancelAsReceiver($transfer);
+        $this->actingAs($this->userA)->post(route('locations.transfers.accept-return', [$this->locationA, $return]))
+            ->assertSessionHas('success');
+        $this->assertSame(20, $item->fresh()->quantity_on_hand);
+        // Closed, so nothing lists it as an open loan from B to A.
+        $this->assertNotNull($return->transferItems()->sole()->actual_return_at);
+
+        // Even with the line still open, a return is never a loan to give back.
+        $return->transferItems()->update(['actual_return_at' => null]);
+        $this->actingAs($this->userB)->post(route('locations.transfers.return', [$this->locationB, $return]))
+            ->assertSessionHasErrors('error');
+        $this->assertSame(20, $item->fresh()->quantity_on_hand);
+    }
+
+    public function test_the_receiver_can_withdraw_a_pending_return_and_complete_the_original(): void
+    {
+        $item = Item::factory()->create(['location_id' => $this->locationA->id, 'price' => 5.00, 'quantity_on_hand' => 20]);
+        $transfer = $this->approvedTransfer($item);
+        $return = $this->cancelAsReceiver($transfer);
+
+        Notification::fake();
+        $this->actingAs($this->userB)->get(route('locations.transfers.show', [$this->locationB, $return]))
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('canWithdrawReturn', true)->where('canAcceptReturn', false));
+        $this->actingAs($this->userB)->post(route('locations.transfers.withdraw-return', [$this->locationB, $return]))
+            ->assertRedirect(route('locations.transfers.show', [$this->locationB, $transfer]))
+            ->assertSessionHas('success');
+
+        // The return is closed and nothing moved.
+        $this->assertSame('cancelled', $return->fresh()->status);
+        $this->assertSame('approved', $transfer->fresh()->status);
+        $this->assertSame(10, $item->fresh()->quantity_on_hand);
+        $this->assertEquals(50.00, $this->balanceOfA());
+
+        // Recorded and announced as withdrawn, not as a rejection.
+        $this->assertDatabaseHas('item_history', ['item_id' => $item->id, 'event_type' => 'transfer_return_withdrawn']);
+        $this->assertDatabaseMissing('item_history', ['item_id' => $item->id, 'event_type' => 'transfer_rejected']);
+        Notification::assertSentTo($this->userA, TransferReturnWithdrawnNotification::class, function ($notification) use ($transfer) {
+            $this->assertSame("Location B withdrew the return of transfer #{$transfer->id}.", $notification->toArray($this->userA)['message']);
+            $this->assertSame('Return Withdrawn by Location B', $notification->toMail($this->userA)->subject);
+
+            return true;
+        });
+        Notification::assertNotSentTo($this->userA, TransferRejectedNotification::class);
+
+        // A can't answer it any more.
+        $this->actingAs($this->userA)->post(route('locations.transfers.accept-return', [$this->locationA, $return]))
+            ->assertSessionHas('error');
+        $this->actingAs($this->userA)->post(route('locations.transfers.reject', [$this->locationA, $return]))
+            ->assertSessionHas('error');
+        $this->assertSame(10, $item->fresh()->quantity_on_hand);
+
+        $this->actingAs($this->userB)->post(route('locations.transfers.complete', [$this->locationB, $transfer]), [
+            'completion_option' => 'create_new',
+            'new_item_name' => 'Received Item',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('completed', $transfer->fresh()->status);
+    }
+
+    public function test_each_side_only_gets_its_own_way_to_close_a_return(): void
+    {
+        $item = Item::factory()->create(['location_id' => $this->locationA->id, 'price' => 5.00, 'quantity_on_hand' => 20]);
+        $transfer = $this->approvedTransfer($item);
+        $return = $this->cancelAsReceiver($transfer);
+
+        // A accepts or rejects: no cancel button, and no cancelling or withdrawing by request.
+        $this->actingAs($this->userA)->get(route('locations.transfers.show', [$this->locationA, $return]))
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('canCancel', false)
+                ->where('canAcceptReturn', true)
+                ->where('canWithdrawReturn', false));
+        foreach (['cancel', 'withdraw-return'] as $action) {
+            $this->actingAs($this->userA)->post(route("locations.transfers.{$action}", [$this->locationA, $return]))
+                ->assertSessionHas('error');
+        }
+
+        // B withdraws; it doesn't reject its own return.
+        $this->actingAs($this->userB)->post(route('locations.transfers.reject', [$this->locationB, $return]))
+            ->assertSessionHas('error');
+
+        $this->assertSame('pending', $return->fresh()->status);
     }
 }

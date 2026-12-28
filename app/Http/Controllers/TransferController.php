@@ -1489,12 +1489,14 @@ class TransferController extends Controller
         $pendingReturn = $transfer->status === 'approved' ? $transfer->pendingReturn() : null;
         $canCancel = $canManageInventory && in_array($transfer->status, ['pending', 'approved'])
             && ($isGlobalAdmin || $isDestination)
-            && ! ($transfer->status === 'approved' && ($transfer->isReturn() || $pendingReturn));
+            && ! $transfer->isReturn() && ! $pendingReturn;
 
         // A return is accepted or rejected by the location the items go back to; it's never
         // approved or completed through the normal flow
         $canAcceptReturn = $transfer->isReturn() && $transfer->status === 'pending' && $canManageInventory
             && ($isDestination || $isGlobalAdmin);
+        // The side that asked for the return can take it back until then
+        $canWithdrawReturn = $transfer->isReturn() && $transfer->status === 'pending' && $canManageInventory && $isSource;
         if ($transfer->isReturn()) {
             $canSenderApprove = false;
             $canReceiverApprove = false;
@@ -1583,6 +1585,7 @@ class TransferController extends Controller
             'canCancel' => $canCancel,
             'canComplete' => $canComplete,
             'canAcceptReturn' => $canAcceptReturn,
+            'canWithdrawReturn' => $canWithdrawReturn,
             'returnOfTransferId' => $transfer->return_of_transfer_id,
             'pendingReturnId' => $pendingReturn?->id,
             'isSource' => $isSource,
