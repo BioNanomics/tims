@@ -101,13 +101,13 @@ php artisan items:convert-to-units --location=<REFINERY location id> 412 --pack-
 In one transaction per item, it converts "Screw 25pk", adds its stock to "Screw", moves its open shopping list and purchase order lines there, and deletes "Screw 25pk", whose earlier history stays with it. Both items get a "Pack Item Merged" history entry.
 
 - **"Screw" keeps its own name, price, cost and thresholds.** Only blanks are filled from the pack item.
-- **Vendor pack sizes.** A pack size already on "Screw" stays. If it has none and the pack item has one vendor, that vendor gets the pack size, along with the pack item's part number and product link. If the pack item has several vendors, they may sell different pack sizes, so none is set and the dry run says so: set them by hand afterwards, or merge that item in a run of its own with `--vendor=<id>`.
-- **Storage locations.** If "Screw" keeps stock per storage location, the packs' stock stays where it is. If it doesn't, "Screw" is linked to the places the packs are kept.
+- **Vendor pack sizes.** A pack size already on "Screw" stays. If it has none and the pack item has one vendor, that vendor gets the pack size, along with the pack item's part number and product link. Where the pack item has none, the singles item's stays and the dry run warns: if it's for a single piece, change it to the pack's, or orders will come up short. If the pack item has several vendors, they may sell different pack sizes, so none is set and the dry run says so: set them by hand afterwards, or merge that item in a run of its own with `--vendor=<id>`.
+- **Storage locations.** If "Screw" keeps stock per storage location, the packs' stock stays where it is. If it doesn't, "Screw" is linked to the places the packs are kept. Empty locations are linked too; their low-stock thresholds carry over when both items keep stock per location.
 - **Low stock.** If a singles item is still under its threshold afterwards, managers get one combined alert for the run.
 
 It refuses the same things as a conversion (section 4), except that price rounding doesn't matter for the item itself. **Read the warnings in the dry run**, especially a price that doesn't match: it usually means a wrong pack size or two different parts.
 
-To undo a merge by hand, use the same JSONL backup: it holds the before values of both items. Received purchase orders stay with the deleted pack item, so un-receiving one no longer changes any stock.
+To undo a merge by hand, use the same JSONL backup: it holds the before values of both items. Received purchase orders stay with the deleted pack item, so un-receiving one no longer changes any stock. **Don't un-receive a partly received order after a merge** either: if the singles item keeps stock per storage location, the stock can come out of the wrong one. The dry run lists these orders; correct the count with an inventory adjustment instead.
 
 ## 6. Tell teams
 

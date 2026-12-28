@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Category;
 use App\Models\Item;
 use App\Models\ItemCheckout;
 use App\Models\ItemHistory;
@@ -134,6 +135,24 @@ class PackItemMergeTest extends TestCase
         $this->assertSame('https://example.com/pack', $link->product_link);
     }
 
+    public function test_warns_when_a_link_gets_a_pack_size_but_keeps_the_singles_product_link(): void
+    {
+        $this->pack->vendors()->updateExistingPivot($this->vendor->id, ['product_link' => null]);
+
+        $this->merge(['--dry-run' => true])->expectsOutputToContain('has no product link for it')->assertSuccessful();
+        $this->merge()->assertSuccessful();
+
+        $link = $this->singles->vendors()->sole()->pivot;
+        $this->assertSame(100, (int) $link->pack_size);
+        $this->assertSame('RIV-100', $link->vendor_sku);
+        $this->assertSame('https://example.com/single', $link->product_link);
+    }
+
+    public function test_no_product_link_warning_when_the_pack_item_has_its_own(): void
+    {
+        $this->merge(['--dry-run' => true])->doesntExpectOutputToContain('orders will come up short')->assertSuccessful();
+    }
+
     public function test_a_pack_size_already_on_the_singles_item_is_kept(): void
     {
         $this->singles->vendors()->updateExistingPivot($this->vendor->id, ['pack_size' => 50]);
@@ -230,6 +249,85 @@ class PackItemMergeTest extends TestCase
         $this->assertSame(600, (int) StockMovement::where('item_id', $this->singles->id)->sum('quantity'));
         $this->assertSame(6, (int) StockMovement::where('item_id', $this->pack->id)->whereNotNull('from_storage_location_id')->sum('quantity'));
         $this->assertSame(0, array_sum(Item::withTrashed()->find($this->pack->id)->pivotQuantities()));
+    }
+
+    public function test_empty_storage_locations_keep_their_link_and_threshold(): void
+    {
+        [$shelf, $drawer] = [$this->storageLocation('Shelf'), $this->storageLocation('Drawer')];
+        $this->pack->update(['quantity_split_by_location' => true]);
+        $this->pack->storageLocations()->attach($shelf->id, ['quantity' => 6]);
+        $this->pack->storageLocations()->attach($drawer->id, ['quantity' => 0, 'restock_threshold' => 1]);
+        $this->singles->update(['quantity_split_by_location' => true]);
+        $this->singles->storageLocations()->attach($shelf->id, ['quantity' => 72]);
+
+        $this->merge()->assertSuccessful();
+
+        $this->assertEquals([$shelf->id => 672, $drawer->id => 0], $this->singles->fresh()->pivotQuantities());
+        $this->assertSame(100, (int) $this->singles->storageLocations()->find($drawer->id)->pivot->restock_threshold);
+    }
+
+    public function test_an_out_of_stock_pack_item_still_passes_on_its_storage_locations(): void
+    {
+        $drawer = $this->storageLocation('Drawer');
+        $this->pack->update(['quantity_on_hand' => 0, 'quantity_split_by_location' => true]);
+        $this->pack->storageLocations()->attach($drawer->id, ['quantity' => 0, 'restock_threshold' => 2]);
+        $this->singles->update(['quantity_on_hand' => 0, 'quantity_split_by_location' => true]);
+
+        $this->merge()->assertSuccessful();
+
+        $this->assertSame([$drawer->id => 0], $this->singles->fresh()->pivotQuantities());
+        $this->assertSame(200, (int) $this->singles->storageLocations()->find($drawer->id)->pivot->restock_threshold);
+    }
+
+    public function test_an_out_of_stock_unsplit_pack_item_links_its_storage_location(): void
+    {
+        $drawer = $this->storageLocation('Drawer');
+        $this->pack->update(['quantity_on_hand' => 0]);
+        $this->pack->storageLocations()->attach($drawer->id, ['quantity' => 0]);
+
+        $this->merge()->assertSuccessful();
+
+        $this->assertSame([$drawer->id => 0], $this->singles->fresh()->pivotQuantities());
+        $this->assertSame(72, $this->singles->fresh()->quantity_on_hand);
+    }
+
+    public function test_warns_about_partly_received_orders_when_the_singles_item_is_split(): void
+    {
+        $shelf = $this->storageLocation('Shelf');
+        $this->singles->update(['quantity_split_by_location' => true]);
+        $this->singles->storageLocations()->attach($shelf->id, ['quantity' => 72]);
+        $order = PurchaseOrder::factory()->create([
+            'location_id' => $this->location->id, 'vendor_id' => $this->vendor->id, 'status' => PurchaseOrder::STATUS_PARTIALLY_RECEIVED, 'ordered_by' => $this->user->id,
+        ]);
+        PurchaseOrderItem::factory()->create([
+            'purchase_order_id' => $order->id, 'item_id' => $this->pack->id, 'item_name' => $this->pack->name,
+            'quantity_ordered' => 4, 'quantity_received' => 2, 'pack_size' => 1, 'packs_ordered' => 4, 'unit_cost' => 5.00,
+        ]);
+
+        $this->merge(['--dry-run' => true])->expectsOutputToContain("Partly received on purchase order(s) #{$order->id}")->assertSuccessful();
+    }
+
+    public function test_warns_about_categories_and_rounding_when_filling_a_blank_price(): void
+    {
+        $this->pack->categories()->attach(Category::create(['location_id' => $this->location->id, 'name' => 'Rivets'])->id);
+        $this->pack->update(['price' => 8.99, 'cost' => 8.99]);
+        $this->singles->update(['price' => null]);
+
+        $this->merge(['--dry-run' => true], packSize: 1000)
+            ->expectsOutputToContain('Price: $8.99')
+            ->expectsOutputToContain('Stays with the deleted pack item: categories')
+            ->doesntExpectOutputToContain('Cost: $8.99')
+            ->assertSuccessful();
+    }
+
+    public function test_refuses_a_pack_item_that_an_open_transfer_merges_into(): void
+    {
+        $line = $this->transferLine('approved', ['transfer_type' => 'permanent', 'source_item_id' => null]);
+        $line->transfer->update(['merge_with_item_id' => $this->pack->id]);
+
+        $this->merge()->expectsOutputToContain('On open transfer')->assertFailed();
+
+        $this->assertNothingChanged();
     }
 
     public function test_an_unsplit_pack_item_goes_to_its_one_storage_location(): void

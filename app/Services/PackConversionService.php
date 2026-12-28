@@ -103,7 +103,9 @@ class PackConversionService
         $openTransferLines = TransferItem::query()
             ->where(fn ($q) => $q->where('source_item_id', $item->id)
                 ->orWhere('destination_item_id', $item->id)
-                ->orWhere('merge_with_item_id', $item->id))
+                ->orWhere('merge_with_item_id', $item->id)
+                // Lines without a merge target of their own fall back to the transfer's.
+                ->orWhereHas('transfer', fn ($q) => $q->where('merge_with_item_id', $item->id)))
             ->whereHas('transfer', fn ($q) => $q->whereIn('status', self::OPEN_TRANSFER_STATUSES))
             ->with('transfer:id,status')
             ->get();
@@ -332,6 +334,11 @@ class PackConversionService
                     .'. Check that both are the same part and that the pack size is right.';
             }
         }
+        foreach (['price', 'cost'] as $field) {
+            if ($target->{$field} === null) {
+                $this->convertMoney($item->{$field}, $packSize, $field, true, $blockers, $warnings);
+            }
+        }
         if ($item->consumable !== $target->consumable) {
             $warnings[] = 'One of the two items is a consumable and the other is not.';
         }
@@ -355,7 +362,16 @@ class PackConversionService
             $warnings[] = "Both items are on the shopping list, so {$label} will have more than one line there.";
         }
 
+        if ($target->quantity_split_by_location) {
+            $received = array_filter($changes['purchase_order_lines'], fn (array $line) => $line['quantity_received'][1] > 0);
+            if ($received !== []) {
+                $orders = implode(', ', array_unique(array_map(fn (array $line) => "#{$line['purchase_order_id']}", $received)));
+                $warnings[] = "Partly received on purchase order(s) {$orders}. Un-receiving after the merge can take the stock from the wrong storage location.";
+            }
+        }
+
         $dropped = array_keys(array_filter([
+            'categories' => $item->categories->pluck('id')->diff($target->categories->pluck('id'))->isNotEmpty(),
             'notes' => filled($item->notes) && $item->notes !== $target->notes,
             'photo' => filled($item->photo_path) && blank($target->photo_path),
             'custom fields' => filled($item->custom_field_values) && $item->custom_field_values != $target->custom_field_values,
@@ -480,16 +496,13 @@ class PackConversionService
 
     /**
      * Where the pack item's stock goes on the singles item: one row per storage location to add
-     * stock to or to link.
+     * stock to or to link. Locations that are empty right now are linked too, with their threshold,
+     * so their low-stock alerts carry on.
      *
      * @return array<int, array{storage_location_id: int, name: string, is_new: bool, quantity: array{0: int, 1: int}, restock_threshold: array{0: int|null, 1: int|null}}>
      */
     private function mergedStorageLocations(Item $item, Item $target, array $changes, int $units, array &$blockers, array &$warnings): array
     {
-        if ($units <= 0) {
-            return [];
-        }
-
         $row = function (StorageLocation $storageLocation, int $add, ?int $threshold = null) use ($target) {
             $existing = $target->storageLocations->firstWhere('id', $storageLocation->id);
             $quantity = (int) ($existing?->pivot->quantity ?? 0);
@@ -507,7 +520,7 @@ class PackConversionService
 
         if (! $target->quantity_split_by_location) {
             if ($item->quantity_split_by_location) {
-                $warnings[] = "#{$target->id} doesn't keep stock per storage location, so the pack item's split between locations is lost.";
+                $warnings[] = "#{$target->id} doesn't keep stock per storage location, so the pack item's split between locations and any thresholds per location are lost.";
             }
 
             // Still link the places the packs are kept, so people can find them.
@@ -519,7 +532,6 @@ class PackConversionService
 
         if ($item->quantity_split_by_location) {
             $rows = collect($changes['storage_locations'])
-                ->filter(fn (array $change) => $change['quantity'][1] !== 0)
                 ->map(fn (array $change) => $row(
                     $item->storageLocations->firstWhere('id', $change['storage_location_id']),
                     $change['quantity'][1],
@@ -535,6 +547,11 @@ class PackConversionService
             return $rows;
         }
 
+        $links = $item->storageLocations->map(fn (StorageLocation $storageLocation) => $row($storageLocation, 0))->keyBy('storage_location_id');
+        if ($units <= 0) {
+            return $links->values()->all();
+        }
+
         $places = $item->storageLocations->reject(fn (StorageLocation $storageLocation) => $storageLocation->isRobot());
         $place = $places->count() === 1 ? $places->first() : $target->defaultReceivingStorageLocation();
         if ($place === null) {
@@ -544,13 +561,14 @@ class PackConversionService
         }
         $warnings[] = "The {$units} units go to \"{$place->name}\" on #{$target->id}.";
 
-        return [$row($place, $units)];
+        return $links->put($place->id, $row($place, $units))->values()->all();
     }
 
     /**
      * The singles item's vendor links that change: vendors it doesn't have yet, and links that get
      * the pack size. A link that starts ordering packs also takes the pack item's part number and
-     * product link, since the old ones may point at a single piece.
+     * product link, since the old ones may point at a single piece. Where the pack item has none, the
+     * old one is kept with a warning.
      *
      * @return array<int, array{vendor_id: int, name: string, before: array<string, mixed>|null, after: array<string, mixed>}>
      */
@@ -589,6 +607,15 @@ class PackConversionService
                 $after[$column] = $column === 'preference'
                     ? ($before[$column] ?? $fromPack)
                     : (filled($fromPack) ? $fromPack : ($before[$column] ?? null));
+            }
+
+            $kept = array_keys(array_filter(
+                ['item number' => 'item_number', 'SKU' => 'vendor_sku', 'product link' => 'product_link'],
+                fn (string $column) => $sellsPacks && blank($vendor->pivot->{$column}) && filled($before[$column] ?? null)
+            ));
+            if ($kept !== []) {
+                $warnings[] = "{$vendor->name} gets packs of {$packSize} on #{$target->id}, but the pack item has no ".implode(' or ', $kept)
+                    .' for it, so the singles item\'s stays. If that is for a single piece, orders will come up short: change it to the pack\'s.';
             }
 
             $links[] = ['vendor_id' => $vendor->id, 'name' => $vendor->name, 'before' => $before, 'after' => $after];
