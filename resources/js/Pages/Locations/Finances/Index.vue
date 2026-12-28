@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, useForm, router } from '@inertiajs/vue3';
 import BackButton from '@/Components/BackButton.vue';
@@ -10,6 +10,7 @@ import InputLabel from '@/Components/InputLabel.vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputError from '@/Components/InputError.vue';
 import { formatCurrency } from '@/Utils/currencyUtils';
+import { changedMappingRows, syncMappingRows, type MappingRow } from '@/Utils/mappingRows';
 
 interface Account {
     id: number;
@@ -107,7 +108,6 @@ const removeCategory = (category: FinanceCategory) => {
     if (confirm(`Remove "${category.name}"? Its budget lines move to ${fallbackName.value}. Item categories mapped to it will use their parent's choice, or ${fallbackName.value}.`)) {
         router.delete(route('locations.finances.categories.destroy', [props.location.id, category.id]), {
             preserveScroll: true,
-            onSuccess: () => forgetFinanceCategory(category.id),
         });
     }
 };
@@ -117,23 +117,28 @@ const fallbackName = computed(() => props.financeCategories.find((c) => c.is_fal
 const financeCategoryName = (id: number | null | undefined) =>
     props.financeCategories.find((c) => c.id === id)?.name ?? null;
 
-const mappingForm = useForm({
-    mappings: props.itemCategories.map((c) => ({
-        category_id: c.id,
-        finance_category_id: (props.mappings[c.id] ?? null) as number | null,
-    })),
+const savedMappings = (): MappingRow[] =>
+    props.itemCategories.map((c) => ({ category_id: c.id, finance_category_id: props.mappings[c.id] ?? null }));
+
+const mappingForm = useForm({ mappings: savedMappings() });
+
+// Every action on this page refreshes the props, and someone else may have changed the categories
+// or their mapping since. Unsaved choices are kept.
+let lastSaved = savedMappings();
+watch([() => props.itemCategories, () => props.mappings, () => props.financeCategories], () => {
+    const latest = savedMappings();
+    mappingForm.mappings = syncMappingRows(mappingForm.mappings, lastSaved, latest, props.financeCategories.map((c) => c.id));
+    mappingForm.defaults({ mappings: latest });
+    lastSaved = latest;
 });
 
-// The server drops a removed category's mappings; do the same here, so the next save doesn't
-// send its id. Other unsaved choices are kept.
-const forgetFinanceCategory = (id: number) => {
-    const without = (rows: typeof mappingForm.mappings) =>
-        rows.map((m) => ({ ...m, finance_category_id: m.finance_category_id === id ? null : m.finance_category_id }));
-    mappingForm.defaults({
-        mappings: without(props.itemCategories.map((c) => ({ category_id: c.id, finance_category_id: props.mappings[c.id] ?? null }))),
-    });
-    mappingForm.mappings = without(mappingForm.mappings);
-};
+// Matched by id, never by position: the two lists can be in a different order.
+const mappingRows = computed(() =>
+    props.itemCategories.flatMap((category) => {
+        const mapping = mappingForm.mappings.find((m) => m.category_id === category.id);
+        return mapping ? [{ category, mapping }] : [];
+    }),
+);
 
 const mappingError = computed(() => Object.values(mappingForm.errors)[0] as string | undefined);
 
@@ -152,10 +157,13 @@ const inheritedName = (category: ItemCategory): string => {
 };
 
 const saveMappings = () => {
-    mappingForm.put(route('locations.finances.category-mappings.update', props.location.id), {
-        preserveScroll: true,
-        onSuccess: () => mappingForm.defaults(),
-    });
+    // Only the edited rows: the others may have been changed by someone else since this page loaded.
+    mappingForm
+        .transform((data) => ({ mappings: changedMappingRows(data.mappings, lastSaved) }))
+        .put(route('locations.finances.category-mappings.update', props.location.id), {
+            preserveScroll: true,
+            onSuccess: () => mappingForm.defaults(),
+        });
 };
 </script>
 
@@ -306,10 +314,10 @@ const saveMappings = () => {
 
                     <form v-else class="mt-4" @submit.prevent="saveMappings">
                         <ul class="divide-y divide-gray-200">
-                            <li v-for="(category, index) in itemCategories" :key="category.id" class="flex flex-wrap items-center justify-between gap-2 py-2">
+                            <li v-for="{ category, mapping } in mappingRows" :key="category.id" class="flex flex-wrap items-center justify-between gap-2 py-2">
                                 <span class="text-sm text-gray-800" :style="{ paddingLeft: `${category.depth * 1.25}rem` }">{{ category.name }}</span>
                                 <select
-                                    v-model="mappingForm.mappings[index].finance_category_id"
+                                    v-model="mapping.finance_category_id"
                                     :disabled="!can.manageFinances"
                                     :aria-label="`Finance category for ${category.name}`"
                                     class="rounded-md border-gray-300 text-sm shadow-sm focus:border-brand-500 focus:ring-brand-500 disabled:bg-gray-50"

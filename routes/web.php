@@ -497,6 +497,10 @@ Route::middleware(['auth', 'verified', 'location.not-suspended'])->group(functio
             ->name('locations.transfers.reject');
         Route::post('/locations/{location}/transfers/{transfer}/cancel', [TransferApprovalController::class, 'cancel'])
             ->name('locations.transfers.cancel');
+        Route::post('/locations/{location}/transfers/{transfer}/accept-return', [TransferApprovalController::class, 'acceptReturn'])
+            ->name('locations.transfers.accept-return');
+        Route::post('/locations/{location}/transfers/{transfer}/withdraw-return', [TransferApprovalController::class, 'withdrawReturn'])
+            ->name('locations.transfers.withdraw-return');
         Route::post('/locations/{location}/transfers/{transfer}/complete', [TransferCompletionController::class, 'complete'])
             ->name('locations.transfers.complete');
         Route::post('/locations/{location}/transfers/{transfer}/return', [TransferCompletionController::class, 'returnLoan'])

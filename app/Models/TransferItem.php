@@ -29,6 +29,7 @@ class TransferItem extends Model
         'merge_with_item_id',
         'destination_storage_location_id',
         'source_storage_location_id',
+        'stock_taken',
         'new_item_name',
         'new_item_sku',
         'new_item_price',
@@ -45,6 +46,7 @@ class TransferItem extends Model
         'receipt_configured_at' => 'datetime',
         'expected_return_at' => 'datetime',
         'actual_return_at' => 'datetime',
+        'stock_taken' => 'array',
     ];
 
     /**
