@@ -14,7 +14,8 @@ use Illuminate\Support\Facades\Storage;
  * Read-only first step of the pack size transition (#253): lists items whose name suggests they
  * are counted in packs (e.g. "Zip ties 100pk", "Bag of 50 rivets", "SHCS (25)"), with what's open
  * on them, as a CSV to review by hand. Fill in `decision` (convert / merge / leave) and
- * `pack_size`, then feed the file to items:convert-to-units --from-csv.
+ * `pack_size` (and `merge_into` for merges), then feed the file to items:convert-to-units --from-csv.
+ * `possible_merge_into` suggests items at the same location with the same name minus the pack count.
  *
  * Name matching is a starting point, not a verdict: it misses items named without a count and
  * flags some that are sold singly. Items already given a vendor pack size are left out.
@@ -109,6 +110,8 @@ class ListPackCandidates extends Command
             ->pluck(DB::raw('count(*)'), 'item_id');
         $transfers = $this->openTransferCounts($ids);
 
+        $singles = $this->singlesByName($candidates->map(fn ($c) => $c[0]->location_id)->unique()->all());
+
         $path = $this->option('output')
             ?: Storage::disk('local')->path('pack-size-transition/candidates-'.now()->format('Ymd-His').'.csv');
         if (! is_dir(dirname($path))) {
@@ -119,7 +122,7 @@ class ListPackCandidates extends Command
         fputcsv($handle, [
             'item_id', 'location_id', 'location', 'name', 'sku', 'quantity_on_hand', 'restock_threshold',
             'cost', 'price', 'vendors', 'guessed_pack_size', 'open_shopping_list_lines', 'open_po_lines',
-            'open_checkouts', 'open_transfer_lines', 'decision', 'pack_size', 'notes',
+            'open_checkouts', 'open_transfer_lines', 'possible_merge_into', 'decision', 'pack_size', 'merge_into', 'notes',
         ]);
         foreach ($candidates as [$item, $guess]) {
             fputcsv($handle, [
@@ -138,6 +141,10 @@ class ListPackCandidates extends Command
                 (int) ($orderLines[$item->id] ?? 0),
                 (int) ($checkouts[$item->id] ?? 0),
                 (int) ($transfers[$item->id] ?? 0),
+                $guess === null ? '' : collect($singles[$item->location_id][$this->nameWithoutPack($item->name)] ?? [])
+                    ->map(fn (Item $single) => "{$single->id} ({$single->quantity_on_hand} on hand)")
+                    ->implode('; '),
+                '',
                 '',
                 '',
                 '',
@@ -146,7 +153,7 @@ class ListPackCandidates extends Command
         fclose($handle);
 
         $this->info("Wrote {$candidates->count()} candidate(s) to {$path}");
-        $this->line('Fill in decision (convert / merge / leave) and pack_size, then run:');
+        $this->line('Fill in decision (convert / merge / leave) and pack_size, plus merge_into (an item ID) for merges, then run:');
         $this->line('  php artisan items:convert-to-units --location='.($locationId ?? '<location id>')." --from-csv={$path} --dry-run");
 
         return self::SUCCESS;
@@ -162,6 +169,34 @@ class ListPackCandidates extends Command
         }
 
         return null;
+    }
+
+    /** The name with the pack count taken out and spelling differences evened out, to compare items by. */
+    private function nameWithoutPack(string $name): string
+    {
+        $name = preg_replace(self::PATTERNS, ' ', $name);
+        $name = str_replace(['“', '”', '″', '’', '"', "'"], '', mb_strtolower($name));
+
+        return trim(preg_replace('/[^\p{L}\p{N}.\/#]+/u', ' ', $name));
+    }
+
+    /**
+     * Items whose name doesn't look like a pack. Items with a vendor pack size are included: a
+     * singles item that is already set up is the one to merge into.
+     *
+     * @param  int[]  $locationIds
+     * @return array<int, array<string, Item[]>> location id => name => items
+     */
+    private function singlesByName(array $locationIds): array
+    {
+        $singles = [];
+        foreach (Item::query()->setEagerLoads([])->whereIn('location_id', $locationIds)->orderBy('id')->get(['id', 'location_id', 'name', 'quantity_on_hand']) as $item) {
+            if ($this->guessPackSize($item->name) === null) {
+                $singles[$item->location_id][$this->nameWithoutPack($item->name)][] = $item;
+            }
+        }
+
+        return $singles;
     }
 
     /** @return Collection<int, int> */
