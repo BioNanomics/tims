@@ -113,7 +113,7 @@ class TransferReturnTest extends TestCase
         $this->assertSame($item->id, $line->destination_item_id);
         $this->assertSame(10, $line->quantity);
         $this->assertSame($item->name, $line->source_item_name);
-        $this->assertSame('5.00', $line->charged_unit_price);
+        $this->assertSame(5.0, (float) $line->charged_unit_price);
 
         // Nothing moves until the sender decides.
         $this->assertSame('approved', $transfer->fresh()->status);

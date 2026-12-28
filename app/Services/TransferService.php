@@ -556,7 +556,7 @@ class TransferService
         if ($missing->isNotEmpty()) {
             $names = $missing->map(fn (TransferItem $line) => $line->destination_item_name ?? $line->source_item_name ?? 'An item')->unique()->implode(', ');
 
-            throw new ReturnNotAcceptableException("{$names} ".($missing->count() > 1 ? 'were' : 'was')." deleted from your inventory, so the stock can't be put back. Restore the item first, or reject the return.");
+            throw new ReturnNotAcceptableException("{$names} ".($missing->count() > 1 ? 'were' : 'was')." deleted from your inventory, so the stock can't be put back. You can only reject this return.");
         }
 
         $reason = "Returned by {$return->sourceLocation->name} (Transfer #{$return->id})";
