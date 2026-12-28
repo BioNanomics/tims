@@ -727,6 +727,11 @@ class TransferCompletionController extends Controller
             abort(403, 'This transfer does not involve your location.');
         }
 
+        // A return of a cancelled loan isn't a loan itself: there's nothing to give back
+        if ($transfer->isReturn()) {
+            return back()->withErrors(['error' => 'This transfer is a return, so it has no loan to give back.']);
+        }
+
         // Verify this transfer has loan items
         if (! $transfer->hasLoanItems()) {
             return back()->withErrors(['error' => 'This is not a loan transfer.']);

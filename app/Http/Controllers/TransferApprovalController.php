@@ -513,6 +513,11 @@ class TransferApprovalController extends Controller
             return back()->with('error', 'You are not authorized to reject this transfer.');
         }
 
+        // The side sending a return back withdraws it; only the other side rejects it
+        if ($transfer->isReturn() && ! $isDestination && ! $isGlobalAdmin) {
+            return back()->with('error', 'Only the location the items are going back to can reject a return. You can withdraw it instead.');
+        }
+
         // Verify transfer is pending
         if ($transfer->status !== 'pending') {
             return back()->with('error', 'Transfer is not pending.');
@@ -524,6 +529,15 @@ class TransferApprovalController extends Controller
 
         DB::beginTransaction();
         try {
+            // A return can be accepted or withdrawn at the same moment
+            $transfer = $this->lockTransfer($transfer);
+
+            if ($transfer->status !== 'pending') {
+                DB::rollBack();
+
+                return back()->with('error', 'Transfer is not pending.');
+            }
+
             $transfer->update([
                 'status' => 'rejected',
                 'notes' => $validated['notes'] ?? $transfer->notes,
@@ -588,16 +602,16 @@ class TransferApprovalController extends Controller
             return back()->with('error', 'Transfer cannot be cancelled.');
         }
 
+        // A pending return is accepted, rejected or withdrawn; an accepted one is done
+        if ($transfer->isReturn()) {
+            return back()->with('error', 'A return transfer cannot be cancelled.');
+        }
+
         DB::beginTransaction();
         try {
             $transfer = $this->lockTransfer($transfer);
 
             if ($transfer->status === 'approved') {
-                if ($transfer->isReturn()) {
-                    DB::rollBack();
-
-                    return back()->with('error', 'A return transfer cannot be cancelled.');
-                }
                 if ($transfer->pendingReturn()) {
                     DB::rollBack();
 
@@ -684,6 +698,46 @@ class TransferApprovalController extends Controller
             DB::rollBack();
             \Log::error('Failed to accept return transfer', ['exception' => $e, 'transfer_id' => $transfer->id]);
             return back()->with('error', 'Failed to accept the return. Please try again.');
+        }
+    }
+
+    /**
+     * The receiver withdraws a return the original sender hasn't answered yet (see
+     * TransferService::withdrawReturn()).
+     */
+    public function withdrawReturn(Request $request, Location $location, Transfer $transfer)
+    {
+        Gate::authorize('manageInventory', $location);
+
+        if (! $transfer->isReturn()) {
+            return back()->with('error', 'This transfer is not a return.');
+        }
+
+        if ($transfer->source_location_id !== $location->id && ! $request->user()->isAdmin()) {
+            return back()->with('error', 'Only the location that asked for a return can withdraw it.');
+        }
+
+        DB::beginTransaction();
+        try {
+            $transfer = $this->lockTransfer($transfer);
+
+            if ($transfer->status !== 'pending') {
+                DB::rollBack();
+
+                return back()->with('error', 'This return is no longer pending.');
+            }
+
+            $this->transferService->withdrawReturn($transfer, $request->user());
+
+            DB::commit();
+
+            return redirect()->route('locations.transfers.show', [$location, $transfer->return_of_transfer_id])
+                ->with('success', 'Return withdrawn. You can complete this transfer as usual.');
+        } catch (\Exception $e) {
+            DB::rollBack();
+            \Log::error('Failed to withdraw return transfer', ['exception' => $e, 'transfer_id' => $transfer->id]);
+
+            return back()->with('error', 'Failed to withdraw the return. Please try again.');
         }
     }
 

@@ -613,12 +613,45 @@ class TransferService
             'completed_at' => now(),
         ]);
         foreach ($return->transferItems as $line) {
-            $line->update(['quantity_approved' => $line->quantity]);
+            $line->update([
+                'quantity_approved' => $line->quantity,
+                // A returned loan is over. Left open, it would look like a loan from the receiver
+                // to the sender, and marking it returned would take the sender's stock.
+                'actual_return_at' => $line->isLoan() ? now() : null,
+            ]);
         }
 
         $original->update(['status' => 'cancelled']);
 
         $this->sendTransferApprovedNotification($return);
+    }
+
+    /**
+     * The receiver takes back a return the sender hasn't answered yet (see requestReturn()).
+     * Asking for it moved nothing, so this only closes it: the original transfer stays approved
+     * and the receiver completes it as usual.
+     *
+     * Call inside a transaction with the return transfer locked and checked as pending.
+     */
+    public function withdrawReturn(Transfer $return, User $user): void
+    {
+        $return->update(['status' => 'cancelled']);
+
+        $return->loadMissing('transferItems.destinationItem', 'sourceLocation', 'destinationLocation');
+        foreach ($return->transferItems as $line) {
+            if ($line->destinationItem) {
+                ItemHistory::log(
+                    $line->destinationItem,
+                    'transfer_return_withdrawn',
+                    $user,
+                    null,
+                    "{$return->sourceLocation->name} withdrew the return of transfer #{$return->return_of_transfer_id} and is keeping the items (Transfer #{$return->id})",
+                    ['transfer_id' => $return->return_of_transfer_id, 'return_transfer_id' => $return->id]
+                );
+            }
+        }
+
+        NotificationService::notifyLocationManagers($return->destinationLocation, new \App\Notifications\TransferReturnWithdrawnNotification($return));
     }
 
     /**

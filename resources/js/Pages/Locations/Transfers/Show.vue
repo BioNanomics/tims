@@ -47,6 +47,7 @@ const props = defineProps<{
     canCancel: boolean;
     canComplete: boolean;
     canAcceptReturn: boolean;
+    canWithdrawReturn: boolean;
     returnOfTransferId: number | null;
     pendingReturnId: number | null;
     isSource: boolean;
@@ -558,6 +559,14 @@ const cancel = () => {
 const acceptReturn = () => {
     if (confirm('Accept this return? The stock goes back into your inventory and any charge is reversed.')) {
         useForm({}).post(route('locations.transfers.accept-return', [props.location.id, props.transfer.id]), {
+            preserveScroll: true,
+        });
+    }
+};
+
+const withdrawReturn = () => {
+    if (confirm('Withdraw this return? You keep the items, and no stock or charge moves.')) {
+        useForm({}).post(route('locations.transfers.withdraw-return', [props.location.id, props.transfer.id]), {
             preserveScroll: true,
         });
     }
@@ -1184,7 +1193,7 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                         <p class="text-sm text-gray-600">
                             This transfer was cancelled and is waiting for {{ transfer.source_location?.name ?? 'the sender' }} to accept the return
                             (<Link :href="route('locations.transfers.show', [location.id, pendingReturnId])" class="text-indigo-600 hover:underline">Transfer #{{ pendingReturnId }}</Link>).
-                            If they reject it, this transfer can be completed as usual.
+                            If they reject it, or the return is withdrawn, this transfer can be completed as usual.
                         </p>
                     </div>
                 </div>
@@ -1196,9 +1205,13 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
                         <p class="text-sm text-gray-600 mb-4">
                             {{ transfer.source_location?.name ?? 'The receiver' }} cancelled
                             <Link :href="route('locations.transfers.show', [location.id, returnOfTransferId])" class="text-indigo-600 hover:underline">Transfer #{{ returnOfTransferId }}</Link>
-                            after it was approved and is sending the items back.
+                            after it was approved
+                            <template v-if="transfer.status === 'cancelled'">and asked to send the items back, then withdrew the return and kept the items.</template>
+                            <template v-else>and asked to send the items back.</template>
                             <template v-if="canAcceptReturn">Accepting puts the stock back where it came from and reverses any charge. Rejecting leaves the items with them and refunds nothing.</template>
+                            <template v-else-if="canWithdrawReturn">If you need the items after all, withdraw the return and complete the original transfer as usual. No stock or charge moves.</template>
                         </p>
+                        <SecondaryButton v-if="canWithdrawReturn" @click="withdrawReturn" type="button" class="min-h-[44px]">Withdraw Return</SecondaryButton>
                         <div v-if="canAcceptReturn" class="flex flex-col sm:flex-row gap-3">
                             <PrimaryButton @click="acceptReturn" type="button" class="min-h-[44px] justify-center">Accept Return</PrimaryButton>
                             <DangerButton @click="reject" type="button" class="min-h-[44px] justify-center">Reject Return</DangerButton>
