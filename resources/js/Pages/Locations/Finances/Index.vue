@@ -9,7 +9,7 @@ import InputLabel from '@/Components/InputLabel.vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputError from '@/Components/InputError.vue';
 import { formatCurrency } from '@/Utils/currencyUtils';
-import { syncMappingRows, type MappingRow } from '@/Utils/mappingRows';
+import { changedMappingRows, syncMappingRows, type MappingRow } from '@/Utils/mappingRows';
 
 interface Account {
     id: number;
@@ -156,10 +156,13 @@ const inheritedName = (category: ItemCategory): string => {
 };
 
 const saveMappings = () => {
-    mappingForm.put(route('locations.finances.category-mappings.update', props.location.id), {
-        preserveScroll: true,
-        onSuccess: () => mappingForm.defaults(),
-    });
+    // Only the edited rows: the others may have been changed by someone else since this page loaded.
+    mappingForm
+        .transform((data) => ({ mappings: changedMappingRows(data.mappings, lastSaved) }))
+        .put(route('locations.finances.category-mappings.update', props.location.id), {
+            preserveScroll: true,
+            onSuccess: () => mappingForm.defaults(),
+        });
 };
 </script>
 

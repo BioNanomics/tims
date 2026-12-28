@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { syncMappingRows, type MappingRow } from './mappingRows';
+import { changedMappingRows, syncMappingRows, type MappingRow } from './mappingRows';
 
 const row = (category_id: number, finance_category_id: number | null = null): MappingRow => ({ category_id, finance_category_id });
 const finance = [100, 200];
@@ -33,5 +33,16 @@ describe('syncMappingRows', () => {
     it('forgets an unsaved choice whose finance category was removed', () => {
         const rows = syncMappingRows([row(1, 100), row(2, 200)], [row(1), row(2)], [row(1), row(2)], [200]);
         expect(rows).toEqual([row(1), row(2, 200)]);
+    });
+});
+
+describe('changedMappingRows', () => {
+    it('returns only the rows that were edited, including a cleared one', () => {
+        const rows = changedMappingRows([row(1, 100), row(2, 200), row(3, null)], [row(1, 100), row(2), row(3, 100)]);
+        expect(rows).toEqual([row(2, 200), row(3, null)]);
+    });
+
+    it('returns nothing when nothing was edited', () => {
+        expect(changedMappingRows([row(1, 100), row(2)], [row(1, 100), row(2)])).toEqual([]);
     });
 });

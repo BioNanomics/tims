@@ -28,3 +28,13 @@ export function syncMappingRows(
         return { ...row, finance_category_id: edited && available ? choice : row.finance_category_id };
     });
 }
+
+/**
+ * The rows to save: only the ones whose choice differs from `saved`. Sending the rest would write
+ * back values this page loaded earlier, undoing a change someone else has saved since.
+ */
+export function changedMappingRows(current: MappingRow[], saved: MappingRow[]): MappingRow[] {
+    const savedChoices = new Map(saved.map((r) => [r.category_id, r.finance_category_id]));
+
+    return current.filter((r) => r.finance_category_id !== (savedChoices.get(r.category_id) ?? null));
+}
