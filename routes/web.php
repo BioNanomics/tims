@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\AccessRequestController;
 use App\Http\Controllers\Admin\GlobalVendorApprovalController;
+use App\Http\Controllers\Admin\FounderInvitationController as FounderInvitationAdminController;
+use App\Http\Controllers\FounderInvitationController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GlobalItemSearchController;
@@ -507,6 +509,21 @@ Route::middleware(['auth', 'verified', 'admin'])->prefix('admin')->name('admin.'
     // Global vendor management
     Route::patch('/global-vendors/{vendor}', [GlobalVendorApprovalController::class, 'update'])
         ->name('global-vendors.update');
+
+    // Founder invitations: invite someone new to sign up and create their team (#256)
+    Route::get('/founder-invitations', [FounderInvitationAdminController::class, 'index'])
+        ->name('founder-invitations.index');
+    Route::post('/founder-invitations', [FounderInvitationAdminController::class, 'store'])
+        ->name('founder-invitations.store');
+    Route::post('/founder-invitations/{invitation}/resend', [FounderInvitationAdminController::class, 'resend'])
+        ->name('founder-invitations.resend');
+    Route::delete('/founder-invitations/{invitation}', [FounderInvitationAdminController::class, 'destroy'])
+        ->name('founder-invitations.destroy');
 });
+
+// Founder invitation link from the email (#256): leads to registration with the invited email
+Route::get('/founder-invitations/{token}', [FounderInvitationController::class, 'show'])
+    ->middleware('throttle:30,1')
+    ->name('founder-invitations.show');
 
 require __DIR__.'/auth.php';

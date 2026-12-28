@@ -7,11 +7,17 @@ import TextInput from '@/Components/TextInput.vue';
 import PasswordRequirements from '@/Components/PasswordRequirements.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 
+// A founder invitation (#256) fills in and locks the invited email.
+const props = defineProps<{
+    founderInvitation?: { token: string; email: string } | null;
+}>();
+
 const form = useForm({
     name: '',
-    email: '',
+    email: props.founderInvitation?.email ?? '',
     password: '',
     password_confirmation: '',
+    founder_invitation: props.founderInvitation?.token ?? null,
 });
 
 const submit = () => {
@@ -26,6 +32,10 @@ const submit = () => {
 <template>
     <GuestLayout>
         <Head title="Register" />
+
+        <div v-if="founderInvitation" class="mb-4 rounded-md bg-brand-50 p-3 text-sm text-gray-700">
+            You've been invited to set up your team in TIMS. Create your account, then you'll set up your team.
+        </div>
 
         <form @submit.prevent="submit">
             <div>
@@ -54,6 +64,8 @@ const submit = () => {
                     v-model="form.email"
                     required
                     autocomplete="username"
+                    :readonly="!!founderInvitation"
+                    :class="{ 'bg-gray-100 cursor-not-allowed': founderInvitation }"
                 />
 
                 <InputError class="mt-2" :message="form.errors.email" />

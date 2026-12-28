@@ -168,7 +168,9 @@ class CheckoutSearchTest extends TestCase
 
     public function test_search_checkouts_by_borrowing_location_name(): void
     {
-        $user = User::factory()->create();
+        // The search also matches the borrower's name, so a random name with "lab" in it
+        // (Faker's "Labadie", say) would add a third result.
+        $user = User::factory()->create(['name' => 'Test User']);
         $location = Location::factory()->create(['name' => 'Main Lab']);
         $borrowingLocation1 = Location::factory()->create(['name' => 'Chemistry Lab']);
         $borrowingLocation2 = Location::factory()->create(['name' => 'Physics Lab']);
