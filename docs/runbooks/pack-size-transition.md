@@ -15,7 +15,7 @@ This branch adds three things to handle that:
 | Piece | What it does |
 |---|---|
 | `php artisan items:pack-candidates` | Read-only. Writes a CSV of items whose names look like packs, with what's open on each one. |
-| `php artisan items:convert-to-units` | Converts items from packs to units in one transaction per item. Has a dry run, writes a backup, and logs history. |
+| `php artisan items:convert-to-units` | Converts items from packs to units in one transaction per item, and can merge a pack item into the singles item for the same part. Has a dry run, writes a backup, and logs history. |
 | Item edit guard | Everywhere, including team locations: setting a pack size on an item that has stock asks the user to confirm the count is already single units. If they've been counting packs, it tells them to leave the pack size at 1. |
 
 ## 1. Before deploying
@@ -37,10 +37,11 @@ php artisan items:pack-candidates --location=<REFINERY location id> --all   # ev
 
 The CSV goes to `storage/app/private/pack-size-transition/candidates-<timestamp>.csv`. Items that already have a pack size are left out. Name matching is a starting point: it misses packs named without a count and flags a few things sold singly.
 
-Open it in a spreadsheet and fill in two columns for each row:
+Open it in a spreadsheet and fill in these columns for each row:
 
 - `decision`: `convert` (the item is a pack, so count it in units from now on), `merge` (there is also a singles item for the same part; see section 5), or `leave` (it really is one thing).
-- `pack_size`: units per pack, required when `decision` is `convert`.
+- `pack_size`: units per pack, required when `decision` is `convert` or `merge`.
+- `merge_into`: ID of the singles item, required when `decision` is `merge`. `possible_merge_into` suggests items at the same location with the same name minus the pack count; check that they really are the same part. More than one suggestion can mean the singles item itself is in TIMS twice.
 
 Find the REFINERY location's ID in the admin area, or pass its exact name (`--location="..."`); a name shared by two locations is refused.
 
@@ -74,6 +75,7 @@ It writes no stock movements and sends no low-stock alerts, because this is a ch
 - **Belongs to another location:** it's outside this transition; leave it.
 - **Open checkout:** check it in first.
 - **On a pending or approved transfer** (as source, destination or merge target): complete or cancel it first.
+- **On loan** (a completed loan that hasn't been returned): return it first.
 - **Already has a pack size:** its stock may already be in units, so check it by hand.
 - **Already converted:** it has a "Converted to Single Units" history entry. Re-running the same CSV is safe; these are skipped.
 - **Price changes what a pack adds up to.** Unit prices are stored with 4 decimals, so $5.50 per 100 is exactly $0.055 each. Very large packs can still drift: $8.99 per 1,000 becomes $0.009 each, and a pack then adds up to $9.00. The command blocks when a pack would be off by half a cent or more, and shows the difference. Re-run with `--allow-rounding` to accept it.
@@ -90,12 +92,22 @@ There's no undo command. Each line in the JSONL backup holds the full before sta
 
 ## 5. Merging a pack item into a singles item
 
-There's no merge command yet. For "Screw" (singles) plus "Screw 25pk" (packs) at the same location:
+For "Screw" (singles) plus "Screw 25pk" (packs) at the same location, mark the pack item's row `merge` in the CSV with `merge_into` set to the singles item's ID. One run can hold both `convert` and `merge` rows. Or do a single item:
 
-1. Convert "Screw 25pk" with `items:convert-to-units` (its stock is now in units).
-2. On "Screw", add the converted on-hand as an inventory adjustment, and give its vendor link the pack size.
-3. Move any open shopping list lines over to "Screw".
-4. Delete "Screw 25pk". Its history stays with the deleted item.
+```bash
+php artisan items:convert-to-units --location=<REFINERY location id> 412 --pack-size=25 --merge-into=398 --dry-run
+```
+
+In one transaction per item, it converts "Screw 25pk", adds its stock to "Screw", moves its open shopping list and purchase order lines there, and deletes "Screw 25pk", whose earlier history stays with it. Both items get a "Pack Item Merged" history entry.
+
+- **"Screw" keeps its own name, price, cost and thresholds.** Only blanks are filled from the pack item.
+- **Vendor pack sizes.** A pack size already on "Screw" stays. If it has none and the pack item has one vendor, that vendor gets the pack size, along with the pack item's part number and product link. If the pack item has several vendors, they may sell different pack sizes, so none is set and the dry run says so: set them by hand afterwards, or merge that item in a run of its own with `--vendor=<id>`.
+- **Storage locations.** If "Screw" keeps stock per storage location, the packs' stock stays where it is. If it doesn't, "Screw" is linked to the places the packs are kept.
+- **Low stock.** If a singles item is still under its threshold afterwards, managers get one combined alert for the run.
+
+It refuses the same things as a conversion (section 4), except that price rounding doesn't matter for the item itself. **Read the warnings in the dry run**, especially a price that doesn't match: it usually means a wrong pack size or two different parts.
+
+To undo a merge by hand, use the same JSONL backup: it holds the before values of both items. Received purchase orders stay with the deleted pack item, so un-receiving one no longer changes any stock.
 
 ## 6. Tell teams
 
