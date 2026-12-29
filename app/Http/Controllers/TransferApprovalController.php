@@ -2,12 +2,10 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Item;
 use App\Exceptions\ReturnNotAcceptableException;
 use App\Models\ItemHistory;
 use App\Models\Location;
 use App\Models\Transfer;
-use App\Models\User;
 use App\Services\TransferService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,89 +16,6 @@ class TransferApprovalController extends Controller
     public function __construct(
         protected TransferService $transferService
     ) {}
-
-    /**
-     * Approve a transfer (legacy single-approval workflow).
-     */
-    public function approve(Request $request, Location $location, Transfer $transfer)
-    {
-        Gate::authorize('manageInventory', $location);
-
-        if ($transfer->isReturn()) {
-            return back()->withErrors(['error' => 'Accept or reject a return transfer instead of approving it.']);
-        }
-
-        // Source location can approve, or global admin can approve from either side
-        $isSource = $transfer->source_location_id === $location->id;
-        $isGlobalAdmin = $request->user()->isAdmin();
-
-        if (!$isSource && !$isGlobalAdmin) {
-            return back()->withErrors(['error' => 'Only the source location can approve transfers.']);
-        }
-
-        // Verify transfer is pending
-        if ($transfer->status !== 'pending') {
-            return back()->withErrors(['error' => 'Transfer is not pending.']);
-        }
-
-        $validated = $request->validate([
-            'quantity_approved' => 'required|integer|min:1|max:' . $transfer->quantity_requested,
-        ]);
-
-        DB::beginTransaction();
-        try {
-            // Validate availability INSIDE transaction to prevent race conditions
-            // Lock the source item row to ensure consistent reads
-            $transferItem = $transfer->transferItems->first();
-            $sourceItem = Item::lockForUpdate()->find($transferItem->source_item_id);
-            $availableQty = $sourceItem->getAvailableQuantityExcludingTransfer($transfer->id);
-            if ($availableQty < $validated['quantity_approved']) {
-                DB::rollBack();
-                return back()->withErrors(['quantity_approved' => "Cannot approve {$validated['quantity_approved']} units. Only {$availableQty} units available in stock."]);
-            }
-
-            // Update transfer
-            $transfer->update([
-                'status' => 'approved',
-                'quantity_approved' => $validated['quantity_approved'],
-                'approved_by_user_id' => $request->user()->id,
-            ]);
-
-            // Update transfer items with approved quantity
-            foreach ($transfer->transferItems as $transferItem) {
-                $transferItem->update([
-                    'quantity' => $validated['quantity_approved'],
-                    'quantity_approved' => $validated['quantity_approved'],
-                ]);
-            }
-
-            // Refresh to get updated status
-            $transfer->refresh();
-
-            // Apply trust charge now that transfer is approved
-            $this->transferService->applyTrustChargeOnApproval($transfer, $request->user());
-
-            // Log history
-            $sourceItem = $transfer->transferItems->first()->sourceItem;
-            ItemHistory::log(
-                $sourceItem,
-                'transfer_approved',
-                $request->user(),
-                null,
-                "Transfer approved by {$location->name} (Transfer #{$transfer->id})",
-                ['transfer_id' => $transfer->id, 'quantity_approved' => $validated['quantity_approved']]
-            );
-
-            DB::commit();
-
-            return redirect()->route('locations.transfers.show', [$location, $transfer])
-                ->with('success', 'Transfer approved successfully.');
-        } catch (\Exception $e) {
-            DB::rollBack();
-            \Log::error('Failed to approve transfer', ['exception' => $e, 'transfer_id' => $transfer->id]);
-            return back()->withErrors(['error' => 'Failed to approve transfer. Please try again.']);
-        }
-    }
 
     /**
      * Sender approves their side of a transfer (dual approval workflow).
