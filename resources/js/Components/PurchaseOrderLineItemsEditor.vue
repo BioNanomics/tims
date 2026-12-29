@@ -187,7 +187,7 @@ function itemNameDisabled(item: LineItem): boolean {
                                 v-model="item.unit_cost"
                                 :aria-label="`Unit cost, row ${index + 1}`"
                                 type="number"
-                                step="0.01"
+                                step="0.0001"
                                 min="0"
                                 class="w-24 min-h-[44px]"
                             />
@@ -293,7 +293,7 @@ function itemNameDisabled(item: LineItem): boolean {
                                 :id="`unit_cost_${index}`"
                                 v-model="item.unit_cost"
                                 type="number"
-                                step="0.01"
+                                step="0.0001"
                                 min="0"
                                 class="w-full mt-1 min-h-[44px]"
                             />
@@ -342,7 +342,7 @@ function itemNameDisabled(item: LineItem): boolean {
                                 :id="`unit_cost_${index}`"
                                 v-model="item.unit_cost"
                                 type="number"
-                                step="0.01"
+                                step="0.0001"
                                 min="0"
                                 class="w-full mt-1 min-h-[44px]"
                             />

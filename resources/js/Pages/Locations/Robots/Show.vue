@@ -2,7 +2,7 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link } from '@inertiajs/vue3';
 import BackButton from '@/Components/BackButton.vue';
-import { formatCurrency } from '@/Utils/currencyUtils';
+import { formatCurrency, formatUnitPrice } from '@/Utils/currencyUtils';
 import TakeOffRobotModal from '@/Components/Locations/Items/TakeOffRobotModal.vue';
 import { ref } from 'vue';
 
@@ -95,7 +95,7 @@ const startTakeOff = (part: RobotPart) => {
                                     </td>
                                     <td class="px-4 sm:px-6 py-3 text-sm text-gray-600">{{ part.storage_location_path }}</td>
                                     <td class="px-4 sm:px-6 py-3 text-right tabular-nums">{{ part.quantity }}</td>
-                                    <td class="px-4 sm:px-6 py-3 text-right tabular-nums text-gray-600">{{ formatCurrency(part.unit_cost, '—') }}</td>
+                                    <td class="px-4 sm:px-6 py-3 text-right tabular-nums text-gray-600">{{ formatUnitPrice(part.unit_cost, '—') }}</td>
                                     <td class="px-4 sm:px-6 py-3 text-right tabular-nums font-medium">{{ formatCurrency(part.extended_cost, '—') }}</td>
                                     <td v-if="canCheckoutItems" class="px-4 sm:px-6 py-2 text-right">
                                         <button

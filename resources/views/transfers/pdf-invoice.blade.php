@@ -240,7 +240,7 @@
                 {{-- Same unit price as the Total Value: the price recorded for the charge, else the current price --}}
                 <td class="text-right">
                     @if($item->transfer_type === 'permanent' && $item->chargeableUnitPrice() > 0)
-                        ${{ number_format($item->chargeableUnitPrice(), 2) }}
+                        ${{ \App\Support\UnitPrice::format($item->chargeableUnitPrice(), ',') }}
                     @else
                         <span style="color: #9CA3AF;">N/A</span>
                     @endif

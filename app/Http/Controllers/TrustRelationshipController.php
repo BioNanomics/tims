@@ -7,6 +7,7 @@ use App\Models\Location;
 use App\Models\TransferItem;
 use App\Models\TrustBalanceAdjustmentRequest;
 use App\Models\TrustRelationship;
+use App\Support\UnitPrice;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -469,7 +470,7 @@ class TrustRelationshipController extends Controller
                     $safe($item->source_item_name ?? $item->sourceItem?->name ?? ''),
                     $item->effective_quantity,
                     $item->charged_unit_price !== null || $item->sourceItem
-                        ? number_format($item->chargeableUnitPrice(), 2)
+                        ? UnitPrice::format($item->chargeableUnitPrice(), ',')
                         : '',
                     number_format($lineTotals[$item->id], 2),
                     $categoryPaths($item->sourceItem),

@@ -19,7 +19,7 @@ import TakeOffRobotModal from '@/Components/Locations/Items/TakeOffRobotModal.vu
 import { decimalToFraction } from '@/Utils/fractionUtils';
 import { formatDateTime } from '@/Utils/dateUtils';
 import { type AmountSign, effectiveSign, parseSignedAmount, stripTypedSign } from '@/Utils/signedAmount';
-import { formatCurrency } from '@/Utils/currencyUtils';
+import { formatUnitPrice } from '@/Utils/currencyUtils';
 
 interface Checkout {
     id: number;
@@ -629,6 +629,7 @@ function formatEventType(eventType: string): string {
         'purchase_order_received': 'Purchase Order Received',
         'purchase_order_unreceived': 'Purchase Order Un-received',
         'converted_to_units': 'Converted to Single Units',
+        'pack_item_merged': 'Pack Item Merged',
         // Legacy event types (for backwards compatibility)
         'transfer_out': 'Transferred Out',
         'transfer_in': 'Transferred In',
@@ -860,7 +861,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                             <div>
                                 <dt class="text-sm font-medium text-gray-500">Price</dt>
                                 <dd class="mt-1 text-sm text-gray-900">
-                                    <template v-if="item.price !== null">{{ formatCurrency(item.price) }}</template>
+                                    <template v-if="item.price !== null">{{ formatUnitPrice(item.price) }}</template>
                                     <span v-else class="text-gray-500">—</span>
                                 </dd>
                                 <dd class="mt-0.5 text-xs text-gray-500">Transfer price to other locations</dd>
@@ -868,7 +869,7 @@ function handleRowClick(entry: HistoryEntry, event: MouseEvent) {
                             <div>
                                 <dt class="text-sm font-medium text-gray-500">Cost</dt>
                                 <dd class="mt-1 text-sm text-gray-900">
-                                    <template v-if="item.cost !== null">{{ formatCurrency(item.cost) }}</template>
+                                    <template v-if="item.cost !== null">{{ formatUnitPrice(item.cost) }}</template>
                                     <span v-else class="text-gray-500">—</span>
                                 </dd>
                                 <dd class="mt-0.5 text-xs text-gray-500">Purchase cost from vendors</dd>

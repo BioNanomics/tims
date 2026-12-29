@@ -20,7 +20,7 @@ import type {
     TransferSelectedLine,
     TrustedLocation,
 } from '@/types';
-import { formatCurrency } from '@/Utils/currencyUtils';
+import { formatCurrency, roundToCents } from '@/Utils/currencyUtils';
 import { useSearchableTransferItems } from '@/composables/useTransferItems';
 import {
     buildTransferDraftPayload,
@@ -290,7 +290,7 @@ const selectedItemsTotal = computed(() => {
         total += currentItem.value.price * currentQuantity.value;
     }
 
-    return total;
+    return roundToCents(total);
 });
 
 // Selected location for multi-location users

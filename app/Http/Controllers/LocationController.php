@@ -154,6 +154,7 @@ class LocationController extends Controller
                 'viewTransactionHistory' => $canViewTransactionHistory,
                 'viewShoppingList' => $isGlobalAdmin || Gate::allows('viewShoppingList', $location),
                 'viewPurchaseOrders' => $isGlobalAdmin || Gate::allows('viewPurchaseOrders', $location),
+                'viewFinances' => $isGlobalAdmin || Gate::allows('viewFinances', $location),
             ],
             'transactionHistory' => $transactionHistory,
             'transactionFilters' => $canViewTransactionHistory ? $request->only(['date_from', 'date_to', 'transaction_type', 'item_search', 'user_id']) : null,

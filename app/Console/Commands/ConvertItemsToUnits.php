@@ -21,6 +21,9 @@ use Illuminate\Support\Facades\Storage;
  * candidates CSV written by items:pack-candidates, filled in by hand (`--from-csv=...`: rows whose
  * `decision` is `convert` and whose `pack_size` is set). A live run appends each converted item's
  * before/after values to storage/app/private/pack-size-transition/conversions-<timestamp>.jsonl.
+ *
+ * When the same part also has a singles item, `--merge-into=<singles item ID>` (or `merge` rows with
+ * `merge_into` set) moves the converted stock and open lines there and deletes the pack item.
  */
 class ConvertItemsToUnits extends Command
 {
@@ -28,9 +31,10 @@ class ConvertItemsToUnits extends Command
                             {items?* : Item IDs to convert}
                             {--location= : Required. ID or exact name of the only location whose items may be converted}
                             {--pack-size= : Units per pack for the items given on the command line}
-                            {--vendor=* : Only set the pack size on these vendor links (default: every vendor linked to the item)}
-                            {--from-csv= : Candidates CSV from items:pack-candidates with decision and pack_size filled in}
-                            {--allow-rounding : Accept per-unit prices that, rounded to the cent, change what a pack adds up to}
+                            {--merge-into= : ID of the singles item for the same part: move the stock there and delete the pack item}
+                            {--vendor=* : Only set the pack size on these vendor links (default: every vendor linked to the item; when merging, its only vendor)}
+                            {--from-csv= : Candidates CSV from items:pack-candidates with decision, pack_size and merge_into filled in}
+                            {--allow-rounding : Accept per-unit prices that, rounded to 4 decimals, change what a pack adds up to}
                             {--dry-run : Show what would change without changing anything}
                             {--force : Do not ask for confirmation}
                             {--user-id= : User to attribute the history entries to}';
@@ -71,18 +75,38 @@ class ConvertItemsToUnits extends Command
         $this->info('=== Convert items to single units ('.($isDryRun ? 'DRY RUN' : 'LIVE')."): {$location->name} (#{$location->id}) ===");
 
         $plans = [];
-        foreach ($requests as $itemId => $packSize) {
+        foreach ($requests as $itemId => ['pack_size' => $packSize, 'merge_into' => $mergeInto]) {
             $item = Item::withTrashed()->find($itemId);
             if (! $item) {
                 $this->error("Item #{$itemId} not found.");
 
                 return self::FAILURE;
             }
-            $plans[] = $service->plan($item, $packSize, $vendorIds, $allowRounding, $location->id);
+            if ($mergeInto === null) {
+                $plans[] = $service->plan($item, $packSize, $vendorIds, $allowRounding, $location->id);
+
+                continue;
+            }
+
+            $target = Item::withTrashed()->find($mergeInto);
+            if (! $target) {
+                $this->error("Item #{$mergeInto}, to merge #{$itemId} into, not found.");
+
+                return self::FAILURE;
+            }
+            $plan = $service->planMerge($item, $target, $packSize, $vendorIds, $allowRounding, $location->id);
+            if (app(ListPackCandidates::class)->guessPackSize($target->name) !== null) {
+                $plan['warnings'][] = "#{$target->id} {$target->name} looks like a pack itself. Its count must already be in single units.";
+            }
+            $sameTarget = array_filter($requests, fn (array $request) => $request['merge_into'] === $mergeInto);
+            if (count($sameTarget) > 1) {
+                $plan['warnings'][] = "Several items merge into #{$target->id}; its on-hand count here shows each merge on its own.";
+            }
+            $plans[] = $plan;
         }
 
         $this->table(
-            ['Item', 'Location', 'Name', 'Pack', 'On hand', 'Cost', 'Price', 'List lines', 'PO lines', 'Status'],
+            ['Item', 'Location', 'Name', 'Pack', 'On hand', 'Cost', 'Price', 'List lines', 'PO lines', 'Merge into', 'Status'],
             array_map(fn (array $plan) => [
                 $plan['item']->id,
                 $plan['item']->location_id,
@@ -93,6 +117,7 @@ class ConvertItemsToUnits extends Command
                 $this->arrow($plan['changes']['price']),
                 count($plan['changes']['shopping_list_lines']),
                 count($plan['changes']['purchase_order_lines']),
+                isset($plan['target']) ? "#{$plan['target']->id} {$plan['target']->name}: ".$this->arrow($plan['target_changes']['quantity_on_hand']) : '',
                 $plan['blockers'] === [] ? 'ready' : 'BLOCKED',
             ], $plans)
         );
@@ -108,6 +133,7 @@ class ConvertItemsToUnits extends Command
         }
 
         $blockedCount = count($plans) - count($ready);
+        $mergeCount = count(array_filter($ready, fn (array $plan) => isset($plan['target'])));
         $this->newLine();
         $this->info(count($ready).' ready, '.$blockedCount.' blocked.');
 
@@ -119,7 +145,10 @@ class ConvertItemsToUnits extends Command
             return $blockedCount > 0 ? self::FAILURE : self::SUCCESS;
         }
 
-        if (! $this->option('force') && ! $this->confirm('Convert the '.count($ready).' ready item(s)? Blocked items are skipped.', false)) {
+        $question = 'Convert the '.count($ready).' ready item(s)?'
+            .($mergeCount > 0 ? " {$mergeCount} of them will be merged into another item and deleted." : '')
+            .' Blocked items are skipped.';
+        if (! $this->option('force') && ! $this->confirm($question, false)) {
             $this->info('Cancelled. Nothing was changed.');
 
             return self::SUCCESS;
@@ -128,15 +157,39 @@ class ConvertItemsToUnits extends Command
         $backupFile = 'pack-size-transition/conversions-'.now()->format('Ymd-His').'.jsonl';
         $this->info('Before/after values will be saved to '.Storage::disk('local')->path($backupFile));
 
+        // Merging adds stock through the normal methods, which check for low stock. If a singles item
+        // is still low, managers get one combined alert rather than one per item.
+        [$converted, $failed] = Item::batchLowStockAlerts(
+            $location,
+            'pack size conversion',
+            fn () => $this->applyPlans($service, $ready, $vendorIds, $allowRounding, $user, $backupFile, $location),
+            $user
+        );
+
+        $this->info("Converted {$converted} item(s)".($failed > 0 ? ", {$failed} failed" : '').($blockedCount > 0 ? ", {$blockedCount} skipped as blocked" : '').'.');
+
+        return ($failed > 0 || $blockedCount > 0) ? self::FAILURE : self::SUCCESS;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $plans
+     * @param  int[]|null  $vendorIds
+     * @return array{0: int, 1: int} converted, failed
+     */
+    private function applyPlans(PackConversionService $service, array $plans, ?array $vendorIds, bool $allowRounding, ?User $user, string $backupFile, Location $location): array
+    {
         $converted = 0;
         $failed = 0;
-        foreach ($ready as $plan) {
+        foreach ($plans as $plan) {
             $item = $plan['item'];
+            $target = $plan['target'] ?? null;
             try {
-                $result = $service->apply($item, $plan['pack_size'], $vendorIds, $allowRounding, $user, $backupFile, $location->id);
+                $result = $target === null
+                    ? $service->apply($item, $plan['pack_size'], $vendorIds, $allowRounding, $user, $backupFile, $location->id)
+                    : $service->applyMerge($item, $target, $plan['pack_size'], $vendorIds, $allowRounding, $user, $backupFile, $location->id);
                 if ($result['applied']) {
                     $converted++;
-                    $this->line("  ✅ #{$item->id} {$item->name}");
+                    $this->line("  ✅ #{$item->id} {$item->name}".($target === null ? '' : " → #{$target->id} {$target->name}"));
                 } else {
                     $failed++;
                     $this->error("  ❌ #{$item->id} {$item->name} changed since the preview: ".implode(' ', $result['plan']['blockers']));
@@ -147,15 +200,13 @@ class ConvertItemsToUnits extends Command
             }
         }
 
-        $this->info("Converted {$converted} item(s)".($failed > 0 ? ", {$failed} failed" : '').($blockedCount > 0 ? ", {$blockedCount} skipped as blocked" : '').'.');
-
-        return ($failed > 0 || $blockedCount > 0) ? self::FAILURE : self::SUCCESS;
+        return [$converted, $failed];
     }
 
     /**
-     * Item id => pack size, from the arguments or the CSV. Null after printing an error.
+     * What to convert, from the arguments or the CSV, by item ID. Null after printing an error.
      *
-     * @return array<int, int>|null
+     * @return array<int, array{pack_size: int, merge_into: int|null}>|null
      */
     private function requests(): ?array
     {
@@ -166,6 +217,21 @@ class ConvertItemsToUnits extends Command
             $this->error('Give item IDs or --from-csv, not both.');
 
             return null;
+        }
+
+        $mergeInto = $this->option('merge-into');
+        if ($mergeInto !== null) {
+            if ($csv !== null || count($ids) !== 1) {
+                $this->error('--merge-into takes exactly one item ID. For several, use --from-csv with a merge_into column.');
+
+                return null;
+            }
+            $mergeInto = filter_var($mergeInto, FILTER_VALIDATE_INT);
+            if ($mergeInto === false || $mergeInto < 1) {
+                $this->error('--merge-into must be an item ID.');
+
+                return null;
+            }
         }
 
         if ($csv === null) {
@@ -182,7 +248,7 @@ class ConvertItemsToUnits extends Command
                 return null;
             }
 
-            return collect($ids)->mapWithKeys(fn ($id) => [(int) $id => $packSize])->all();
+            return collect($ids)->mapWithKeys(fn ($id) => [(int) $id => ['pack_size' => $packSize, 'merge_into' => $mergeInto]])->all();
         }
 
         if (! is_readable($csv)) {
@@ -219,21 +285,48 @@ class ConvertItemsToUnits extends Command
                 return null;
             }
             $values = array_combine($header, array_map('strval', array_pad($row, count($header), '')));
-            if (strtolower(trim($values['decision'])) !== 'convert') {
+            $decision = strtolower(trim($values['decision']));
+            if (! in_array($decision, ['convert', 'merge'], true)) {
                 continue;
             }
 
             $packSize = filter_var(trim($values['pack_size']), FILTER_VALIDATE_INT);
             if ($packSize === false || $packSize < 2) {
                 fclose($handle);
-                $this->error("Line {$line}: item {$values['item_id']} is marked convert but its pack_size \"{$values['pack_size']}\" is not a whole number of at least 2.");
+                $this->error("Line {$line}: item {$values['item_id']} is marked {$decision} but its pack_size \"{$values['pack_size']}\" is not a whole number of at least 2.");
 
                 return null;
             }
 
-            $requests[(int) $values['item_id']] = $packSize;
+            $mergeInto = null;
+            if ($decision === 'merge') {
+                $mergeInto = filter_var(trim($values['merge_into'] ?? ''), FILTER_VALIDATE_INT);
+                if ($mergeInto === false || $mergeInto < 1) {
+                    fclose($handle);
+                    $this->error("Line {$line}: item {$values['item_id']} is marked merge but its merge_into is not the ID of the singles item to merge it into.");
+
+                    return null;
+                }
+            }
+
+            $itemId = (int) $values['item_id'];
+            if (isset($requests[$itemId])) {
+                fclose($handle);
+                $this->error("Line {$line}: item {$itemId} is in the file more than once.");
+
+                return null;
+            }
+            $requests[$itemId] = ['pack_size' => $packSize, 'merge_into' => $mergeInto];
         }
         fclose($handle);
+
+        foreach ($requests as $itemId => $request) {
+            if ($request['merge_into'] !== null && $request['merge_into'] !== $itemId && isset($requests[$request['merge_into']])) {
+                $this->error("Item {$itemId} is to be merged into item {$request['merge_into']}, which this file also converts or merges. Do that one in a run of its own first.");
+
+                return null;
+            }
+        }
 
         return $requests;
     }

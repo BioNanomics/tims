@@ -7,6 +7,7 @@ import InputLabel from '@/Components/InputLabel.vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputError from '@/Components/InputError.vue';
 import { describeUnitsInPacks, splitIntoPacks } from '@/Utils/packUtils';
+import { formatUnitPrice } from '@/Utils/currencyUtils';
 
 interface Location {
     id: number;
@@ -232,7 +233,7 @@ const clearAll = () => {
                                                 <InputError :message="form.errors[`items.${index}.quantity_to_unreceive`]" class="mt-1" />
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap">
-                                                {{ item.unit_cost ? `$${item.unit_cost}` : '-' }}
+                                                {{ item.unit_cost ? formatUnitPrice(item.unit_cost) : '-' }}
                                             </td>
                                         </tr>
                                     </tbody>
@@ -267,7 +268,7 @@ const clearAll = () => {
                                         <!-- Unit Cost -->
                                         <div v-if="item.unit_cost">
                                             <p class="text-xs text-gray-500">Unit Cost</p>
-                                            <p class="text-sm font-medium">${{ item.unit_cost }}</p>
+                                            <p class="text-sm font-medium">{{ formatUnitPrice(item.unit_cost) }}</p>
                                         </div>
 
                                         <!-- Quantity to Un-receive -->

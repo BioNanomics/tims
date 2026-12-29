@@ -19,12 +19,12 @@ const submit = () => {
 </script>
 
 <template>
-    <Head title="Create Location" />
+    <Head title="Create Team" />
 
     <AuthenticatedLayout>
         <template #header>
             <h2 class="text-xl font-semibold leading-tight text-gray-800">
-                Create Location
+                Create Team
             </h2>
         </template>
 
@@ -33,7 +33,7 @@ const submit = () => {
                 <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <form @submit.prevent="submit" class="p-6 space-y-6">
                         <div>
-                            <InputLabel for="name" value="Name" />
+                            <InputLabel for="name" value="Team name" />
                             <TextInput
                                 id="name"
                                 v-model="form.name"
@@ -86,7 +86,7 @@ const submit = () => {
                                 Cancel
                             </Link>
                             <PrimaryButton :disabled="form.processing">
-                                Create Location
+                                Create Team
                             </PrimaryButton>
                         </div>
                     </form>

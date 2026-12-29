@@ -6,7 +6,7 @@ import { test, expect, type Page } from './fixtures/auth';
 async function createLocation(page: Page, name: string): Promise<number> {
     await page.goto('/locations/create');
     await page.getByLabel('Name').fill(name);
-    await page.getByRole('button', { name: /create location/i }).click();
+    await page.getByRole('button', { name: /create team/i }).click();
     await page.waitForURL(/\/locations\/(\d+)/);
 
     const match = page.url().match(/\/locations\/(\d+)/);

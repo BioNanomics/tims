@@ -13,6 +13,7 @@ import { type CategoryWithHierarchy } from '@/Components/CategoryTreeSelect.vue'
 import { type StorageLocationNode } from '@/Components/StorageLocationInput.vue';
 import { useItemFormScrapeAndCustomFields, type ItemFormVendorLike } from '@/composables/useItemForm';
 import { useVendorAssociations } from '@/composables/useVendorAssociations';
+import { unitPriceInput } from '@/Utils/currencyUtils';
 
 interface Location {
     id: number;
@@ -210,8 +211,8 @@ const applyPrefillFromItem = (item: CloneSearchItem) => {
 
     form.name = item.name;
     form.sku = item.sku ?? '';
-    form.price = item.price !== null && item.price !== undefined ? String(item.price) : '';
-    form.cost = item.cost !== null && item.cost !== undefined ? String(item.cost) : '';
+    form.price = unitPriceInput(item.price);
+    form.cost = unitPriceInput(item.cost);
     form.notes = item.notes ?? '';
     form.consumable = item.consumable ?? true;
     form.restock_threshold = item.restock_threshold !== null && item.restock_threshold !== undefined

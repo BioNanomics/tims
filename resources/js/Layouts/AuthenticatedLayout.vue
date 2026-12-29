@@ -75,7 +75,7 @@ const currentRoute = computed(() => route().current() || '');
                                 <NavLink
                                     v-if="$page.props.auth.isGlobalAdmin"
                                     :href="route('admin.global-vendor-requests.index')"
-                                    :active="route().current('admin.global-vendor-requests.*')"
+                                    :active="route().current('admin.*')"
                                 >
                                     Admin
                                 </NavLink>
@@ -270,7 +270,7 @@ const currentRoute = computed(() => route().current() || '');
                         <ResponsiveNavLink
                             v-if="$page.props.auth.isGlobalAdmin"
                             :href="route('admin.global-vendor-requests.index')"
-                            :active="route().current('admin.global-vendor-requests.*')"
+                            :active="route().current('admin.*')"
                         >
                             Admin
                         </ResponsiveNavLink>

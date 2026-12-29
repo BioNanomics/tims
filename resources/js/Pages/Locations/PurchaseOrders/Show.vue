@@ -8,6 +8,7 @@ import SecondaryButton from '@/Components/SecondaryButton.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import { getPurchaseOrderStatusBadgeClass, getPurchaseOrderStatusLabel } from '@/Utils/statusColors';
 import { describeUnitsInPacks } from '@/Utils/packUtils';
+import { formatUnitPrice } from '@/Utils/currencyUtils';
 
 interface Location {
     id: number;
@@ -336,7 +337,7 @@ const toggleSubscription = () => {
                                                 </span>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap">
-                                                {{ item.unit_cost ? `$${item.unit_cost}${item.pack_size > 1 ? ' / unit' : ''}` : '-' }}
+                                                {{ item.unit_cost ? `${formatUnitPrice(item.unit_cost)}${item.pack_size > 1 ? ' / unit' : ''}` : '-' }}
                                             </td>
                                             <td class="px-6 py-4">
                                                 {{ item.notes || '-' }}
@@ -380,7 +381,7 @@ const toggleSubscription = () => {
                                         <!-- Unit Cost -->
                                         <div v-if="item.unit_cost">
                                             <p class="text-xs text-gray-500">Unit Cost</p>
-                                            <p class="text-sm font-medium">${{ item.unit_cost }}{{ item.pack_size > 1 ? ' / unit' : '' }}</p>
+                                            <p class="text-sm font-medium">{{ formatUnitPrice(item.unit_cost) }}{{ item.pack_size > 1 ? ' / unit' : '' }}</p>
                                         </div>
 
                                         <!-- Notes -->

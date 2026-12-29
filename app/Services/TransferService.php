@@ -907,6 +907,8 @@ class TransferService
      */
     public function applyCompletionTrustCharge(Transfer $transfer, User $user, float $totalTransferValue, int $itemsProcessed): void
     {
+        $totalTransferValue = Transfer::roundTotal($totalTransferValue);
+
         // Use the confirmed/overridden charge_amount if set, otherwise fall back to calculated value
         $effectiveChargeAmount = $transfer->charge_amount ?? $transfer->getEffectiveChargeAmount();
 

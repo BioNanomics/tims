@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatUnitPrice, unitPriceInput } from '@/Utils/currencyUtils'
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, useForm } from '@inertiajs/vue3';
 import BackButton from '@/Components/BackButton.vue';
@@ -63,7 +64,7 @@ interface ItemFormState {
   destination_storage_location_id: number | null
   new_item_name: string
   new_item_sku: string
-  new_item_price: number | null
+  new_item_price: string | number | null
   new_item_notes: string
 }
 
@@ -85,7 +86,7 @@ const itemForms = reactive<ItemFormState[]>(
     destination_storage_location_id: item.destination_storage_location_id ?? null,
     new_item_name: item.new_item_name ?? item.source_item?.name ?? '',
     new_item_sku: item.new_item_sku ?? item.source_item?.sku ?? '',
-    new_item_price: item.new_item_price ?? item.source_item?.price ?? null,
+    new_item_price: unitPriceInput(item.new_item_price ?? item.source_item?.price),
     new_item_notes: item.new_item_notes ?? '',
   }))
 )
@@ -124,7 +125,7 @@ const form = useForm({
   create_new_item: false,
   new_item_name: props.transfer.new_item_name ?? props.sourceItem?.name ?? '',
   new_item_sku: props.transfer.new_item_sku ?? props.sourceItem?.sku ?? '',
-  new_item_price: props.transfer.new_item_price ?? props.sourceItem?.price ?? null,
+  new_item_price: unitPriceInput(props.transfer.new_item_price ?? props.sourceItem?.price),
   new_item_notes: props.transfer.new_item_notes ?? '',
 })
 
@@ -142,7 +143,7 @@ const handleItemOptionChange = (index: number, option: 'merge_suggested' | 'merg
     if (transferItem?.source_item) {
       itemForm.new_item_name = transferItem.source_item.name
       itemForm.new_item_sku = transferItem.source_item.sku || ''
-      itemForm.new_item_price = transferItem.source_item.price ?? null
+      itemForm.new_item_price = unitPriceInput(transferItem.source_item.price)
       itemForm.new_item_notes = ''
     }
   }
@@ -160,7 +161,7 @@ const handleCompletionOptionChange = (option: 'merge_suggested' | 'merge_manual'
     if (props.sourceItem) {
       form.new_item_name = props.sourceItem.name;
       form.new_item_sku = props.sourceItem.sku || '';
-      form.new_item_price = props.sourceItem.price ?? null;
+      form.new_item_price = unitPriceInput(props.sourceItem.price);
       form.new_item_notes = '';
     }
   }
@@ -281,7 +282,7 @@ const allItemsConfigured = computed(() => {
                     <p class="text-sm text-gray-500">
                       Quantity: {{ transferItems?.[index]?.quantity ?? 0 }}
                       <span v-if="transferItems?.[index]?.source_item?.sku"> · SKU: {{ transferItems[index].source_item.sku }}</span>
-                      <span v-if="transferItems?.[index]?.source_item?.price"> · ${{ transferItems[index].source_item.price }}</span>
+                      <span v-if="transferItems?.[index]?.source_item?.price"> · {{ formatUnitPrice(transferItems[index].source_item.price) }}</span>
                     </p>
                   </div>
                   <!-- Transfer Type Badge -->
@@ -385,7 +386,7 @@ const allItemsConfigured = computed(() => {
                             </div>
                             <div>
                               <InputLabel :for="`new_item_price_${index}`" value="Price" class="text-sm font-medium text-gray-700" />
-                              <TextInput :id="`new_item_price_${index}`" type="number" step="0.01"
+                              <TextInput :id="`new_item_price_${index}`" type="number" step="0.0001"
                                          v-model="itemForm.new_item_price as any"
                                          class="mt-1 block w-full" placeholder="0.00" />
                             </div>
