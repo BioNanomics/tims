@@ -158,12 +158,9 @@ class FinanceController extends Controller
             return back()->with('error', "\"{$financeCategory->name}\" catches anything that isn't mapped, so it can't be removed. You can rename it.");
         }
 
-        // Its mappings are deleted with it, so those item categories use their parent's or the fallback.
-        $financeCategory->delete();
+        $fallback = $this->finance->removeCategory($financeCategory)->name;
 
-        $fallback = $location->financeCategories()->where('is_fallback', true)->value('name');
-
-        return back()->with('success', "Category removed. Item categories mapped to it now use their parent's choice, or {$fallback}.");
+        return back()->with('success', "Category removed. Its budget lines moved to {$fallback}, and item categories mapped to it now use their parent's choice, or {$fallback}.");
     }
 
     /**
