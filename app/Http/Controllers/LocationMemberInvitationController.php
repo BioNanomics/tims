@@ -137,12 +137,16 @@ class LocationMemberInvitationController extends Controller
             ->with(['location', 'invitedBy'])
             ->first();
 
-        // Someone signed out creates an account with the invited email (#255). The registration
-        // page sends them to log in instead if they already have one.
+        // Someone signed out creates an account with the invited email (#255), or logs in. They may
+        // already have an account under another address, so logging in comes back here.
         if (! $request->user()) {
-            return $invitation?->isValid()
-                ? redirect()->route('register', [SignupInvitation::MEMBER => $token])
-                : redirect()->route('login')->with('error', 'This invitation link is invalid, has expired or was already used.');
+            if (! $invitation?->isValid() || ! $invitation->location) {
+                return redirect()->route('login')->with('error', 'This invitation link is invalid, has expired or was already used.');
+            }
+
+            $request->session()->put('url.intended', $invitation->getInvitationUrl());
+
+            return redirect()->route('register', [SignupInvitation::MEMBER => $token]);
         }
 
         // This route skips the 'verified' middleware to let guests in, so check it here.

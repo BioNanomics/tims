@@ -179,6 +179,22 @@ class RegistrationTest extends TestCase
         $this->get($invitation->getInvitationUrl())->assertInertia(fn (Assert $page) => $page->component('Locations/Invitation'));
     }
 
+    public function test_an_invited_person_can_log_in_with_a_different_address(): void
+    {
+        $user = User::factory()->create(['email' => 'personal@example.com']);
+        $invitation = $this->memberInvitation();
+
+        // The invited address has no account, so they see the registration page and choose to log in.
+        $this->followingRedirects()->get($invitation->getInvitationUrl())
+            ->assertInertia(fn (Assert $page) => $page->component('Auth/Register'));
+        $this->get('/login')->assertOk();
+
+        $this->post('/login', ['email' => $user->email, 'password' => 'Password123!'])->assertRedirect($invitation->getInvitationUrl());
+        $this->get($invitation->getInvitationUrl())->assertInertia(fn (Assert $page) => $page->component('Locations/Invitation'));
+        $this->post(route('locations.invitations.accept', $invitation->token))->assertRedirect(route('locations.show', $this->team));
+        $this->assertTrue($this->team->fresh()->userHasRole($user, 'inventory_manager'));
+    }
+
     public function test_an_invitation_for_a_deleted_account_says_so(): void
     {
         User::factory()->create(['email' => 'invited@example.com'])->delete();
@@ -260,11 +276,15 @@ class RegistrationTest extends TestCase
 
     public function test_guests_with_a_bad_link_are_told_on_the_login_page(): void
     {
+        $deletedTeam = Location::factory()->create();
+        $deletedTeam->delete();
+
         foreach ([
             $this->joinLink(['is_active' => false])->getJoinUrl(),
             $this->memberInvitation(['expires_at' => now()->subMinute()])->getInvitationUrl(),
+            $this->memberInvitation(['location_id' => $deletedTeam->id])->getInvitationUrl(),
         ] as $url) {
-            $this->get($url)->assertRedirect(route('login'))->assertSessionHas('error');
+            $this->get($url)->assertRedirect(route('login'))->assertSessionHas('error')->assertSessionMissing('url.intended');
         }
     }
 
