@@ -31,7 +31,7 @@ class FinanceBudgetController extends Controller
 
         $season = Season::current();
         $lines = $location->financeBudgetLines()->where('season', $season->startYear)->orderBy('id')->get();
-        $summary = $this->finance->budgetSummary($lines);
+        $summary = $this->finance->budgetSummary($lines, $this->finance->startingBalance($location, $season));
 
         return Inertia::render('Locations/Finances/Budget', [
             'location' => $location->only(['id', 'name']),

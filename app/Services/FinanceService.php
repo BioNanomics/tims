@@ -9,6 +9,7 @@ use App\Models\FinanceCategory;
 use App\Models\FinanceCategoryMapping;
 use App\Models\Location;
 use App\Models\TrustRelationship;
+use App\Support\Season;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -98,12 +99,12 @@ class FinanceService
 
     /**
      * Totals of budget lines, per finance category and overall, in dollars. `net` is what's
-     * left when all of it happens: income minus expenses.
+     * left when all of it happens: the starting balance plus income minus expenses.
      *
      * @param  Collection<int, FinanceBudgetLine>  $lines
-     * @return array{totals: array{income: float, expenses: float, net: float}, categories: array<int, array{income: float, expenses: float, net: float}>}
+     * @return array{totals: array{starting: float, income: float, expenses: float, net: float}, categories: array<int, array{income: float, expenses: float}>}
      */
-    public function budgetSummary(Collection $lines): array
+    public function budgetSummary(Collection $lines, float $startingBalance): array
     {
         // Added up in whole cents, so there's no float drift however many lines there are.
         $total = function (Collection $lines): array {
@@ -111,13 +112,25 @@ class FinanceService
             $income = $cents(FinanceBudgetLine::TYPE_INCOME);
             $expenses = $cents(FinanceBudgetLine::TYPE_EXPENSE);
 
-            return ['income' => $income / 100, 'expenses' => $expenses / 100, 'net' => ($income - $expenses) / 100];
+            return ['income' => $income / 100, 'expenses' => $expenses / 100];
         };
+        $totals = $total($lines);
 
         return [
-            'totals' => $total($lines),
+            'totals' => $totals + [
+                'starting' => $startingBalance,
+                'net' => round($startingBalance + $totals['income'] - $totals['expenses'], 2),
+            ],
             'categories' => $lines->groupBy('finance_category_id')->map($total)->all(),
         ];
+    }
+
+    /**
+     * What the team had in all its accounts, REFINERY included, when the season started.
+     */
+    public function startingBalance(Location $location, Season $season): float
+    {
+        return round($location->financeAccounts()->get()->sum(fn (FinanceAccount $account) => $account->startingBalance($season)), 2);
     }
 
     /**

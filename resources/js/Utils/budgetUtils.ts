@@ -49,6 +49,12 @@ export function budgetLineFields(line: BudgetLine): BudgetLineFields {
     return { ...fields, unit_cost: unitPriceInput(line.unit_cost) };
 }
 
+/** What a line still needs, for its flag. Null when it has both a date and an account. */
+export function missingBudgetDetails(line: Pick<BudgetLine, 'expected_on' | 'finance_account_id'>): string | null {
+    const missing = [line.expected_on ? null : 'date', line.finance_account_id ? null : 'account'].filter(Boolean);
+    return missing.length ? `No ${missing.join(' or ')}` : null;
+}
+
 /** Quantity × unit cost to the cent, as the server works it out. Null until both are filled in. */
 export function budgetLineTotal(quantity: number | string, unitCost: number | string): number | null {
     if (quantity === '' || unitCost === '') return null;
