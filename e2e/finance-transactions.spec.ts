@@ -109,6 +109,64 @@ test.describe('Finance transactions', () => {
         await expect(balance(school)).toHaveText('$1,000.00');
     });
 
+    // A slow save used to wipe or close whatever was opened while it was in flight.
+    test('nothing else can be entered while a transaction is being saved', async ({ page }) => {
+        const account = `Slow ${tag}`;
+        await openTransactions(page, BETA_ADMIN);
+        await page.goto(FINANCES);
+        await page.locator('#new-account-name').fill(account);
+        await page.locator('#new-account-opening').fill('0');
+        await page.getByRole('button', { name: 'Add account' }).click();
+        await expect(page.getByText(account, { exact: true })).toBeVisible();
+        await page.getByRole('link', { name: 'Transactions', exact: true }).click();
+
+        const add = page.getByTestId('add-transaction');
+        const list = page.getByTestId('transactions');
+        const button = (action: string, name: string) => page.getByRole('button', { name: `${action} ${name}` });
+
+        await add.getByLabel('Description').fill(fee);
+        await add.getByLabel('Account').selectOption(account);
+        await add.getByLabel('Category').selectOption('Registration');
+        await add.getByLabel('Unit cost ($)').fill('10');
+        await add.getByRole('button', { name: 'Add', exact: true }).click();
+        await expect(button('Edit', fee)).toBeEnabled();
+
+        // Hold each save until released.
+        let release = () => {};
+        await page.route('**/finances/transactions**', async (route) => {
+            if (route.request().method() !== 'GET') await new Promise<void>((resolve) => (release = resolve));
+            await route.continue();
+        });
+        const saveSent = () => page.waitForRequest((request) => request.url().includes('/finances/transactions') && request.method() !== 'GET');
+
+        await add.getByLabel('Description').fill(hotel);
+        await add.getByLabel('Unit cost ($)').fill('20');
+        const adding = saveSent();
+        await add.getByRole('button', { name: 'Add', exact: true }).click();
+        await adding;
+        await expect(add.getByLabel('Description')).toBeDisabled();
+        await expect(page.getByLabel('Show account')).toBeDisabled();
+        for (const action of ['Edit', 'Duplicate', 'Remove']) await expect(button(action, fee)).toBeDisabled();
+        release();
+        await expect(button('Edit', hotel)).toBeEnabled();
+        await expect(add.getByLabel('Description')).toBeFocused();
+
+        await button('Edit', fee).click();
+        const saving = saveSent();
+        await list.getByRole('button', { name: 'Save' }).click();
+        await saving;
+        await expect(button('Edit', hotel)).toBeDisabled();
+        release();
+        await expect(button('Edit', fee)).toBeEnabled();
+
+        await page.unroute('**/finances/transactions**');
+        page.on('dialog', (dialog) => dialog.accept());
+        for (const name of [fee, hotel]) {
+            await button('Remove', name).click();
+            await expect(button('Remove', name)).toHaveCount(0);
+        }
+    });
+
     test('a member can view transactions but not edit them', async ({ page }) => {
         await openTransactions(page, BETA_MEMBER);
         await expect(page.getByTestId('filters')).toBeVisible();

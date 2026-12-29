@@ -83,6 +83,8 @@ const copiedFrom = ref<string | null>(null);
 
 const addTransaction = () => {
     const added = { ...addForm.transaction };
+    const focused = document.activeElement as HTMLElement | null;
+    let saved = false;
     addForm
         .transform((data) => data.transaction as unknown as { transaction: TransactionFields })
         .post(route('locations.finances.transactions.store', props.location.id), {
@@ -90,8 +92,10 @@ const addTransaction = () => {
             onSuccess: () => {
                 addForm.transaction = nextTransaction(added);
                 copiedFrom.value = null;
-                nextTick(() => addFields.value?.focus());
+                saved = true;
             },
+            // Only now are the fields enabled again. If it wasn't saved, go back to where they were.
+            onFinish: () => nextTick(() => (saved ? addFields.value?.focus() : focused?.focus())),
         });
 };
 const duplicate = (transaction: FinanceTransaction) => {
@@ -105,6 +109,10 @@ const duplicate = (transaction: FinanceTransaction) => {
 const editingId = ref<number | null>(null);
 const editForm = useForm({ transaction: emptyTransaction() });
 
+// While a transaction is being saved, nothing else can be entered: the response resets the add
+// form or closes the editor, and starting another request would cut the first one off.
+const saving = computed(() => addForm.processing || editForm.processing);
+
 const startEdit = (transaction: FinanceTransaction) => {
     editForm.clearErrors();
     editForm.transaction = transactionFields(transaction);
@@ -115,7 +123,9 @@ const saveTransaction = (transaction: FinanceTransaction) => {
         .transform((data) => data.transaction as unknown as { transaction: TransactionFields })
         .patch(route('locations.finances.transactions.update', [props.location.id, transaction.id]), {
             preserveScroll: true,
-            onSuccess: () => (editingId.value = null),
+            onSuccess: () => {
+                if (editingId.value === transaction.id) editingId.value = null;
+            },
         });
 };
 const canEdit = (transaction: FinanceTransaction) => transaction.editable || (transaction.automatic && transaction.type !== 'move');
@@ -126,7 +136,7 @@ const removeTransaction = (transaction: FinanceTransaction) => {
 };
 
 const selectClass = 'mt-1 w-full min-h-[42px] rounded-md border-gray-500 shadow-sm focus:border-brand-500 focus:ring-brand-500';
-const actionClass = 'min-h-[44px] text-sm hover:underline';
+const actionClass = 'min-h-[44px] text-sm hover:underline disabled:opacity-50';
 const refineryStatus = {
     pending: { label: 'Waiting for The REFINERY', class: 'bg-yellow-100 text-yellow-800' },
     approved: { label: 'Approved', class: 'bg-green-100 text-green-800' },
@@ -180,18 +190,20 @@ const refineryStatus = {
                             <template v-else>The type, account, category and date stay filled in for the next one.</template>
                         </p>
                         <form data-testid="add-transaction" @submit.prevent="addTransaction">
-                            <TransactionFormFields
-                                ref="addFields"
-                                v-model="addForm.transaction"
-                                id-prefix="add"
-                                :categories="categories"
-                                :accounts="accounts"
-                                :season="season"
-                                :errors="addForm.errors as FieldErrors"
-                                :refinery-debits="refineryDebits"
-                                :can-request-refinery-move="can.requestRefineryMove"
-                            />
-                            <PrimaryButton class="mt-4" :disabled="addForm.processing">Add</PrimaryButton>
+                            <fieldset :disabled="saving" class="min-w-0">
+                                <TransactionFormFields
+                                    ref="addFields"
+                                    v-model="addForm.transaction"
+                                    id-prefix="add"
+                                    :categories="categories"
+                                    :accounts="accounts"
+                                    :season="season"
+                                    :errors="addForm.errors as FieldErrors"
+                                    :refinery-debits="refineryDebits"
+                                    :can-request-refinery-move="can.requestRefineryMove"
+                                />
+                                <PrimaryButton class="mt-4" :disabled="saving">Add</PrimaryButton>
+                            </fieldset>
                         </form>
                     </template>
                 </section>
@@ -199,7 +211,7 @@ const refineryStatus = {
                 <!-- List -->
                 <section class="bg-surface p-4 shadow-sm sm:rounded-lg sm:p-6">
                     <h3 class="text-lg font-medium text-gray-900">All transactions</h3>
-                    <div class="mt-3 grid gap-3 sm:grid-cols-3" data-testid="filters">
+                    <fieldset :disabled="saving" class="mt-3 grid min-w-0 gap-3 sm:grid-cols-3" data-testid="filters">
                         <div>
                             <InputLabel for="filter-account" value="Show account" />
                             <select id="filter-account" v-model="filters.account" :class="selectClass" @change="applyFilters">
@@ -222,10 +234,10 @@ const refineryStatus = {
                                 <option value="automatic">Automatically by TIMS</option>
                             </select>
                         </div>
-                    </div>
+                    </fieldset>
                     <p v-if="filtered" class="mt-3 text-sm text-gray-500">
                         {{ transactions.total }} matching.
-                        <button type="button" class="text-link hover:underline" @click="clearFilters">Clear filters</button>
+                        <button type="button" :disabled="saving" class="text-link hover:underline disabled:opacity-50" @click="clearFilters">Clear filters</button>
                     </p>
 
                     <p v-if="transactions.data.length === 0" class="mt-4 text-sm italic text-gray-500">
@@ -234,39 +246,41 @@ const refineryStatus = {
                     <ul v-else class="mt-3 divide-y divide-gray-200" data-testid="transactions">
                         <li v-for="transaction in transactions.data" :key="transaction.id" class="py-3">
                             <form v-if="editingId === transaction.id" @submit.prevent="saveTransaction(transaction)">
-                                <TransactionFormFields
-                                    v-if="transaction.editable"
-                                    v-model="editForm.transaction"
-                                    :id-prefix="`edit-${transaction.id}`"
-                                    :categories="categories"
-                                    :accounts="accounts"
-                                    :season="season"
-                                    :errors="editForm.errors as FieldErrors"
-                                    editing
-                                />
-                                <div v-else class="grid gap-3 sm:grid-cols-2">
-                                    <p class="text-sm text-gray-500 sm:col-span-2">
-                                        TIMS recorded "{{ transaction.description }}", so only these can be changed.
-                                    </p>
-                                    <div>
-                                        <InputLabel :for="`sort-category-${transaction.id}`" value="Category" />
-                                        <select :id="`sort-category-${transaction.id}`" v-model="editForm.transaction.finance_category_id" required :class="selectClass">
-                                            <option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option>
-                                        </select>
-                                        <InputError :message="(editForm.errors as FieldErrors).finance_category_id" class="mt-1" />
+                                <fieldset :disabled="saving" class="min-w-0">
+                                    <TransactionFormFields
+                                        v-if="transaction.editable"
+                                        v-model="editForm.transaction"
+                                        :id-prefix="`edit-${transaction.id}`"
+                                        :categories="categories"
+                                        :accounts="accounts"
+                                        :season="season"
+                                        :errors="editForm.errors as FieldErrors"
+                                        editing
+                                    />
+                                    <div v-else class="grid gap-3 sm:grid-cols-2">
+                                        <p class="text-sm text-gray-500 sm:col-span-2">
+                                            TIMS recorded "{{ transaction.description }}", so only these can be changed.
+                                        </p>
+                                        <div>
+                                            <InputLabel :for="`sort-category-${transaction.id}`" value="Category" />
+                                            <select :id="`sort-category-${transaction.id}`" v-model="editForm.transaction.finance_category_id" required :class="selectClass">
+                                                <option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option>
+                                            </select>
+                                            <InputError :message="(editForm.errors as FieldErrors).finance_category_id" class="mt-1" />
+                                        </div>
+                                        <div v-if="transaction.type === 'expense'">
+                                            <InputLabel :for="`sort-kind-${transaction.id}`" value="Durable or consumable" />
+                                            <select :id="`sort-kind-${transaction.id}`" v-model="editForm.transaction.consumable" :class="selectClass">
+                                                <option :value="true">Consumable or service</option>
+                                                <option :value="false">Durable (reusable)</option>
+                                            </select>
+                                        </div>
                                     </div>
-                                    <div v-if="transaction.type === 'expense'">
-                                        <InputLabel :for="`sort-kind-${transaction.id}`" value="Durable or consumable" />
-                                        <select :id="`sort-kind-${transaction.id}`" v-model="editForm.transaction.consumable" :class="selectClass">
-                                            <option :value="true">Consumable or service</option>
-                                            <option :value="false">Durable (reusable)</option>
-                                        </select>
+                                    <div class="mt-4 flex gap-2">
+                                        <PrimaryButton :disabled="saving">Save</PrimaryButton>
+                                        <SecondaryButton type="button" :disabled="saving" @click="editingId = null">Cancel</SecondaryButton>
                                     </div>
-                                </div>
-                                <div class="mt-4 flex gap-2">
-                                    <PrimaryButton :disabled="editForm.processing">Save</PrimaryButton>
-                                    <SecondaryButton type="button" @click="editingId = null">Cancel</SecondaryButton>
-                                </div>
+                                </fieldset>
                             </form>
                             <div v-else class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                                 <div class="min-w-0 flex-1 basis-60">
@@ -288,9 +302,9 @@ const refineryStatus = {
                                         :class="transaction.type === 'income' ? 'text-green-700' : 'text-gray-900'"
                                     >{{ signed(transaction) }}</span>
                                     <template v-if="can.manageFinances">
-                                        <button v-if="canEdit(transaction)" type="button" :class="[actionClass, 'text-brand-600']" :aria-label="`Edit ${transaction.description}`" @click="startEdit(transaction)">Edit</button>
-                                        <button v-if="!transaction.automatic" type="button" :class="[actionClass, 'text-brand-600']" :aria-label="`Duplicate ${transaction.description}`" @click="duplicate(transaction)">Duplicate</button>
-                                        <button v-if="transaction.deletable" type="button" :class="[actionClass, 'text-red-600']" :aria-label="`Remove ${transaction.description}`" @click="removeTransaction(transaction)">Remove</button>
+                                        <button v-if="canEdit(transaction)" type="button" :disabled="saving" :class="[actionClass, 'text-brand-600']" :aria-label="`Edit ${transaction.description}`" @click="startEdit(transaction)">Edit</button>
+                                        <button v-if="!transaction.automatic" type="button" :disabled="saving" :class="[actionClass, 'text-brand-600']" :aria-label="`Duplicate ${transaction.description}`" @click="duplicate(transaction)">Duplicate</button>
+                                        <button v-if="transaction.deletable" type="button" :disabled="saving" :class="[actionClass, 'text-red-600']" :aria-label="`Remove ${transaction.description}`" @click="removeTransaction(transaction)">Remove</button>
                                     </template>
                                 </div>
                             </div>
