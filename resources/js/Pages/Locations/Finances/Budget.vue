@@ -54,6 +54,8 @@ const copiedFrom = ref<string | null>(null);
 
 const addLine = () => {
     const added = { ...addForm.line };
+    const focused = document.activeElement as HTMLElement | null;
+    let saved = false;
     addForm
         .transform((data) => data.line as unknown as { line: BudgetLineFields })
         .post(route('locations.finances.budget.store', props.location.id), {
@@ -61,8 +63,10 @@ const addLine = () => {
             onSuccess: () => {
                 addForm.line = nextBudgetLine(added);
                 copiedFrom.value = null;
-                nextTick(() => addFields.value?.focus());
+                saved = true;
             },
+            // Only now are the fields enabled again. If it wasn't saved, go back to where they were.
+            onFinish: () => nextTick(() => (saved ? addFields.value?.focus() : focused?.focus())),
         });
 };
 
@@ -77,6 +81,10 @@ const duplicate = (line: BudgetLine) => {
 const editingId = ref<number | null>(null);
 const editForm = useForm({ line: emptyBudgetLine() });
 
+// While a line is being saved, nothing else can be entered: the response resets the add form or
+// closes the editor, and starting another save would cut the first one off.
+const saving = computed(() => addForm.processing || editForm.processing);
+
 const startEdit = (line: BudgetLine) => {
     editForm.clearErrors();
     editForm.line = budgetLineFields(line);
@@ -87,7 +95,9 @@ const saveLine = (line: BudgetLine) => {
         .transform((data) => data.line as unknown as { line: BudgetLineFields })
         .patch(route('locations.finances.budget.update', [props.location.id, line.id]), {
             preserveScroll: true,
-            onSuccess: () => (editingId.value = null),
+            onSuccess: () => {
+                if (editingId.value === line.id) editingId.value = null;
+            },
         });
 };
 const removeLine = (line: BudgetLine) => {
@@ -149,16 +159,18 @@ type FieldErrors = Partial<Record<keyof BudgetLineFields, string>>;
                         <template v-else>The type, category, account and date stay filled in for the next line.</template>
                     </p>
                     <form data-testid="add-line" @submit.prevent="addLine">
-                        <BudgetLineFormFields
-                            ref="addFields"
-                            v-model="addForm.line"
-                            id-prefix="add"
-                            :categories="categories"
-                            :accounts="accounts"
-                            :season="season"
-                            :errors="addForm.errors as FieldErrors"
-                        />
-                        <PrimaryButton class="mt-4" :disabled="addForm.processing">Add line</PrimaryButton>
+                        <fieldset :disabled="saving" class="min-w-0">
+                            <BudgetLineFormFields
+                                ref="addFields"
+                                v-model="addForm.line"
+                                id-prefix="add"
+                                :categories="categories"
+                                :accounts="accounts"
+                                :season="season"
+                                :errors="addForm.errors as FieldErrors"
+                            />
+                            <PrimaryButton class="mt-4" :disabled="saving">Add line</PrimaryButton>
+                        </fieldset>
                     </form>
                 </section>
 
@@ -185,18 +197,20 @@ type FieldErrors = Partial<Record<keyof BudgetLineFields, string>>;
                     <ul class="mt-3 divide-y divide-gray-200">
                         <li v-for="line in group.lines" :key="line.id" class="py-3" :data-testid="`budget-line-${line.id}`">
                             <form v-if="editingId === line.id" @submit.prevent="saveLine(line)">
-                                <BudgetLineFormFields
-                                    v-model="editForm.line"
-                                    :id-prefix="`edit-${line.id}`"
-                                    :categories="categories"
-                                    :accounts="accounts"
-                                    :season="season"
-                                    :errors="editForm.errors as FieldErrors"
-                                />
-                                <div class="mt-4 flex gap-2">
-                                    <PrimaryButton :disabled="editForm.processing">Save</PrimaryButton>
-                                    <SecondaryButton type="button" @click="editingId = null">Cancel</SecondaryButton>
-                                </div>
+                                <fieldset :disabled="saving" class="min-w-0">
+                                    <BudgetLineFormFields
+                                        v-model="editForm.line"
+                                        :id-prefix="`edit-${line.id}`"
+                                        :categories="categories"
+                                        :accounts="accounts"
+                                        :season="season"
+                                        :errors="editForm.errors as FieldErrors"
+                                    />
+                                    <div class="mt-4 flex gap-2">
+                                        <PrimaryButton :disabled="saving">Save</PrimaryButton>
+                                        <SecondaryButton type="button" :disabled="saving" @click="editingId = null">Cancel</SecondaryButton>
+                                    </div>
+                                </fieldset>
                             </form>
                             <div v-else class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                                 <div class="min-w-0 flex-1 basis-60">
@@ -209,9 +223,9 @@ type FieldErrors = Partial<Record<keyof BudgetLineFields, string>>;
                                 <div class="flex flex-wrap items-center gap-x-4">
                                     <span class="font-semibold tabular-nums text-gray-900">{{ formatCurrency(line.total) }}</span>
                                     <template v-if="can.manageFinances">
-                                        <button type="button" class="min-h-[44px] text-sm text-brand-600 hover:underline" :aria-label="`Edit ${line.description}`" @click="startEdit(line)">Edit</button>
-                                        <button type="button" class="min-h-[44px] text-sm text-brand-600 hover:underline" :aria-label="`Duplicate ${line.description}`" @click="duplicate(line)">Duplicate</button>
-                                        <button type="button" class="min-h-[44px] text-sm text-red-600 hover:underline" :aria-label="`Remove ${line.description}`" @click="removeLine(line)">Remove</button>
+                                        <button type="button" :disabled="saving" class="min-h-[44px] text-sm text-brand-600 hover:underline disabled:opacity-50" :aria-label="`Edit ${line.description}`" @click="startEdit(line)">Edit</button>
+                                        <button type="button" :disabled="saving" class="min-h-[44px] text-sm text-brand-600 hover:underline disabled:opacity-50" :aria-label="`Duplicate ${line.description}`" @click="duplicate(line)">Duplicate</button>
+                                        <button type="button" :disabled="saving" class="min-h-[44px] text-sm text-red-600 hover:underline disabled:opacity-50" :aria-label="`Remove ${line.description}`" @click="removeLine(line)">Remove</button>
                                     </template>
                                 </div>
                             </div>
