@@ -79,6 +79,54 @@ test.describe('Season budget', () => {
         }
     });
 
+    // A slow save used to wipe a line duplicated, or close another line opened, while it was in flight.
+    test('nothing else can be entered while a line is being saved', async ({ page }) => {
+        await openBudget(page, BETA_ADMIN);
+        const add = page.getByTestId('add-line');
+        const row = (name: string) => page.getByRole('listitem').filter({ hasText: name });
+        const button = (action: string, name: string) => page.getByRole('button', { name: `${action} ${name}` });
+
+        await add.getByLabel('Description').fill(laptop);
+        await add.getByLabel('Unit cost ($)').fill('450');
+        await add.getByLabel('Category').selectOption('Computers');
+        await add.getByRole('button', { name: 'Add line' }).click();
+        await expect(row(laptop)).toBeVisible();
+
+        // Hold each save until released.
+        let release = () => {};
+        await page.route('**/finances/budget**', async (route) => {
+            if (route.request().method() !== 'GET') await new Promise<void>((resolve) => (release = resolve));
+            await route.continue();
+        });
+
+        await add.getByLabel('Description').fill(charger);
+        await add.getByLabel('Unit cost ($)').fill('50');
+        const adding = page.waitForRequest((request) => request.method() === 'POST');
+        await add.getByRole('button', { name: 'Add line' }).click();
+        await adding;
+        await expect(add.getByLabel('Description')).toBeDisabled();
+        for (const action of ['Edit', 'Duplicate', 'Remove']) await expect(button(action, laptop)).toBeDisabled();
+        release();
+        await expect(row(charger)).toBeVisible();
+        await expect(add.getByLabel('Description')).toBeFocused();
+        await expect(button('Edit', laptop)).toBeEnabled();
+
+        await button('Edit', laptop).click();
+        const saving = page.waitForRequest((request) => request.url().includes('/finances/budget/') && request.method() !== 'GET');
+        await page.getByRole('listitem').getByRole('button', { name: 'Save' }).click();
+        await saving;
+        await expect(button('Edit', charger)).toBeDisabled();
+        release();
+        await expect(button('Edit', laptop)).toBeEnabled();
+
+        await page.unroute('**/finances/budget**');
+        page.on('dialog', (dialog) => dialog.accept());
+        for (const name of [laptop, charger]) {
+            await button('Remove', name).click();
+            await expect(button('Remove', name)).toHaveCount(0);
+        }
+    });
+
     test('a member can view the budget but not edit it', async ({ page }) => {
         await openBudget(page, BETA_MEMBER);
         await expect(page.getByTestId('budget-net')).toBeVisible();
