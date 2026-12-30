@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Category;
 use App\Models\Item;
 use App\Models\Location;
+use App\Models\ShoppingListItem;
 use App\Models\StorageLocation;
 use App\Models\TrustRelationship;
 use App\Services\CategoryHierarchyService;
@@ -150,6 +151,7 @@ class TrustedInventoryController extends Controller
             // For initiating transfers from trusted inventory
             'currentUserLocations' => $currentUserLocations,
             'canInitiateTransfer' => count($currentUserLocations) > 0,
+            'shoppingListLines' => fn () => $this->shoppingListLines($trustedLocation, array_column($currentUserLocations, 'id')),
         ]);
     }
 
@@ -182,6 +184,22 @@ class TrustedInventoryController extends Controller
                 'pivot' => $vendor->pivot->only(['item_number', 'vendor_sku', 'product_link', 'preference']),
             ]),
         ];
+    }
+
+    /**
+     * This location's items already on the user's teams' shopping lists.
+     *
+     * @param  int[]  $locationIds
+     * @return \Illuminate\Support\Collection<int, array<string, mixed>>
+     */
+    private function shoppingListLines(Location $trustedLocation, array $locationIds): \Illuminate\Support\Collection
+    {
+        return ShoppingListItem::whereIn('location_id', $locationIds)
+            ->where('trusted_location_id', $trustedLocation->id)
+            ->whereNotNull('trusted_item_id')
+            ->orderBy('id')
+            ->get()
+            ->map->only(['location_id', 'trusted_item_id', 'item_name', 'quantity']);
     }
 
     /**

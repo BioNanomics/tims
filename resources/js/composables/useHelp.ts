@@ -444,6 +444,7 @@ const helpContentMap: Record<string, HelpContent> = {
                     'Add a product URL for quick reference when ordering',
                     'Set a "needed by" date for time-sensitive items',
                     'Items can be linked to existing inventory items or added as free text',
+                    'Inventory Managers can also add items from a trusted location\'s inventory page',
                 ],
             },
             {
@@ -454,6 +455,7 @@ const helpContentMap: Record<string, HelpContent> = {
                     'Click "Create Order from Selected" to generate a purchase order',
                     'Items are automatically grouped by vendor',
                     'Shopping list items are removed once added to a purchase order',
+                    'Items from a trusted location are requested with a transfer instead, one location at a time',
                     'Track the purchase order through ordering, receiving, and completion',
                 ],
             },

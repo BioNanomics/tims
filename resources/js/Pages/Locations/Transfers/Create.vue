@@ -42,8 +42,9 @@ const props = defineProps<{
     preselectedOtherLocationId?: number | null;
     preselectedSourceItemId?: number | null;
     preselectedSourceLocation?: TrustedLocation | null;
-    // For shopping cart pre-selection
+    // Shopping list lines being requested from a trusted location
     preselectedCartItems?: string | null;
+    shoppingListItemIds?: number[];
 }>();
 
 // Get page props for authenticated user
@@ -100,33 +101,33 @@ const currentQuantity = ref<number>(1);
 const currentTransferType = ref<'permanent' | 'loan'>('permanent');
 const currentExpectedReturnAt = ref<string>('');
 
+// Shopping list lines the source can't fully supply, so they stay on the list
+const shortCartItems = ref<string[]>([]);
+
 // Track if cart items have been parsed
 const hasAppliedCartItems = ref(false);
 
-// Parse cart items from session/query parameter
+// Parse the shopping list lines passed from the backend
 const parseCartItems = (): TransferSelectedLine[] => {
     if (!props.preselectedCartItems || hasAppliedCartItems.value) return [];
 
     try {
-        // Cart data is now passed as JSON string from backend (not URL-encoded)
-        // For backward compatibility, try decoding first, then fall back to direct parse
-        let cartDataString = props.preselectedCartItems;
-
-        // Check if it's URL-encoded (contains % characters typical of URL encoding)
-        if (cartDataString.includes('%')) {
-            cartDataString = decodeURIComponent(cartDataString);
-        }
-
-        const cartData = JSON.parse(cartDataString);
+        const cartData = JSON.parse(props.preselectedCartItems);
         const parsedItems: TransferSelectedLine[] = [];
 
         for (const cartItem of cartData) {
             const item = availableItems.value.find(i => i.id === cartItem.item_id);
-            if (!item) continue;
+            if (!item) {
+                shortCartItems.value.push(`${cartItem.item_name} (none available)`);
+                continue;
+            }
 
             // Validate quantity against available stock
             const availableQty = item.available_quantity ?? item.quantity_on_hand;
             const quantity = Math.min(cartItem.quantity, availableQty);
+            if (quantity < cartItem.quantity) {
+                shortCartItems.value.push(`${cartItem.item_name} (${quantity > 0 ? `${quantity} of ${cartItem.quantity}` : 'none'} available)`);
+            }
 
             if (quantity > 0) {
                 parsedItems.push({
@@ -317,6 +318,7 @@ const form = useForm({
     use_pairing_code: false,
     item_id: initialItemId, // Legacy single-item support
     items: [] as { item_id: number; quantity: number; source_storage_location_id?: number | null }[], // Multi-item support
+    shopping_list_item_ids: props.shoppingListItemIds ?? [], // Taken off the shopping list once the request is sent
     quantity: 1, // Legacy single-item support
     transfer_type: 'permanent',
     expected_return_at: '',
@@ -350,6 +352,8 @@ const {
  */
 const saveDraft = () => {
     if (!draftStorageKey.value) return;
+    // The shopping list already keeps these lines; a restored draft would lose the link to them.
+    if (props.shoppingListItemIds?.length) return;
 
     const draftData = buildTransferDraftPayload({
         selectedLocationId,
@@ -1038,12 +1042,6 @@ const submitForm = () => {
         onSuccess: () => {
             console.log('Form submitted successfully');
 
-            // Clear cart from localStorage if this was a cart-based transfer
-            if (props.preselectedCartItems && props.preselectedOtherLocationId) {
-                const cartKey = `cart_${props.preselectedOtherLocationId}`;
-                localStorage.removeItem(cartKey);
-            }
-
             // Clear draft from localStorage
             clearDraft();
         },
@@ -1131,6 +1129,11 @@ const handleValidationCancel = () => {
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
                 <div class="overflow-hidden bg-surface shadow-sm sm:rounded-lg">
                     <div class="p-6">
+                        <!-- Shopping list lines the source can't fully supply -->
+                        <div v-if="shortCartItems.length > 0" class="mb-6 rounded-md bg-amber-50 border border-amber-200 p-4 text-sm text-amber-800" role="status">
+                            Not enough stock to request everything. What isn't requested stays on your shopping list: {{ shortCartItems.join(', ') }}.
+                        </div>
+
                         <!-- Draft Restored Notification -->
                         <div v-if="showDraftNotification" class="mb-6 rounded-md bg-blue-50 border border-blue-200 p-4">
                             <div class="flex items-start justify-between">

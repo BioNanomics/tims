@@ -21,6 +21,8 @@ class ShoppingListItem extends Model
         'product_url',
         'needed_by',
         'vendor_id',
+        'trusted_location_id',
+        'trusted_item_id',
         'added_by',
         'import_session_id',
         'bom_sku',
@@ -54,6 +56,23 @@ class ShoppingListItem extends Model
     public function vendor(): BelongsTo
     {
         return $this->belongsTo(Vendor::class);
+    }
+
+    /**
+     * The trusted location to request this line from, instead of a vendor.
+     * Includes deleted locations so the line can still say where it came from.
+     */
+    public function trustedLocation(): BelongsTo
+    {
+        return $this->belongsTo(Location::class, 'trusted_location_id')->withTrashed();
+    }
+
+    /**
+     * The item at the trusted location. Null when that item has been deleted.
+     */
+    public function trustedItem(): BelongsTo
+    {
+        return $this->belongsTo(Item::class, 'trusted_item_id');
     }
 
     /**

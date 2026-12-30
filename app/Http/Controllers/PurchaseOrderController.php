@@ -89,6 +89,7 @@ class PurchaseOrderController extends Controller
             $itemIds = explode(',', $request->shopping_list_items);
             $selectedItems = ShoppingListItem::whereIn('id', $itemIds)
                 ->where('location_id', $location->id)
+                ->whereNull('trusted_location_id') // requested with a transfer instead
                 ->with(['item.vendors', 'vendor'])
                 ->get()
                 ->map(fn($listItem) => [
@@ -153,6 +154,7 @@ class PurchaseOrderController extends Controller
             if (!empty($validated['shopping_list_item_ids'])) {
                 $shoppingListItems = ShoppingListItem::whereIn('id', $validated['shopping_list_item_ids'])
                     ->where('location_id', $location->id)
+                    ->whereNull('trusted_location_id')
                     ->with('addedBy')
                     ->get();
 
@@ -260,6 +262,7 @@ class PurchaseOrderController extends Controller
             if (!empty($validated['shopping_list_item_ids'])) {
                 ShoppingListItem::whereIn('id', $validated['shopping_list_item_ids'])
                     ->where('location_id', $location->id)
+                    ->whereNull('trusted_location_id')
                     ->delete();
             }
         });

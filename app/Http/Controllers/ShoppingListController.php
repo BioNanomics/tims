@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\Item;
 use App\Models\Location;
 use App\Models\ShoppingListItem;
+use App\Models\TrustRelationship;
 use App\Models\Vendor;
 use App\Services\BomImportService;
+use App\Services\TrustedShoppingListService;
 use App\Services\VendorCartLinkService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -26,7 +28,7 @@ class ShoppingListController extends Controller
         Gate::authorize('viewShoppingList', $location);
 
         $shoppingListItems = $location->shoppingListItems()
-            ->with(['item.vendors', 'vendor', 'addedBy:id,name'])
+            ->with(['item.vendors', 'vendor', 'trustedLocation:id,name', 'trustedItem:id', 'addedBy:id,name'])
             ->latest()
             ->get()
             ->map(function ($listItem) {
@@ -52,6 +54,9 @@ class ShoppingListController extends Controller
                         'name' => $listItem->vendor->name,
                         'product_link' => $productLink,
                     ] : null,
+                    'trusted_location' => $listItem->trustedLocation?->only(['id', 'name']),
+                    // False once the trusted location deletes the item, so it can't be requested.
+                    'trusted_item_available' => $listItem->trustedItem !== null,
                     'added_by' => $listItem->addedBy->name,
                     'created_at' => $listItem->created_at,
                 ];
@@ -70,6 +75,7 @@ class ShoppingListController extends Controller
         // Check if there are any items without a vendor
         $hasUnspecifiedVendorItems = $location->shoppingListItems()
             ->whereNull('vendor_id')
+            ->whereNull('trusted_location_id')
             ->exists();
 
         return Inertia::render('Locations/ShoppingList/Index', [
@@ -243,6 +249,27 @@ class ShoppingListController extends Controller
         return redirect()
             ->back()
             ->with('success', 'Item added to shopping list.');
+    }
+
+    /**
+     * Set how many of a trusted location's item are on this team's list (trusted inventory page).
+     */
+    public function setTrustedItem(Request $request, Location $location, Item $item, TrustedShoppingListService $trustedLines): RedirectResponse
+    {
+        Gate::authorize('manageShoppingList', $location);
+        abort_if($item->location === null, 404);
+        Gate::authorize('browseInventory', $item->location);
+
+        // browseInventory passes if any of the user's teams is trusted; this list's team must be.
+        abort_unless(TrustRelationship::betweenLocations($location, $item->location)->active()->exists(), 403);
+
+        $validated = $request->validate([
+            'quantity' => 'required|integer|min:0|max:1000000',
+        ]);
+
+        $trustedLines->setQuantity($location, $item, $validated['quantity'], $request->user()->id);
+
+        return redirect()->back();
     }
 
     /**
