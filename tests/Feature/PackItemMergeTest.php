@@ -19,9 +19,11 @@ use App\Models\Vendor;
 use App\Notifications\LowStockBatchNotification;
 use App\Notifications\LowStockNotification;
 use App\Services\PackConversionService;
+use App\Services\TransferService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -486,6 +488,200 @@ class PackItemMergeTest extends TestCase
         $this->runCsv($header.$merge."{$this->singles->id},convert,10,\n")->expectsOutputToContain('also converts or merges')->assertFailed();
 
         $this->assertNothingChanged();
+    }
+
+    public function test_loose_pieces_and_packs_can_be_counted_in_their_own_places(): void
+    {
+        [$organizer, $drawer] = [$this->storageLocation('Organizer'), $this->storageLocation('Drawer')];
+        $this->pack->update(['restock_threshold' => 1]);
+        $this->pack->storageLocations()->attach($drawer->id, ['quantity' => 0]);
+        // Listed in the wrong place: the loose pieces are in the organizer.
+        $this->singles->storageLocations()->attach($drawer->id, ['quantity' => 0]);
+        $this->singles->update(['restock_threshold' => 10]);
+        $checkout = ItemCheckout::factory()->create(['item_id' => $this->singles->id, 'quantity' => 5, 'returned_at' => null, 'storage_location_id' => null]);
+
+        $options = ['--loose-at' => $organizer->id, '--packs-at' => $drawer->id];
+        $this->merge($options + ['--dry-run' => true])->expectsOutputToContain('Counted per storage location')->assertSuccessful();
+        $this->assertNothingChanged();
+        $this->assertFalse($this->singles->fresh()->quantity_split_by_location);
+
+        $this->merge($options)->assertSuccessful();
+
+        $singles = $this->singles->fresh();
+        $this->assertTrue($singles->quantity_split_by_location);
+        $this->assertSame(672, $singles->quantity_on_hand);
+        $this->assertEquals([$organizer->id => 72, $drawer->id => 600], $singles->pivotQuantities());
+        // Each place keeps the threshold of the item it came from; item-wide only warns when all are gone.
+        $thresholds = $singles->storageLocations->mapWithKeys(fn ($l) => [$l->id => $l->pivot->restock_threshold]);
+        $this->assertEquals([$organizer->id => 10, $drawer->id => 100], $thresholds->all());
+        $this->assertSame(0, $singles->restock_threshold);
+        $this->assertSame($organizer->id, $checkout->fresh()->storage_location_id);
+        $this->assertSame(600, (int) StockMovement::where('item_id', $singles->id)->sum('quantity'));
+        $this->assertSoftDeleted($this->pack);
+
+        $backup = json_decode(Storage::disk('local')->get(Storage::disk('local')->files('pack-size-transition')[0]), true);
+        $this->assertSame([$drawer->id], $backup['merged_into_changes']['previous_storage_location_ids']);
+        $this->assertSame([false, true], $backup['merged_into_changes']['quantity_split_by_location']);
+        $this->assertSame([10, 0], $backup['merged_into_changes']['restock_threshold']);
+    }
+
+    public function test_splitting_drops_other_places_and_adds_no_alert_where_there_was_none(): void
+    {
+        [$organizer, $drawer, $shelf] = [$this->storageLocation('Organizer'), $this->storageLocation('Drawer'), $this->storageLocation('Shelf')];
+        $this->singles->storageLocations()->attach($shelf->id, ['quantity' => 0]);
+
+        $this->merge(['--loose-at' => $organizer->id, '--packs-at' => $drawer->id])
+            ->expectsOutputToContain('no longer listed at Shelf')->assertSuccessful();
+
+        $singles = $this->singles->fresh();
+        $this->assertEquals([$organizer->id => 72, $drawer->id => 600], $singles->pivotQuantities());
+        $this->assertNull($singles->restock_threshold);
+        $this->assertFalse($singles->isLowStock());
+    }
+
+    public function test_splitting_with_no_packs_left_alerts_for_the_pack_place(): void
+    {
+        Notification::fake();
+        [$organizer, $drawer] = [$this->storageLocation('Organizer'), $this->storageLocation('Drawer')];
+        $this->pack->update(['quantity_on_hand' => 0, 'restock_threshold' => 0]);
+        $this->singles->update(['restock_threshold' => 10]);
+
+        $this->merge(['--loose-at' => $organizer->id, '--packs-at' => $drawer->id])->assertSuccessful();
+
+        $singles = $this->singles->fresh();
+        $this->assertEquals([$organizer->id => 72, $drawer->id => 0], $singles->pivotQuantities());
+        $this->assertSame([$drawer->id], $singles->lowStockLocations()->pluck('id')->all());
+        Notification::assertSentToTimes($this->user, LowStockBatchNotification::class, 1);
+    }
+
+    public function test_refuses_places_that_cannot_hold_the_split_stock(): void
+    {
+        [$organizer, $drawer] = [$this->storageLocation('Organizer'), $this->storageLocation('Drawer')];
+        $robot = StorageLocation::create(['location_id' => $this->location->id, 'name' => 'Robot', 'type' => StorageLocation::TYPE_ROBOT]);
+        $elsewhere = StorageLocation::create(['location_id' => Location::factory()->create()->id, 'name' => 'Elsewhere', 'type' => 'shelf']);
+
+        $this->merge(['--loose-at' => $drawer->id, '--packs-at' => $drawer->id])->expectsOutputToContain('two different storage locations')->assertFailed();
+        $this->merge(['--loose-at' => $organizer->id, '--packs-at' => $robot->id])->expectsOutputToContain('is a robot')->assertFailed();
+        $this->merge(['--loose-at' => $elsewhere->id, '--packs-at' => $drawer->id])->expectsOutputToContain('belongs to another location')->assertFailed();
+        $this->merge(['--loose-at' => $organizer->id])->expectsOutputToContain('give both')->assertFailed();
+        $this->merge(['--loose-at' => $organizer->id, '--packs-at' => 999999])->expectsOutputToContain('not found')->assertFailed();
+
+        $this->singles->update(['quantity_split_by_location' => true]);
+        $this->singles->storageLocations()->attach($organizer->id, ['quantity' => 72]);
+        $this->merge(['--loose-at' => $organizer->id, '--packs-at' => $drawer->id])->expectsOutputToContain('already keeps stock per storage location')->assertFailed();
+
+        $this->assertNothingChanged();
+    }
+
+    public function test_pending_transfers_of_the_singles_item_take_from_the_loose_place(): void
+    {
+        [$organizer, $drawer] = [$this->storageLocation('Organizer'), $this->storageLocation('Drawer')];
+        $pending = $this->transferLine('pending', ['source_item_id' => $this->singles->id, 'transfer_type' => 'permanent', 'quantity' => 20, 'quantity_approved' => null]);
+        $done = $this->transferLine('completed', ['source_item_id' => $this->singles->id, 'transfer_type' => 'permanent', 'quantity' => 3]);
+
+        $options = ['--loose-at' => $organizer->id, '--packs-at' => $drawer->id];
+        $this->merge($options + ['--dry-run' => true])
+            ->expectsOutputToContain("pending transfer(s) #{$pending->transfer_id}. Their 20 will come from Organizer.")->assertSuccessful();
+        $this->assertNull($pending->fresh()->source_storage_location_id);
+
+        $this->merge($options)->assertSuccessful();
+
+        $this->assertSame($organizer->id, $pending->fresh()->source_storage_location_id);
+        $this->assertNull($done->fresh()->source_storage_location_id);
+        app(TransferService::class)->takeOutgoingStock($this->singles->fresh(), $pending->fresh(), 20, 'Transfer');
+        $this->assertEquals([$organizer->id => 52, $drawer->id => 600], $this->singles->fresh()->pivotQuantities());
+    }
+
+    #[DataProvider('returnRequestedBeforeOrAfterTheSplit')]
+    public function test_an_approved_transfer_sent_back_after_the_split_returns_to_the_loose_place(bool $requestedBefore, ?array $stockTaken): void
+    {
+        [$organizer, $drawer] = [$this->storageLocation('Organizer'), $this->storageLocation('Drawer')];
+        // Approved while the item had one count: the 20 are already out of its 72.
+        $line = $this->transferLine('approved', [
+            'source_item_id' => $this->singles->id, 'transfer_type' => 'permanent', 'quantity' => 20, 'quantity_approved' => 20, 'stock_taken' => $stockTaken,
+        ]);
+        $transfers = app(TransferService::class);
+        $return = $requestedBefore ? $transfers->requestReturn($line->transfer, $this->user) : null;
+
+        $options = ['--loose-at' => $organizer->id, '--packs-at' => $drawer->id];
+        $this->merge($options + ['--dry-run' => true])
+            ->expectsOutputToContain("approved transfer(s) #{$line->transfer_id}. Anything lent or sent back will count at Organizer.")->assertSuccessful();
+        $this->merge($options)->assertSuccessful();
+
+        $return ??= $transfers->requestReturn($line->transfer->fresh(), $this->user);
+        $transfers->acceptReturn($return->fresh(), $this->user);
+
+        $this->assertEquals([$organizer->id => 92, $drawer->id => 600], $this->singles->fresh()->pivotQuantities());
+        $this->assertSame(692, $this->singles->fresh()->quantity_on_hand);
+    }
+
+    public static function returnRequestedBeforeOrAfterTheSplit(): array
+    {
+        $taken = [['storage_location_id' => null, 'quantity' => 20]];
+
+        return [
+            'requested after' => [false, $taken],
+            'requested before' => [true, $taken],
+            'requested after, approved before stock_taken was recorded' => [false, null],
+            'requested before, approved before stock_taken was recorded' => [true, null],
+        ];
+    }
+
+    public function test_an_approved_loan_of_the_singles_item_is_checked_out_from_the_loose_place(): void
+    {
+        [$organizer, $drawer] = [$this->storageLocation('Organizer'), $this->storageLocation('Drawer')];
+        // Left over from an earlier time the item was split.
+        $line = $this->transferLine('approved', [
+            'source_item_id' => $this->singles->id, 'transfer_type' => 'loan', 'quantity' => 20, 'quantity_approved' => 20,
+            'actual_return_at' => null, 'source_storage_location_id' => $drawer->id,
+        ]);
+
+        $this->merge(['--loose-at' => $organizer->id, '--packs-at' => $drawer->id])->assertSuccessful();
+
+        $this->assertSame($organizer->id, app(TransferService::class)->outgoingStorageLocationId($this->singles->fresh(), $line->fresh()));
+        $this->assertNull($line->fresh()->stock_taken);
+    }
+
+    public function test_places_are_checked_again_when_the_merge_is_applied(): void
+    {
+        [$organizer, $drawer] = [$this->storageLocation('Organizer'), $this->storageLocation('Drawer')];
+        $apply = fn () => app(PackConversionService::class)->applyMerge(
+            $this->pack, $this->singles, 100, null, false, $this->user, null, $this->location->id, ['loose' => $organizer, 'packs' => $drawer]
+        );
+
+        // Changed by someone else after $drawer was loaded.
+        StorageLocation::whereKey($drawer->id)->update(['type' => StorageLocation::TYPE_ROBOT]);
+        $result = $apply();
+        $this->assertFalse($result['applied']);
+        $this->assertStringContainsString('is a robot', implode(' ', $result['plan']['blockers']));
+
+        StorageLocation::whereKey($drawer->id)->delete();
+        try {
+            $apply();
+            $this->fail('A deleted storage location was accepted.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('no longer exists', $e->getMessage());
+        }
+        $this->assertNothingChanged();
+    }
+
+    public function test_a_csv_can_name_places_for_some_merges_and_not_others(): void
+    {
+        [$organizer, $drawer] = [$this->storageLocation('Organizer'), $this->storageLocation('Drawer')];
+        $second = $this->item(['name' => 'Washer (20-Pack)', 'quantity_on_hand' => 1]);
+        $washer = $this->item(['name' => 'Washer', 'quantity_on_hand' => 3]);
+        $header = "item_id,decision,pack_size,merge_into,loose_at,packs_at\n";
+        $split = "{$this->pack->id},merge,100,{$this->singles->id},{$organizer->id},{$drawer->id}\n";
+
+        $this->runCsv($header.$split."{$second->id},merge,20,{$this->singles->id},,\n")->expectsOutputToContain('several items merge into')->assertFailed();
+        $this->runCsv($header."{$second->id},convert,20,,{$organizer->id},{$drawer->id}\n")->expectsOutputToContain('only when merging')->assertFailed();
+        $this->assertNothingChanged();
+
+        $this->runCsv($header.$split."{$second->id},merge,20,{$washer->id},,\n")->assertSuccessful();
+
+        $this->assertEquals([$organizer->id => 72, $drawer->id => 600], $this->singles->fresh()->pivotQuantities());
+        $this->assertFalse($washer->fresh()->quantity_split_by_location);
+        $this->assertSame(23, $washer->fresh()->quantity_on_hand);
     }
 
     public function test_singles_that_are_still_low_send_one_combined_alert(): void

@@ -53,7 +53,9 @@ interface LowStockItem {
     name: string;
     sku: string;
     quantity_on_hand: number;
-    reorder_point: number;
+    /** Null when only a storage location is low, not the item's total. */
+    reorder_point: number | null;
+    low_storage_locations: Array<{ id: number; path: string; quantity: number; restock_threshold: number }>;
     location_id: number;
     location_name: string;
 }
@@ -403,7 +405,10 @@ function isFavorite(location: Location): boolean {
                                     </div>
                                     <div class="text-right">
                                         <div class="text-lg font-semibold text-amber-fg">{{ item.quantity_on_hand }}</div>
-                                        <div class="text-xs text-gray-500">Reorder at {{ item.reorder_point }}</div>
+                                        <div v-if="item.reorder_point !== null" class="text-xs text-gray-500">Reorder at {{ item.reorder_point }}</div>
+                                        <div v-for="place in item.low_storage_locations" :key="place.id" class="text-xs text-gray-500">
+                                            {{ place.path }}: {{ place.quantity }} left, restock at {{ place.restock_threshold }}
+                                        </div>
                                     </div>
                                 </Link>
                             </li>

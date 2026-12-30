@@ -249,6 +249,46 @@ class Item extends Model
     }
 
     /**
+     * As assignUnlocatedCheckoutsTo(), for this item's transfers that aren't finished. Until now it had
+     * one count, so whatever they say about its storage locations is empty or out of date:
+     *
+     * - Outgoing lines take from $home (or, for a loan, are checked out from there).
+     * - Stock an approved line already took came from $home, so sending it back returns it there.
+     *   A return that was already asked for has its own copy of that.
+     */
+    public function assignOpenTransfersTo(StorageLocation $home): void
+    {
+        $returns = TransferItem::query()
+            ->where('destination_item_id', $this->id)
+            ->whereHas('transfer', fn ($query) => $query->where('status', 'pending')->whereNotNull('return_of_transfer_id'));
+
+        $locationColumns = [
+            'source_storage_location_id' => $this->openOutgoingTransferLines(),
+            'destination_storage_location_id' => $returns,
+        ];
+        foreach ($locationColumns as $column => $lines) {
+            foreach ($lines->lockForUpdate()->get() as $line) {
+                $line->update([
+                    $column => $home->id,
+                    'stock_taken' => is_array($line->stock_taken)
+                        ? array_map(fn (array $taken) => ['storage_location_id' => $home->id] + $taken, $line->stock_taken)
+                        : null,
+                ]);
+            }
+        }
+
+        $this->unsetRelation('outgoingTransferItems');
+    }
+
+    /** Lines of pending or approved transfers that send this item. */
+    public function openOutgoingTransferLines(): Builder
+    {
+        return TransferItem::query()
+            ->where('source_item_id', $this->id)
+            ->whereHas('transfer', fn ($query) => $query->whereIn('status', ['pending', 'approved']));
+    }
+
+    /**
      * The quantity compared against a storage location's own restock threshold: what's
      * held there minus what's checked out from there (i.e. what's still on the shelf).
      */
@@ -1071,6 +1111,12 @@ class Item extends Model
     public function isLowStock(): bool
     {
         return $this->isBelowItemThreshold() || $this->lowStockLocations()->isNotEmpty();
+    }
+
+    /** isLowStock() for pages; append it where it's needed (load storageLocations and activeCheckouts first). */
+    public function getIsLowStockAttribute(): bool
+    {
+        return $this->isLowStock();
     }
 
     /**

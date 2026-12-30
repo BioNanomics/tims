@@ -299,9 +299,11 @@ class PackConversionService
      * @param  int[]|null  $vendorIds  The pack item's vendors that sell packs of this size. Null = its
      *                                 only vendor; with several vendors no missing pack size is set,
      *                                 because they may not all sell the same pack
+     * @param  array{loose: StorageLocation, packs: StorageLocation}|null  $places  Start counting the singles item
+     *                                                                              per storage location: what it has now at `loose`, the packs' units at `packs`
      * @return array<string, mixed>
      */
-    public function planMerge(Item $item, Item $target, int $packSize, ?array $vendorIds = null, bool $allowRounding = false, ?int $onlyLocationId = null): array
+    public function planMerge(Item $item, Item $target, int $packSize, ?array $vendorIds = null, bool $allowRounding = false, ?int $onlyLocationId = null, ?array $places = null): array
     {
         $plan = $this->plan($item, $packSize, $vendorIds, $allowRounding, $onlyLocationId, forMerge: true);
         $blockers = $plan['blockers'];
@@ -344,17 +346,24 @@ class PackConversionService
         }
 
         $units = $changes['quantity_on_hand'][1];
+        $threshold = $target->restock_threshold ?? $changes['restock_threshold'][1];
         $targetChanges = [
             'quantity_on_hand' => [$target->quantity_on_hand, $target->quantity_on_hand + $units],
-            'restock_threshold' => [$target->restock_threshold, $target->restock_threshold ?? $changes['restock_threshold'][1]],
+            // With places, each entry's threshold moves to its own storage location; item-wide only "all gone" is left.
+            'restock_threshold' => [$target->restock_threshold, $places === null || $threshold === null ? $threshold : 0],
             'price' => [$target->price, $target->price ?? $changes['price'][1]],
             'cost' => [$target->cost, $target->cost ?? $changes['cost'][1]],
             'storage_location' => [$target->storage_location, $target->storage_location ?: $item->storage_location],
-            'storage_locations' => $this->mergedStorageLocations($item, $target, $changes, $units, $blockers, $warnings),
+            'storage_locations' => $places === null
+                ? $this->mergedStorageLocations($item, $target, $changes, $units, $blockers, $warnings)
+                : $this->splitStorageLocations($item, $target, $changes, $units, $places, $blockers, $warnings),
             'vendor_links' => $this->mergedVendorLinks($item, $target, $packSize, $vendorIds, $warnings),
         ];
 
-        if ($changes['restock_threshold'][1] !== null && $target->restock_threshold !== null
+        if ($places !== null) {
+            $targetChanges['quantity_split_by_location'] = [$target->quantity_split_by_location, true];
+            $targetChanges['previous_storage_location_ids'] = $target->storageLocations->pluck('id')->all();
+        } elseif ($changes['restock_threshold'][1] !== null && $target->restock_threshold !== null
             && $changes['restock_threshold'][1] !== $target->restock_threshold) {
             $warnings[] = "Restock threshold stays at {$target->restock_threshold}; the pack item's is {$changes['restock_threshold'][1]} in single units.";
         }
@@ -362,7 +371,7 @@ class PackConversionService
             $warnings[] = "Both items are on the shopping list, so {$label} will have more than one line there.";
         }
 
-        if ($target->quantity_split_by_location) {
+        if ($target->quantity_split_by_location || $places !== null) {
             $received = array_filter($changes['purchase_order_lines'], fn (array $line) => $line['quantity_received'][1] > 0);
             if ($received !== []) {
                 $orders = implode(', ', array_unique(array_map(fn (array $line) => "#{$line['purchase_order_id']}", $received)));
@@ -395,16 +404,26 @@ class PackConversionService
      * storage location get their stock movements.
      *
      * @param  int[]|null  $vendorIds
+     * @param  array{loose: StorageLocation, packs: StorageLocation}|null  $places
      * @return array{applied: bool, plan: array<string, mixed>}
      */
-    public function applyMerge(Item $item, Item $target, int $packSize, ?array $vendorIds, bool $allowRounding, ?User $user, ?string $backupFile = null, ?int $onlyLocationId = null): array
+    public function applyMerge(Item $item, Item $target, int $packSize, ?array $vendorIds, bool $allowRounding, ?User $user, ?string $backupFile = null, ?int $onlyLocationId = null, ?array $places = null): array
     {
-        return DB::transaction(function () use ($item, $target, $packSize, $vendorIds, $allowRounding, $user, $backupFile, $onlyLocationId) {
+        return DB::transaction(function () use ($item, $target, $packSize, $vendorIds, $allowRounding, $user, $backupFile, $onlyLocationId, $places) {
             $locked = Item::withTrashed()->whereKey([$item->id, $target->id])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             $pack = $locked->get($item->id) ?? throw new \RuntimeException("Item #{$item->id} no longer exists.");
             $singles = $locked->get($target->id) ?? throw new \RuntimeException("Item #{$target->id} no longer exists.");
 
-            $plan = $this->planMerge($pack, $singles, $packSize, $vendorIds, $allowRounding, $onlyLocationId);
+            if ($places !== null) {
+                // They were loaded before the preview: one may have been deleted or made a robot since.
+                $places = array_map(
+                    fn (StorageLocation $place) => StorageLocation::whereKey($place->id)->lockForUpdate()->first()
+                        ?? throw new \RuntimeException("Storage location #{$place->id} no longer exists."),
+                    $places
+                );
+            }
+
+            $plan = $this->planMerge($pack, $singles, $packSize, $vendorIds, $allowRounding, $onlyLocationId, $places);
             if ($plan['blockers'] !== []) {
                 return ['applied' => false, 'plan' => $plan];
             }
@@ -442,6 +461,10 @@ class PackConversionService
                 );
             }
 
+            if ($places !== null) {
+                $this->startCountingPerLocation($singles, $places['loose'], $user);
+            }
+
             foreach ($targetChanges['storage_locations'] as $row) {
                 DB::table('item_storage_location')->updateOrInsert(
                     ['item_id' => $singles->id, 'storage_location_id' => $row['storage_location_id']],
@@ -460,6 +483,10 @@ class PackConversionService
                 }
             } else {
                 $singles->adjustQuantity($units, $reason);
+            }
+            if ($places !== null) {
+                // The thresholds are new, so check them even when no packs were on hand to add.
+                $singles->queueLowStockCheck();
             }
 
             foreach ($changes['shopping_list_lines'] as $line) {
@@ -562,6 +589,87 @@ class PackConversionService
         $warnings[] = "The {$units} units go to \"{$place->name}\" on #{$target->id}.";
 
         return $links->put($place->id, $row($place, $units))->values()->all();
+    }
+
+    /**
+     * For a singles item that has had one count until now: what it has stays at the loose storage
+     * location, the packs' units go to the other one, and each keeps the restock threshold of the
+     * item it came from (the pack item's in single units). Other storage locations it was listed at
+     * are dropped.
+     *
+     * @param  array{loose: StorageLocation, packs: StorageLocation}  $places
+     * @return array<int, array{storage_location_id: int, name: string, is_new: bool, quantity: array{0: int, 1: int}, restock_threshold: array{0: int|null, 1: int|null}}>
+     */
+    private function splitStorageLocations(Item $item, Item $target, array $changes, int $units, array $places, array &$blockers, array &$warnings): array
+    {
+        ['loose' => $loose, 'packs' => $packs] = $places;
+
+        if ($loose->is($packs)) {
+            $blockers[] = 'The loose pieces and the packs need two different storage locations.';
+        }
+        foreach ($places as $place) {
+            if ((int) $place->location_id !== (int) $target->location_id) {
+                $blockers[] = "Storage location #{$place->id} {$place->path} belongs to another location.";
+            }
+            if ($place->isRobot()) {
+                $blockers[] = "Storage location #{$place->id} {$place->path} is a robot.";
+            }
+        }
+        foreach ([$item, $target] as $counted) {
+            if ($counted->quantity_split_by_location) {
+                $blockers[] = "#{$counted->id} {$counted->name} already keeps stock per storage location. Leave out the loose and pack locations for this one.";
+            }
+        }
+
+        $dropped = $target->storageLocations->whereNotIn('id', [$loose->id, $packs->id]);
+        if ($dropped->isNotEmpty()) {
+            $warnings[] = "#{$target->id} is no longer listed at ".$dropped->pluck('path')->implode(', ').'.';
+        }
+
+        $openLines = $target->openOutgoingTransferLines()->with('transfer:id,status')->get()->groupBy('transfer.status');
+        $listTransfers = fn ($lines) => $lines->pluck('transfer_id')->unique()->map(fn ($id) => "#{$id}")->implode(', ');
+        if ($pendingLines = $openLines->get('pending')) {
+            $pending = (int) $pendingLines->sum(fn (TransferItem $line) => $line->quantity_approved ?? $line->quantity);
+            $warnings[] = "#{$target->id} is on pending transfer(s) {$listTransfers($pendingLines)}. Their {$pending} will come from {$loose->path}"
+                .($pending > $target->quantity_on_hand ? ", which only has {$target->quantity_on_hand}." : '.');
+        }
+        if ($approvedLines = $openLines->get('approved')) {
+            $warnings[] = "#{$target->id} is on approved transfer(s) {$listTransfers($approvedLines)}. Anything lent or sent back will count at {$loose->path}.";
+        }
+
+        $row = fn (StorageLocation $place, int $before, int $after, ?int $threshold, bool $isNew) => [
+            'storage_location_id' => $place->id,
+            'name' => $place->path,
+            'is_new' => $isNew,
+            'quantity' => [$before, $after],
+            'restock_threshold' => [null, $threshold],
+        ];
+
+        return [
+            // Not new: startCountingPerLocation() has put the loose stock there by the time this is saved.
+            $row($loose, $target->quantity_on_hand, $target->quantity_on_hand, $target->restock_threshold, false),
+            $row($packs, 0, $units, $changes['restock_threshold'][1], true),
+        ];
+    }
+
+    /** Switch a single-count item to counting per storage location, with all of its stock at $home and nowhere else. */
+    private function startCountingPerLocation(Item $item, StorageLocation $home, ?User $user): void
+    {
+        $before = $item->pivotQuantities();
+        $quantity = (int) $item->quantity_on_hand;
+
+        $item->storageLocations()->sync([$home->id => ['quantity' => $quantity]]);
+        $item->update(['quantity_split_by_location' => true]);
+        $item->unsetRelation('storageLocations');
+        $item->assignUnlocatedCheckoutsTo($home);
+        $item->assignOpenTransfersTo($home);
+
+        ItemHistory::log($item, 'updated', $user, 0,
+            "Now tracking quantity per storage location: {$quantity} at {$home->path}", [
+                'quantity_split_by_location' => true,
+                'storage_location_id' => $home->id,
+                'previous_location_quantities' => $before,
+            ]);
     }
 
     /**

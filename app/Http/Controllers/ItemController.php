@@ -1481,6 +1481,7 @@ class ItemController extends Controller
         $filteredMetadata = $filterMetadataService->computeFilteredMetadata($query, $location, $categories, $storageOptionsQuery);
 
         $items = $query->orderBy('name')->paginate(20)->withQueryString();
+        $items->getCollection()->each->append('is_low_stock');
 
         Item::precomputeOnOrderQuantities($items->getCollection());
 
