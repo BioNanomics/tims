@@ -196,9 +196,14 @@ class TrustedInventoryController extends Controller
         return ShoppingListItem::whereIn('location_id', $locationIds)
             ->where('trusted_location_id', $trustedLocation->id)
             ->whereNotNull('trusted_item_id')
+            ->with('trustedItem:id')
             ->orderBy('id')
             ->get()
-            ->map->only(['location_id', 'trusted_item_id', 'item_name', 'quantity']);
+            ->map(fn (ShoppingListItem $line) => [
+                ...$line->only(['location_id', 'trusted_item_id', 'item_name', 'quantity']),
+                // False once this location deletes the item: it can only be taken off the list.
+                'available' => $line->trustedItem !== null,
+            ]);
     }
 
     /**

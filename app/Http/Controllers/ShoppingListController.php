@@ -267,6 +267,9 @@ class ShoppingListController extends Controller
             'quantity' => 'required|integer|min:0|max:1000000',
         ]);
 
+        // A deleted item can only be taken off the list.
+        abort_if($item->trashed() && $validated['quantity'] > 0, 404);
+
         $trustedLines->setQuantity($location, $item, $validated['quantity'], $request->user()->id);
 
         return redirect()->back();

@@ -390,6 +390,7 @@ Route::middleware(['auth', 'verified', 'location.not-suspended'])->group(functio
         ->name('locations.items.add-to-shopping-list');
 
     Route::put('/locations/{location}/shopping-list/trusted-items/{item}', [ShoppingListController::class, 'setTrustedItem'])
+        ->withTrashed() // so a deleted item's line can still be removed
         ->middleware(['throttle:120,1'])
         ->name('locations.shopping-list.trusted-items.update');
 

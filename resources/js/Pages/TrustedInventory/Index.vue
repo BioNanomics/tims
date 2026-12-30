@@ -30,6 +30,8 @@ interface ShoppingListLine {
     trusted_item_id: number;
     item_name: string;
     quantity: number;
+    /** False once the item is deleted here: it can only be taken off the list. */
+    available: boolean;
 }
 
 interface CurrentUserLocation {
@@ -1581,12 +1583,15 @@ const sortedVendors = computed(() => {
                         :key="line.trusted_item_id"
                         class="flex items-center justify-between p-3 bg-gray-50 rounded-lg"
                     >
-                        <p class="flex-1 min-w-0 font-medium text-gray-900 truncate">{{ line.item_name }}</p>
+                        <div class="flex-1 min-w-0">
+                            <p class="font-medium text-gray-900 truncate">{{ line.item_name }}</p>
+                            <p v-if="!line.available" class="text-xs text-red-fg">No longer in their inventory</p>
+                        </div>
                         <div class="flex items-center gap-3 ml-4">
                             <input
                                 :value="line.quantity"
                                 @change="setListedQuantity(line.trusted_item_id, line.item_name, Math.max(1, Math.floor(Number(($event.target as HTMLInputElement).value)) || line.quantity))"
-                                :disabled="savingList"
+                                :disabled="savingList || !line.available"
                                 type="number"
                                 min="1"
                                 :aria-label="`Quantity of ${line.item_name}`"

@@ -135,6 +135,21 @@ class TrustedShoppingListTest extends TestCase
         $this->assertSame($member->id, ShoppingListItem::sole()->added_by);
     }
 
+    public function test_a_line_for_a_deleted_item_can_only_be_removed(): void
+    {
+        $line = $this->line($this->item, 4);
+        $this->item->delete();
+
+        $this->actingAs($this->manager)->get(route('trusted-inventory.index', $this->source))
+            ->assertInertia(fn ($page) => $page->where('shoppingListLines.0.available', false));
+
+        $this->setQuantity(5)->assertNotFound();
+        $this->assertSame(4, $line->fresh()->quantity);
+
+        $this->setQuantity(0)->assertRedirect();
+        $this->assertModelMissing($line);
+    }
+
     public function test_two_teams_keep_separate_lines_for_the_same_item(): void
     {
         $other = Location::factory()->create();
@@ -189,6 +204,7 @@ class TrustedShoppingListTest extends TestCase
                     'trusted_item_id' => $this->item->id,
                     'item_name' => 'Bearing',
                     'quantity' => 4,
+                    'available' => true,
                 ]));
     }
 
