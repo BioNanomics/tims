@@ -70,7 +70,7 @@ class DashboardController extends Controller
             'total_locations' => $locations->count(),
             'total_items' => Item::whereIn('location_id', $locationIds)->count(),
             'low_stock_items' => Item::whereIn('location_id', $locationIds)
-                ->whereColumn('quantity_on_hand', '<=', 'restock_threshold')
+                ->lowStock()
                 ->count(),
             'active_checkouts' => ItemCheckout::whereIn('item_id', $itemIds)
                 ->whereNull('returned_at')
@@ -139,9 +139,9 @@ class DashboardController extends Controller
             });
 
         // Low stock items
-        $lowStockItems = Item::with('location')
+        $lowStockItems = Item::with(['location', 'storageLocations', 'activeCheckouts'])
             ->whereIn('location_id', $locationIds)
-            ->whereColumn('quantity_on_hand', '<=', 'restock_threshold')
+            ->lowStock()
             ->orderBy('quantity_on_hand')
             ->limit(100)
             ->get()
@@ -150,7 +150,13 @@ class DashboardController extends Controller
                 'name' => $item->name,
                 'sku' => $item->sku,
                 'quantity_on_hand' => $item->quantity_on_hand,
-                'reorder_point' => $item->restock_threshold,
+                'reorder_point' => $item->isBelowItemThreshold() ? $item->restock_threshold : null,
+                'low_storage_locations' => $item->lowStockLocations()->map(fn ($storageLocation) => [
+                    'id' => $storageLocation->id,
+                    'path' => $storageLocation->path,
+                    'quantity' => $item->lowStockQuantityAt($storageLocation),
+                    'restock_threshold' => (int) $storageLocation->pivot->restock_threshold,
+                ]),
                 'location_id' => $item->location_id,
                 'location_name' => $item->location->name,
             ]);

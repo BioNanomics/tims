@@ -19,6 +19,7 @@ use App\Models\Vendor;
 use App\Notifications\LowStockBatchNotification;
 use App\Notifications\LowStockNotification;
 use App\Services\PackConversionService;
+use App\Services\TransferService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
@@ -568,6 +569,48 @@ class PackItemMergeTest extends TestCase
         $this->singles->storageLocations()->attach($organizer->id, ['quantity' => 72]);
         $this->merge(['--loose-at' => $organizer->id, '--packs-at' => $drawer->id])->expectsOutputToContain('already keeps stock per storage location')->assertFailed();
 
+        $this->assertNothingChanged();
+    }
+
+    public function test_pending_transfers_of_the_singles_item_take_from_the_loose_place(): void
+    {
+        [$organizer, $drawer] = [$this->storageLocation('Organizer'), $this->storageLocation('Drawer')];
+        $pending = $this->transferLine('pending', ['source_item_id' => $this->singles->id, 'transfer_type' => 'permanent', 'quantity' => 20, 'quantity_approved' => null]);
+        $done = $this->transferLine('completed', ['source_item_id' => $this->singles->id, 'transfer_type' => 'permanent', 'quantity' => 3]);
+
+        $options = ['--loose-at' => $organizer->id, '--packs-at' => $drawer->id];
+        $this->merge($options + ['--dry-run' => true])
+            ->expectsOutputToContain("pending transfer(s) #{$pending->transfer_id}. Their 20 will come from Organizer.")->assertSuccessful();
+        $this->assertNull($pending->fresh()->source_storage_location_id);
+
+        $this->merge($options)->assertSuccessful();
+
+        $this->assertSame($organizer->id, $pending->fresh()->source_storage_location_id);
+        $this->assertNull($done->fresh()->source_storage_location_id);
+        app(TransferService::class)->takeOutgoingStock($this->singles->fresh(), $pending->fresh(), 20, 'Transfer');
+        $this->assertEquals([$organizer->id => 52, $drawer->id => 600], $this->singles->fresh()->pivotQuantities());
+    }
+
+    public function test_places_are_checked_again_when_the_merge_is_applied(): void
+    {
+        [$organizer, $drawer] = [$this->storageLocation('Organizer'), $this->storageLocation('Drawer')];
+        $apply = fn () => app(PackConversionService::class)->applyMerge(
+            $this->pack, $this->singles, 100, null, false, $this->user, null, $this->location->id, ['loose' => $organizer, 'packs' => $drawer]
+        );
+
+        // Changed by someone else after $drawer was loaded.
+        StorageLocation::whereKey($drawer->id)->update(['type' => StorageLocation::TYPE_ROBOT]);
+        $result = $apply();
+        $this->assertFalse($result['applied']);
+        $this->assertStringContainsString('is a robot', implode(' ', $result['plan']['blockers']));
+
+        StorageLocation::whereKey($drawer->id)->delete();
+        try {
+            $apply();
+            $this->fail('A deleted storage location was accepted.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('no longer exists', $e->getMessage());
+        }
         $this->assertNothingChanged();
     }
 

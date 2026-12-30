@@ -26,6 +26,8 @@ interface Item {
     quantity_on_hand: number;
     available_quantity: number;
     restock_threshold: number | null;
+    /** Total or any storage location at or below its restock threshold. */
+    is_low_stock: boolean;
     price: number | null;
     cost: number | null;
     consumable: boolean;
@@ -1251,7 +1253,7 @@ const navigateToCreate = (): void => {
                                                 <span v-else class="text-sm text-gray-500">—</span>
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap">
-                                                <span :class="['text-sm', item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold ? 'text-red-fg font-semibold' : 'text-gray-900']">
+                                                <span :class="['text-sm', item.is_low_stock ? 'text-red-fg font-semibold' : 'text-gray-900']">
                                                     {{ item.quantity_on_hand }}
                                                 </span>
                                             </td>
@@ -1317,7 +1319,7 @@ const navigateToCreate = (): void => {
                                     <div class="grid grid-cols-2 gap-3 text-sm">
                                         <div>
                                             <span class="text-gray-500 text-xs">Quantity</span>
-                                            <p :class="['font-medium', item.restock_threshold !== null && item.quantity_on_hand <= item.restock_threshold ? 'text-red-fg font-semibold' : 'text-gray-900']">
+                                            <p :class="['font-medium', item.is_low_stock ? 'text-red-fg font-semibold' : 'text-gray-900']">
                                                 {{ item.quantity_on_hand }}
                                             </p>
                                         </div>

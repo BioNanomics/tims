@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Item;
 use App\Models\ItemCheckout;
 use App\Models\Location;
+use App\Models\StorageLocation;
 use App\Models\Transfer;
 use App\Models\TransferItem;
 use App\Models\User;
@@ -129,6 +130,39 @@ class DashboardTest extends TestCase
             ->component('Dashboard')
             ->where('stats.low_stock_items', 2)
             ->has('lowStockItems', 2)
+        );
+    }
+
+    public function test_an_item_low_at_one_storage_location_is_low_stock(): void
+    {
+        $user = User::factory()->create();
+        $location = Location::factory()->create();
+        $location->addUser($user, 'admin');
+        $organizer = StorageLocation::create(['location_id' => $location->id, 'name' => 'Organizer', 'type' => 'shelf']);
+        $drawer = StorageLocation::create(['location_id' => $location->id, 'name' => 'Drawer', 'type' => 'shelf']);
+        $item = $location->items()->create(['name' => 'Rivet', 'quantity_on_hand' => 608, 'restock_threshold' => 0, 'quantity_split_by_location' => true]);
+        $item->storageLocations()->attach([
+            $organizer->id => ['quantity' => 8, 'restock_threshold' => 10],
+            $drawer->id => ['quantity' => 600, 'restock_threshold' => 0],
+        ]);
+
+        $this->actingAs($user)->get('/dashboard')->assertInertia(fn ($page) => $page
+            ->where('stats.low_stock_items', 1)
+            ->has('lowStockItems', 1)
+            ->where('lowStockItems.0.reorder_point', null)
+            ->has('lowStockItems.0.low_storage_locations', 1)
+            ->where('lowStockItems.0.low_storage_locations.0.path', 'Organizer')
+            ->where('lowStockItems.0.low_storage_locations.0.quantity', 8)
+            ->where('lowStockItems.0.low_storage_locations.0.restock_threshold', 10)
+        );
+        $this->actingAs($user)->get(route('locations.items.index', $location))->assertInertia(fn ($page) => $page
+            ->where('items.data.0.is_low_stock', true)
+        );
+
+        $item->storageLocations()->updateExistingPivot($organizer->id, ['quantity' => 11]);
+        $this->actingAs($user)->get('/dashboard')->assertInertia(fn ($page) => $page->where('stats.low_stock_items', 0));
+        $this->actingAs($user)->get(route('locations.items.index', $location))->assertInertia(fn ($page) => $page
+            ->where('items.data.0.is_low_stock', false)
         );
     }
 

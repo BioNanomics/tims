@@ -249,6 +249,26 @@ class Item extends Model
     }
 
     /**
+     * As assignUnlocatedCheckoutsTo(), for this item's pending outgoing transfer lines. Without a
+     * source location, approving one takes the stock from the fullest location instead of $home.
+     */
+    public function assignUnlocatedTransfersTo(StorageLocation $home): void
+    {
+        $this->unlocatedPendingTransferLines()->update(['source_storage_location_id' => $home->id]);
+
+        $this->unsetRelation('outgoingTransferItems');
+    }
+
+    /** Pending outgoing transfer lines of this item that don't say which storage location they take from. */
+    public function unlocatedPendingTransferLines(): Builder
+    {
+        return TransferItem::query()
+            ->where('source_item_id', $this->id)
+            ->whereNull('source_storage_location_id')
+            ->whereHas('transfer', fn ($query) => $query->where('status', 'pending'));
+    }
+
+    /**
      * The quantity compared against a storage location's own restock threshold: what's
      * held there minus what's checked out from there (i.e. what's still on the shelf).
      */
@@ -1071,6 +1091,12 @@ class Item extends Model
     public function isLowStock(): bool
     {
         return $this->isBelowItemThreshold() || $this->lowStockLocations()->isNotEmpty();
+    }
+
+    /** isLowStock() for pages; append it where it's needed (load storageLocations and activeCheckouts first). */
+    public function getIsLowStockAttribute(): bool
+    {
+        return $this->isLowStock();
     }
 
     /**
