@@ -49,11 +49,10 @@ class LocationUserController extends Controller
             ->orderBy('created_at', 'desc')
             ->get();
 
-        // Get active join links
-        $joinLinks = $location->joinTokens()
-            ->valid()
-            ->with('createdBy')
-            ->get();
+        // Active join links, only for people who can manage them: anyone with one can sign up (#255).
+        $joinLinks = Gate::allows('manageJoinLinks', $location)
+            ? $location->joinTokens()->valid()->with('createdBy')->get()
+            : collect();
 
         // Get recent audit logs
         $auditLogs = $location->memberAuditLogs()
