@@ -198,11 +198,21 @@ export interface TransferSelectedLine {
     source_storage_location_id?: number | null;
 }
 
+/** An outgoing line the sender can choose a storage location for when approving */
+export interface TransferSourceStorageLine {
+    id: number;
+    item_name: string;
+    quantity: number;
+    source_storage_location_id: number | null;
+    choices: import('@/Utils/receiptStorageLocation').StorageLocationChoice[];
+}
+
 export interface TransferDraftPendingItem {
     item_id: number | string | null;
     quantity: number;
     transfer_type: 'permanent' | 'loan';
     expected_return_at: string;
+    source_storage_location_id?: number | null;
 }
 
 export interface TransferDraftData {
@@ -216,6 +226,7 @@ export interface TransferDraftData {
         quantity: number;
         transfer_type: 'permanent' | 'loan';
         expected_return_at: string;
+        source_storage_location_id?: number | null;
     }[];
     notes: string;
     charge_applied: boolean;

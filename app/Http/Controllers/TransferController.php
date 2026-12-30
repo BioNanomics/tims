@@ -1579,6 +1579,7 @@ class TransferController extends Controller
             'transferValue' => $transferValue,
             'senderChargeSetting' => $senderChargeSetting,
             'canSenderApprove' => $canSenderApprove,
+            'sourceStorageLines' => $canSenderApprove ? $this->transferService->sourceStorageLines($transfer) : [],
             'canReceiverApprove' => $canReceiverApprove,
             'canCancel' => $canCancel,
             'canComplete' => $canComplete,

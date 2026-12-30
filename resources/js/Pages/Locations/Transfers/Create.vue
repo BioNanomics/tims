@@ -10,6 +10,7 @@ import InputError from '@/Components/InputError.vue';
 import SearchableSelect from '@/Components/SearchableSelect.vue';
 import Modal from '@/Components/Modal.vue';
 import TakeFromSelect from '@/Components/Locations/Transfers/TakeFromSelect.vue';
+import { resolveTakeFrom, takeFromError } from '@/Utils/takeFrom';
 import { ref, watch, computed, onMounted, nextTick } from 'vue';
 import type {
     EligibleLocation,
@@ -155,6 +156,10 @@ const currentItem = computed(() => {
     return availableItems.value.find(item => item.id === Number(currentItemId.value));
 });
 
+// "Take from" for the item being added (only offered when it has 2+ storage locations)
+const currentTakeFromId = ref<number | null>(null);
+const currentTakeFromChoices = computed(() => form.direction === 'outgoing' ? currentItem.value?.source_storage_location_choices ?? [] : []);
+
 // Compute max available quantity for currently selected item
 const maxAvailableQuantity = computed(() => {
     if (!currentItem.value) return null;
@@ -173,7 +178,9 @@ const quantityError = computed<string | undefined>(() => {
     if (max !== null && currentQuantity.value > max) {
         return `Cannot transfer ${currentQuantity.value} units. Only ${max} units available.`;
     }
-    return undefined;
+    return takeFromError(
+        currentTakeFromChoices.value, currentTakeFromId.value, currentItem.value.id, currentQuantity.value, selectedItems.value,
+    );
 });
 
 // Legacy support: Track selected item for single-item mode (backwards compatibility)
@@ -197,7 +204,7 @@ const hasItemsToTransfer = computed(() => {
 // Default "take from" location for a line: the item's fullest non-robot location. Only chosen
 // when there are 2+ locations; otherwise the server decides.
 const defaultSourceStorageLocationId = (item: TransferCreateItem): number | null =>
-    (item.source_storage_location_choices?.length ?? 0) > 1 ? item.source_storage_location_choices![0].id : null;
+    resolveTakeFrom(item.source_storage_location_choices ?? []);
 
 // Lines added any way (picker, cart, restored draft) start at the default location.
 watch(selectedItems, (lines) => {
@@ -219,12 +226,14 @@ const addItem = () => {
     const item = availableItems.value.find(i => i.id === Number(currentItemId.value));
     if (!item) return;
 
-    // Check if item already in list with same transfer type - if so, just add quantity
+    const takeFromId = currentTakeFromChoices.value.length > 1 ? currentTakeFromId.value : null;
+
+    // Same item, type and storage location already in the list: just add quantity
     const existing = selectedItems.value.find(
         si => si.item_id === item.id && si.transfer_type === currentTransferType.value
+            && (si.source_storage_location_id ?? null) === takeFromId
     );
     if (existing) {
-        // Add to existing quantity (same item, same type)
         existing.quantity += currentQuantity.value;
     } else {
         selectedItems.value.push({
@@ -233,6 +242,7 @@ const addItem = () => {
             item: item,
             transfer_type: currentTransferType.value,
             expected_return_at: currentTransferType.value === 'loan' ? currentExpectedReturnAt.value : '',
+            source_storage_location_id: takeFromId,
         });
     }
 
@@ -241,6 +251,7 @@ const addItem = () => {
     currentQuantity.value = 1;
     currentTransferType.value = 'permanent';
     currentExpectedReturnAt.value = '';
+    currentTakeFromId.value = null;
 };
 
 // Remove item from selection
@@ -328,6 +339,11 @@ const form = useForm({
     price_confirmed: false,
 });
 
+// Start the item being added at the default location (after form: the choices depend on its direction)
+watch(currentTakeFromChoices, (choices) => {
+    if (choices.length > 0) currentTakeFromId.value = resolveTakeFrom(choices, currentTakeFromId.value);
+}, { immediate: true });
+
 const {
     showChargeModal,
     showPriceConfirmModal,
@@ -359,6 +375,7 @@ const saveDraft = () => {
         currentQuantity,
         currentTransferType,
         currentExpectedReturnAt,
+        currentTakeFromId,
     });
 
     draftPersist.save(draftData);
@@ -408,6 +425,7 @@ const clearDraft = () => {
         currentQuantity.value = 1;
         currentTransferType.value = 'permanent';
         currentExpectedReturnAt.value = '';
+        currentTakeFromId.value = null;
     } catch (error) {
         console.error('Failed to clear draft:', error);
     }
@@ -448,6 +466,7 @@ const restoreDraft = (draft: TransferDraftData) => {
         currentQuantity.value = draft.pending_item.quantity;
         currentTransferType.value = draft.pending_item.transfer_type;
         currentExpectedReturnAt.value = draft.pending_item.expected_return_at;
+        currentTakeFromId.value = draft.pending_item.source_storage_location_id ?? null;
     }
 
     // Phase 2 will happen in the availableItems watcher below
@@ -817,6 +836,7 @@ watch(
         quantity: currentQuantity.value,
         transfer_type: currentTransferType.value,
         expected_return_at: currentExpectedReturnAt.value,
+        source_storage_location_id: currentTakeFromId.value,
     }),
     () => {
         // Only auto-save if not currently restoring and no pre-selection
@@ -1468,6 +1488,11 @@ const handleValidationCancel = () => {
                                                        :class="{ 'border-red-300': quantityError }" />
                                             </div>
                                         </div>
+                                        <TakeFromSelect
+                                            v-model="currentTakeFromId"
+                                            id="current_source_storage_location"
+                                            :choices="currentTakeFromChoices"
+                                        />
                                         <!-- Per-item transfer type -->
                                         <div class="flex flex-col sm:flex-row gap-3 items-end">
                                             <div class="flex-1">

@@ -8,8 +8,9 @@ import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
 import SearchableSelect from '@/Components/SearchableSelect.vue';
 import type { SearchableOption } from '@/Components/SearchableSelect.vue';
-import { ref, onMounted, computed } from 'vue';
+import { ref, onMounted, computed, watch } from 'vue';
 import TakeFromSelect from '@/Components/Locations/Transfers/TakeFromSelect.vue';
+import { resolveTakeFrom, takeFromError } from '@/Utils/takeFrom';
 import type { StorageLocationChoice } from '@/Utils/receiptStorageLocation';
 import { formatDate } from '@/Utils/dateUtils';
 
@@ -107,6 +108,13 @@ const currentItem = computed(() => {
     return props.items.find(item => item.id === Number(currentItemId.value));
 });
 
+// "Take from" for the item being added (only offered when it has 2+ storage locations)
+const currentTakeFromId = ref<number | null>(null);
+const currentTakeFromChoices = computed(() => currentItem.value?.source_storage_location_choices ?? []);
+watch(currentTakeFromChoices, (choices) => {
+    if (choices.length > 0) currentTakeFromId.value = resolveTakeFrom(choices, currentTakeFromId.value);
+}, { immediate: true });
+
 // Compute max available quantity for currently selected item
 const maxAvailableQuantity = computed(() => {
     if (!currentItem.value) return null;
@@ -130,7 +138,9 @@ const quantityError = computed<string | undefined>(() => {
     if (max !== null && currentQuantity.value > max) {
         return `Cannot transfer ${currentQuantity.value} units. Only ${max} units available.`;
     }
-    return undefined;
+    return takeFromError(
+        currentTakeFromChoices.value, currentTakeFromId.value, currentItem.value.id, currentQuantity.value, selectedItems.value,
+    );
 });
 
 // Check if the "Add an item" form is filled out and valid
@@ -156,9 +166,12 @@ const addItem = () => {
     const item = props.items.find(i => i.id === Number(currentItemId.value));
     if (!item) return;
 
-    // Check if item already in list with same transfer type
+    const takeFromId = currentTakeFromChoices.value.length > 1 ? currentTakeFromId.value : null;
+
+    // Same item, type and storage location already in the list: just add quantity
     const existing = selectedItems.value.find(
         si => si.item_id === item.id && si.transfer_type === currentTransferType.value
+            && (si.source_storage_location_id ?? null) === takeFromId
     );
     if (existing) {
         existing.quantity += currentQuantity.value;
@@ -169,10 +182,7 @@ const addItem = () => {
             item: item,
             transfer_type: currentTransferType.value,
             expected_return_at: currentTransferType.value === 'loan' ? currentExpectedReturnAt.value : '',
-            // Default: the item's fullest non-robot location (only chosen when there are 2+)
-            source_storage_location_id: (item.source_storage_location_choices?.length ?? 0) > 1
-                ? item.source_storage_location_choices![0].id
-                : null,
+            source_storage_location_id: takeFromId,
         });
     }
 
@@ -181,6 +191,7 @@ const addItem = () => {
     currentQuantity.value = 1;
     currentTransferType.value = 'permanent';
     currentExpectedReturnAt.value = '';
+    currentTakeFromId.value = null;
 };
 
 // Remove item from selection
@@ -423,6 +434,11 @@ onMounted(() => {
                                                            :class="{ 'border-red-300': quantityError }" />
                                                 </div>
                                             </div>
+                                            <TakeFromSelect
+                                                v-model="currentTakeFromId"
+                                                id="current_source_storage_location"
+                                                :choices="currentTakeFromChoices"
+                                            />
                                             <!-- Per-item transfer type -->
                                             <div class="flex flex-col sm:flex-row gap-3 items-end">
                                                 <div class="flex-1">

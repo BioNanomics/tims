@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import { ref, computed, reactive, watch } from 'vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import DangerButton from '@/Components/DangerButton.vue';
@@ -16,6 +16,7 @@ import { getTransferStatusBadgeClass } from '@/Utils/statusColors';
 import TransferStatusHeader from '@/Components/Locations/Transfers/TransferStatusHeader.vue';
 import TransferApprovalActions from '@/Components/Locations/Transfers/TransferApprovalActions.vue';
 import TransferPriceOverride from '@/Components/Locations/Transfers/TransferPriceOverride.vue';
+import TransferTakeFrom from '@/Components/Locations/Transfers/TransferTakeFrom.vue';
 import TransferReceiptConfig from '@/Components/Locations/Transfers/TransferReceiptConfig.vue';
 import TransferDetails from '@/Components/Locations/Transfers/TransferDetails.vue';
 import TransferItemsTable from '@/Components/Locations/Transfers/TransferItemsTable.vue';
@@ -30,6 +31,7 @@ import type {
     TransferDestinationItem,
     TransferItemData,
     TransferReceiptItemFormState,
+    TransferSourceStorageLine,
 } from '@/types';
 
 const props = defineProps<{
@@ -43,6 +45,8 @@ const props = defineProps<{
     transferValue: number;
     senderChargeSetting: 'always' | 'ask' | 'never' | null;
     canSenderApprove: boolean;
+    /** Lines whose item is in several storage locations; empty unless canSenderApprove */
+    sourceStorageLines: TransferSourceStorageLine[];
     canReceiverApprove: boolean;
     canCancel: boolean;
     canComplete: boolean;
@@ -345,6 +349,12 @@ watch(
 // Track whether to show receipt configuration in receiver approval
 const showReceiptConfigInApproval = ref<boolean>(false);
 
+// Where the sender takes each line from, sent with every way of approving as the sender
+const page = usePage();
+const takeFrom = ref<Record<number, number | null>>(
+    Object.fromEntries(props.sourceStorageLines.map(line => [line.id, line.source_storage_location_id])),
+);
+
 // Charge preference modal for sender approval
 const showChargeModal = ref(false);
 const isConfirmingPrice = ref(false); // Track if we're confirming price (vs simple approval)
@@ -423,6 +433,7 @@ const confirmPrice = () => {
         useForm({
             confirm_calculated_price: true,
             charge_applied: props.senderChargeSetting === 'always',
+            source_storage_location_ids: takeFrom.value,
         }).post(route('locations.transfers.sender-approve', [props.location.id, props.transfer.id]), {
             preserveScroll: true,
         });
@@ -434,6 +445,7 @@ const submitPriceOverride = () => {
     useForm({
         override_price: priceConfirmationForm.override_charge_amount,
         charge_applied: props.senderChargeSetting === 'always',
+        source_storage_location_ids: takeFrom.value,
     }).post(route('locations.transfers.sender-approve', [props.location.id, props.transfer.id]), {
         preserveScroll: true,
     });
@@ -471,7 +483,7 @@ const senderApprove = () => {
         // For 'always' or 'never', proceed with approval
         if (confirm('Approve this transfer as the sender?')) {
             const chargeApplied = props.senderChargeSetting === 'always';
-            useForm({ charge_applied: chargeApplied }).post(route('locations.transfers.sender-approve', [props.location.id, props.transfer.id]), {
+            useForm({ charge_applied: chargeApplied, source_storage_location_ids: takeFrom.value }).post(route('locations.transfers.sender-approve', [props.location.id, props.transfer.id]), {
                 preserveScroll: true,
                 onError: (errors) => {
                     console.error('Sender approval failed:', errors);
@@ -484,7 +496,7 @@ const senderApprove = () => {
 const handleChargeChoice = (shouldCharge: boolean) => {
     senderApprovalForm.charge_applied = shouldCharge;
     showChargeModal.value = false;
-    senderApprovalForm.post(route('locations.transfers.sender-approve', [props.location.id, props.transfer.id]));
+    senderApprovalForm.transform(data => ({ ...data, source_storage_location_ids: takeFrom.value })).post(route('locations.transfers.sender-approve', [props.location.id, props.transfer.id]));
 };
 
 const receiverApprove = () => {
@@ -680,6 +692,11 @@ const getStatusColor = (status: string) => getTransferStatusBadgeClass(status);
         </template>
         <div class="py-12">
             <div class="mx-auto max-w-7xl sm:px-6 lg:px-8 space-y-6">
+                <TransferTakeFrom
+                    v-model="takeFrom"
+                    :lines="sourceStorageLines"
+                    :errors="(page.props.errors ?? {}) as Record<string, string>"
+                />
                 <TransferApprovalActions
                     :transfer="transfer"
                     :location="location"

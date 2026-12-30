@@ -1,3 +1,4 @@
+import { resolveTakeFrom } from '@/Utils/takeFrom';
 import { computed, type ComputedRef, type Ref } from 'vue';
 import type { TransferCreateItem, TransferDraftData, TransferSelectedLine } from '@/types';
 
@@ -96,6 +97,7 @@ export function validateTransferDraftLines(
             item,
             transfer_type: draftItem.transfer_type,
             expected_return_at: draftItem.expected_return_at,
+            source_storage_location_id: resolveTakeFrom(item.source_storage_location_choices ?? [], draftItem.source_storage_location_id),
         });
     }
 
@@ -116,6 +118,7 @@ export function buildTransferDraftPayload(options: {
     currentQuantity: Ref<number>;
     currentTransferType: Ref<'permanent' | 'loan'>;
     currentExpectedReturnAt: Ref<string>;
+    currentTakeFromId: Ref<number | null>;
 }): TransferDraftData {
     const {
         selectedLocationId,
@@ -125,6 +128,7 @@ export function buildTransferDraftPayload(options: {
         currentQuantity,
         currentTransferType,
         currentExpectedReturnAt,
+        currentTakeFromId,
     } = options;
 
     return {
@@ -138,6 +142,7 @@ export function buildTransferDraftPayload(options: {
             quantity: item.quantity,
             transfer_type: item.transfer_type,
             expected_return_at: item.expected_return_at,
+            source_storage_location_id: item.source_storage_location_id,
         })),
         notes: form.notes,
         charge_applied: form.charge_applied,
@@ -147,6 +152,7 @@ export function buildTransferDraftPayload(options: {
                   quantity: currentQuantity.value,
                   transfer_type: currentTransferType.value,
                   expected_return_at: currentExpectedReturnAt.value,
+                  source_storage_location_id: currentTakeFromId.value,
               }
             : null,
     };

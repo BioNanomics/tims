@@ -10,6 +10,7 @@ use App\Services\TransferService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 
 class TransferApprovalController extends Controller
 {
@@ -40,6 +41,9 @@ class TransferApprovalController extends Controller
             'charge_applied' => 'nullable|boolean',
             'confirm_calculated_price' => 'nullable|boolean',
             'override_price' => 'nullable|numeric|min:0',
+            // Transfer item ID => storage location ID (null: the server chooses)
+            'source_storage_location_ids' => 'nullable|array',
+            'source_storage_location_ids.*' => 'nullable|integer',
         ]);
 
         DB::beginTransaction();
@@ -64,6 +68,8 @@ class TransferApprovalController extends Controller
 
                 return back()->withErrors(['error' => $stockError]);
             }
+
+            $this->transferService->chooseSourceStorageLocations($transfer, $validated['source_storage_location_ids'] ?? []);
 
             $updateData = [
                 'sender_approved_at' => now(),
@@ -199,6 +205,10 @@ class TransferApprovalController extends Controller
 
             return redirect()->route('locations.transfers.show', [$location, $transfer])
                 ->with('success', $message);
+        } catch (ValidationException $e) {
+            DB::rollBack();
+
+            throw $e;
         } catch (\Exception $e) {
             DB::rollBack();
             \Log::error('Failed to approve transfer (sender)', ['exception' => $e, 'transfer_id' => $transfer->id]);

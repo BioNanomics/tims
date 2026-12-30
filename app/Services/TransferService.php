@@ -1070,12 +1070,77 @@ class TransferService
             $transferItem->setRelation('sourceItem', $sourceItem);
 
             $availableQty = $sourceItem->getAvailableQuantityExcludingTransfer($transfer->id);
-            if ($availableQty < $transferItem->quantity) {
-                return "Cannot approve transfer. Item '{$sourceItem->name}' has only {$availableQty} units available, but {$transferItem->quantity} requested.";
+            // An item can be on several lines (one per storage location or transfer type).
+            $requestedQty = $transfer->transferItems->where('source_item_id', $sourceItem->id)->sum('quantity');
+            if ($availableQty < $requestedQty) {
+                return "Cannot approve transfer. Item '{$sourceItem->name}' has only {$availableQty} units available, but {$requestedQty} requested.";
             }
         }
 
         return null;
+    }
+
+    /**
+     * The lines a sender can choose a storage location for when approving: those whose item is in
+     * several. Starts at the location already on the line, otherwise the one with the most available.
+     * Null when no single location has enough, which lets the stock come from several.
+     *
+     * @return list<array{id: int, item_name: string, quantity: int, source_storage_location_id: int|null, choices: list<array{id: int, path: string, type: string, quantity: int}>}>
+     */
+    public function sourceStorageLines(Transfer $transfer): array
+    {
+        $lines = [];
+        foreach ($transfer->transferItems as $line) {
+            // This transfer's own lines reserve stock at their location, but they are what's being placed.
+            $choices = collect($line->sourceItem?->sourceStorageLocationChoices() ?? [])
+                ->map(fn (array $choice) => ['quantity' => $choice['quantity'] + (int) $transfer->transferItems
+                    ->where('source_item_id', $line->source_item_id)
+                    ->where('source_storage_location_id', $choice['id'])
+                    ->sum('quantity')] + $choice)
+                ->sortByDesc('quantity')
+                ->values();
+            if ($choices->count() < 2) {
+                continue;
+            }
+
+            $chosen = $choices->firstWhere('id', $line->source_storage_location_id)
+                ?? $choices->first(fn (array $choice) => $choice['quantity'] >= $line->quantity);
+            $lines[] = [
+                'id' => $line->id,
+                'item_name' => $line->source_item_name ?? $line->sourceItem->name,
+                'quantity' => $line->quantity,
+                'source_storage_location_id' => $chosen['id'] ?? null,
+                'choices' => $choices->all(),
+            ];
+        }
+
+        return $lines;
+    }
+
+    /**
+     * Save where the sender takes each line from. Call it inside the approval transaction, after
+     * lockAndCheckSourceStock(). Lines that aren't in $choices keep what they have.
+     *
+     * @param  array<int, int|string|null>  $choices  storage location ID (null: choose automatically) by transfer item ID
+     *
+     * @throws ValidationException if a location isn't one of the item's, is a robot or hasn't got enough
+     */
+    public function chooseSourceStorageLocations(Transfer $transfer, array $choices): void
+    {
+        $lines = $transfer->transferItems->filter(fn (TransferItem $line) => array_key_exists($line->id, $choices));
+
+        // Release what these lines reserve first, so they don't count against themselves.
+        $lines->each(fn (TransferItem $line) => $line->update(['source_storage_location_id' => null]));
+
+        foreach ($lines as $line) {
+            $storageLocationId = $choices[$line->id];
+            $storageLocation = $line->sourceItem?->resolveSourceStorageLocation(
+                $storageLocationId === null ? null : (int) $storageLocationId,
+                $line->quantity,
+                "source_storage_location_ids.{$line->id}"
+            );
+            $line->update(['source_storage_location_id' => $storageLocation?->id]);
+        }
     }
 
     /**
@@ -1112,6 +1177,13 @@ class TransferService
             return;
         }
 
+        // Guard: items whose inventory was already adjusted for this transfer. Read before taking
+        // anything, because an item can be on several lines (one per storage location).
+        $alreadyAdjusted = ItemHistory::whereIn('item_id', $transfer->transferItems->pluck('source_item_id')->filter())
+            ->where('event_type', 'quantity_adjusted')
+            ->whereJsonContains('metadata->transfer_id', $transfer->id)
+            ->pluck('item_id');
+
         foreach ($transfer->transferItems as $transferItem) {
             $sourceItem = $transferItem->sourceItem;
             if (! $sourceItem) {
@@ -1122,13 +1194,7 @@ class TransferService
             $isLoan = $transferItem->isLoan();
 
             if (! $isLoan) {
-                // Guard: Check if inventory has already been adjusted for this specific item
-                $existingAdjustment = ItemHistory::where('item_id', $sourceItem->id)
-                    ->where('event_type', 'quantity_adjusted')
-                    ->whereJsonContains('metadata->transfer_id', $transfer->id)
-                    ->exists();
-
-                if ($existingAdjustment) {
+                if ($alreadyAdjusted->contains($sourceItem->id)) {
                     Log::info('Inventory already adjusted for transfer item, skipping', [
                         'transfer_id' => $transfer->id,
                         'source_item_id' => $sourceItem->id,
