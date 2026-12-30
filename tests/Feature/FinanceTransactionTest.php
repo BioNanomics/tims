@@ -330,6 +330,41 @@ class FinanceTransactionTest extends TestCase
         }
     }
 
+    public function test_removing_the_only_transaction_on_the_last_page_shows_the_page_before(): void
+    {
+        for ($i = 1; $i <= 51; $i++) {
+            $this->team->financeTransactions()->create($this->input(['description' => "Fee {$i}"]));
+        }
+        $filters = ['account' => $this->school->id, 'source' => 'manual'];
+        $url = fn (int $page) => route('locations.finances.transactions.index', [$this->team] + $filters + ['page' => $page]);
+
+        // The newest entry comes first, so the oldest is alone on page 2.
+        $this->actingAs($this->manager)->get($url(2))
+            ->assertInertia(fn (Assert $page) => $page->has('transactions.data', 1)->where('transactions.data.0.description', 'Fee 1'));
+
+        $oldest = $this->team->financeTransactions()->where('description', 'Fee 1')->sole();
+        $this->from($url(2))
+            ->delete(route('locations.finances.transactions.destroy', [$this->team, $oldest]))
+            ->assertRedirect($url(2));
+
+        $this->get($url(2))->assertRedirect($url(1));
+        $this->get($url(1))->assertInertia(fn (Assert $page) => $page
+            ->has('transactions.data', 50)
+            ->where('transactions.current_page', 1)
+            ->where('filters.account', $this->school->id)
+            ->where('filters.source', 'manual')
+            ->where('flash.success', 'Transaction removed.'));
+    }
+
+    public function test_an_empty_list_opens_without_redirecting(): void
+    {
+        $url = fn (array $query) => route('locations.finances.transactions.index', [$this->team] + $query);
+
+        $this->actingAs($this->member)->get($url([]))->assertOk();
+        $this->get($url(['page' => 9]))->assertRedirect($url(['page' => 1]));
+        $this->get($url(['page' => 1]))->assertOk()->assertInertia(fn (Assert $page) => $page->has('transactions.data', 0));
+    }
+
     public function test_members_can_view_but_not_edit_and_other_teams_see_nothing(): void
     {
         $this->add($this->input());

@@ -29,7 +29,7 @@ class FinanceTransactionController extends Controller
 
     public function __construct(private FinanceService $finance, private FinanceTransactionService $transactions) {}
 
-    public function index(Request $request, Location $location): Response
+    public function index(Request $request, Location $location): Response|RedirectResponse
     {
         Gate::authorize('viewFinances', $location);
 
@@ -76,6 +76,13 @@ class FinanceTransactionController extends Controller
                 'editable' => $transaction->isEditable(),
                 'deletable' => $transaction->isDeletable(),
             ]);
+
+        // Removing the last row on a page would otherwise show an empty list with no page links.
+        if ($transactions->currentPage() > $transactions->lastPage()) {
+            $request->session()->reflash();
+
+            return redirect()->to($transactions->url($transactions->lastPage()));
+        }
 
         return Inertia::render('Locations/Finances/Transactions', [
             'location' => $location->only(['id', 'name']),
