@@ -1336,13 +1336,12 @@ class TrustRelationshipTest extends TestCase
         $response->assertStatus(403);
     }
 
-    public function test_member_cannot_browse_trusted_inventory(): void
+    public function test_member_can_browse_trusted_inventory(): void
     {
         $user = User::factory()->create();
         $location1 = Location::factory()->create();
         $location2 = Location::factory()->create();
 
-        // User is only a member, not inventory_manager
         $location1->addUser($user, 'member');
 
         TrustRelationship::create([
@@ -1357,7 +1356,7 @@ class TrustRelationshipTest extends TestCase
             route('trusted-inventory.index', $location2)
         );
 
-        $response->assertStatus(403);
+        $response->assertOk();
     }
 
     public function test_global_admin_can_browse_any_location_inventory(): void

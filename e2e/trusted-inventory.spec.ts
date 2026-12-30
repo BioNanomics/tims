@@ -4,7 +4,7 @@
  * Covers:
  *   TrustedInventoryController@index  GET /trusted-inventory/{trustedLocation}
  *
- * Verifies that authorised users (admin / inventory_manager at a location
+ * Verifies that authorised users (any active member of a location
  * with an active trust relationship) can browse a trusted partner's
  * inventory in read-only mode, search items, and apply filters.
  *
@@ -280,13 +280,13 @@ test.describe('Trusted Inventory – Filters', () => {
 // ---------------------------------------------------------------------------
 
 test.describe('Trusted Inventory – Access Control', () => {
-    test('member role cannot browse trusted inventory (403)', async ({ page }) => {
+    test('member role can browse trusted inventory', async ({ page }) => {
         await loginAs(page, ALPHA_MEMBER);
 
         const response = await page.goto(`/trusted-inventory/${LOC_CENTRAL_SUPPLY}`);
 
-        // Should return 403 Forbidden
-        expect(response?.status()).toBe(403);
+        expect(response?.status()).toBe(200);
+        await expect(page.getByRole('heading', { name: /central supply.*inventory/i })).toBeVisible();
     });
 
     test('cannot browse own location via trusted inventory (403)', async ({ page }) => {

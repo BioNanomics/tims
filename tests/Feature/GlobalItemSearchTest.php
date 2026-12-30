@@ -165,13 +165,12 @@ class GlobalItemSearchTest extends TestCase
         $response->assertJsonCount(0, 'results');
     }
 
-    public function test_member_role_cannot_search_trusted_inventory(): void
+    public function test_member_role_can_search_trusted_inventory(): void
     {
         $user = User::factory()->create();
         $ownLocation = Location::factory()->create();
         $trustedLocation = Location::factory()->create();
 
-        // User is only a member, not inventory_manager
         $ownLocation->addUser($user, 'member');
 
         TrustRelationship::create([
@@ -192,7 +191,7 @@ class GlobalItemSearchTest extends TestCase
         $response = $this->actingAs($user)->getJson(route('search.items', ['query' => 'Widget']));
 
         $response->assertOk();
-        $response->assertJsonCount(0, 'results');
+        $response->assertJsonCount(1, 'results');
     }
 
     public function test_search_works_bidirectionally_for_trust_relationships(): void

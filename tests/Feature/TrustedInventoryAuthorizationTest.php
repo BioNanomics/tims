@@ -108,9 +108,9 @@ class TrustedInventoryAuthorizationTest extends TestCase
     }
 
     /**
-     * Test that members cannot access trusted inventory even with proper trust relationship.
+     * Test that members can browse trusted inventory with a proper trust relationship.
      */
-    public function test_member_cannot_access_trusted_inventory_even_with_trust(): void
+    public function test_member_can_access_trusted_inventory_with_trust(): void
     {
         $user = User::factory()->create();
         $locationA = Location::factory()->create();
@@ -131,7 +131,7 @@ class TrustedInventoryAuthorizationTest extends TestCase
 
         $response = $this->actingAs($user)->get("/trusted-inventory/{$locationB->id}");
 
-        $response->assertForbidden();
+        $response->assertOk();
     }
 
     /**

@@ -119,10 +119,7 @@ class HandleInertiaRequests extends Middleware
             return [];
         }
 
-        // Get locations where user is at least inventory_manager (and not suspended)
-        $userLocationIds = $user->activeLocations()
-            ->wherePivotIn('role', ['admin', 'inventory_manager'])
-            ->pluck('locations.id');
+        $userLocationIds = $user->activeLocations()->pluck('locations.id');
 
         if ($userLocationIds->isEmpty()) {
             return [];

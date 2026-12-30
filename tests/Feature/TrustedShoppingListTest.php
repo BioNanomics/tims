@@ -121,6 +121,20 @@ class TrustedShoppingListTest extends TestCase
         $this->assertDatabaseCount('shopping_list_items', 0);
     }
 
+    public function test_member_can_browse_and_add_items(): void
+    {
+        $member = User::factory()->create();
+        $this->team->addUser($member, 'member');
+
+        $this->actingAs($member)->get(route('trusted-inventory.index', $this->source))->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('currentUserLocations.0.id', $this->team->id)
+                ->where('trustedLocations.0.id', $this->source->id));
+
+        $this->setQuantity(2, user: $member)->assertRedirect();
+        $this->assertSame($member->id, ShoppingListItem::sole()->added_by);
+    }
+
     public function test_two_teams_keep_separate_lines_for_the_same_item(): void
     {
         $other = Location::factory()->create();
@@ -145,11 +159,14 @@ class TrustedShoppingListTest extends TestCase
 
     public function test_cannot_add_without_access_to_browse_or_to_the_team(): void
     {
-        $member = User::factory()->create();
-        $this->team->addUser($member, 'member');
-        $this->setQuantity(1, user: $member)->assertForbidden();
-
         $this->setQuantity(1, user: User::factory()->create())->assertForbidden();
+
+        $suspended = User::factory()->create();
+        $this->team->addUser($suspended, 'member');
+        $this->team->users()->updateExistingPivot($suspended->id, ['suspended_at' => now()]);
+        // Suspended members are redirected by the location.not-suspended middleware.
+        $this->setQuantity(1, user: $suspended)->assertRedirect(route('dashboard'));
+        $this->assertDatabaseCount('shopping_list_items', 0);
 
         $this->trust->update(['requested_allow_inventory_browsing' => false]);
         $this->setQuantity(1)->assertForbidden();

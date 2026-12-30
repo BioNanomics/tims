@@ -444,7 +444,7 @@ const helpContentMap: Record<string, HelpContent> = {
                     'Add a product URL for quick reference when ordering',
                     'Set a "needed by" date for time-sensitive items',
                     'Items can be linked to existing inventory items or added as free text',
-                    'Inventory Managers can also add items from a trusted location\'s inventory page',
+                    'You can also add items from a trusted location\'s inventory page',
                 ],
             },
             {

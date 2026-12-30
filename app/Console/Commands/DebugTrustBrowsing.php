@@ -49,26 +49,25 @@ class DebugTrustBrowsing extends Command
         }
         $this->newLine();
 
-        // Get locations where user is admin or inventory_manager
-        $managerLocations = $user->locations()
-            ->wherePivotIn('role', ['admin', 'inventory_manager'])
+        // Any role can browse, unless suspended
+        $activeLocations = $user->activeLocations()
             ->pluck('locations.id')
             ->toArray();
         
-        $this->info("Locations where user is admin/inventory_manager: " . implode(', ', $managerLocations));
+        $this->info("Locations where user is not suspended: " . implode(', ', $activeLocations));
         $this->newLine();
 
         // Check trust relationships
         $this->info("Trust Relationships:");
         $trusts = TrustRelationship::where('status', 'approved')
             ->whereNull('revoked_at')
-            ->where(function ($query) use ($managerLocations, $targetLocation) {
-                $query->where(function ($q) use ($managerLocations, $targetLocation) {
-                    $q->whereIn('requester_location_id', $managerLocations)
+            ->where(function ($query) use ($activeLocations, $targetLocation) {
+                $query->where(function ($q) use ($activeLocations, $targetLocation) {
+                    $q->whereIn('requester_location_id', $activeLocations)
                       ->where('requested_location_id', $targetLocation->id);
-                })->orWhere(function ($q) use ($managerLocations, $targetLocation) {
+                })->orWhere(function ($q) use ($activeLocations, $targetLocation) {
                     $q->where('requester_location_id', $targetLocation->id)
-                      ->whereIn('requested_location_id', $managerLocations);
+                      ->whereIn('requested_location_id', $activeLocations);
                 });
             })
             ->get();
@@ -96,7 +95,7 @@ class DebugTrustBrowsing extends Command
         if (!$canBrowse) {
             $this->error("\n❌ User CANNOT browse this location's inventory");
             $this->info("\nPossible reasons:");
-            $this->line("  1. User doesn't have admin/inventory_manager role at any location");
+            $this->line("  1. User isn't an active member of any location");
             $this->line("  2. No active trust relationship exists");
             $this->line("  3. Trust relationship doesn't have browsing enabled on the correct side");
         } else {

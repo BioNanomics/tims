@@ -148,9 +148,8 @@ class TrustedInventoryController extends Controller
             'customFieldDefinitions' => $customFieldDefinitions,
             'totalCount' => $totalCount,
             'filteredCount' => $filteredCount,
-            // For initiating transfers from trusted inventory
+            // Teams whose shopping list this location's items can be added to
             'currentUserLocations' => $currentUserLocations,
-            'canInitiateTransfer' => count($currentUserLocations) > 0,
             'shoppingListLines' => fn () => $this->shoppingListLines($trustedLocation, array_column($currentUserLocations, 'id')),
         ]);
     }
@@ -214,10 +213,7 @@ class TrustedInventoryController extends Controller
             return [];
         }
 
-        // Get user's locations where they have at least inventory_manager role
-        $userLocations = $user->activeLocations()
-            ->wherePivotIn('role', ['admin', 'inventory_manager'])
-            ->get();
+        $userLocations = $user->activeLocations()->get();
 
         $result = [];
 

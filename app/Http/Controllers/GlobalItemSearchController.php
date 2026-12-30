@@ -32,7 +32,7 @@ class GlobalItemSearchController extends Controller
         }
 
         // Get trusted location IDs where browsing is allowed
-        $trustedLocationIds = $this->getTrustedLocationIds($user, $ownLocationIds);
+        $trustedLocationIds = $this->getTrustedLocationIds($ownLocationIds);
 
         // Combine all accessible location IDs
         $allLocationIds = array_unique(array_merge($ownLocationIds, $trustedLocationIds));
@@ -75,21 +75,9 @@ class GlobalItemSearchController extends Controller
     /**
      * Get location IDs from trusted relationships where browsing is allowed.
      */
-    private function getTrustedLocationIds($user, array $userLocationIds): array
+    private function getTrustedLocationIds(array $userLocationIds): array
     {
         if (empty($userLocationIds)) {
-            return [];
-        }
-
-        // Get locations where user is at least inventory_manager
-        $managerLocationIds = $user->isAdmin()
-            ? $userLocationIds
-            : $user->activeLocations()
-                ->wherePivotIn('role', ['admin', 'inventory_manager'])
-                ->pluck('locations.id')
-                ->toArray();
-
-        if (empty($managerLocationIds)) {
             return [];
         }
 
@@ -98,7 +86,7 @@ class GlobalItemSearchController extends Controller
         // Case 1: User's location is the requester, partner granted browsing
         $fromRequester = TrustRelationship::where('status', 'approved')
             ->whereNull('revoked_at')
-            ->whereIn('requester_location_id', $managerLocationIds)
+            ->whereIn('requester_location_id', $userLocationIds)
             ->where('requested_allow_inventory_browsing', true)
             ->pluck('requested_location_id')
             ->toArray();
@@ -106,7 +94,7 @@ class GlobalItemSearchController extends Controller
         // Case 2: User's location is the requested, partner granted browsing
         $fromRequested = TrustRelationship::where('status', 'approved')
             ->whereNull('revoked_at')
-            ->whereIn('requested_location_id', $managerLocationIds)
+            ->whereIn('requested_location_id', $userLocationIds)
             ->where('requester_allow_inventory_browsing', true)
             ->pluck('requester_location_id')
             ->toArray();

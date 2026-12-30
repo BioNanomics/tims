@@ -81,9 +81,8 @@ const props = defineProps<{
     customFieldDefinitions: CustomFieldDefinition[];
     totalCount: number;
     filteredCount: number;
-    // For initiating transfers from trusted inventory
+    // Teams whose shopping list this location's items can be added to
     currentUserLocations?: CurrentUserLocation[];
-    canInitiateTransfer?: boolean;
     shoppingListLines?: ShoppingListLine[];
 }>();
 
@@ -636,7 +635,7 @@ const sortedVendors = computed(() => {
                     </select>
                     <!-- Shopping List Icon (Desktop) -->
                     <button
-                        v-if="canInitiateTransfer && currentUserLocations?.length"
+                        v-if="currentUserLocations?.length"
                         @click="showListModal = true"
                         class="hidden md:inline-flex relative items-center px-3 py-2 min-h-[44px] min-w-[44px] border border-gray-300 rounded-md text-gray-700 bg-surface hover:bg-gray-50 active:bg-gray-100"
                         title="View shopping list items"
@@ -1077,7 +1076,7 @@ const sortedVendors = computed(() => {
                                             <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Price</th>
                                             <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Available</th>
                                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Type</th>
-                                            <th v-if="canInitiateTransfer" class="w-36 px-2 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">On List</th>
+                                            <th v-if="currentUserLocations?.length" class="w-36 px-2 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">On List</th>
                                         </tr>
                                     </thead>
                                     <tbody class="bg-surface divide-y divide-gray-200">
@@ -1132,7 +1131,7 @@ const sortedVendors = computed(() => {
                                                     {{ item.consumable ? 'Consumable' : 'Non-Consumable' }}
                                                 </span>
                                             </td>
-                                            <td v-if="canInitiateTransfer" class="w-36 px-2 py-4 whitespace-nowrap text-center" @click.stop>
+                                            <td v-if="currentUserLocations?.length" class="w-36 px-2 py-4 whitespace-nowrap text-center" @click.stop>
                                                 <!-- Single "+" button when item is not on the shopping list -->
                                                 <button
                                                     v-if="listedQuantity(item.id) === 0"
@@ -1245,7 +1244,7 @@ const sortedVendors = computed(() => {
                                     </div>
 
                                     <!-- Action Buttons (Mobile) -->
-                                    <div v-if="canInitiateTransfer" class="mt-3 pt-3 border-t border-gray-100" @click.stop>
+                                    <div v-if="currentUserLocations?.length" class="mt-3 pt-3 border-t border-gray-100" @click.stop>
                                         <!-- Single "+" button when item is not on the shopping list -->
                                         <button
                                             v-if="listedQuantity(item.id) === 0"
@@ -1619,7 +1618,7 @@ const sortedVendors = computed(() => {
 
         <!-- Mobile FAB (Floating Action Button) -->
         <button
-            v-if="canInitiateTransfer && currentUserLocations?.length"
+            v-if="currentUserLocations?.length"
             @click="showListModal = true"
             class="md:hidden fixed bottom-4 right-4 z-40 inline-flex items-center justify-center w-14 h-14 rounded-full bg-brand-600 text-white shadow-lg hover:bg-brand-700 active:bg-brand-700"
             title="View shopping list items"
