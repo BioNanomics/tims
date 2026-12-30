@@ -12,6 +12,7 @@ use App\Notifications\TransferReturnWithdrawnNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -280,7 +281,8 @@ class TransferReturnTest extends TestCase
         $this->assertSame(10, Item::withTrashed()->find($item->id)->quantity_on_hand);
     }
 
-    public function test_the_same_item_on_two_lines_only_gets_back_what_approval_took(): void
+    #[DataProvider('linesThatTookStock')]
+    public function test_the_same_item_on_two_lines_gets_back_what_approval_took(bool $firstLineOnly): void
     {
         $item = Item::factory()->create(['location_id' => $this->locationA->id, 'price' => 5.00, 'quantity_on_hand' => 20]);
 
@@ -297,9 +299,12 @@ class TransferReturnTest extends TestCase
 
         $this->actingAs($this->userB)->post(route('locations.transfers.receiver-approve', [$this->locationB, $transfer]));
         $this->assertSame('approved', $transfer->fresh()->status);
-        // The existing guard on main only takes stock for the first line of an item.
-        $after = $item->fresh()->quantity_on_hand;
-        $this->assertSame(16, $after);
+        $this->assertSame(13, $item->fresh()->quantity_on_hand);
+        if ($firstLineOnly) {
+            // Approved when only the first line of an item took stock.
+            $transfer->transferItems()->latest('id')->first()->update(['stock_taken' => []]);
+            $item->update(['quantity_on_hand' => 16]);
+        }
         $balanceAfterApproval = $this->balanceOfA();
 
         $return = $this->cancelAsReceiver($transfer);
@@ -309,6 +314,11 @@ class TransferReturnTest extends TestCase
         $this->assertSame(20, $item->fresh()->quantity_on_hand);
         $this->assertEquals(0.00, $this->balanceOfA());
         $this->assertNotEquals(0.00, $balanceAfterApproval);
+    }
+
+    public static function linesThatTookStock(): array
+    {
+        return ['both lines' => [false], 'only the first line' => [true]];
     }
 
     public function test_split_stock_goes_back_to_the_locations_it_was_taken_from(): void

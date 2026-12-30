@@ -246,10 +246,12 @@ class TransferService
     /**
      * Take outgoing transfer stock from the sending item: from the line's chosen source
      * storage location when the item is tracked per location and that location is still
-     * one of its non-robot locations, otherwise from its fullest non-robot locations (see
-     * Item::adjustQuantity()).
+     * one of its non-robot locations, or from each location of its source_split, otherwise
+     * from its fullest non-robot locations (see Item::adjustQuantity()).
+     *
+     * @param  array<int, int>  $reserved  quantity other lines still need, by storage location ID; stock taken automatically leaves it there
      */
-    public function takeOutgoingStock(Item $sourceItem, TransferItem $transferItem, int $quantity, string $reason): void
+    public function takeOutgoingStock(Item $sourceItem, TransferItem $transferItem, int $quantity, string $reason, array $reserved = []): void
     {
         $storageLocation = $this->outgoingStorageLocation($sourceItem, $transferItem);
 
@@ -259,7 +261,19 @@ class TransferService
             return;
         }
 
-        $sourceItem->adjustQuantity(-$quantity, $reason);
+        if ($sourceItem->quantity_split_by_location && $transferItem->source_split !== null) {
+            foreach ($transferItem->source_split as $part) {
+                $partLocation = $sourceItem->storageLocations->firstWhere('id', $part['storage_location_id']);
+                $take = min($quantity, (int) $part['quantity']);
+                if ($take > 0 && $partLocation !== null && ! $partLocation->isRobot()) {
+                    $sourceItem->adjustLocationQuantity($partLocation, -$take, $reason);
+                    $quantity -= $take;
+                }
+            }
+        }
+
+        // Whatever has no (valid) location; nothing when it's 0.
+        $sourceItem->adjustQuantity(-$quantity, $reason, $reserved);
     }
 
     /**
@@ -1043,6 +1057,42 @@ class TransferService
     }
 
     /**
+     * Lock the items a new transfer asks for and check its lines together: an item can be on
+     * several, which must not add up to more than it has available, in total or at a storage
+     * location they chose. Call it inside the transaction that creates the lines, before
+     * they're saved.
+     *
+     * @param  list<array{item: Item, quantity: int|string, source_storage_location_id: int|null}>  $lines
+     * @return string|null The error to show, or null when everything is covered.
+     */
+    public function lockAndCheckNewLines(array $lines): ?string
+    {
+        $linesByItem = collect($lines)->groupBy(fn (array $line) => $line['item']->id);
+        $items = Item::query()->whereIn('id', $linesByItem->keys())->orderBy('id')->lockForUpdate()->get();
+
+        foreach ($items as $item) {
+            $itemLines = $linesByItem[$item->id];
+            $requested = $itemLines->sum('quantity');
+            if ($requested > $item->available_quantity) {
+                return "Cannot transfer '{$item->name}'. Only {$item->available_quantity} available, but the lines add up to {$requested}.";
+            }
+
+            foreach ($itemLines->whereNotNull('source_storage_location_id')->groupBy('source_storage_location_id') as $storageLocationId => $locationLines) {
+                $storageLocation = $item->storageLocations->firstWhere('id', $storageLocationId);
+                $requested = $locationLines->sum('quantity');
+                $available = $storageLocation ? max(0, $item->availableQuantityAt($storageLocation)) : 0;
+                if ($requested > $available) {
+                    $where = $storageLocation?->path ?? 'the chosen location';
+
+                    return "Cannot transfer '{$item->name}'. Only {$available} available at {$where}, but the lines add up to {$requested}.";
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Lock each line's source item and check it still has the stock the line needs, so two
      * approvals can't both promise the same units. Call it inside the approval transaction,
      * before any stock moves. The locked items replace the lines' loaded source items, so
@@ -1070,12 +1120,120 @@ class TransferService
             $transferItem->setRelation('sourceItem', $sourceItem);
 
             $availableQty = $sourceItem->getAvailableQuantityExcludingTransfer($transfer->id);
-            if ($availableQty < $transferItem->quantity) {
-                return "Cannot approve transfer. Item '{$sourceItem->name}' has only {$availableQty} units available, but {$transferItem->quantity} requested.";
+            // An item can be on several lines (one per storage location or transfer type).
+            $requestedQty = $transfer->transferItems->where('source_item_id', $sourceItem->id)->sum('quantity');
+            if ($availableQty < $requestedQty) {
+                return "Cannot approve transfer. Item '{$sourceItem->name}' has only {$availableQty} units available, but {$requestedQty} requested.";
             }
         }
 
         return null;
+    }
+
+    /**
+     * The lines a sender can choose a storage location for when approving: those whose item is in
+     * several. Starts at the location already on the line, otherwise the one with the most available.
+     * Null when no single location has enough, which lets the stock come from several.
+     *
+     * @return list<array{id: int, item_name: string, quantity: int, can_split: bool, source_storage_location_id: int|null, choices: list<array{id: int, path: string, type: string, quantity: int}>}>
+     */
+    public function sourceStorageLines(Transfer $transfer): array
+    {
+        $lines = [];
+        foreach ($transfer->transferItems as $line) {
+            // This transfer's own lines reserve stock at their location, but they are what's being placed.
+            $choices = collect($line->sourceItem?->sourceStorageLocationChoices() ?? [])
+                ->map(fn (array $choice) => ['quantity' => $choice['quantity'] + (int) $transfer->transferItems
+                    ->where('source_item_id', $line->source_item_id)
+                    ->sum(fn (TransferItem $own) => $own->quantityFrom($choice['id']))] + $choice)
+                ->sortByDesc('quantity')
+                ->values();
+            if ($choices->count() < 2) {
+                continue;
+            }
+
+            $chosen = $choices->firstWhere('id', $line->source_storage_location_id)
+                ?? $choices->first(fn (array $choice) => $choice['quantity'] >= $line->quantity);
+            $lines[] = [
+                'id' => $line->id,
+                'item_name' => $line->source_item_name ?? $line->sourceItem->name,
+                'quantity' => $line->quantity,
+                // A loan is one checkout, which has one storage location.
+                'can_split' => ! $line->isLoan(),
+                'source_storage_location_id' => $chosen['id'] ?? null,
+                'choices' => $choices->all(),
+            ];
+        }
+
+        return $lines;
+    }
+
+    /**
+     * Save where the sender takes each line from. Call it inside the approval transaction, after
+     * lockAndCheckSourceStock(). Lines that aren't in $choices keep what they have.
+     *
+     * @param  array<int, int|string|null>  $choices  storage location ID (null: choose automatically) by transfer item ID
+     * @param  array<int, array<int, int|string|null>>  $splits  quantity by storage location ID, by transfer item ID; wins over $choices
+     *
+     * @throws ValidationException if a location isn't one of the item's, is a robot or hasn't got enough, or a split doesn't add up
+     */
+    public function chooseSourceStorageLocations(Transfer $transfer, array $choices, array $splits = []): void
+    {
+        $lines = $transfer->transferItems->filter(fn (TransferItem $line) => array_key_exists($line->id, $choices) || isset($splits[$line->id]));
+
+        // Release what these lines reserve first, so they don't count against themselves.
+        $lines->each(fn (TransferItem $line) => $line->update(['source_storage_location_id' => null, 'source_split' => null]));
+
+        foreach ($lines as $line) {
+            if (isset($splits[$line->id])) {
+                $this->splitSource($line, $splits[$line->id]);
+
+                continue;
+            }
+
+            $storageLocationId = $choices[$line->id];
+            $storageLocation = $line->sourceItem?->resolveSourceStorageLocation(
+                $storageLocationId === null ? null : (int) $storageLocationId,
+                $line->quantity,
+                "source_storage_location_ids.{$line->id}"
+            );
+            $line->update(['source_storage_location_id' => $storageLocation?->id]);
+        }
+    }
+
+    /**
+     * Take one line from several storage locations.
+     *
+     * @param  array<int, int|string|null>  $quantities  by storage location ID
+     *
+     * @throws ValidationException
+     */
+    private function splitSource(TransferItem $line, array $quantities): void
+    {
+        $sourceItem = $line->sourceItem;
+        if (! $sourceItem?->quantity_split_by_location) {
+            return;
+        }
+
+        $errorKey = "source_storage_location_ids.{$line->id}";
+        $parts = collect($quantities)->map(fn ($quantity) => (int) $quantity)->filter();
+
+        if ($parts->sum() !== $line->quantity) {
+            throw ValidationException::withMessages([
+                $errorKey => "The amounts for {$sourceItem->name} add up to {$parts->sum()}, but {$line->quantity} were requested.",
+            ]);
+        }
+        if ($line->isLoan() && $parts->count() > 1) {
+            throw ValidationException::withMessages([$errorKey => 'A loan can only be taken from one storage location.']);
+        }
+
+        foreach ($parts as $storageLocationId => $quantity) {
+            $sourceItem->resolveSourceStorageLocation((int) $storageLocationId, $quantity, $errorKey);
+        }
+
+        $line->update($parts->count() === 1
+            ? ['source_storage_location_id' => $parts->keys()->first()]
+            : ['source_split' => $parts->map(fn (int $quantity, int $id) => ['storage_location_id' => $id, 'quantity' => $quantity])->values()->all()]);
     }
 
     /**
@@ -1112,6 +1270,14 @@ class TransferService
             return;
         }
 
+        // Guard: items whose inventory was already adjusted for this transfer. Read before taking
+        // anything, because an item can be on several lines (one per storage location).
+        $alreadyAdjusted = ItemHistory::whereIn('item_id', $transfer->transferItems->pluck('source_item_id')->filter())
+            ->where('event_type', 'quantity_adjusted')
+            ->whereJsonContains('metadata->transfer_id', $transfer->id)
+            ->pluck('item_id');
+
+        $taken = [];
         foreach ($transfer->transferItems as $transferItem) {
             $sourceItem = $transferItem->sourceItem;
             if (! $sourceItem) {
@@ -1122,13 +1288,7 @@ class TransferService
             $isLoan = $transferItem->isLoan();
 
             if (! $isLoan) {
-                // Guard: Check if inventory has already been adjusted for this specific item
-                $existingAdjustment = ItemHistory::where('item_id', $sourceItem->id)
-                    ->where('event_type', 'quantity_adjusted')
-                    ->whereJsonContains('metadata->transfer_id', $transfer->id)
-                    ->exists();
-
-                if ($existingAdjustment) {
+                if ($alreadyAdjusted->contains($sourceItem->id)) {
                     Log::info('Inventory already adjusted for transfer item, skipping', [
                         'transfer_id' => $transfer->id,
                         'source_item_id' => $sourceItem->id,
@@ -1143,8 +1303,16 @@ class TransferService
                     continue;
                 }
 
+                // What the item's other lines chose and haven't taken yet (loans stay on hand until checkout).
+                $otherLines = $transfer->transferItems
+                    ->where('source_item_id', $sourceItem->id)
+                    ->whereNotIn('id', [...$taken, $transferItem->id]);
                 $before = $this->storageLocationQuantities($sourceItem);
-                $this->takeOutgoingStock($sourceItem, $transferItem, $quantityApproved, 'Approved transfer to '.$transfer->destinationLocation->name);
+                $reserved = collect($before)
+                    ->map(fn (int $quantity, int $id) => $otherLines->sum(fn (TransferItem $line) => $line->quantityFrom($id)))
+                    ->all();
+                $this->takeOutgoingStock($sourceItem, $transferItem, $quantityApproved, 'Approved transfer to '.$transfer->destinationLocation->name, $reserved);
+                $taken[] = $transferItem->id;
                 $transferItem->update(['stock_taken' => $this->stockTaken($sourceItem, $before, $quantityApproved)]);
 
                 ItemHistory::log(

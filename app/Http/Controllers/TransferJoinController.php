@@ -438,6 +438,12 @@ class TransferJoinController extends Controller
                     $totalQuantity += $itemData['quantity'];
                 }
 
+                if ($stockError = $this->transferService->lockAndCheckNewLines($validatedItems)) {
+                    DB::rollBack();
+
+                    return back()->withErrors(['items' => $stockError]);
+                }
+
                 // Set this location as source
                 $transfer->update([
                     'source_location_id' => $location->id,
@@ -556,6 +562,12 @@ class TransferJoinController extends Controller
             if ($transfer->sender_approved_at && $transfer->receiver_approved_at && $transfer->source_location_id && $transfer->destination_location_id) {
                 // Note: Join token transfers are exclusively for ad-hoc (non-trusted) transfers,
                 // so no trust charge is applied here. Trust charges only apply to trusted transfers.
+                if ($stockError = $this->transferService->lockAndCheckSourceStock($transfer)) {
+                    DB::rollBack();
+
+                    return back()->withErrors(['error' => $stockError]);
+                }
+
                 $this->transferService->finalizeFullApproval($transfer, $request->user(), false);
             }
 

@@ -270,6 +270,7 @@ class Item extends Model
             foreach ($lines->lockForUpdate()->get() as $line) {
                 $line->update([
                     $column => $home->id,
+                    'source_split' => null,
                     'stock_taken' => is_array($line->stock_taken)
                         ? array_map(fn (array $taken) => ['storage_location_id' => $home->id] + $taken, $line->stock_taken)
                         : null,
@@ -333,18 +334,17 @@ class Item extends Model
      */
     public function pendingTransferQuantityAt(StorageLocation $storageLocation): int
     {
-        $lineQuantity = fn (TransferItem $line) => (int) ($line->quantity_approved ?? $line->quantity);
+        $lineQuantity = fn (TransferItem $line) => $line->quantityFrom($storageLocation->id);
 
         if ($this->relationLoaded('outgoingTransferItems')) {
             return (int) $this->outgoingTransferItems
-                ->filter(fn (TransferItem $line) => (int) $line->source_storage_location_id === $storageLocation->id
-                    && $line->transfer?->status === 'pending'
+                ->filter(fn (TransferItem $line) => $line->transfer?->status === 'pending'
                     && ! ($line->transfer_type === 'loan' && $line->actual_return_at !== null))
                 ->sum($lineQuantity);
         }
 
         return (int) TransferItem::where('source_item_id', $this->id)
-            ->where('source_storage_location_id', $storageLocation->id)
+            ->where(fn ($query) => $query->where('source_storage_location_id', $storageLocation->id)->orWhereNotNull('source_split'))
             ->whereHas('transfer', fn ($query) => $query->where('status', 'pending'))
             ->where(fn ($query) => $query->where('transfer_type', 'permanent')
                 ->orWhere(fn ($q) => $q->where('transfer_type', 'loan')->whereNull('actual_return_at')))
@@ -753,10 +753,11 @@ class Item extends Model
      *
      * @param  int  $amount  Positive to add, negative to subtract
      * @param  string|null  $reason  Optional reason, recorded on stock movements for split items
+     * @param  array<int, int>  $reserved  quantity to leave for others, by storage location ID (removals from split items)
      *
      * @throws ValidationException if the item is split but has no non-robot storage location
      */
-    public function adjustQuantity(int $amount, ?string $reason = null): void
+    public function adjustQuantity(int $amount, ?string $reason = null, array $reserved = []): void
     {
         if ($amount === 0) {
             return;
@@ -771,10 +772,10 @@ class Item extends Model
             return;
         }
 
-        DB::transaction(function () use ($amount, $reason) {
+        DB::transaction(function () use ($amount, $reason, $reserved) {
             static::query()->where('id', $this->id)->lockForUpdate()->first();
 
-            foreach ($this->allocateToSpareLocations($amount) as $storageLocationId => $locationAmount) {
+            foreach ($this->allocateToSpareLocations($amount, $reserved) as $storageLocationId => $locationAmount) {
                 $this->incrementPivotQuantity($storageLocationId, $locationAmount);
                 $this->recordStockMovement(
                     $locationAmount < 0 ? $storageLocationId : null,
@@ -977,9 +978,10 @@ class Item extends Model
      * most free first, so it doesn't take units that are out while another location has
      * them on the shelf.
      *
+     * @param  array<int, int>  $reserved  more units that aren't free, by storage location id
      * @return array<int, int> amount per storage location id
      */
-    protected function allocateToSpareLocations(int $amount): array
+    protected function allocateToSpareLocations(int $amount, array $reserved = []): array
     {
         $spareLocations = $this->storageLocations()
             ->where('storage_locations.type', '!=', StorageLocation::TYPE_ROBOT)
@@ -1004,7 +1006,8 @@ class Item extends Model
         $free = $spareLocations->mapWithKeys(fn (StorageLocation $location) => [
             $location->id => (int) $location->pivot->quantity
                 - $this->checkedOutQuantityAt($location)
-                - $this->pendingTransferQuantityAt($location),
+                - $this->pendingTransferQuantityAt($location)
+                - ($reserved[$location->id] ?? 0),
         ]);
         $byFree = $spareLocations->sortByDesc(fn (StorageLocation $location) => $free[$location->id])->values();
 

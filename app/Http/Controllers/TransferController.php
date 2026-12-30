@@ -946,6 +946,12 @@ class TransferController extends Controller
                         $totalQuantity += $itemData['quantity'];
                     }
 
+                    if ($stockError = $this->transferService->lockAndCheckNewLines($validatedItems)) {
+                        DB::rollBack();
+
+                        return back()->withErrors(['items' => $stockError]);
+                    }
+
                     $transfer = Transfer::create([
                         'source_location_id' => $initiatingLocationId,
                         'destination_location_id' => null, // Will be set when receiver joins
@@ -1101,6 +1107,12 @@ class TransferController extends Controller
                         'new_item_notes' => $itemData['new_item_notes'] ?? null,
                     ];
                     $totalQuantity += $itemData['quantity'];
+                }
+
+                if ($stockError = $this->transferService->lockAndCheckNewLines($validatedItems)) {
+                    DB::rollBack();
+
+                    return back()->withErrors(['items' => $stockError]);
                 }
 
                 // Verify trust relationship exists
@@ -1579,6 +1591,7 @@ class TransferController extends Controller
             'transferValue' => $transferValue,
             'senderChargeSetting' => $senderChargeSetting,
             'canSenderApprove' => $canSenderApprove,
+            'sourceStorageLines' => $canSenderApprove ? $this->transferService->sourceStorageLines($transfer) : [],
             'canReceiverApprove' => $canReceiverApprove,
             'canCancel' => $canCancel,
             'canComplete' => $canComplete,
