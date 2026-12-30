@@ -23,6 +23,7 @@ use App\Services\TransferService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -589,6 +590,56 @@ class PackItemMergeTest extends TestCase
         $this->assertNull($done->fresh()->source_storage_location_id);
         app(TransferService::class)->takeOutgoingStock($this->singles->fresh(), $pending->fresh(), 20, 'Transfer');
         $this->assertEquals([$organizer->id => 52, $drawer->id => 600], $this->singles->fresh()->pivotQuantities());
+    }
+
+    #[DataProvider('returnRequestedBeforeOrAfterTheSplit')]
+    public function test_an_approved_transfer_sent_back_after_the_split_returns_to_the_loose_place(bool $requestedBefore, ?array $stockTaken): void
+    {
+        [$organizer, $drawer] = [$this->storageLocation('Organizer'), $this->storageLocation('Drawer')];
+        // Approved while the item had one count: the 20 are already out of its 72.
+        $line = $this->transferLine('approved', [
+            'source_item_id' => $this->singles->id, 'transfer_type' => 'permanent', 'quantity' => 20, 'quantity_approved' => 20, 'stock_taken' => $stockTaken,
+        ]);
+        $transfers = app(TransferService::class);
+        $return = $requestedBefore ? $transfers->requestReturn($line->transfer, $this->user) : null;
+
+        $options = ['--loose-at' => $organizer->id, '--packs-at' => $drawer->id];
+        $this->merge($options + ['--dry-run' => true])
+            ->expectsOutputToContain("approved transfer(s) #{$line->transfer_id}. Anything lent or sent back will count at Organizer.")->assertSuccessful();
+        $this->merge($options)->assertSuccessful();
+
+        $return ??= $transfers->requestReturn($line->transfer->fresh(), $this->user);
+        $transfers->acceptReturn($return->fresh(), $this->user);
+
+        $this->assertEquals([$organizer->id => 92, $drawer->id => 600], $this->singles->fresh()->pivotQuantities());
+        $this->assertSame(692, $this->singles->fresh()->quantity_on_hand);
+    }
+
+    public static function returnRequestedBeforeOrAfterTheSplit(): array
+    {
+        $taken = [['storage_location_id' => null, 'quantity' => 20]];
+
+        return [
+            'requested after' => [false, $taken],
+            'requested before' => [true, $taken],
+            'requested after, approved before stock_taken was recorded' => [false, null],
+            'requested before, approved before stock_taken was recorded' => [true, null],
+        ];
+    }
+
+    public function test_an_approved_loan_of_the_singles_item_is_checked_out_from_the_loose_place(): void
+    {
+        [$organizer, $drawer] = [$this->storageLocation('Organizer'), $this->storageLocation('Drawer')];
+        // Left over from an earlier time the item was split.
+        $line = $this->transferLine('approved', [
+            'source_item_id' => $this->singles->id, 'transfer_type' => 'loan', 'quantity' => 20, 'quantity_approved' => 20,
+            'actual_return_at' => null, 'source_storage_location_id' => $drawer->id,
+        ]);
+
+        $this->merge(['--loose-at' => $organizer->id, '--packs-at' => $drawer->id])->assertSuccessful();
+
+        $this->assertSame($organizer->id, app(TransferService::class)->outgoingStorageLocationId($this->singles->fresh(), $line->fresh()));
+        $this->assertNull($line->fresh()->stock_taken);
     }
 
     public function test_places_are_checked_again_when_the_merge_is_applied(): void

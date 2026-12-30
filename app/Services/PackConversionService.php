@@ -626,12 +626,15 @@ class PackConversionService
             $warnings[] = "#{$target->id} is no longer listed at ".$dropped->pluck('path')->implode(', ').'.';
         }
 
-        $pendingLines = $target->unlocatedPendingTransferLines()->get();
-        if ($pendingLines->isNotEmpty()) {
+        $openLines = $target->openOutgoingTransferLines()->with('transfer:id,status')->get()->groupBy('transfer.status');
+        $listTransfers = fn ($lines) => $lines->pluck('transfer_id')->unique()->map(fn ($id) => "#{$id}")->implode(', ');
+        if ($pendingLines = $openLines->get('pending')) {
             $pending = (int) $pendingLines->sum(fn (TransferItem $line) => $line->quantity_approved ?? $line->quantity);
-            $transferIds = $pendingLines->pluck('transfer_id')->unique()->map(fn ($id) => "#{$id}")->implode(', ');
-            $warnings[] = "#{$target->id} is on pending transfer(s) {$transferIds}. Their {$pending} will come from {$loose->path}"
+            $warnings[] = "#{$target->id} is on pending transfer(s) {$listTransfers($pendingLines)}. Their {$pending} will come from {$loose->path}"
                 .($pending > $target->quantity_on_hand ? ", which only has {$target->quantity_on_hand}." : '.');
+        }
+        if ($approvedLines = $openLines->get('approved')) {
+            $warnings[] = "#{$target->id} is on approved transfer(s) {$listTransfers($approvedLines)}. Anything lent or sent back will count at {$loose->path}.";
         }
 
         $row = fn (StorageLocation $place, int $before, int $after, ?int $threshold, bool $isNew) => [
@@ -659,7 +662,7 @@ class PackConversionService
         $item->update(['quantity_split_by_location' => true]);
         $item->unsetRelation('storageLocations');
         $item->assignUnlocatedCheckoutsTo($home);
-        $item->assignUnlocatedTransfersTo($home);
+        $item->assignOpenTransfersTo($home);
 
         ItemHistory::log($item, 'updated', $user, 0,
             "Now tracking quantity per storage location: {$quantity} at {$home->path}", [
