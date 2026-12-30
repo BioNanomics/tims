@@ -113,7 +113,9 @@ class FinanceController extends Controller
             return back()->with('error', "The REFINERY account can't be removed.");
         }
 
-        $account->delete();
+        if (! $this->finance->removeAccount($account)) {
+            return back()->with('error', "\"{$account->name}\" has transactions, so it can't be removed.");
+        }
 
         return back()->with('success', 'Account removed.');
     }
@@ -160,7 +162,7 @@ class FinanceController extends Controller
 
         $fallback = $this->finance->removeCategory($financeCategory)->name;
 
-        return back()->with('success', "Category removed. Its budget lines moved to {$fallback}, and item categories mapped to it now use their parent's choice, or {$fallback}.");
+        return back()->with('success', "Category removed. Its budget lines and transactions moved to {$fallback}, and item categories mapped to it now use their parent's choice, or {$fallback}.");
     }
 
     /**

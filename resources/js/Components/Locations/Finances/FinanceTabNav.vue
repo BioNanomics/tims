@@ -3,12 +3,13 @@ import { Link } from '@inertiajs/vue3';
 
 defineProps<{
     locationId: number;
-    active: 'accounts' | 'budget';
+    active: 'accounts' | 'budget' | 'transactions';
 }>();
 
 const tabs = [
     { id: 'accounts', label: 'Accounts & categories', route: 'locations.finances.index' },
     { id: 'budget', label: 'Budget', route: 'locations.finances.budget.index' },
+    { id: 'transactions', label: 'Transactions', route: 'locations.finances.transactions.index' },
 ] as const;
 </script>
 

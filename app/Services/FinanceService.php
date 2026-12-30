@@ -7,6 +7,7 @@ use App\Models\FinanceAccount;
 use App\Models\FinanceBudgetLine;
 use App\Models\FinanceCategory;
 use App\Models\FinanceCategoryMapping;
+use App\Models\FinanceTransaction;
 use App\Models\Location;
 use App\Models\TrustRelationship;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -79,8 +80,8 @@ class FinanceService
     }
 
     /**
-     * Remove a finance category. Its budget lines move to the team's fallback ("Other")
-     * category, so nothing planned is lost; its item-category mappings are deleted with it.
+     * Remove a finance category. Its budget lines and transactions move to the team's
+     * fallback ("Other") category, so nothing is lost; its item-category mappings are deleted with it.
      */
     public function removeCategory(FinanceCategory $category): FinanceCategory
     {
@@ -90,9 +91,28 @@ class FinanceService
             $fallback = FinanceCategory::where('location_id', $category->location_id)->where('is_fallback', true)->firstOrFail();
 
             FinanceBudgetLine::where('finance_category_id', $category->id)->update(['finance_category_id' => $fallback->id]);
+            FinanceTransaction::where('finance_category_id', $category->id)->update(['finance_category_id' => $fallback->id]);
             $category->delete();
 
             return $fallback;
+        });
+    }
+
+    /**
+     * Remove one of the team's own accounts. Returns false, removing nothing, if it has any
+     * transactions: they'd no longer say where the money went.
+     */
+    public function removeAccount(FinanceAccount $account): bool
+    {
+        return DB::transaction(function () use ($account) {
+            // Locked so a transaction can't be added between the check and the delete.
+            FinanceAccount::whereKey($account->id)->lockForUpdate()->first();
+
+            if (FinanceTransaction::where('finance_account_id', $account->id)->orWhere('to_account_id', $account->id)->exists()) {
+                return false;
+            }
+
+            return (bool) $account->delete();
         });
     }
 

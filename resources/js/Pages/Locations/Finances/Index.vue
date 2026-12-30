@@ -105,7 +105,7 @@ const saveCategory = (category: FinanceCategory) => {
     });
 };
 const removeCategory = (category: FinanceCategory) => {
-    if (confirm(`Remove "${category.name}"? Its budget lines move to ${fallbackName.value}. Item categories mapped to it will use their parent's choice, or ${fallbackName.value}.`)) {
+    if (confirm(`Remove "${category.name}"? Its budget lines and transactions move to ${fallbackName.value}. Item categories mapped to it will use their parent's choice, or ${fallbackName.value}.`)) {
         router.delete(route('locations.finances.categories.destroy', [props.location.id, category.id]), {
             preserveScroll: true,
         });

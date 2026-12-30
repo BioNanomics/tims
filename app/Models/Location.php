@@ -257,6 +257,14 @@ class Location extends Model
     }
 
     /**
+     * The team's income, expenses and moves between accounts, for every season.
+     */
+    public function financeTransactions(): HasMany
+    {
+        return $this->hasMany(FinanceTransaction::class);
+    }
+
+    /**
      * Get all categories for this location.
      */
     public function categories(): HasMany

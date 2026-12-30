@@ -63,8 +63,8 @@ class FinanceAccount extends Model
 
     /**
      * Current balance. The REFINERY account is always the trust relationship's balance from
-     * the team's side and is never stored. A manual account is its opening balance until
-     * transactions arrive (#299).
+     * the team's side and is never stored. A manual account is its opening balance plus or
+     * minus its transactions.
      */
     public function currentBalance(): float
     {
@@ -76,6 +76,15 @@ class FinanceAccount extends Model
             return $relationship ? $relationship->getBalanceForLocation($this->location_id) + 0.0 : 0.0;
         }
 
-        return (float) $this->opening_balance;
+        $counted = fn () => FinanceTransaction::where('location_id', $this->location_id)->counted();
+        $out = $counted()->where('finance_account_id', $this->id);
+
+        return round(
+            (float) $this->opening_balance
+            + (float) (clone $out)->where('type', FinanceTransaction::TYPE_INCOME)->sum('amount')
+            - (float) $out->where('type', '!=', FinanceTransaction::TYPE_INCOME)->sum('amount')
+            + (float) $counted()->where('to_account_id', $this->id)->sum('amount'),
+            2
+        ) + 0.0;
     }
 }

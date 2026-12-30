@@ -217,7 +217,7 @@ class FinanceBudgetTest extends TestCase
 
         $this->actingAs($this->manager)
             ->delete(route('locations.finances.categories.destroy', [$this->team, $this->category('Computers')]))
-            ->assertSessionHas('success', fn (string $message) => str_contains($message, 'budget lines moved to Other'));
+            ->assertSessionHas('success', fn (string $message) => str_contains($message, 'budget lines and transactions moved to Other'));
 
         $this->assertSame($this->category('Other')->id, $line->fresh()->finance_category_id);
     }
