@@ -961,6 +961,12 @@ const validateSelectedItems = (): { hasChanges: boolean; removedItems: string[];
 };
 
 const submit = () => {
+    // An item that's filled in but can't be added as entered must not be left off without a word.
+    if (quantityError.value) {
+        document.getElementById('pending-item-error')?.scrollIntoView({ block: 'center' });
+        return;
+    }
+
     // Auto-add item if user filled out the "Add an item" section but forgot to click "Add"
     const shouldAutoAdd = currentItemId.value &&
                           currentQuantity.value > 0 &&
@@ -1522,7 +1528,7 @@ const handleValidationCancel = () => {
                                     <p v-if="currentItem && maxAvailableQuantity !== null" class="mt-2 text-sm text-gray-500">
                                         Available: {{ maxAvailableQuantity }} units
                                     </p>
-                                    <InputError :message="quantityError" class="mt-2" />
+                                    <InputError id="pending-item-error" :message="quantityError" class="mt-2" />
                                 </div>
                                 <InputError :message="form.errors.items || form.errors.item_id" class="mt-2" />
                             </div>

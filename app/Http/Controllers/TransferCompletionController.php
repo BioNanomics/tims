@@ -444,6 +444,12 @@ class TransferCompletionController extends Controller
                 $nowFullyApproved = $transfer->sender_approved_at && $transfer->receiver_approved_at;
 
                 if ($nowFullyApproved) {
+                    if ($stockError = $this->transferService->lockAndCheckSourceStock($transfer)) {
+                        DB::rollBack();
+
+                        return back()->withErrors(['error' => $stockError]);
+                    }
+
                     // Update status to approved and set quantity_approved so the completion logic can run
                     $totalQuantity = $transfer->transferItems->sum('quantity');
                     $transfer->update([

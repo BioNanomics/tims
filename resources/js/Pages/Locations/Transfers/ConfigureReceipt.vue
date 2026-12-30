@@ -406,6 +406,8 @@ const allItemsConfigured = computed(() => {
                 </div>
               </div>
 
+              <InputError :message="(form.errors as Record<string, string>).error" />
+
               <!-- Action Buttons -->
               <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-6 border-t border-gray-200">
                 <Link :href="route('locations.transfers.show', [location.id, transfer.id])" class="w-full sm:w-auto">

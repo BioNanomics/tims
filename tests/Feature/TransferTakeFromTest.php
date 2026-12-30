@@ -270,6 +270,134 @@ class TransferTakeFromTest extends TestCase
         $this->assertStock(72, 600);
     }
 
+    /** @param array<int, array{0: int, 1: StorageLocation|null, 2?: string}> $lines quantity, location, type */
+    private function lines(array $lines): array
+    {
+        return array_map(fn (array $line) => [
+            'item_id' => $this->rivets->id,
+            'quantity' => $line[0],
+            'transfer_type' => $line[2] ?? 'permanent',
+            'source_storage_location_id' => $line[1]?->id,
+        ], $lines);
+    }
+
+    private function send(array $lines)
+    {
+        return $this->actingAs($this->sender)->post(route('locations.transfers.store', $this->source), [
+            'direction' => 'outgoing',
+            'other_location_id' => $this->destination->id,
+            'items' => $this->lines($lines),
+        ]);
+    }
+
+    private function withoutApprovals(): void
+    {
+        Location::whereKey([$this->source->id, $this->destination->id])->update(['require_transfer_approval' => false]);
+    }
+
+    public function test_an_auto_approved_transfer_cannot_send_more_than_there_is(): void
+    {
+        $this->withoutApprovals();
+
+        $refused = [
+            'Only 672 available, but the lines add up to 800' => [[400, $this->drawer], [400, $this->drawer]],
+            'Only 600 available at Drawer, but the lines add up to 620' => [[310, $this->drawer], [310, $this->drawer]],
+            'Only 72 available at Organizer, but the lines add up to 80' => [[40, $this->organizer], [40, $this->organizer, 'loan']],
+        ];
+        foreach ($refused as $message => $lines) {
+            $this->send($lines)->assertSessionHasErrors('items');
+            $this->assertStringContainsString($message, session('errors')->first('items'));
+        }
+        $this->assertSame(0, Transfer::count());
+        $this->assertStock(72, 600);
+
+        $this->send([[600, $this->drawer], [72, $this->organizer]])->assertSessionHasNoErrors();
+        $this->assertStock(0, 0);
+    }
+
+    public function test_a_pairing_code_transfer_cannot_offer_more_than_there_is(): void
+    {
+        $this->actingAs($this->sender)->post(route('locations.transfers.store', $this->source), [
+            'direction' => 'outgoing', 'use_pairing_code' => true, 'items' => $this->lines([[400, $this->drawer], [400, $this->drawer]]),
+        ])->assertSessionHasErrors('items');
+        $this->assertSame(0, Transfer::count());
+
+        $transfer = $this->pairingCodeRequest();
+        $this->join($transfer, [[400, $this->drawer], [400, $this->drawer]])->assertSessionHasErrors('items');
+        $this->assertNull($transfer->fresh()->source_location_id);
+        $this->assertSame(0, $transfer->transferItems()->count());
+    }
+
+    private function pairingCodeRequest(): Transfer
+    {
+        $this->actingAs($this->receiver)->post(route('locations.transfers.store', $this->destination), [
+            'direction' => 'incoming', 'use_pairing_code' => true, 'items' => [],
+        ])->assertSessionHasNoErrors();
+
+        return Transfer::latest('id')->firstOrFail();
+    }
+
+    private function join(Transfer $transfer, array $lines)
+    {
+        return $this->actingAs($this->sender)->post(route('locations.transfers.join.submit', $this->source), [
+            'token' => $transfer->join_token, 'items' => $this->lines($lines),
+        ]);
+    }
+
+    public function test_saving_receipt_settings_checks_the_stock_before_approving(): void
+    {
+        $transfer = $this->pairingCodeRequest();
+        $this->join($transfer, [[300, $this->drawer], [300, $this->drawer]])->assertSessionHasNoErrors();
+        // Some of what was offered has since gone.
+        $this->rivets->fresh()->adjustLocationQuantity($this->drawer, -100);
+
+        $complete = fn () => $this->actingAs($this->receiver)->post(route('locations.transfers.complete', [$this->destination, $transfer]), [
+            'items' => $transfer->transferItems()->get()->map(fn (TransferItem $line) => [
+                'transfer_item_id' => $line->id, 'completion_option' => 'create_new', 'new_item_name' => 'Rivet',
+            ])->all(),
+        ]);
+        $complete()->assertSessionHasErrors('error');
+        $this->assertStringContainsString('only 572 units available, but 600 requested', session('errors')->first('error'));
+        $this->assertSame('pending', $transfer->fresh()->status);
+        $this->assertNull($transfer->fresh()->receiver_approved_at);
+        $this->assertStock(72, 500);
+
+        $this->rivets->fresh()->adjustLocationQuantity($this->drawer, 100);
+        $complete()->assertSessionHasNoErrors();
+        $this->assertSame('completed', $transfer->fresh()->status);
+        $this->assertStock(72, 0);
+    }
+
+    public function test_an_automatic_line_leaves_what_other_lines_chose(): void
+    {
+        $this->withoutApprovals();
+
+        $this->send([[500, null], [150, $this->drawer]])->assertSessionHasNoErrors();
+
+        $this->assertStock(22, 0);
+    }
+
+    public function test_an_automatic_line_leaves_what_a_loan_chose(): void
+    {
+        $this->withoutApprovals();
+
+        $this->send([[60, null], [590, $this->drawer, 'loan']])->assertSessionHasNoErrors();
+
+        // The loan stays on hand at the drawer until it's checked out.
+        $this->assertStock(12, 600);
+    }
+
+    public function test_an_automatic_line_leaves_another_lines_split(): void
+    {
+        $line = $this->requestRivets(500);
+        $second = $line->replicate();
+        $second->fill(['quantity' => 160])->save();
+
+        $this->split($line->transfer, [$second->id => [$this->organizer->id => 10, $this->drawer->id => 150]])->assertSessionHasNoErrors();
+
+        $this->assertStock(12, 0);
+    }
+
     public function test_the_transfer_page_offers_the_choice_only_to_the_approving_sender(): void
     {
         $line = $this->requestRivets(20);
