@@ -2,11 +2,15 @@
 import { computed } from 'vue';
 import GuestLayout from '@/Layouts/GuestLayout.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 
 const props = defineProps<{
     status?: string;
 }>();
+
+// GuestLayout doesn't show server flash toasts, so show here that a join request was sent.
+const page = usePage();
+const flashSuccess = computed(() => (page.props.flash as { success?: string } | undefined)?.success);
 
 const form = useForm({});
 
@@ -22,6 +26,10 @@ const verificationLinkSent = computed(
 <template>
     <GuestLayout>
         <Head title="Email Verification" />
+
+        <div v-if="flashSuccess" role="status" class="mb-4 break-words text-sm font-medium text-green-fg">
+            {{ flashSuccess }}
+        </div>
 
         <div class="mb-4 text-sm text-gray-600">
             Thanks for signing up! Before getting started, could you verify your

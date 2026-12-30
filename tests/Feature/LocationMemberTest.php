@@ -310,7 +310,7 @@ class LocationMemberTest extends TestCase
         $this->assertFalse($token->fresh()->is_active);
     }
 
-    public function test_unauthenticated_user_redirected_to_login_with_intended_url(): void
+    public function test_guest_sees_the_join_link_page_and_can_come_back_after_login(): void
     {
         $admin = User::factory()->create();
         $location = Location::factory()->create();
@@ -328,8 +328,8 @@ class LocationMemberTest extends TestCase
         // Unauthenticated user tries to access join link
         $response = $this->get("/locations/join/{$token->token}");
 
-        // Should redirect to login
-        $response->assertRedirect(route('login'));
+        // Offers to create an account or log in (#255)
+        $response->assertInertia(fn ($page) => $page->component('Auth/JoinLink'));
 
         // The intended URL should be stored in the session
         $this->assertEquals(
@@ -379,49 +379,6 @@ class LocationMemberTest extends TestCase
         );
     }
 
-    public function test_user_can_register_and_redirect_to_join_link(): void
-    {
-        $admin = User::factory()->create();
-        $location = Location::factory()->create();
-        $location->addUser($admin, 'admin');
-
-        $token = LocationJoinToken::create([
-            'location_id' => $location->id,
-            'token' => LocationJoinToken::generateToken(),
-            'created_by_user_id' => $admin->id,
-            'expires_at' => now()->addDays(7),
-            'default_role' => 'member',
-            'is_active' => true,
-        ]);
-
-        // Simulate the flow: unauthenticated user clicks join link
-        $this->get("/locations/join/{$token->token}");
-
-        // User registers a new account (via the real endpoint, so email_verified_at is null,
-        // matching a genuine new registrant)
-        $response = $this->post('/register', [
-            'name' => 'New User',
-            'email' => 'newuser@example.com',
-            'password' => 'Password123!',
-            'password_confirmation' => 'Password123!',
-        ]);
-
-        // Should redirect back to the join link page
-        $response->assertRedirect("/locations/join/{$token->token}");
-
-        $newUser = User::where('email', 'newuser@example.com')->firstOrFail();
-        $this->assertNull($newUser->email_verified_at);
-
-        // Following that redirect must land on the join page, not get intercepted by the
-        // email-verification gate (regression test for issue #199)
-        $followUp = $this->get("/locations/join/{$token->token}");
-        $followUp->assertOk();
-        $followUp->assertInertia(fn ($page) => $page
-            ->component('Locations/Join')
-            ->where('token', $token->token)
-        );
-    }
-
     public function test_unverified_new_user_can_submit_join_request_via_join_link(): void
     {
         $admin = User::factory()->create();
@@ -437,16 +394,7 @@ class LocationMemberTest extends TestCase
             'is_active' => true,
         ]);
 
-        // Register a brand-new (unverified) user directly via the real endpoint
-        $this->post('/register', [
-            'name' => 'New User',
-            'email' => 'newuser2@example.com',
-            'password' => 'Password123!',
-            'password_confirmation' => 'Password123!',
-        ]);
-
-        $newUser = User::where('email', 'newuser2@example.com')->firstOrFail();
-        $this->assertNull($newUser->email_verified_at);
+        $newUser = User::factory()->unverified()->create();
 
         $response = $this->actingAs($newUser)->post("/locations/join/{$token->token}");
 

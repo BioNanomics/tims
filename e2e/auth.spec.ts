@@ -49,71 +49,41 @@ test.describe('Authentication', () => {
             await expect(forgotLink).toBeVisible();
         });
 
-        test('has a link to create account', async ({ page }) => {
+        test('has no way to sign up', async ({ page }) => {
             await page.goto('/login');
 
-            const createAccountLink = page.getByRole('link', { name: /create account/i });
-            await expect(createAccountLink).toBeVisible();
+            await expect(page.getByRole('button', { name: /log in/i })).toBeVisible();
+            await expect(page.getByRole('link', { name: /create account|register|sign up/i })).toHaveCount(0);
+        });
+
+        test('is where the home page leads', async ({ page }) => {
+            await page.goto('/');
+
+            await expect(page).toHaveURL(/\/login/);
         });
     });
 
+    // Signing up through a join link is covered in join-links.spec.ts.
     test.describe('Registration', () => {
-        test('shows the registration form', async ({ page }) => {
+        test('is invite-only', async ({ page }) => {
             await page.goto('/register');
 
-            await expect(page.getByLabel('Name')).toBeVisible();
-            await expect(page.getByLabel('Email')).toBeVisible();
-            await expect(page.getByLabel('Password', { exact: true })).toBeVisible();
-            await expect(page.getByLabel('Confirm Password')).toBeVisible();
-            await expect(page.getByRole('button', { name: /register/i })).toBeVisible();
+            await expect(page.getByRole('heading', { name: 'TIMS is invite-only' })).toBeVisible();
+            await expect(page.getByLabel('Email')).toHaveCount(0);
+
+            await page.getByRole('link', { name: 'Log in' }).click();
+            await expect(page).toHaveURL(/\/login/);
         });
 
+        test('says when an invitation link no longer works', async ({ page }) => {
+            await page.goto('/register?member_invitation=not-a-real-token');
 
-        test('registers a new user and redirects to dashboard', async ({ page }) => {
-            await page.goto('/register');
-
-            const uniqueEmail = `e2e-reg-${Date.now()}@example.com`;
-
-            await page.getByLabel('Name').fill('New Test User');
-            await page.getByLabel('Email').fill(uniqueEmail);
-            await page.getByLabel('Password', { exact: true }).fill('Password123!');
-            await page.getByLabel('Confirm Password').fill('Password123!');
-            await page.getByRole('button', { name: /register/i }).click();
-
-            await expect(page).toHaveURL(/\/(dashboard|verify-email)/);
-        });
-
-        test('shows validation error for duplicate email', async ({ page }) => {
-            await page.goto('/register');
-
-            await page.getByLabel('Name').fill('Duplicate User');
-            await page.getByLabel('Email').fill(TEST_USER.email);
-            await page.getByLabel('Password', { exact: true }).fill('Password123!');
-            await page.getByLabel('Confirm Password').fill('Password123!');
-            await page.getByRole('button', { name: /register/i }).click();
-
-            // Should stay on register or show an error
-            await expect(page).toHaveURL(/\/register/);
-            await expect(
-                page.locator('text=already been taken').or(page.locator('text=already taken')),
-            ).toBeVisible({ timeout: 10_000 });
-        });
-
-        test('shows validation error for password mismatch', async ({ page }) => {
-            await page.goto('/register');
-
-            await page.getByLabel('Name').fill('Mismatch User');
-            await page.getByLabel('Email').fill(`mismatch-${Date.now()}@example.com`);
-            await page.getByLabel('Password', { exact: true }).fill('Password123!');
-            await page.getByLabel('Confirm Password').fill('DifferentPassword1!');
-            await page.getByRole('button', { name: /register/i }).click();
-
-            await expect(page).toHaveURL(/\/register/);
+            await expect(page.getByRole('alert')).toContainText('invalid, has expired or was already used');
         });
     });
 
     test.describe('Logout', () => {
-        test('logs out and redirects to welcome or login', async ({ page }) => {
+        test('logs out and redirects to login', async ({ page }) => {
             // First log in
             await page.goto('/login');
             await page.getByLabel('Email').fill(TEST_USER.email);
@@ -133,7 +103,7 @@ test.describe('Authentication', () => {
             // Click the "Log Out" button in the dropdown
             await page.getByRole('button', { name: /log out/i }).click();
 
-            await expect(page).toHaveURL(/\/$|\/login/);
+            await expect(page).toHaveURL(/\/login/);
         });
     });
 

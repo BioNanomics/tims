@@ -237,33 +237,43 @@ test.describe('Location Join Links', () => {
         ).toBeVisible();
     });
 
-    // ── 10. Brand-new user registers from the join link and lands on it ─
-    // Regression test for issue #199: a guest with no account must land on the
-    // join confirmation page right after registering, not get stranded on the
-    // email-verification screen.
-    test('brand-new user can register from a join link and land on the join page', async ({ browser }) => {
+    // ── 10. Brand-new user registers from the join link ─────────────────
+    test('brand-new user can register from a join link and sends a request', async ({ browser }) => {
         const freshPage = await browser.newPage();
-        const email = `join-newcomer-${Date.now()}@e2e.local`;
 
         await freshPage.goto(`/locations/join/${seed.active_token}`);
+        await expect(freshPage.getByRole('heading', { name: 'Join Join Links E2E Lab' })).toBeVisible();
+        await freshPage.getByRole('link', { name: 'Create account' }).click();
 
-        // Not authenticated — bounced to login, with the join link remembered
-        await freshPage.waitForURL('**/login');
-        await freshPage.getByRole('link', { name: /create account/i }).click();
-        await freshPage.waitForURL('**/register');
+        const register = async (email: string, confirmation: string) => {
+            await freshPage.getByLabel('Name').fill('Join Newcomer');
+            await freshPage.getByLabel('Email').fill(email);
+            await freshPage.getByLabel('Password', { exact: true }).fill('Password123!');
+            await freshPage.getByLabel('Confirm Password').fill(confirmation);
+            await freshPage.getByRole('button', { name: 'Register' }).click();
+        };
+        const email = `join-newcomer-${Date.now()}@e2e.local`;
 
-        await freshPage.getByLabel('Name').fill('Join Newcomer');
-        await freshPage.getByLabel('Email').fill(email);
-        await freshPage.getByLabel('Password', { exact: true }).fill('Password123!');
-        await freshPage.getByLabel('Confirm Password').fill('Password123!');
-        await freshPage.getByRole('button', { name: 'Register' }).click();
+        await register(TEST_USER.email, 'Password123!');
+        await expect(freshPage.getByText('already been taken')).toBeVisible();
+        await register(email, 'DifferentPassword1!');
+        await expect(freshPage.getByText(/confirmation does not match/)).toBeVisible();
 
-        // Should land on the join confirmation page, not the email-verification screen
-        await expect(
-            freshPage.getByRole('heading', { name: /Join Join Links E2E Lab/ }),
-        ).toBeVisible();
+        await register(email, 'Password123!');
+        await freshPage.waitForURL('**/verify-email');
+        await expect(freshPage.getByText('Your request to join Join Links E2E Lab was sent')).toBeVisible();
 
         await freshPage.close();
+    });
+
+    test('someone with an account can log in from a join link', async ({ browser }) => {
+        const guestPage = await browser.newPage();
+
+        await guestPage.goto(`/locations/join/${seed.active_token}`);
+        await guestPage.getByRole('link', { name: 'I already have an account' }).click();
+        await guestPage.waitForURL('**/login');
+
+        await guestPage.close();
     });
 
     // ── 11. Revoke a join link ───────────────────────────────────────────
