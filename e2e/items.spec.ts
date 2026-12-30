@@ -428,6 +428,51 @@ test.describe('Items CRUD', () => {
         await expect(page.getByText('Quantity on Hand 60 -> 6').first()).toBeVisible();
     });
 
+    // ── Pack size confirmation (#366) ────────────────────────────────────
+    for (const viewport of [
+        { width: 1280, height: 720 },
+        { width: 375, height: 667 },
+    ]) {
+        test(`asks in view before saving a pack size on a counted item (${viewport.width}px)`, async ({
+            authenticatedPage: page,
+        }) => {
+            const itemName = `Pack Size Target ${Date.now()}`;
+            const itemId = await createItem(page, locationId, itemName, 7);
+            await page.setViewportSize(viewport);
+            await page.goto(`/locations/${locationId}/items/${itemId}/edit`);
+
+            await page.locator('#name').fill(`${itemName} Edited`);
+            await page.getByRole('button', { name: 'Add Vendor' }).click();
+            await page.locator('#vendor_0').selectOption({ index: 1 });
+            await page.locator('#pack_size_0').fill('25');
+            await page.getByRole('button', { name: 'Update Item' }).click();
+
+            const prompt = page.getByRole('alertdialog', { name: "Your changes haven't been saved yet" });
+            const confirm = prompt.getByRole('button', { name: 'Confirm single units and save' });
+            await expect(prompt).toBeFocused();
+            await expect(prompt).toContainText('7 on hand');
+            await expect(prompt.getByRole('heading')).toBeInViewport({ ratio: 1 });
+            await expect(confirm).toBeInViewport({ ratio: 1 });
+
+            // Dismissing keeps the edits in the form, and saving asks again.
+            await prompt.getByRole('button', { name: 'Keep editing' }).click();
+            await expect(prompt).toBeHidden();
+            await expect(page.locator('#name')).toHaveValue(`${itemName} Edited`);
+            await expect(page.locator('#pack_size_0')).toHaveValue('25');
+            await page.getByRole('button', { name: 'Update Item' }).click();
+            await expect(prompt).toBeFocused();
+            await page.keyboard.press('Escape');
+            await expect(prompt).toBeHidden();
+            await expect(page.getByRole('button', { name: 'Update Item' })).toBeFocused();
+            await page.getByRole('button', { name: 'Update Item' }).click();
+
+            await confirm.click();
+            await page.waitForURL(new RegExp(`/items/${itemId}(\\?|$)`));
+            await expect(page.getByRole('heading', { name: `${itemName} Edited` }).first()).toBeVisible();
+            await expect(page.getByText('25 per pack').filter({ visible: true })).toBeVisible();
+        });
+    }
+
     // ── 12. Dismiss delete confirmation ──────────────────────────────────
     test('dismissing delete confirmation keeps item intact', async ({
         authenticatedPage: page,
