@@ -12,6 +12,7 @@ import Modal from '@/Components/Modal.vue';
 import SearchableSelect from '@/Components/SearchableSelect.vue';
 import { formatDate, formatDateTime } from '@/Utils/dateUtils';
 import { formatCurrency, unitPriceInput } from '@/Utils/currencyUtils';
+import { SPLIT, splitError, takeFromPayload, type TakeFromChoice } from '@/Utils/takeFrom';
 import { getTransferStatusBadgeClass } from '@/Utils/statusColors';
 import TransferStatusHeader from '@/Components/Locations/Transfers/TransferStatusHeader.vue';
 import TransferApprovalActions from '@/Components/Locations/Transfers/TransferApprovalActions.vue';
@@ -351,9 +352,18 @@ const showReceiptConfigInApproval = ref<boolean>(false);
 
 // Where the sender takes each line from, sent with every way of approving as the sender
 const page = usePage();
-const takeFrom = ref<Record<number, number | null>>(
-    Object.fromEntries(props.sourceStorageLines.map(line => [line.id, line.source_storage_location_id])),
+const takeFrom = ref<Record<number, TakeFromChoice>>(
+    Object.fromEntries(props.sourceStorageLines.map(line => [line.id, { from: line.source_storage_location_id, amounts: {} }])),
 );
+// A split that doesn't add up shows its error next to the amounts; bring it into view instead of approving.
+const takeFromIsReady = () => {
+    const ready = props.sourceStorageLines.every(line => {
+        const choice = takeFrom.value[line.id];
+        return choice.from !== SPLIT || !splitError(line, choice.amounts);
+    });
+    if (!ready) document.getElementById('take_from')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return ready;
+};
 
 // Charge preference modal for sender approval
 const showChargeModal = ref(false);
@@ -421,6 +431,7 @@ const rejectTransferAndPriceOverride = () => {
 
 // Submit price confirmation (sender confirms calculated price)
 const confirmPrice = () => {
+    if (!takeFromIsReady()) return;
     // Check if we need to prompt for charge preference
     if (props.senderChargeSetting === 'ask') {
         // Set flag to indicate we're confirming price (not just approving)
@@ -433,7 +444,7 @@ const confirmPrice = () => {
         useForm({
             confirm_calculated_price: true,
             charge_applied: props.senderChargeSetting === 'always',
-            source_storage_location_ids: takeFrom.value,
+            ...takeFromPayload(takeFrom.value),
         }).post(route('locations.transfers.sender-approve', [props.location.id, props.transfer.id]), {
             preserveScroll: true,
         });
@@ -442,10 +453,11 @@ const confirmPrice = () => {
 
 // Submit price override (sender proposes different price)
 const submitPriceOverride = () => {
+    if (!takeFromIsReady()) return;
     useForm({
         override_price: priceConfirmationForm.override_charge_amount,
         charge_applied: props.senderChargeSetting === 'always',
-        source_storage_location_ids: takeFrom.value,
+        ...takeFromPayload(takeFrom.value),
     }).post(route('locations.transfers.sender-approve', [props.location.id, props.transfer.id]), {
         preserveScroll: true,
     });
@@ -470,6 +482,7 @@ const rejectPriceOverride = () => {
 };
 
 const senderApprove = () => {
+    if (!takeFromIsReady()) return;
     // Check if we need to prompt for charge preference
     // This applies to BOTH sender-initiated and receiver-initiated transfers
     // when the sender's charge_setting is 'ask'
@@ -483,7 +496,7 @@ const senderApprove = () => {
         // For 'always' or 'never', proceed with approval
         if (confirm('Approve this transfer as the sender?')) {
             const chargeApplied = props.senderChargeSetting === 'always';
-            useForm({ charge_applied: chargeApplied, source_storage_location_ids: takeFrom.value }).post(route('locations.transfers.sender-approve', [props.location.id, props.transfer.id]), {
+            useForm({ charge_applied: chargeApplied, ...takeFromPayload(takeFrom.value) }).post(route('locations.transfers.sender-approve', [props.location.id, props.transfer.id]), {
                 preserveScroll: true,
                 onError: (errors) => {
                     console.error('Sender approval failed:', errors);
@@ -496,7 +509,7 @@ const senderApprove = () => {
 const handleChargeChoice = (shouldCharge: boolean) => {
     senderApprovalForm.charge_applied = shouldCharge;
     showChargeModal.value = false;
-    senderApprovalForm.transform(data => ({ ...data, source_storage_location_ids: takeFrom.value })).post(route('locations.transfers.sender-approve', [props.location.id, props.transfer.id]));
+    senderApprovalForm.transform(data => ({ ...data, ...takeFromPayload(takeFrom.value) })).post(route('locations.transfers.sender-approve', [props.location.id, props.transfer.id]));
 };
 
 const receiverApprove = () => {

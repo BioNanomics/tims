@@ -246,8 +246,8 @@ class TransferService
     /**
      * Take outgoing transfer stock from the sending item: from the line's chosen source
      * storage location when the item is tracked per location and that location is still
-     * one of its non-robot locations, otherwise from its fullest non-robot locations (see
-     * Item::adjustQuantity()).
+     * one of its non-robot locations, or from each location of its source_split, otherwise
+     * from its fullest non-robot locations (see Item::adjustQuantity()).
      */
     public function takeOutgoingStock(Item $sourceItem, TransferItem $transferItem, int $quantity, string $reason): void
     {
@@ -259,6 +259,18 @@ class TransferService
             return;
         }
 
+        if ($sourceItem->quantity_split_by_location && $transferItem->source_split !== null) {
+            foreach ($transferItem->source_split as $part) {
+                $partLocation = $sourceItem->storageLocations->firstWhere('id', $part['storage_location_id']);
+                $take = min($quantity, (int) $part['quantity']);
+                if ($take > 0 && $partLocation !== null && ! $partLocation->isRobot()) {
+                    $sourceItem->adjustLocationQuantity($partLocation, -$take, $reason);
+                    $quantity -= $take;
+                }
+            }
+        }
+
+        // Whatever has no (valid) location; nothing when it's 0.
         $sourceItem->adjustQuantity(-$quantity, $reason);
     }
 
@@ -1085,7 +1097,7 @@ class TransferService
      * several. Starts at the location already on the line, otherwise the one with the most available.
      * Null when no single location has enough, which lets the stock come from several.
      *
-     * @return list<array{id: int, item_name: string, quantity: int, source_storage_location_id: int|null, choices: list<array{id: int, path: string, type: string, quantity: int}>}>
+     * @return list<array{id: int, item_name: string, quantity: int, can_split: bool, source_storage_location_id: int|null, choices: list<array{id: int, path: string, type: string, quantity: int}>}>
      */
     public function sourceStorageLines(Transfer $transfer): array
     {
@@ -1095,8 +1107,7 @@ class TransferService
             $choices = collect($line->sourceItem?->sourceStorageLocationChoices() ?? [])
                 ->map(fn (array $choice) => ['quantity' => $choice['quantity'] + (int) $transfer->transferItems
                     ->where('source_item_id', $line->source_item_id)
-                    ->where('source_storage_location_id', $choice['id'])
-                    ->sum('quantity')] + $choice)
+                    ->sum(fn (TransferItem $own) => $own->quantityFrom($choice['id']))] + $choice)
                 ->sortByDesc('quantity')
                 ->values();
             if ($choices->count() < 2) {
@@ -1109,6 +1120,8 @@ class TransferService
                 'id' => $line->id,
                 'item_name' => $line->source_item_name ?? $line->sourceItem->name,
                 'quantity' => $line->quantity,
+                // A loan is one checkout, which has one storage location.
+                'can_split' => ! $line->isLoan(),
                 'source_storage_location_id' => $chosen['id'] ?? null,
                 'choices' => $choices->all(),
             ];
@@ -1122,17 +1135,24 @@ class TransferService
      * lockAndCheckSourceStock(). Lines that aren't in $choices keep what they have.
      *
      * @param  array<int, int|string|null>  $choices  storage location ID (null: choose automatically) by transfer item ID
+     * @param  array<int, array<int, int|string|null>>  $splits  quantity by storage location ID, by transfer item ID; wins over $choices
      *
-     * @throws ValidationException if a location isn't one of the item's, is a robot or hasn't got enough
+     * @throws ValidationException if a location isn't one of the item's, is a robot or hasn't got enough, or a split doesn't add up
      */
-    public function chooseSourceStorageLocations(Transfer $transfer, array $choices): void
+    public function chooseSourceStorageLocations(Transfer $transfer, array $choices, array $splits = []): void
     {
-        $lines = $transfer->transferItems->filter(fn (TransferItem $line) => array_key_exists($line->id, $choices));
+        $lines = $transfer->transferItems->filter(fn (TransferItem $line) => array_key_exists($line->id, $choices) || isset($splits[$line->id]));
 
         // Release what these lines reserve first, so they don't count against themselves.
-        $lines->each(fn (TransferItem $line) => $line->update(['source_storage_location_id' => null]));
+        $lines->each(fn (TransferItem $line) => $line->update(['source_storage_location_id' => null, 'source_split' => null]));
 
         foreach ($lines as $line) {
+            if (isset($splits[$line->id])) {
+                $this->splitSource($line, $splits[$line->id]);
+
+                continue;
+            }
+
             $storageLocationId = $choices[$line->id];
             $storageLocation = $line->sourceItem?->resolveSourceStorageLocation(
                 $storageLocationId === null ? null : (int) $storageLocationId,
@@ -1141,6 +1161,41 @@ class TransferService
             );
             $line->update(['source_storage_location_id' => $storageLocation?->id]);
         }
+    }
+
+    /**
+     * Take one line from several storage locations.
+     *
+     * @param  array<int, int|string|null>  $quantities  by storage location ID
+     *
+     * @throws ValidationException
+     */
+    private function splitSource(TransferItem $line, array $quantities): void
+    {
+        $sourceItem = $line->sourceItem;
+        if (! $sourceItem?->quantity_split_by_location) {
+            return;
+        }
+
+        $errorKey = "source_storage_location_ids.{$line->id}";
+        $parts = collect($quantities)->map(fn ($quantity) => (int) $quantity)->filter();
+
+        if ($parts->sum() !== $line->quantity) {
+            throw ValidationException::withMessages([
+                $errorKey => "The amounts for {$sourceItem->name} add up to {$parts->sum()}, but {$line->quantity} were requested.",
+            ]);
+        }
+        if ($line->isLoan() && $parts->count() > 1) {
+            throw ValidationException::withMessages([$errorKey => 'A loan can only be taken from one storage location.']);
+        }
+
+        foreach ($parts as $storageLocationId => $quantity) {
+            $sourceItem->resolveSourceStorageLocation((int) $storageLocationId, $quantity, $errorKey);
+        }
+
+        $line->update($parts->count() === 1
+            ? ['source_storage_location_id' => $parts->keys()->first()]
+            : ['source_split' => $parts->map(fn (int $quantity, int $id) => ['storage_location_id' => $id, 'quantity' => $quantity])->values()->all()]);
     }
 
     /**

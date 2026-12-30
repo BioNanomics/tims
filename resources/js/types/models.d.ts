@@ -203,6 +203,8 @@ export interface TransferSourceStorageLine {
     id: number;
     item_name: string;
     quantity: number;
+    /** False for loans, which come from one location */
+    can_split: boolean;
     source_storage_location_id: number | null;
     choices: import('@/Utils/receiptStorageLocation').StorageLocationChoice[];
 }

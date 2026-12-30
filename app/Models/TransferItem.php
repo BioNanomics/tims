@@ -29,6 +29,7 @@ class TransferItem extends Model
         'merge_with_item_id',
         'destination_storage_location_id',
         'source_storage_location_id',
+        'source_split',
         'stock_taken',
         'new_item_name',
         'new_item_sku',
@@ -46,6 +47,7 @@ class TransferItem extends Model
         'receipt_configured_at' => 'datetime',
         'expected_return_at' => 'datetime',
         'actual_return_at' => 'datetime',
+        'source_split' => 'array',
         'stock_taken' => 'array',
     ];
 
@@ -97,6 +99,18 @@ class TransferItem extends Model
     public function sourceStorageLocation(): BelongsTo
     {
         return $this->belongsTo(StorageLocation::class, 'source_storage_location_id');
+    }
+
+    /** How much of this line will be taken from a storage location: all, none or its share of source_split. */
+    public function quantityFrom(int $storageLocationId): int
+    {
+        if ($this->source_split !== null) {
+            return (int) collect($this->source_split)->where('storage_location_id', $storageLocationId)->sum('quantity');
+        }
+
+        return (int) $this->source_storage_location_id === $storageLocationId
+            ? (int) ($this->quantity_approved ?? $this->quantity)
+            : 0;
     }
 
     /**

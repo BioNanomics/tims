@@ -9,6 +9,7 @@ use App\Models\Transfer;
 use App\Models\TransferItem;
 use App\Models\TrustRelationship;
 use App\Models\User;
+use App\Services\TransferService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -113,6 +114,85 @@ class TransferTakeFromTest extends TestCase
             ->assertSessionHasNoErrors();
         $this->assertSame('approved', $line->transfer->fresh()->status);
         $this->assertStock(52, 600);
+    }
+
+    private function split(Transfer $transfer, array $splits)
+    {
+        return $this->actingAs($this->sender)->post(route('locations.transfers.sender-approve', [$this->source, $transfer]), ['source_splits' => $splits]);
+    }
+
+    public function test_one_line_can_be_split_between_locations_and_returned_to_them(): void
+    {
+        $line = $this->requestRivets(75);
+
+        $this->split($line->transfer, [$line->id => [$this->organizer->id => 25, $this->drawer->id => 50]])->assertSessionHasNoErrors();
+
+        $this->assertSame('approved', $line->transfer->fresh()->status);
+        $this->assertSame(1, $line->transfer->transferItems()->count());
+        $this->assertStock(47, 550);
+
+        $transfers = app(TransferService::class);
+        $transfers->acceptReturn($transfers->requestReturn($line->transfer->fresh(), $this->receiver)->fresh(), $this->sender);
+        $this->assertStock(72, 600);
+    }
+
+    public function test_a_split_reserves_its_share_while_the_receiver_considers_a_price(): void
+    {
+        $line = $this->requestRivets(75);
+        $this->actingAs($this->sender)->post(route('locations.transfers.sender-approve', [$this->source, $line->transfer]), [
+            'override_price' => 9,
+            'source_splits' => [$line->id => [$this->organizer->id => 25, $this->drawer->id => 50]],
+        ])->assertSessionHasNoErrors();
+
+        $this->assertStock(72, 600);
+        foreach ([$this->rivets->fresh(), Item::with(Item::eagerLoadBundleForAvailableQuantity())->find($this->rivets->id)] as $rivets) {
+            $this->assertSame(47, $rivets->availableQuantityAt($this->organizer));
+            $this->assertSame(550, $rivets->availableQuantityAt($this->drawer));
+        }
+
+        $this->actingAs($this->receiver)->post(route('locations.transfers.approve-price-override', [$this->destination, $line->transfer]))
+            ->assertSessionHasNoErrors();
+        $this->assertStock(47, 550);
+    }
+
+    public function test_a_split_with_everything_at_one_location_is_a_plain_choice(): void
+    {
+        $line = $this->requestRivets(20);
+
+        $this->split($line->transfer, [$line->id => [$this->organizer->id => 20, $this->drawer->id => 0]])->assertSessionHasNoErrors();
+
+        $this->assertSame($this->organizer->id, $line->fresh()->source_storage_location_id);
+        $this->assertNull($line->fresh()->source_split);
+        $this->assertStock(52, 600);
+    }
+
+    public function test_refuses_a_split_that_does_not_add_up_or_takes_too_much(): void
+    {
+        $line = $this->requestRivets(75);
+        $refused = [
+            'add up to 70' => [$this->organizer->id => 20, $this->drawer->id => 50],
+            'Only 72' => [$this->organizer->id => 74, $this->drawer->id => 1],
+        ];
+
+        foreach ($refused as $message => $amounts) {
+            $this->split($line->transfer, [$line->id => $amounts])->assertSessionHasErrors("source_storage_location_ids.{$line->id}");
+            $this->assertStringContainsString($message, session('errors')->first());
+        }
+        $this->split($line->transfer, [$line->id => [$this->organizer->id => -5, $this->drawer->id => 80]])->assertSessionHasErrors();
+
+        $this->assertSame('pending', $line->transfer->fresh()->status);
+        $this->assertNull($line->fresh()->source_split);
+        $this->assertStock(72, 600);
+    }
+
+    public function test_a_loan_comes_from_one_location(): void
+    {
+        $line = $this->requestRivets(75, 'loan');
+
+        $this->actingAs($this->sender)->get(route('locations.transfers.show', [$this->source, $line->transfer]))
+            ->assertInertia(fn ($page) => $page->where('sourceStorageLines.0.can_split', false));
+        $this->split($line->transfer, [$line->id => [$this->organizer->id => 25, $this->drawer->id => 50]])
+            ->assertSessionHasErrors("source_storage_location_ids.{$line->id}");
     }
 
     public function test_choosing_automatic_can_take_from_several_locations(): void

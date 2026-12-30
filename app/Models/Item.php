@@ -270,6 +270,7 @@ class Item extends Model
             foreach ($lines->lockForUpdate()->get() as $line) {
                 $line->update([
                     $column => $home->id,
+                    'source_split' => null,
                     'stock_taken' => is_array($line->stock_taken)
                         ? array_map(fn (array $taken) => ['storage_location_id' => $home->id] + $taken, $line->stock_taken)
                         : null,
@@ -333,18 +334,17 @@ class Item extends Model
      */
     public function pendingTransferQuantityAt(StorageLocation $storageLocation): int
     {
-        $lineQuantity = fn (TransferItem $line) => (int) ($line->quantity_approved ?? $line->quantity);
+        $lineQuantity = fn (TransferItem $line) => $line->quantityFrom($storageLocation->id);
 
         if ($this->relationLoaded('outgoingTransferItems')) {
             return (int) $this->outgoingTransferItems
-                ->filter(fn (TransferItem $line) => (int) $line->source_storage_location_id === $storageLocation->id
-                    && $line->transfer?->status === 'pending'
+                ->filter(fn (TransferItem $line) => $line->transfer?->status === 'pending'
                     && ! ($line->transfer_type === 'loan' && $line->actual_return_at !== null))
                 ->sum($lineQuantity);
         }
 
         return (int) TransferItem::where('source_item_id', $this->id)
-            ->where('source_storage_location_id', $storageLocation->id)
+            ->where(fn ($query) => $query->where('source_storage_location_id', $storageLocation->id)->orWhereNotNull('source_split'))
             ->whereHas('transfer', fn ($query) => $query->where('status', 'pending'))
             ->where(fn ($query) => $query->where('transfer_type', 'permanent')
                 ->orWhere(fn ($q) => $q->where('transfer_type', 'loan')->whereNull('actual_return_at')))

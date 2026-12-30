@@ -44,6 +44,10 @@ class TransferApprovalController extends Controller
             // Transfer item ID => storage location ID (null: the server chooses)
             'source_storage_location_ids' => 'nullable|array',
             'source_storage_location_ids.*' => 'nullable|integer',
+            // Transfer item ID => [storage location ID => quantity], instead of one location
+            'source_splits' => 'nullable|array',
+            'source_splits.*' => 'array',
+            'source_splits.*.*' => 'nullable|integer|min:0',
         ]);
 
         DB::beginTransaction();
@@ -69,7 +73,11 @@ class TransferApprovalController extends Controller
                 return back()->withErrors(['error' => $stockError]);
             }
 
-            $this->transferService->chooseSourceStorageLocations($transfer, $validated['source_storage_location_ids'] ?? []);
+            $this->transferService->chooseSourceStorageLocations(
+                $transfer,
+                $validated['source_storage_location_ids'] ?? [],
+                $validated['source_splits'] ?? []
+            );
 
             $updateData = [
                 'sender_approved_at' => now(),

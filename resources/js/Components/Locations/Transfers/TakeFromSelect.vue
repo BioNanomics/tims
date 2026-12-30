@@ -9,9 +9,11 @@ defineProps<{
     error?: string;
     /** Also offer to let the server choose, which can use several locations */
     automatic?: boolean;
+    /** Also offer to take from several locations (the model becomes 'split') */
+    splittable?: boolean;
 }>();
 
-const model = defineModel<number | null | undefined>({ required: true });
+const model = defineModel<number | 'split' | null | undefined>({ required: true });
 </script>
 
 <template>
@@ -27,6 +29,7 @@ const model = defineModel<number | null | undefined>({ required: true });
             <option v-for="choice in choices" :key="choice.id" :value="choice.id">
                 {{ choice.path }} ({{ choice.quantity }} available)
             </option>
+            <option v-if="splittable" value="split">Split between locations...</option>
         </select>
         <p v-if="error" class="mt-1 text-sm text-red-fg">{{ error }}</p>
     </div>
