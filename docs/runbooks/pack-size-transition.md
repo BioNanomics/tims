@@ -42,6 +42,7 @@ Open it in a spreadsheet and fill in these columns for each row:
 - `decision`: `convert` (the item is a pack, so count it in units from now on), `merge` (there is also a singles item for the same part; see section 5), or `leave` (it really is one thing).
 - `pack_size`: units per pack, required when `decision` is `convert` or `merge`.
 - `merge_into`: ID of the singles item, required when `decision` is `merge`. `possible_merge_into` suggests items at the same location with the same name minus the pack count; check that they really are the same part. More than one suggestion can mean the singles item itself is in TIMS twice.
+- `loose_at` and `packs_at`: optional, for merges where the loose pieces and the packs are kept in different places; see section 5.
 
 Find the REFINERY location's ID in the admin area, or pass its exact name (`--location="..."`); a name shared by two locations is refused.
 
@@ -103,6 +104,10 @@ In one transaction per item, it converts "Screw 25pk", adds its stock to "Screw"
 - **"Screw" keeps its own name, price, cost and thresholds.** Only blanks are filled from the pack item.
 - **Vendor pack sizes.** A pack size already on "Screw" stays. If it has none and the pack item has one vendor, that vendor gets the pack size, along with the pack item's part number and product link. Where the pack item has none, the singles item's stays and the dry run warns: if it's for a single piece, change it to the pack's, or orders will come up short. If the pack item has several vendors, they may sell different pack sizes, so none is set and the dry run says so: set them by hand afterwards, or merge that item in a run of its own with `--vendor=<id>`.
 - **Storage locations.** If "Screw" keeps stock per storage location, the packs' stock stays where it is. If it doesn't, "Screw" is linked to the places the packs are kept. Empty locations are linked too; their low-stock thresholds carry over when both items keep stock per location.
+- **Loose pieces and packs in different places.** If "Screw" has one count today, merging gives one total and you can no longer see how many are loose. To keep them apart, name both storage locations by ID: `loose_at` and `packs_at` in the CSV, or `--loose-at=` and `--packs-at=` for a single item. "Screw" then starts keeping stock per storage location: what it had goes to `loose_at`, the packs' units to `packs_at`, and it is no longer listed anywhere else.
+  - Each place keeps the restock threshold of the item it came from, the pack item's in single units. The item-wide threshold becomes 0, so it only warns when both places are empty (it stays blank if neither item had one).
+  - A pack place with a threshold of 0 and no packs left counts as low straight away, and is in the run's combined alert.
+  - It refuses items that already keep stock per storage location (leave both columns blank for those) and robots. When several pack items merge into one singles item, split it with the first, then merge the others in a later run without `loose_at` and `packs_at`.
 - **Low stock.** If a singles item is still under its threshold afterwards, managers get one combined alert for the run.
 
 It refuses the same things as a conversion (section 4), except that price rounding doesn't matter for the item itself. **Read the warnings in the dry run**, especially a price that doesn't match: it usually means a wrong pack size or two different parts.

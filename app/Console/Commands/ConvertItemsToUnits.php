@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\Item;
 use App\Models\Location;
+use App\Models\StorageLocation;
 use App\Models\User;
 use App\Services\PackConversionService;
 use Illuminate\Console\Command;
@@ -24,6 +25,8 @@ use Illuminate\Support\Facades\Storage;
  *
  * When the same part also has a singles item, `--merge-into=<singles item ID>` (or `merge` rows with
  * `merge_into` set) moves the converted stock and open lines there and deletes the pack item.
+ * Loose pieces and packs kept in different places stay apart with `--loose-at` and `--packs-at` (or
+ * the `loose_at` and `packs_at` columns): the singles item then keeps its stock per storage location.
  */
 class ConvertItemsToUnits extends Command
 {
@@ -32,6 +35,8 @@ class ConvertItemsToUnits extends Command
                             {--location= : Required. ID or exact name of the only location whose items may be converted}
                             {--pack-size= : Units per pack for the items given on the command line}
                             {--merge-into= : ID of the singles item for the same part: move the stock there and delete the pack item}
+                            {--loose-at= : With --merge-into: ID of the storage location where the singles are kept. Starts counting the singles item per storage location}
+                            {--packs-at= : With --loose-at: ID of the storage location where the packs are kept}
                             {--vendor=* : Only set the pack size on these vendor links (default: every vendor linked to the item; when merging, its only vendor)}
                             {--from-csv= : Candidates CSV from items:pack-candidates with decision, pack_size and merge_into filled in}
                             {--allow-rounding : Accept per-unit prices that, rounded to 4 decimals, change what a pack adds up to}
@@ -74,6 +79,11 @@ class ConvertItemsToUnits extends Command
 
         $this->info('=== Convert items to single units ('.($isDryRun ? 'DRY RUN' : 'LIVE')."): {$location->name} (#{$location->id}) ===");
 
+        $places = $this->storageLocations($requests);
+        if ($places === null) {
+            return self::FAILURE;
+        }
+
         $plans = [];
         foreach ($requests as $itemId => ['pack_size' => $packSize, 'merge_into' => $mergeInto]) {
             $item = Item::withTrashed()->find($itemId);
@@ -94,7 +104,8 @@ class ConvertItemsToUnits extends Command
 
                 return self::FAILURE;
             }
-            $plan = $service->planMerge($item, $target, $packSize, $vendorIds, $allowRounding, $location->id);
+            $plan = $service->planMerge($item, $target, $packSize, $vendorIds, $allowRounding, $location->id, $places[$itemId] ?? null);
+            $plan['places'] = $places[$itemId] ?? null;
             if (app(ListPackCandidates::class)->guessPackSize($target->name) !== null) {
                 $plan['warnings'][] = "#{$target->id} {$target->name} looks like a pack itself. Its count must already be in single units.";
             }
@@ -121,6 +132,23 @@ class ConvertItemsToUnits extends Command
                 $plan['blockers'] === [] ? 'ready' : 'BLOCKED',
             ], $plans)
         );
+
+        $split = array_filter($plans, fn (array $plan) => isset($plan['places']));
+        if ($split !== []) {
+            $this->info('Counted per storage location from now on:');
+            $this->table(
+                ['Item', 'Name', 'Loose at', 'Loose', 'Alert at', 'Packs at', 'In packs', 'Alert at'],
+                array_map(function (array $plan) {
+                    [$loose, $packs] = $plan['target_changes']['storage_locations'];
+
+                    return [
+                        $plan['target']->id, $plan['target']->name,
+                        $loose['name'], $loose['quantity'][1], $loose['restock_threshold'][1] ?? '—',
+                        $packs['name'], $packs['quantity'][1], $packs['restock_threshold'][1] ?? '—',
+                    ];
+                }, $split)
+            );
+        }
 
         $ready = array_filter($plans, fn (array $plan) => $plan['blockers'] === []);
         foreach ($plans as $plan) {
@@ -186,7 +214,7 @@ class ConvertItemsToUnits extends Command
             try {
                 $result = $target === null
                     ? $service->apply($item, $plan['pack_size'], $vendorIds, $allowRounding, $user, $backupFile, $location->id)
-                    : $service->applyMerge($item, $target, $plan['pack_size'], $vendorIds, $allowRounding, $user, $backupFile, $location->id);
+                    : $service->applyMerge($item, $target, $plan['pack_size'], $vendorIds, $allowRounding, $user, $backupFile, $location->id, $plan['places']);
                 if ($result['applied']) {
                     $converted++;
                     $this->line("  ✅ #{$item->id} {$item->name}".($target === null ? '' : " → #{$target->id} {$target->name}"));
@@ -206,7 +234,7 @@ class ConvertItemsToUnits extends Command
     /**
      * What to convert, from the arguments or the CSV, by item ID. Null after printing an error.
      *
-     * @return array<int, array{pack_size: int, merge_into: int|null}>|null
+     * @return array<int, array{pack_size: int, merge_into: int|null, loose_at: string, packs_at: string}>|null
      */
     private function requests(): ?array
     {
@@ -234,6 +262,14 @@ class ConvertItemsToUnits extends Command
             }
         }
 
+        $looseAt = trim((string) $this->option('loose-at'));
+        $packsAt = trim((string) $this->option('packs-at'));
+        if (($looseAt !== '' || $packsAt !== '') && $mergeInto === null) {
+            $this->error('--loose-at and --packs-at only work with --merge-into. For several items, use --from-csv with loose_at and packs_at columns.');
+
+            return null;
+        }
+
         if ($csv === null) {
             if ($ids === []) {
                 $this->error('Give item IDs and --pack-size, or --from-csv.');
@@ -248,7 +284,7 @@ class ConvertItemsToUnits extends Command
                 return null;
             }
 
-            return collect($ids)->mapWithKeys(fn ($id) => [(int) $id => ['pack_size' => $packSize, 'merge_into' => $mergeInto]])->all();
+            return collect($ids)->mapWithKeys(fn ($id) => [(int) $id => ['pack_size' => $packSize, 'merge_into' => $mergeInto, 'loose_at' => $looseAt, 'packs_at' => $packsAt]])->all();
         }
 
         if (! is_readable($csv)) {
@@ -316,7 +352,12 @@ class ConvertItemsToUnits extends Command
 
                 return null;
             }
-            $requests[$itemId] = ['pack_size' => $packSize, 'merge_into' => $mergeInto];
+            $requests[$itemId] = [
+                'pack_size' => $packSize,
+                'merge_into' => $mergeInto,
+                'loose_at' => trim($values['loose_at'] ?? ''),
+                'packs_at' => trim($values['packs_at'] ?? ''),
+            ];
         }
         fclose($handle);
 
@@ -329,6 +370,46 @@ class ConvertItemsToUnits extends Command
         }
 
         return $requests;
+    }
+
+    /**
+     * The storage locations each request names for its loose pieces and packs, by item ID (only
+     * requests that name them). Null after printing an error.
+     *
+     * @param  array<int, array{pack_size: int, merge_into: int|null, loose_at: string, packs_at: string}>  $requests
+     * @return array<int, array{loose: StorageLocation, packs: StorageLocation}>|null
+     */
+    private function storageLocations(array $requests): ?array
+    {
+        $places = [];
+        $targetCounts = array_count_values(array_filter(array_column($requests, 'merge_into')));
+        foreach ($requests as $itemId => $request) {
+            $named = array_filter(['loose' => $request['loose_at'], 'packs' => $request['packs_at']], fn (string $id) => $id !== '');
+            if ($named === []) {
+                continue;
+            }
+            if (count($named) !== 2 || $request['merge_into'] === null) {
+                $this->error("Item {$itemId}: give both the loose and the pack storage location, and only when merging.");
+
+                return null;
+            }
+            if ($targetCounts[$request['merge_into']] > 1) {
+                $this->error("Item {$itemId}: several items merge into {$request['merge_into']}, so it can't be split between storage locations in this run. Merge one of them first, then the others without storage locations.");
+
+                return null;
+            }
+            foreach ($named as $key => $id) {
+                $storageLocation = ctype_digit($id) ? StorageLocation::find((int) $id) : null;
+                if ($storageLocation === null) {
+                    $this->error("Item {$itemId}: storage location \"{$id}\" not found. Use its ID.");
+
+                    return null;
+                }
+                $places[$itemId][$key] = $storageLocation;
+            }
+        }
+
+        return $places;
     }
 
     private function resolveLocation(?string $value): ?Location

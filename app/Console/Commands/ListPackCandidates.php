@@ -122,7 +122,7 @@ class ListPackCandidates extends Command
         fputcsv($handle, [
             'item_id', 'location_id', 'location', 'name', 'sku', 'quantity_on_hand', 'restock_threshold',
             'cost', 'price', 'vendors', 'guessed_pack_size', 'open_shopping_list_lines', 'open_po_lines',
-            'open_checkouts', 'open_transfer_lines', 'possible_merge_into', 'decision', 'pack_size', 'merge_into', 'notes',
+            'open_checkouts', 'open_transfer_lines', 'possible_merge_into', 'decision', 'pack_size', 'merge_into', 'loose_at', 'packs_at', 'notes',
         ]);
         foreach ($candidates as [$item, $guess]) {
             fputcsv($handle, [
@@ -144,6 +144,8 @@ class ListPackCandidates extends Command
                 $guess === null ? '' : collect($singles[$item->location_id][$this->nameWithoutPack($item->name)] ?? [])
                     ->map(fn (Item $single) => "{$single->id} ({$single->quantity_on_hand} on hand)")
                     ->implode('; '),
+                '',
+                '',
                 '',
                 '',
                 '',
