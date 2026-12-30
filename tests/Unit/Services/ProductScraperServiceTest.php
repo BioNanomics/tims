@@ -60,6 +60,28 @@ class ProductScraperServiceTest extends TestCase
         $this->assertNull($result['data']['selected_variant_title']);
     }
 
+    public function test_requests_http_2_because_shopify_rejects_http_1_1(): void
+    {
+        if ((curl_version()['features'] & CURL_VERSION_HTTP2) === 0) {
+            $this->markTestSkipped('libcurl is built without HTTP/2 support.');
+        }
+
+        Http::fake([
+            'https://example.myshopify.com/products/test.json' => Http::response([
+                'product' => ['title' => 'Test Product', 'variants' => [['price' => '29.99']]],
+            ], 200),
+        ]);
+
+        $vendor = Vendor::factory()->create([
+            'website' => 'https://example.myshopify.com',
+        ]);
+
+        $result = $this->service->scrapeProduct('https://example.myshopify.com/products/test', [$vendor]);
+
+        $this->assertTrue($result['success']);
+        Http::assertSent(fn ($request) => $request->toPsrRequest()->getProtocolVersion() === '2.0');
+    }
+
     public function test_vendor_whitelist_validation_passes_with_matching_vendor(): void
     {
         Http::fake([

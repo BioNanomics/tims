@@ -611,6 +611,7 @@ class ProductScraperService
                 ])
                 ->withOptions([
                     'allow_redirects' => false,
+                    'version' => self::httpVersion(),
                     'curl' => [
                         CURLOPT_RESOLVE => [self::curlResolveEntry($target)],
                     ],
@@ -626,6 +627,15 @@ class ProductScraperService
         }
 
         throw new TooManyRedirectsException('Too many redirects.');
+    }
+
+    /**
+     * Shopify answers most HTTP/1.1 requests with 429, however few are sent, so ask for HTTP/2.
+     * Guzzle refuses HTTP/2 when libcurl is built without it, so fall back to 1.1 there.
+     */
+    private static function httpVersion(): string
+    {
+        return (curl_version()['features'] & CURL_VERSION_HTTP2) !== 0 ? '2.0' : '1.1';
     }
 
     /**
