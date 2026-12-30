@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 
 class Category extends Model
 {
@@ -55,6 +56,32 @@ class Category extends Model
     public function items(): BelongsToMany
     {
         return $this->belongsToMany(Item::class)->withTimestamps();
+    }
+
+    /**
+     * The categories at a location that stand for these ones: a category of that location is
+     * itself; another location's is the one with the same name, when there is exactly one.
+     *
+     * @param  Collection<int, Category>  $categories
+     * @return Collection<int, Category>
+     */
+    public static function matchingAt(int $locationId, Collection $categories): Collection
+    {
+        $normalize = fn (string $name): string => mb_strtolower(trim($name));
+        $byName = static::where('location_id', $locationId)->get()->groupBy(fn (Category $category) => $normalize($category->name));
+
+        return $categories->toBase()
+            ->map(function (Category $category) use ($locationId, $byName, $normalize) {
+                if ((int) $category->location_id === $locationId) {
+                    return $category;
+                }
+                $matches = $byName->get($normalize($category->name));
+
+                return $matches?->count() === 1 ? $matches->first() : null;
+            })
+            ->filter()
+            ->unique('id')
+            ->values();
     }
 
     /**

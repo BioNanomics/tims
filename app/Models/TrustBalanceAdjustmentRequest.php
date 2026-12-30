@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\TrustFinanceRecorder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -126,6 +127,8 @@ class TrustBalanceAdjustmentRequest extends Model
             // If a team asked for this to move money out of its REFINERY account (#299), the
             // move now counts, in the same database transaction as the balance change.
             FinanceTransaction::where('trust_request_id', $request->id)->update(['trust_transaction_id' => $ledgerRow->id]);
+
+            app(TrustFinanceRecorder::class)->record($ledgerRow);
 
             $this->respond($request, 'approved', $approver);
         });

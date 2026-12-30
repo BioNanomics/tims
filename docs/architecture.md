@@ -487,6 +487,8 @@
 
 **Relationships:** `trustRelationship()` → TrustRelationship, `transfer()` → Transfer, `performedBy()` → User, `performedByLocation()` → Location.
 
+**Team finances:** `TrustFinanceRecorder` is the only code that writes finance transactions for trust money. Every row on a relationship with The REFINERY goes through it: one transaction per permanent transfer line (linked to the `TransferItem`), or one per balance adjustment (linked to this row). Code that calls `credit()`/`debit()` must then call `record($row)`, or `recordTransfer($transfer)`, in the same DB transaction. Returned transfers are recorded as negative amounts, and uncharged ones as $0.
+
 ---
 
 ### TrustRelationshipInvitationToken

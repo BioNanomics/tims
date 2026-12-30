@@ -22,6 +22,8 @@ use Illuminate\Validation\ValidationException;
  */
 class FinanceTransactionService
 {
+    public function __construct(private TrustFinanceRecorder $recorder) {}
+
     /**
      * Ask The REFINERY to approve a move to one of the team's own accounts. It uses a normal
      * trust balance adjustment request; neither balance changes until that is approved.
@@ -66,15 +68,36 @@ class FinanceTransactionService
         }
 
         try {
-            return $this->createRefineryMove($location, $refinery, $to, $user, [
-                'description' => $data['description'],
-                'unit_cost' => $debit->amount,
-                'occurred_on' => $debit->created_at->toDateString(),
-                'trust_transaction_id' => $debit->id,
-            ]);
+            return DB::transaction(function () use ($location, $refinery, $to, $user, $data, $debit) {
+                // It was recorded as an expense when the balance changed; the move replaces that.
+                $location->financeTransactions()->whereMorphedTo('source', $debit)->delete();
+
+                return $this->createRefineryMove($location, $refinery, $to, $user, [
+                    'description' => $data['description'],
+                    'unit_cost' => $debit->amount,
+                    'occurred_on' => $debit->created_at->toDateString(),
+                    'trust_transaction_id' => $debit->id,
+                ]);
+            });
         } catch (UniqueConstraintViolationException) {
             throw $taken; // Someone else linked it at the same moment.
         }
+    }
+
+    /**
+     * Remove a transaction. If it was a move linked to an earlier trust balance change, that
+     * change is recorded as an expense again, because the REFINERY account still paid it.
+     */
+    public function remove(FinanceTransaction $transaction): void
+    {
+        DB::transaction(function () use ($transaction) {
+            $ledgerRow = $transaction->trustTransaction;
+            $transaction->delete();
+
+            if ($ledgerRow) {
+                $this->recorder->record($ledgerRow);
+            }
+        });
     }
 
     /**

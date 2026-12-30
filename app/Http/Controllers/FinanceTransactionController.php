@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\FinanceAccount;
 use App\Models\FinanceTransaction;
 use App\Models\Location;
+use App\Models\TransferItem;
 use App\Models\TrustRelationshipTransaction;
 use App\Services\FinanceService;
 use App\Services\FinanceTransactionService;
@@ -42,12 +43,14 @@ class FinanceTransactionController extends Controller
         ]);
         $season = Season::current();
         $canManage = Gate::allows('manageFinances', $location);
+        $canViewTransfers = Gate::allows('viewTransfers', $location);
+        $canViewTrust = Gate::allows('viewTrustRelationships', $location);
 
         $accounts = $location->financeAccounts()->get()->sortBy(fn (FinanceAccount $account) => $account->isRefinery() ? 0 : 1)->values();
         $refinery = $accounts->first(fn (FinanceAccount $account) => $account->isRefinery());
 
         $transactions = $location->financeTransactions()
-            ->with(['financeAccount', 'trustRequest'])
+            ->with(['financeAccount', 'trustRequest', 'source'])
             ->whereBetween('occurred_on', [$season->start()->toDateString(), $season->end()->toDateString()])
             ->when($filters['account'] ?? null, fn ($query, $id) => $query->where(
                 fn ($q) => $q->where('finance_account_id', $id)->orWhere('to_account_id', $id)
@@ -72,6 +75,17 @@ class FinanceTransactionController extends Controller
                 'occurred_on' => $transaction->occurred_on->toDateString(),
                 'consumable' => $transaction->consumable,
                 'automatic' => $transaction->isAutomatic(),
+                'source' => match (true) {
+                    $canViewTransfers && $transaction->source instanceof TransferItem => [
+                        'label' => "Transfer #{$transaction->source->transfer_id}",
+                        'url' => route('locations.transfers.show', [$location, $transaction->source->transfer_id]),
+                    ],
+                    $canViewTrust && $transaction->source instanceof TrustRelationshipTransaction => [
+                        'label' => 'Trust balance change',
+                        'url' => route('locations.trust-relationships.show', [$location, $transaction->source->trust_relationship_id]),
+                    ],
+                    default => null,
+                },
                 'refinery_status' => $transaction->refineryStatus(),
                 'editable' => $transaction->isEditable(),
                 'deletable' => $transaction->isDeletable(),
@@ -190,7 +204,7 @@ class FinanceTransactionController extends Controller
                 : "A move sent to The REFINERY can't be removed.");
         }
 
-        $transaction->delete();
+        $this->transactions->remove($transaction);
 
         return back()->with('success', 'Transaction removed.');
     }

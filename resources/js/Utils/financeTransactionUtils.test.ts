@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { emptyTransaction, localDate, nextTransaction, transactionFields, type FinanceTransaction } from './financeTransactionUtils';
+import { emptyTransaction, localDate, nextTransaction, signedAmount, transactionFields, type FinanceTransaction } from './financeTransactionUtils';
 
 const saved: FinanceTransaction = {
     id: 4,
@@ -14,6 +14,7 @@ const saved: FinanceTransaction = {
     occurred_on: '2026-10-02',
     consumable: true,
     automatic: false,
+    source: null,
     refinery_status: null,
     editable: true,
     deletable: true,
@@ -22,6 +23,20 @@ const saved: FinanceTransaction = {
 describe('localDate', () => {
     it('is the local calendar day, even late in the evening', () => {
         expect(localDate(new Date(2026, 8, 5, 23, 59))).toBe('2026-09-05');
+    });
+});
+
+describe('signedAmount', () => {
+    it('shows a returned expense as money back and a returned income as money out', () => {
+        expect(signedAmount({ type: 'expense', amount: 5 })).toBe('−$5.00');
+        expect(signedAmount({ type: 'expense', amount: -5 })).toBe('+$5.00');
+        expect(signedAmount({ type: 'income', amount: 5 })).toBe('+$5.00');
+        expect(signedAmount({ type: 'income', amount: -5 })).toBe('−$5.00');
+    });
+
+    it('has no sign for a move or $0', () => {
+        expect(signedAmount({ type: 'move', amount: 5 })).toBe('$5.00');
+        expect(signedAmount({ type: 'expense', amount: 0 })).toBe('$0.00');
     });
 });
 
