@@ -57,7 +57,6 @@ interface Item {
     on_order_quantity: number;
     storage_location: string | null;
     storage_locations: StorageLocationRow[];
-    storage_location_display: string | null;
     vendors: VendorSummary[];
 }
 

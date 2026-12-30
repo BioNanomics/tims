@@ -38,7 +38,7 @@ class TrustedInventoryController extends Controller
             'categories',
             'vendors',
             'storageLocations',
-            'activeCheckouts.user',
+            'activeCheckouts',
             'outgoingTransferItems' => Item::pendingOutgoingTransferItemsEagerLoadConstraint(),
         ]);
 
@@ -116,6 +116,7 @@ class TrustedInventoryController extends Controller
         $items = $query->orderBy('name')->paginate(20)->withQueryString();
 
         Item::precomputeOnOrderQuantities($items->getCollection());
+        $items->through(fn (Item $item) => $this->itemData($item));
 
         // Use filtered metadata for vendors and storage locations
         $vendors = $filteredMetadata['vendors'];
@@ -150,6 +151,37 @@ class TrustedInventoryController extends Controller
             'currentUserLocations' => $currentUserLocations,
             'canInitiateTransfer' => count($currentUserLocations) > 0,
         ]);
+    }
+
+    /**
+     * The item fields this page uses (see the Item interface in TrustedInventory/Index.vue).
+     *
+     * @return array<string, mixed>
+     */
+    private function itemData(Item $item): array
+    {
+        return [
+            ...$item->only([
+                'id',
+                'name',
+                'sku',
+                'quantity_on_hand',
+                'restock_threshold',
+                'price',
+                'consumable',
+                'checked_out_quantity',
+                'pending_transfer_quantity',
+                'available_quantity',
+                'on_order_quantity',
+                'storage_location',
+            ]),
+            'categories' => $item->categories->map->only(['id', 'name']),
+            'storage_locations' => $item->storageLocations->map->only(['id', 'name', 'path']),
+            'vendors' => $item->vendors->map(fn ($vendor) => [
+                ...$vendor->only(['id', 'name', 'is_global']),
+                'pivot' => $vendor->pivot->only(['item_number', 'vendor_sku', 'product_link', 'preference']),
+            ]),
+        ];
     }
 
     /**
