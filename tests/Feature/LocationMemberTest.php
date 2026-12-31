@@ -51,6 +51,39 @@ class LocationMemberTest extends TestCase
         $response->assertOk();
     }
 
+    public function test_only_people_who_can_manage_join_links_are_sent_them(): void
+    {
+        $location = Location::factory()->create();
+        $admin = User::factory()->create();
+        $globalAdmin = User::factory()->create(['is_admin' => true]);
+        $location->addUser($admin, 'admin');
+
+        $token = LocationJoinToken::create([
+            'location_id' => $location->id,
+            'token' => LocationJoinToken::generateToken(),
+            'created_by_user_id' => $admin->id,
+            'expires_at' => now()->addDays(7),
+            'default_role' => 'member',
+            'is_active' => true,
+        ]);
+
+        foreach ([$admin, $globalAdmin] as $user) {
+            $this->actingAs($user)->get("/locations/{$location->id}/users")->assertInertia(fn ($page) => $page
+                ->has('joinLinks', 1)
+                ->where('joinLinks.0.url', $token->getJoinUrl()));
+        }
+
+        foreach (['inventory_manager', 'member'] as $role) {
+            $user = User::factory()->create();
+            $location->addUser($user, $role);
+
+            $this->actingAs($user)->get("/locations/{$location->id}/users")
+                ->assertOk()
+                ->assertInertia(fn ($page) => $page->has('joinLinks', 0))
+                ->assertDontSee($token->token);
+        }
+    }
+
     // ========== SUSPEND/UNSUSPEND TESTS ==========
 
     public function test_admin_can_suspend_member(): void
