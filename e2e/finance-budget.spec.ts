@@ -48,7 +48,8 @@ test.describe('Season budget', () => {
         await add.getByRole('button', { name: 'Add line' }).click();
 
         const line = computers.getByRole('listitem').filter({ hasText: laptop });
-        await expect(line).toContainText('2 × $450.00 · No account · Durable');
+        await expect(line).toContainText('2 × $450.00 · Durable');
+        await expect(line).toContainText('No date or account');
         await expect(line).toContainText('$900.00');
 
         // Ready for the next line: cleared, focused, and still on the same category.
@@ -129,6 +130,7 @@ test.describe('Season budget', () => {
 
     test('a member can view the budget but not edit it', async ({ page }) => {
         await openBudget(page, BETA_MEMBER);
+        await expect(page.getByTestId('budget-starting')).toBeVisible();
         await expect(page.getByTestId('budget-net')).toBeVisible();
         await expect(page.getByTestId('add-line')).toHaveCount(0);
         await expect(page.getByRole('button', { name: /^(Edit|Duplicate|Remove) / })).toHaveCount(0);

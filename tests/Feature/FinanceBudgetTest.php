@@ -6,9 +6,11 @@ use App\Models\FinanceAccount;
 use App\Models\FinanceBudgetLine;
 use App\Models\FinanceCategory;
 use App\Models\Location;
+use App\Models\TrustRelationship;
 use App\Models\User;
 use App\Services\FinanceService;
 use App\Services\RefineryTrustService;
+use App\Support\Season;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -128,11 +130,61 @@ class FinanceBudgetTest extends TestCase
             ->has('lines', 6)
             ->where('totals.income', $equals(600.10))
             ->where('totals.expenses', $equals(900.51))
+            ->where('totals.starting', $equals(0))
             ->where('totals.net', $equals(-300.41))
             ->where("categories.{$index('Robot Parts')}.totals.expenses", $equals(0.51))
             ->where("categories.{$index('Computers')}.totals.income", $equals(100))
             ->where("categories.{$index('Computers')}.totals.expenses", $equals(900))
             ->where("categories.{$index('Travel')}.totals", null));
+    }
+
+    public function test_left_over_counts_what_every_account_held_when_the_season_started(): void
+    {
+        $refinery = Location::find(Location::refineryId());
+        $trust = TrustRelationship::betweenLocations($this->team, $refinery)->sole();
+        $at = function (string $time, callable $change) {
+            Carbon::setTestNow($time);
+            $change();
+        };
+
+        // Last season: $2,000 left with The REFINERY.
+        $at('2026-05-10 12:00:00', fn () => $trust->credit(2500, $this->manager, $this->team, 'Funding'));
+        $at('2026-07-31 23:59:59', fn () => $trust->credit(500, $this->manager, $refinery, 'Parts'));
+        // This season, from its first second, in each direction and from each side: none of it counts.
+        $at('2026-08-01 00:00:00', fn () => $trust->credit(40.10, $this->manager, $this->team, 'Funding'));
+        $at('2026-09-01 12:00:00', fn () => $trust->credit(300, $this->manager, $refinery, 'Parts'));
+        $at('2026-10-01 12:00:00', fn () => $trust->debit(75.05, $this->manager, $this->team, 'Moved out'));
+        $at('2026-11-01 12:00:00', fn () => $trust->logAudit($this->manager, $this->team, 'Settings changed'));
+        Carbon::setTestNow('2026-12-28 10:00:00');
+        $this->team->financeAccounts()->create(['type' => FinanceAccount::TYPE_MANUAL, 'name' => 'School', 'opening_balance' => 500, 'opening_balance_season' => 2026]);
+
+        $this->line(['type' => 'income', 'quantity' => 1, 'unit_cost' => '10000']);
+        $this->line(['quantity' => 1, 'unit_cost' => '15000']);
+
+        $equals = fn (float $expected) => fn ($value) => abs((float) $value - $expected) < 0.00001;
+        $this->page()->assertInertia(fn (Assert $page) => $page
+            ->where('totals.starting', $equals(2500))
+            ->where('totals.net', $equals(-2500)));
+    }
+
+    public function test_the_refinery_starting_balance_is_right_from_either_side_of_the_relationship(): void
+    {
+        // Older teams can be the requested side, and their balance may predate the ledger.
+        $team = Location::factory()->create();
+        $refinery = Location::find(Location::refineryId());
+        $trust = TrustRelationship::create(['requester_location_id' => $refinery->id, 'requested_location_id' => $team->id, 'status' => 'approved', 'requested_at' => now()]);
+        $trust->forceFill(['balance' => -800])->save(); // The team has $800.
+        app(FinanceService::class)->ensureSetup($team);
+        $account = $team->financeAccounts()->sole();
+        $season = Season::current();
+
+        $this->assertSame(800.0, $account->startingBalance($season));
+
+        $trust->credit(150, $this->manager, $refinery, 'Parts');
+        $trust->credit(20, $this->manager, $team, 'Funding');
+
+        $this->assertSame(670.0, $account->currentBalance());
+        $this->assertSame(800.0, $account->startingBalance($season));
     }
 
     public function test_members_can_view_but_not_edit(): void

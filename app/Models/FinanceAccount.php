@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Season;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -41,6 +42,33 @@ class FinanceAccount extends Model
     public function isRefinery(): bool
     {
         return $this->type === self::TYPE_REFINERY;
+    }
+
+    /**
+     * What the account held when the season started, before anything that happened on Aug 1. A
+     * manual account stores it. The REFINERY account's is today's trust balance with every
+     * change since then undone, so it's right even where the older history is incomplete.
+     */
+    public function startingBalance(Season $season): float
+    {
+        if (! $this->isRefinery()) {
+            return (float) $this->opening_balance;
+        }
+
+        $relationship = $this->refineryRelationship();
+        if (! $relationship) {
+            return 0.0;
+        }
+
+        // Every amount is from the side of the location that made the change: credits and
+        // transfer charges raise its balance, debits lower it. Audit rows change nothing.
+        $changed = (float) $relationship->transactions()
+            ->where('created_at', '>=', $season->start())
+            ->whereIn('type', ['credit', 'transfer_charge', 'debit'])
+            ->selectRaw("SUM(CASE WHEN type = 'debit' THEN -amount ELSE amount END * CASE WHEN performed_by_location_id = ? THEN 1 ELSE -1 END) as changed", [$this->location_id])
+            ->value('changed');
+
+        return round($relationship->getBalanceForLocation($this->location_id) - $changed, 2) + 0.0;
     }
 
     /**

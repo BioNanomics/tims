@@ -7,14 +7,13 @@ import BudgetLineFormFields from '@/Components/Locations/Finances/BudgetLineForm
 import FinanceTabNav from '@/Components/Locations/Finances/FinanceTabNav.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
-import { budgetLineFields, emptyBudgetLine, nextBudgetLine, type BudgetLine, type BudgetLineFields } from '@/Utils/budgetUtils';
+import { budgetLineFields, emptyBudgetLine, missingBudgetDetails, nextBudgetLine, type BudgetLine, type BudgetLineFields } from '@/Utils/budgetUtils';
 import { formatCurrency, formatUnitPrice } from '@/Utils/currencyUtils';
 import { formatDate } from '@/Utils/dateUtils';
 
 interface Totals {
     income: number;
     expenses: number;
-    net: number;
 }
 
 const props = defineProps<{
@@ -23,7 +22,8 @@ const props = defineProps<{
     categories: { id: number; name: string; totals: Totals | null }[];
     accounts: { id: number; name: string }[];
     lines: BudgetLine[];
-    totals: Totals;
+    /** `starting` is every account's balance when the season began; `net` counts it. */
+    totals: Totals & { starting: number; net: number };
     can: { manageFinances: boolean };
 }>();
 
@@ -41,7 +41,7 @@ const details = (line: BudgetLine) =>
     [
         `${line.quantity} × ${formatUnitPrice(line.unit_cost)}`,
         line.expected_on ? day(line.expected_on) : null,
-        accountName(line.finance_account_id) ?? 'No account',
+        accountName(line.finance_account_id),
         line.type === 'expense' ? (line.consumable ? 'Consumable' : 'Durable') : null,
     ]
         .filter(Boolean)
@@ -130,7 +130,15 @@ type FieldErrors = Partial<Record<keyof BudgetLineFields, string>>;
                 <!-- Season totals -->
                 <section class="bg-surface p-4 shadow-sm sm:rounded-lg sm:p-6">
                     <h3 class="text-lg font-medium text-gray-900">Season total</h3>
-                    <dl class="mt-3 grid gap-3 sm:grid-cols-3">
+                    <dl class="mt-3 grid gap-3 sm:grid-cols-4">
+                        <div class="flex items-baseline justify-between sm:block">
+                            <dt class="text-sm text-gray-500">Starting balance</dt>
+                            <dd
+                                class="text-lg font-semibold tabular-nums"
+                                :class="totals.starting < 0 ? 'text-red-600' : 'text-gray-900'"
+                                data-testid="budget-starting"
+                            >{{ formatCurrency(totals.starting) }}</dd>
+                        </div>
                         <div class="flex items-baseline justify-between sm:block">
                             <dt class="text-sm text-gray-500">Planned income</dt>
                             <dd class="text-lg font-semibold tabular-nums text-gray-900" data-testid="budget-income">{{ formatCurrency(totals.income) }}</dd>
@@ -148,7 +156,7 @@ type FieldErrors = Partial<Record<keyof BudgetLineFields, string>>;
                             >{{ formatCurrency(Math.abs(totals.net)) }}</dd>
                         </div>
                     </dl>
-                    <p class="mt-3 text-sm text-gray-500">Planned amounts only. Account balances aren't included.</p>
+                    <p class="mt-3 text-sm text-gray-500">The starting balance is what all your team's accounts held on {{ day(season.start) }}, including REFINERY. Left over is that plus planned income, minus planned expenses.</p>
                 </section>
 
                 <!-- Add a line -->
@@ -217,6 +225,7 @@ type FieldErrors = Partial<Record<keyof BudgetLineFields, string>>;
                                     <p class="break-words font-medium text-gray-900">
                                         {{ line.description }}
                                         <span v-if="line.type === 'income'" class="ml-1 rounded bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">Income</span>
+                                        <span v-if="missingBudgetDetails(line)" class="ml-1 whitespace-nowrap rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">{{ missingBudgetDetails(line) }}</span>
                                     </p>
                                     <p class="text-sm text-gray-500">{{ details(line) }}</p>
                                 </div>

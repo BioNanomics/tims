@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { budgetLineFields, budgetLineTotal, emptyBudgetLine, nextBudgetLine, type BudgetLine } from './budgetUtils';
+import { budgetLineFields, budgetLineTotal, emptyBudgetLine, missingBudgetDetails, nextBudgetLine, type BudgetLine } from './budgetUtils';
 
 const line: BudgetLine = {
     id: 7,
@@ -25,6 +25,15 @@ describe('budgetLineTotal', () => {
     it('is empty until both are filled in', () => {
         expect(budgetLineTotal('', 5)).toBeNull();
         expect(budgetLineTotal(1, '')).toBeNull();
+    });
+});
+
+describe('missingBudgetDetails', () => {
+    it('names what a line is missing', () => {
+        expect(missingBudgetDetails(line)).toBeNull();
+        expect(missingBudgetDetails({ ...line, expected_on: null })).toBe('No date');
+        expect(missingBudgetDetails({ ...line, finance_account_id: null })).toBe('No account');
+        expect(missingBudgetDetails({ ...line, expected_on: null, finance_account_id: null })).toBe('No date or account');
     });
 });
 
