@@ -1318,9 +1318,9 @@ class ItemController extends Controller
 
         $message = $quantityOnHand > 0
             ? "You're saving this item with {$quantityOnHand} on hand. A pack size means that count, the restock threshold and the shopping list are all single units, and orders round up to whole packs. "
-                ."If {$quantityOnHand} is single units, confirm below and save again. "
+                ."If {$quantityOnHand} is single units, confirm to save your changes. "
             : 'This item has a restock threshold, shopping list lines or open order lines. A pack size means those are all single units, and orders round up to whole packs. '
-                .'If they are already single units, confirm below and save again. ';
+                .'If they are already single units, confirm to save your changes. ';
 
         throw ValidationException::withMessages([
             'pack_size_units_confirmed' => $message."If you've been counting packs, leave the pack size at 1 so they keep meaning packs.",

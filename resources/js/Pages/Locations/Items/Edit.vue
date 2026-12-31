@@ -1,13 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, toRef } from 'vue';
+import { computed, nextTick, ref, toRef } from 'vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, useForm, router } from '@inertiajs/vue3';
 import BackButton from '@/Components/BackButton.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import DangerButton from '@/Components/DangerButton.vue';
-import Checkbox from '@/Components/Checkbox.vue';
-import InputError from '@/Components/InputError.vue';
+import Modal from '@/Components/Modal.vue';
 import ItemFormBody from '@/Components/ItemFormBody.vue';
 import { type CategoryWithHierarchy } from '@/Components/CategoryTreeSelect.vue';
 import { type StorageLocationNode } from '@/Components/StorageLocationInput.vue';
@@ -119,8 +118,10 @@ const form = useForm({
     pack_size_units_confirmed: false,
 });
 
-// Keep the confirmation visible after ticking it, until the save goes through.
-const needsPackSizeConfirmation = ref(false);
+const showPackSizeConfirmation = ref(false);
+const packSizeConfirmation = ref<HTMLElement | null>(null);
+const packSizeMessage = ref('');
+const updateButton = ref<InstanceType<typeof PrimaryButton> | null>(null);
 
 const categoriesRef = toRef(props, 'categories');
 
@@ -136,10 +137,39 @@ const { addVendor, removeVendor, getAvailableVendors, handleVendorCreated } = us
 const maxVendorRows = computed(() => localVendors.value.length);
 
 const submit = () => {
-    if (form.errors.pack_size_units_confirmed) {
-        needsPackSizeConfirmation.value = true;
-    }
-    form.patch(route('locations.items.update', [props.location.id, props.item.id]) + `?returnUrl=${encodeURIComponent(props.returnUrl)}`);
+    // Only this save's error counts: a server error or lost connection leaves form.errors as it was.
+    let message: string | undefined;
+
+    form.patch(route('locations.items.update', [props.location.id, props.item.id]) + `?returnUrl=${encodeURIComponent(props.returnUrl)}`, {
+        // Other errors scroll to the top as usual; the dialog should close back to where the user was.
+        preserveScroll: (page) => Boolean(page.props.errors?.pack_size_units_confirmed),
+        onError: (errors) => {
+            message = errors.pack_size_units_confirmed;
+        },
+        onFinish: async () => {
+            if (!message) {
+                // Saved, or failed in a way that the dialog would hide.
+                showPackSizeConfirmation.value = false;
+                return;
+            }
+            // The button lost focus while it was disabled. Closing the dialog returns focus to
+            // whatever had it when the dialog opened, so put it back first.
+            await nextTick();
+            updateButton.value?.$el.focus({ preventScroll: true });
+            packSizeMessage.value = message;
+            showPackSizeConfirmation.value = true;
+            await nextTick();
+            packSizeConfirmation.value?.focus();
+        },
+    });
+};
+
+const confirmPackSizeAndSave = () => {
+    form.pack_size_units_confirmed = true;
+    submit();
+    // The request has its own copy of the data. If this save fails for another reason, the count
+    // may change before the next one, so that one has to ask again.
+    form.pack_size_units_confirmed = false;
 };
 
 const deleteItem = () => {
@@ -181,23 +211,12 @@ const deleteItem = () => {
                             :on-product-link-input="handleProductLinkInput"
                         >
                             <template #actions>
-                                <div
-                                    v-if="form.errors.pack_size_units_confirmed || needsPackSizeConfirmation"
-                                    class="mb-4 rounded-md border border-amber-300 bg-amber-50 p-4"
-                                    role="alert"
-                                >
-                                    <InputError :message="form.errors.pack_size_units_confirmed" class="text-amber-900" />
-                                    <label class="mt-3 flex items-start gap-2 text-sm text-gray-900">
-                                        <Checkbox v-model:checked="form.pack_size_units_confirmed" class="mt-0.5" />
-                                        <span>This item's count, restock threshold and shopping list are single units, not packs.</span>
-                                    </label>
-                                </div>
                                 <div class="flex items-center justify-between">
                                     <div class="flex items-center gap-4">
                                         <Link :href="returnUrl">
                                             <SecondaryButton type="button">Cancel</SecondaryButton>
                                         </Link>
-                                        <PrimaryButton :disabled="form.processing">Update Item</PrimaryButton>
+                                        <PrimaryButton ref="updateButton" :disabled="form.processing">Update Item</PrimaryButton>
                                     </div>
                                     <DangerButton type="button" @click="deleteItem">Delete</DangerButton>
                                 </div>
@@ -207,6 +226,33 @@ const deleteItem = () => {
                 </div>
             </div>
         </div>
+
+        <Modal :show="showPackSizeConfirmation" max-width="lg" :closeable="!form.processing" @close="showPackSizeConfirmation = false">
+            <div
+                ref="packSizeConfirmation"
+                role="alertdialog"
+                aria-modal="true"
+                aria-labelledby="pack-size-confirmation-title"
+                aria-describedby="pack-size-confirmation-message"
+                tabindex="-1"
+                class="p-4 focus:outline-none md:p-6"
+            >
+                <h2 id="pack-size-confirmation-title" class="mb-2 text-lg font-medium text-gray-900">
+                    Your changes haven't been saved yet
+                </h2>
+                <p id="pack-size-confirmation-message" class="mb-4 text-sm text-gray-600">
+                    {{ packSizeMessage }}
+                </p>
+                <div class="flex flex-col justify-between gap-3 sm:flex-row">
+                    <PrimaryButton type="button" :disabled="form.processing" @click="confirmPackSizeAndSave">
+                        Confirm single units and save
+                    </PrimaryButton>
+                    <SecondaryButton type="button" class="justify-center" :disabled="form.processing" @click="showPackSizeConfirmation = false">
+                        Keep editing
+                    </SecondaryButton>
+                </div>
+            </div>
+        </Modal>
     </AuthenticatedLayout>
 </template>
 
