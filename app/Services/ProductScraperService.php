@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Support\BlockedUrlException;
+use App\Support\Http2;
 use App\Support\OutboundUrlGuard;
 use App\Support\TooManyRedirectsException;
 use GuzzleHttp\Psr7\Uri;
@@ -606,7 +607,7 @@ class ProductScraperService
             $target = $this->urlGuard->check($url);
 
             $response = $this->send($url, $target, '1.1');
-            if ($response->status() === 429 && self::supportsHttp2()) {
+            if ($response->status() === 429 && Http2::supported()) {
                 $response = $this->send($url, $target, '2.0');
             }
 
@@ -644,12 +645,6 @@ class ProductScraperService
                 ],
             ])
             ->get($url);
-    }
-
-    /** Guzzle refuses HTTP/2 when libcurl is built without it. */
-    private static function supportsHttp2(): bool
-    {
-        return (curl_version()['features'] & CURL_VERSION_HTTP2) !== 0;
     }
 
     /**

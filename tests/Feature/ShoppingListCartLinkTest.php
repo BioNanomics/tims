@@ -7,6 +7,7 @@ use App\Models\Location;
 use App\Models\ShoppingListItem;
 use App\Models\User;
 use App\Models\Vendor;
+use App\Support\Http2;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -795,6 +796,137 @@ class ShoppingListCartLinkTest extends TestCase
             'missing_items.0.reason',
             "Couldn't reach the vendor's site to verify this item right now."
         );
+    }
+
+    public function test_shopify_platform_check_retries_a_429_over_http_2(): void
+    {
+        $this->skipWithoutHttp2();
+        [$location, $user, $vendor] = $this->shopifyListFor(['widget']);
+
+        Http::fake([
+            'widgets.example.com/products.json' => Http::sequence()
+                ->push('local_rate_limited', 429)
+                ->push(['products' => []], 200),
+            'widgets.example.com/products/widget.js' => Http::response($this->singleVariant(111), 200),
+        ]);
+
+        $response = $this->actingAs($user)->postJson(
+            route('locations.shopping-list.cart-link', $location),
+            ['vendor_id' => $vendor->id]
+        );
+
+        $response->assertOk();
+        $response->assertJson([
+            'platform' => 'shopify',
+            'cart_url' => 'https://widgets.example.com/cart/111:1',
+            'missing_items' => [],
+        ]);
+        $this->assertSame(['1.1', '2.0'], $this->httpVersionsSentTo('/products.json'));
+    }
+
+    public function test_only_rate_limited_shopify_product_lookups_are_retried_over_http_2(): void
+    {
+        $this->skipWithoutHttp2();
+        [$location, $user, $vendor] = $this->shopifyListFor(['fine', 'limited', 'gone']);
+
+        Http::fake([
+            'widgets.example.com/products.json' => Http::response(['products' => []], 200),
+            'widgets.example.com/products/fine.js' => Http::response($this->singleVariant(111), 200),
+            'widgets.example.com/products/limited.js' => Http::sequence()
+                ->push('local_rate_limited', 429)
+                ->push($this->singleVariant(222), 200),
+            'widgets.example.com/products/gone.js' => Http::response('Not found', 404),
+        ]);
+
+        $response = $this->actingAs($user)->postJson(
+            route('locations.shopping-list.cart-link', $location),
+            ['vendor_id' => $vendor->id]
+        );
+
+        $response->assertOk();
+        $response->assertJson(['platform' => 'shopify', 'resolved_count' => 2]);
+        // The retried response must land on its own line, not another item's.
+        $this->assertEqualsCanonicalizing(
+            ['111:1', '222:2'],
+            explode(',', str_replace('https://widgets.example.com/cart/', '', $response->json('cart_url')))
+        );
+        $this->assertSame(['gone'], array_column($response->json('missing_items'), 'item_name'));
+
+        $this->assertSame(['1.1'], $this->httpVersionsSentTo('/products/fine.js'));
+        $this->assertSame(['1.1', '2.0'], $this->httpVersionsSentTo('/products/limited.js'));
+        $this->assertSame(['1.1'], $this->httpVersionsSentTo('/products/gone.js'));
+    }
+
+    public function test_shopify_product_lookup_still_rate_limited_after_one_retry_is_reported_missing(): void
+    {
+        $this->skipWithoutHttp2();
+        [$location, $user, $vendor] = $this->shopifyListFor(['widget']);
+
+        Http::fake([
+            'widgets.example.com/products.json' => Http::response(['products' => []], 200),
+            'widgets.example.com/products/widget.js' => Http::response('local_rate_limited', 429),
+        ]);
+
+        $response = $this->actingAs($user)->postJson(
+            route('locations.shopping-list.cart-link', $location),
+            ['vendor_id' => $vendor->id]
+        );
+
+        $response->assertOk();
+        $response->assertJson(['platform' => 'shopify', 'cart_url' => null, 'resolved_count' => 0]);
+        $response->assertJsonPath('missing_items.0.reason', "Couldn't reach the vendor's site to verify this item right now.");
+        $this->assertSame(['1.1', '2.0'], $this->httpVersionsSentTo('/products/widget.js'));
+    }
+
+    private function skipWithoutHttp2(): void
+    {
+        if (!Http2::supported()) {
+            $this->markTestSkipped('libcurl is built without HTTP/2 support.');
+        }
+    }
+
+    /**
+     * One shopping list line per product handle, needing 1, 2, 3... units in that order.
+     *
+     * @param string[] $handles
+     * @return array{Location, User, Vendor}
+     */
+    private function shopifyListFor(array $handles): array
+    {
+        $location = Location::factory()->create();
+        $vendor = Vendor::factory()->create(['website' => 'https://widgets.example.com']);
+
+        foreach ($handles as $position => $handle) {
+            $item = Item::factory()->create(['location_id' => $location->id, 'sku' => null]);
+            $item->vendors()->attach($vendor->id, [
+                'product_link' => "https://widgets.example.com/products/{$handle}",
+            ]);
+
+            ShoppingListItem::factory()->create([
+                'location_id' => $location->id,
+                'item_id' => $item->id,
+                'item_name' => $handle,
+                'quantity' => $position + 1,
+                'vendor_id' => $vendor->id,
+            ]);
+        }
+
+        return [$location, $this->memberFor($location), $vendor];
+    }
+
+    /** @return array{variants: array<int, array{id: int, sku: string, available: bool}>} */
+    private function singleVariant(int $id): array
+    {
+        return ['variants' => [['id' => $id, 'sku' => "SKU-{$id}", 'available' => true]]];
+    }
+
+    /** @return string[] */
+    private function httpVersionsSentTo(string $path): array
+    {
+        return Http::recorded(fn ($request) => parse_url($request->url(), PHP_URL_PATH) === $path)
+            ->map(fn ($pair) => $pair[0]->toPsrRequest()->getProtocolVersion())
+            ->values()
+            ->all();
     }
 
     public function test_bigcommerce_item_is_included_when_bcdata_has_no_instock_field(): void

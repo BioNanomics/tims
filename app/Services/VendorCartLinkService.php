@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Location;
 use App\Models\Vendor;
+use App\Support\Http2;
 use App\Support\PackOrder;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
@@ -137,9 +138,10 @@ class VendorCartLinkService
     private function detectPlatform(string $baseUrl): string
     {
         try {
-            $response = Http::timeout(self::REQUEST_TIMEOUT)
-                ->withHeaders(['User-Agent' => self::USER_AGENT])
-                ->get("{$baseUrl}/products.json");
+            $response = $this->probeShopify($baseUrl, '1.1');
+            if ($response->status() === 429 && Http2::supported()) {
+                $response = $this->probeShopify($baseUrl, '2.0');
+            }
 
             if ($response->successful() && is_array($response->json('products'))) {
                 return 'shopify';
@@ -170,6 +172,48 @@ class VendorCartLinkService
     }
 
     /**
+     * Shopify answers some HTTP/1.1 requests with 429 however few are sent, depending on the
+     * machine asking, so callers retry a 429 once over HTTP/2, as ProductScraperService does.
+     */
+    private function probeShopify(string $baseUrl, string $httpVersion): Response
+    {
+        return Http::timeout(self::REQUEST_TIMEOUT)
+            ->withHeaders(['User-Agent' => self::USER_AGENT])
+            ->withOptions(['version' => $httpVersion])
+            ->get("{$baseUrl}/products.json");
+    }
+
+    /**
+     * Fetch each line's product data in parallel, keyed like $lines. A request that could not
+     * connect comes back as an exception instead of a Response.
+     *
+     * @param array<int, array{product_link: string}> $lines
+     * @return array<int, mixed>
+     */
+    private function fetchShopifyProducts(array $lines, string $httpVersion): array
+    {
+        if (empty($lines)) {
+            return [];
+        }
+
+        try {
+            return Http::pool(function ($pool) use ($lines, $httpVersion) {
+                foreach ($lines as $index => $line) {
+                    $pool->as((string) $index)
+                        ->timeout(self::REQUEST_TIMEOUT)
+                        ->withHeaders(['User-Agent' => self::USER_AGENT])
+                        ->withOptions(['version' => $httpVersion])
+                        ->get($this->shopifyProductAjaxUrl($line['product_link']));
+                }
+            });
+        } catch (\Throwable $e) {
+            Log::warning('Vendor cart Shopify variant lookup pool failed', ['error' => $e->getMessage()]);
+
+            return [];
+        }
+    }
+
+    /**
      * @param array<int, array{list_item: mixed, product_link: string|null, vendor_sku: string|null, item_sku: string|null, item_number: string|null, pack_order: PackOrder}> $lines
      */
     private function buildShopifyCart(string $baseUrl, array $lines): array
@@ -187,21 +231,16 @@ class VendorCartLinkService
             }
         }
 
-        $responses = [];
+        $responses = $this->fetchShopifyProducts($needsLookup, '1.1');
 
-        if (!empty($needsLookup)) {
-            try {
-                $responses = Http::pool(function ($pool) use ($needsLookup) {
-                    foreach ($needsLookup as $index => $line) {
-                        $pool->as((string) $index)
-                            ->timeout(self::REQUEST_TIMEOUT)
-                            ->withHeaders(['User-Agent' => self::USER_AGENT])
-                            ->get($this->shopifyProductAjaxUrl($line['product_link']));
-                    }
-                });
-            } catch (\Throwable $e) {
-                Log::warning('Vendor cart Shopify variant lookup pool failed', ['error' => $e->getMessage()]);
-            }
+        $rateLimited = array_filter(
+            $needsLookup,
+            fn ($index) => ($responses[$index] ?? null) instanceof Response && $responses[$index]->status() === 429,
+            ARRAY_FILTER_USE_KEY,
+        );
+
+        if ($rateLimited && Http2::supported()) {
+            $responses = array_replace($responses, $this->fetchShopifyProducts($rateLimited, '2.0'));
         }
 
         $cartParts = [];
