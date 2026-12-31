@@ -605,18 +605,10 @@ class ProductScraperService
         for ($hop = 0; $hop <= self::MAX_REDIRECTS; $hop++) {
             $target = $this->urlGuard->check($url);
 
-            $response = Http::timeout(5)
-                ->withHeaders([
-                    'User-Agent' => 'Mozilla/5.0 (compatible; TIMS/1.0)',
-                ])
-                ->withOptions([
-                    'allow_redirects' => false,
-                    'version' => self::httpVersion(),
-                    'curl' => [
-                        CURLOPT_RESOLVE => [self::curlResolveEntry($target)],
-                    ],
-                ])
-                ->get($url);
+            $response = $this->send($url, $target, '1.1');
+            if ($response->status() === 429 && self::supportsHttp2()) {
+                $response = $this->send($url, $target, '2.0');
+            }
 
             $location = $response->header('Location');
             if (!$response->redirect() || $location === '') {
@@ -630,12 +622,34 @@ class ProductScraperService
     }
 
     /**
-     * Shopify answers most HTTP/1.1 requests with 429, however few are sent, so ask for HTTP/2.
-     * Guzzle refuses HTTP/2 when libcurl is built without it, so fall back to 1.1 there.
+     * One request, pinned to the address that was checked.
+     *
+     * Shopify's 429s depend on the HTTP version as well as on who is asking. In December 2026
+     * tests of a few stores, HTTP/2 did better than HTTP/1.1 on some machines and worse on others,
+     * and neither always worked. So fetch() starts with HTTP/1.1 and tries a 429 once over HTTP/2.
+     *
+     * @param array{host: string, port: int, ip: string} $target
      */
-    private static function httpVersion(): string
+    private function send(string $url, array $target, string $httpVersion): Response
     {
-        return (curl_version()['features'] & CURL_VERSION_HTTP2) !== 0 ? '2.0' : '1.1';
+        return Http::timeout(5)
+            ->withHeaders([
+                'User-Agent' => 'Mozilla/5.0 (compatible; TIMS/1.0)',
+            ])
+            ->withOptions([
+                'allow_redirects' => false,
+                'version' => $httpVersion,
+                'curl' => [
+                    CURLOPT_RESOLVE => [self::curlResolveEntry($target)],
+                ],
+            ])
+            ->get($url);
+    }
+
+    /** Guzzle refuses HTTP/2 when libcurl is built without it. */
+    private static function supportsHttp2(): bool
+    {
+        return (curl_version()['features'] & CURL_VERSION_HTTP2) !== 0;
     }
 
     /**

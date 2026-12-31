@@ -60,26 +60,65 @@ class ProductScraperServiceTest extends TestCase
         $this->assertNull($result['data']['selected_variant_title']);
     }
 
-    public function test_requests_http_2_because_shopify_rejects_http_1_1(): void
+    public function test_retries_a_429_over_http_2(): void
+    {
+        $this->skipWithoutHttp2();
+
+        Http::fake([
+            'https://example.myshopify.com/products/test.json' => Http::sequence()
+                ->push('local_rate_limited', 429)
+                ->push(['product' => ['title' => 'Test Product', 'variants' => [['price' => '29.99']]]], 200),
+        ]);
+
+        $result = $this->scrapeTestProduct();
+
+        $this->assertTrue($result['success']);
+        $this->assertSame(['1.1', '2.0'], $this->sentHttpVersions());
+    }
+
+    public function test_a_429_is_retried_only_once(): void
+    {
+        $this->skipWithoutHttp2();
+
+        Http::fake([
+            'https://example.myshopify.com/products/test.json' => Http::response('local_rate_limited', 429),
+        ]);
+
+        $result = $this->scrapeTestProduct();
+
+        $this->assertFalse($result['success']);
+        $this->assertSame('Failed to fetch product data from vendor website', $result['error']);
+        $this->assertSame(['1.1', '2.0'], $this->sentHttpVersions());
+    }
+
+    public function test_other_responses_are_not_retried(): void
+    {
+        Http::fake([
+            'https://example.myshopify.com/products/test.json' => Http::response('Not found', 404),
+        ]);
+
+        $this->assertFalse($this->scrapeTestProduct()['success']);
+        $this->assertSame(['1.1'], $this->sentHttpVersions());
+    }
+
+    private function skipWithoutHttp2(): void
     {
         if ((curl_version()['features'] & CURL_VERSION_HTTP2) === 0) {
             $this->markTestSkipped('libcurl is built without HTTP/2 support.');
         }
+    }
 
-        Http::fake([
-            'https://example.myshopify.com/products/test.json' => Http::response([
-                'product' => ['title' => 'Test Product', 'variants' => [['price' => '29.99']]],
-            ], 200),
-        ]);
+    private function scrapeTestProduct(): array
+    {
+        $vendor = Vendor::factory()->create(['website' => 'https://example.myshopify.com']);
 
-        $vendor = Vendor::factory()->create([
-            'website' => 'https://example.myshopify.com',
-        ]);
+        return $this->service->scrapeProduct('https://example.myshopify.com/products/test', [$vendor]);
+    }
 
-        $result = $this->service->scrapeProduct('https://example.myshopify.com/products/test', [$vendor]);
-
-        $this->assertTrue($result['success']);
-        Http::assertSent(fn ($request) => $request->toPsrRequest()->getProtocolVersion() === '2.0');
+    /** @return array<int, string> */
+    private function sentHttpVersions(): array
+    {
+        return Http::recorded()->map(fn ($pair) => $pair[0]->toPsrRequest()->getProtocolVersion())->values()->all();
     }
 
     public function test_vendor_whitelist_validation_passes_with_matching_vendor(): void
