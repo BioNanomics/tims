@@ -519,7 +519,7 @@ class TransferCompletionController extends Controller
             foreach ($transfer->transferItems as $transferItem) {
                 $sourceItem = $transferItem->sourceItem;
                 if (! $sourceItem) {
-                    continue; // Skip items without source (shouldn't happen for approved transfers)
+                    continue; // No source item was ever chosen (shouldn't happen for approved transfers)
                 }
 
                 // Get config for this item - from request or from stored per-item config
@@ -626,7 +626,8 @@ class TransferCompletionController extends Controller
                 }
 
                 // For loan transfers, create ItemCheckout records at both source and destination
-                if ($isLoan) {
+                // (a deleted source item can't have one; the transfer itself still tracks the loan)
+                if ($isLoan && ! $sourceItem->trashed()) {
                     // Source checkout: track items loaned to destination
                     $sourceCheckout = $sourceItem->checkouts()->create([
                         'user_id' => $request->user()->id,
@@ -648,7 +649,9 @@ class TransferCompletionController extends Controller
                         "Loan to {$destinationLocation->name} (Transfer #{$transfer->id})",
                         ['checkout_id' => $sourceCheckout->id, 'transfer_id' => $transfer->id]
                     );
+                }
 
+                if ($isLoan) {
                     // Destination checkout: indicate items need to be returned to source
                     // This is a tracking-only checkout - it doesn't reduce available quantity
                     if ($destinationItem) {

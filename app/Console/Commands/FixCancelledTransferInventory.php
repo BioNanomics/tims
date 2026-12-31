@@ -88,7 +88,7 @@ class FixCancelledTransferInventory extends Command
             foreach ($transfer->transferItems as $transferItem) {
                 $sourceItem = $transferItem->sourceItem;
                 
-                if (!$sourceItem) {
+                if (!$sourceItem || $sourceItem->trashed()) {
                     continue;
                 }
 

@@ -253,6 +253,11 @@ class TransferService
      */
     public function takeOutgoingStock(Item $sourceItem, TransferItem $transferItem, int $quantity, string $reason, array $reserved = []): void
     {
+        // Deleting the item already took its stock out of the inventory.
+        if ($sourceItem->trashed()) {
+            return;
+        }
+
         $storageLocation = $this->outgoingStorageLocation($sourceItem, $transferItem);
 
         if ($storageLocation !== null) {
@@ -768,7 +773,8 @@ class TransferService
                 $this->takeOutgoingStock($sourceItem, $transferItem, $quantityApproved, 'Transferred to '.$destinationLocation->name);
             }
 
-            if ($isLoan) {
+            // A deleted item can't have a checkout; the transfer itself still tracks the loan.
+            if ($isLoan && ! $sourceItem->trashed()) {
                 // For loans, create checkout at SOURCE to track items loaned to destination
                 $sourceCheckout = $sourceItem->checkouts()->create([
                     'user_id' => $user->id,
@@ -1114,7 +1120,7 @@ class TransferService
         foreach ($transfer->transferItems as $transferItem) {
             $sourceItem = $items->get($transferItem->source_item_id);
             if (! $sourceItem) {
-                continue;
+                continue; // Deleted since: the line stays valid, with no stock left to check
             }
 
             $transferItem->setRelation('sourceItem', $sourceItem);
@@ -1141,6 +1147,10 @@ class TransferService
     {
         $lines = [];
         foreach ($transfer->transferItems as $line) {
+            if ($line->sourceItem?->trashed()) {
+                continue; // Nothing is taken from a deleted item
+            }
+
             // This transfer's own lines reserve stock at their location, but they are what's being placed.
             $choices = collect($line->sourceItem?->sourceStorageLocationChoices() ?? [])
                 ->map(fn (array $choice) => ['quantity' => $choice['quantity'] + (int) $transfer->transferItems
@@ -1179,7 +1189,9 @@ class TransferService
      */
     public function chooseSourceStorageLocations(Transfer $transfer, array $choices, array $splits = []): void
     {
-        $lines = $transfer->transferItems->filter(fn (TransferItem $line) => array_key_exists($line->id, $choices) || isset($splits[$line->id]));
+        $lines = $transfer->transferItems
+            ->reject(fn (TransferItem $line) => (bool) $line->sourceItem?->trashed())
+            ->filter(fn (TransferItem $line) => array_key_exists($line->id, $choices) || isset($splits[$line->id]));
 
         // Release what these lines reserve first, so they don't count against themselves.
         $lines->each(fn (TransferItem $line) => $line->update(['source_storage_location_id' => null, 'source_split' => null]));
@@ -1288,6 +1300,13 @@ class TransferService
             $isLoan = $transferItem->isLoan();
 
             if (! $isLoan) {
+                // Deleting the item already took its stock out of the inventory.
+                if ($sourceItem->trashed()) {
+                    $transferItem->update(['stock_taken' => []]);
+
+                    continue;
+                }
+
                 if ($alreadyAdjusted->contains($sourceItem->id)) {
                     Log::info('Inventory already adjusted for transfer item, skipping', [
                         'transfer_id' => $transfer->id,

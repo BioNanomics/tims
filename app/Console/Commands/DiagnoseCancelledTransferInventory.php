@@ -79,7 +79,7 @@ class DiagnoseCancelledTransferInventory extends Command
             foreach ($transfer->transferItems as $transferItem) {
                 $sourceItem = $transferItem->sourceItem;
                 
-                if (!$sourceItem) {
+                if (!$sourceItem || $sourceItem->trashed()) {
                     $this->warn("  ⚠️  Source item not found (ID: {$transferItem->source_item_id})");
                     continue;
                 }
