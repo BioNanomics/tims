@@ -382,6 +382,11 @@ Route::middleware(['auth', 'verified', 'location.not-suspended'])->group(functio
         ->middleware(['throttle:60,1'])
         ->name('locations.items.add-to-shopping-list');
 
+    Route::put('/locations/{location}/shopping-list/trusted-items/{item}', [ShoppingListController::class, 'setTrustedItem'])
+        ->withTrashed() // so a deleted item's line can still be removed
+        ->middleware(['throttle:120,1'])
+        ->name('locations.shopping-list.trusted-items.update');
+
     // Team finances (#297)
     Route::get('/locations/{location}/finances', [FinanceController::class, 'index'])
         ->name('locations.finances.index');
@@ -479,8 +484,6 @@ Route::middleware(['auth', 'verified', 'location.not-suspended'])->group(functio
     // Transfer routes - POST routes with rate limiting (60 requests per minute)
     // These perform complex database operations and should be rate limited
     Route::middleware(['throttle:60,1'])->group(function () {
-        Route::post('/locations/{location}/transfers/prepare-cart', [TransferController::class, 'prepareCartTransfer'])
-            ->name('locations.transfers.prepare-cart');
         Route::post('/locations/{location}/transfers/join', [TransferJoinController::class, 'joinWithPairingCode'])
             ->name('locations.transfers.join.submit');
         Route::post('/locations/{location}/transfers/lookup-code', [TransferJoinController::class, 'lookupPairingCode'])

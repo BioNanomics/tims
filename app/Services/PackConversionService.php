@@ -137,6 +137,9 @@ class PackConversionService
 
         $shoppingListLines = ShoppingListItem::where('item_id', $item->id)->get();
 
+        // Other teams' lines requesting this item count in its units too.
+        $trustedLines = ShoppingListItem::where('trusted_item_id', $item->id)->get();
+
         $orderLines = PurchaseOrderItem::query()
             ->where('item_id', $item->id)
             ->whereHas('purchaseOrder', fn ($q) => $q->whereIn('status', self::OPEN_ORDER_STATUSES))
@@ -182,6 +185,11 @@ class PackConversionService
             'vendor_ids' => $targetVendorIds,
             'shopping_list_lines' => $shoppingListLines->map(fn (ShoppingListItem $line) => [
                 'id' => $line->id,
+                'quantity' => [$line->quantity, $line->quantity * $packSize],
+            ])->all(),
+            'trusted_shopping_list_lines' => $trustedLines->map(fn (ShoppingListItem $line) => [
+                'id' => $line->id,
+                'location_id' => $line->location_id,
                 'quantity' => [$line->quantity, $line->quantity * $packSize],
             ])->all(),
             'purchase_order_lines' => $orderLineChanges,
@@ -248,7 +256,7 @@ class PackConversionService
                     ->update(['pack_size' => $packSize, 'updated_at' => now()]);
             }
 
-            foreach ($changes['shopping_list_lines'] as $line) {
+            foreach ([...$changes['shopping_list_lines'], ...$changes['trusted_shopping_list_lines']] as $line) {
                 DB::table('shopping_list_items')->where('id', $line['id'])->update([
                     'quantity' => $line['quantity'][1],
                     'updated_at' => now(),
@@ -496,6 +504,21 @@ class PackConversionService
                     'quantity' => $line['quantity'][1],
                     'updated_at' => now(),
                 ]);
+            }
+
+            foreach ($changes['trusted_shopping_list_lines'] as $line) {
+                // A team has one line per trusted item, so add to its singles line if there is one.
+                $existing = ShoppingListItem::where('location_id', $line['location_id'])->where('trusted_item_id', $singles->id)->first();
+                if ($existing) {
+                    $existing->increment('quantity', $line['quantity'][1]);
+                    ShoppingListItem::whereKey($line['id'])->delete();
+                } else {
+                    ShoppingListItem::whereKey($line['id'])->update([
+                        'trusted_item_id' => $singles->id,
+                        'item_name' => $singles->name,
+                        'quantity' => $line['quantity'][1],
+                    ]);
+                }
             }
 
             // The line keeps the name it was ordered under.

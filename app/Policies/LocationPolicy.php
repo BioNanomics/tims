@@ -311,7 +311,9 @@ class LocationPolicy
      * User must:
      * 1. Belong to a location that has an active trust relationship with the target location
      * 2. The target location must have granted `allow_inventory_browsing` to the user's location
-     * 3. User must have at least inventory_manager role at their location
+     * 3. User's membership there must not be suspended (any role)
+     *
+     * Requesting the items still takes inventory_manager (see TransferController).
      *
      * This matches the exact logic in HandleInertiaRequests::getTrustedLocations()
      */
@@ -322,10 +324,7 @@ class LocationPolicy
             return true;
         }
 
-        // Get all locations where user is at least inventory_manager (and not suspended)
-        $userLocationIds = $user->activeLocations()
-            ->wherePivotIn('role', ['admin', 'inventory_manager'])
-            ->pluck('locations.id');
+        $userLocationIds = $user->activeLocations()->pluck('locations.id');
 
         if ($userLocationIds->isEmpty()) {
             return false;

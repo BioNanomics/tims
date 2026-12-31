@@ -992,7 +992,6 @@ Pages/
 
 | File | Purpose |
 | --- | --- |
-| `cartUtils.ts` | Transfer cart state management |
 | `fractionUtils.ts` | Fraction parsing (JS mirror of PHP `FractionParser`) |
 | `phoneUtils.ts` | Phone number formatting |
 | `searchSynonyms.ts` | Search synonym expansion (JS mirror of PHP `SearchSynonymService`) |

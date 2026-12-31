@@ -9,10 +9,13 @@ use App\Models\Transfer;
 use App\Models\TransferItem;
 use App\Models\TrustRelationship;
 use App\Services\TransferService;
+use App\Services\TrustedShoppingListService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -403,37 +406,9 @@ class TransferController extends Controller
     }
 
     /**
-     * Store cart data in session and redirect to transfer create page.
-     * This avoids 414 Request-URI Too Large errors when cart data is too large for URL query params.
-     */
-    public function prepareCartTransfer(Request $request, Location $location)
-    {
-        Gate::authorize('manageInventory', $location);
-
-        $validated = $request->validate([
-            'cart_items' => 'required|array',
-            'cart_items.*.item_id' => 'required|integer',
-            'cart_items.*.quantity' => 'required|integer|min:1',
-            'direction' => 'required|string|in:incoming,outgoing',
-            'other_location_id' => 'required|integer',
-        ]);
-
-        // Store cart data in session using flash (will be retrieved by create() method)
-        // Flash data is specifically designed for redirect scenarios
-        $request->session()->flash('transfer_cart_data', [
-            'cart_items' => $validated['cart_items'],
-            'direction' => $validated['direction'],
-            'other_location_id' => $validated['other_location_id'],
-        ]);
-
-        // Redirect to create page
-        return redirect()->route('locations.transfers.create', $location->id);
-    }
-
-    /**
      * Show the form for creating a new transfer.
      */
-    public function create(Request $request, Location $location): Response
+    public function create(Request $request, Location $location, TrustedShoppingListService $trustedLines): Response|RedirectResponse
     {
         Gate::authorize('manageInventory', $location);
 
@@ -627,27 +602,25 @@ class TransferController extends Controller
             }
         }
 
-        // Check for cart data in session flash (takes precedence over query params to avoid 414 errors)
-        // Flash data is automatically cleared after being retrieved
-        $cartData = $request->session()->get('transfer_cart_data');
+        // Shopping list lines from a trusted location to request. They stay on the list until the
+        // request is sent (see store()).
         $cartItemsJson = null;
-
-        if ($cartData) {
-            // Convert cart data to JSON string for frontend
-            $cartItemsJson = json_encode($cartData['cart_items']);
-
-            // Override query params with session data if present
-            if (! $preselectedDirection && isset($cartData['direction'])) {
-                $preselectedDirection = $cartData['direction'];
-            }
-            if (! $preselectedOtherLocationId && isset($cartData['other_location_id'])) {
-                $preselectedOtherLocationId = $cartData['other_location_id'];
+        $shoppingListItemIds = [];
+        if ($request->filled('shopping_list_items')) {
+            try {
+                $lines = $trustedLines->linesForTransfer($location, array_map('intval', explode(',', (string) $request->query('shopping_list_items'))));
+            } catch (ValidationException $e) {
+                return redirect()->route('locations.shopping-list.index', $location)->with('error', $e->getMessage());
             }
 
-            // Note: Flash data is automatically cleared after this request
-        } else {
-            // Fall back to query parameter for backward compatibility
-            $cartItemsJson = $request->query('cart_items');
+            $preselectedDirection = 'incoming';
+            $preselectedOtherLocationId = $lines->first()->trusted_location_id;
+            $shoppingListItemIds = $lines->pluck('id')->all();
+            $cartItemsJson = $lines->map(fn ($line) => [
+                'item_id' => $line->trusted_item_id,
+                'item_name' => $line->item_name,
+                'quantity' => $line->quantity,
+            ])->toJson();
         }
 
         return Inertia::render('Locations/Transfers/Create', [
@@ -663,8 +636,9 @@ class TransferController extends Controller
             'preselectedOtherLocationId' => $preselectedOtherLocationId,
             'preselectedSourceItemId' => $preselectedSourceItemId,
             'preselectedSourceLocation' => $preselectedSourceLocation,
-            // For shopping cart pre-selection (from session or query param)
+            // For requesting shopping list lines
             'preselectedCartItems' => $cartItemsJson,
+            'shoppingListItemIds' => $shoppingListItemIds,
         ]);
     }
 
@@ -807,6 +781,9 @@ class TransferController extends Controller
                     'selected_location_id' => 'nullable|exists:locations,id',
                     'direction' => 'required|in:outgoing,incoming',
                     'other_location_id' => 'required|exists:locations,id|different:'.$location->id,
+                    // Shopping list lines this request was filled in from
+                    'shopping_list_item_ids' => 'nullable|array',
+                    'shopping_list_item_ids.*' => 'integer',
                     'items' => 'required|array|min:1',
                     'items.*.item_id' => 'required|exists:items,id',
                     'items.*.quantity' => 'required|integer|min:1',
@@ -1292,6 +1269,16 @@ class TransferController extends Controller
                         $transfer->refresh();
                         $successMessage = 'Transfer created and completed successfully!';
                     }
+                }
+
+                if ($initiatorIsReceiver && ! empty($validated['shopping_list_item_ids'])) {
+                    $requested = collect($validatedItems)
+                        ->groupBy(fn ($i) => $i['item']->id)
+                        ->map(fn ($lines) => (int) $lines->sum('quantity'))
+                        ->all();
+                    app(TrustedShoppingListService::class)->removeRequested(
+                        $destinationLocation, $sourceLocationId, $validated['shopping_list_item_ids'], $requested
+                    );
                 }
 
                 $itemCount = count($validatedItems);

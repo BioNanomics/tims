@@ -356,7 +356,7 @@ class LocationPolicyTest extends TestCase
         $this->assertTrue($this->policy->browseInventory($admin, $targetLocation));
     }
 
-    public function test_browse_inventory_denied_for_user_without_inventory_manager_role(): void
+    public function test_browse_inventory_allowed_for_members(): void
     {
         $user = User::factory()->create();
         $userLocation = Location::factory()->create();
@@ -370,7 +370,7 @@ class LocationPolicyTest extends TestCase
             'requested_allow_inventory_browsing' => true,
         ]);
 
-        $this->assertFalse($this->policy->browseInventory($user, $targetLocation));
+        $this->assertTrue($this->policy->browseInventory($user, $targetLocation));
     }
 
     public function test_browse_inventory_allowed_via_requester_side_trust(): void

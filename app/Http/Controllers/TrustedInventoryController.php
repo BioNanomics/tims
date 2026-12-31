@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Category;
 use App\Models\Item;
 use App\Models\Location;
+use App\Models\ShoppingListItem;
 use App\Models\StorageLocation;
 use App\Models\TrustRelationship;
 use App\Services\CategoryHierarchyService;
@@ -147,9 +148,9 @@ class TrustedInventoryController extends Controller
             'customFieldDefinitions' => $customFieldDefinitions,
             'totalCount' => $totalCount,
             'filteredCount' => $filteredCount,
-            // For initiating transfers from trusted inventory
+            // Teams whose shopping list this location's items can be added to
             'currentUserLocations' => $currentUserLocations,
-            'canInitiateTransfer' => count($currentUserLocations) > 0,
+            'shoppingListLines' => fn () => $this->shoppingListLines($trustedLocation, array_column($currentUserLocations, 'id')),
         ]);
     }
 
@@ -185,6 +186,27 @@ class TrustedInventoryController extends Controller
     }
 
     /**
+     * This location's items already on the user's teams' shopping lists.
+     *
+     * @param  int[]  $locationIds
+     * @return \Illuminate\Support\Collection<int, array<string, mixed>>
+     */
+    private function shoppingListLines(Location $trustedLocation, array $locationIds): \Illuminate\Support\Collection
+    {
+        return ShoppingListItem::whereIn('location_id', $locationIds)
+            ->where('trusted_location_id', $trustedLocation->id)
+            ->whereNotNull('trusted_item_id')
+            ->with('trustedItem:id')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (ShoppingListItem $line) => [
+                ...$line->only(['location_id', 'trusted_item_id', 'item_name', 'quantity']),
+                // False once this location deletes the item: it can only be taken off the list.
+                'available' => $line->trustedItem !== null,
+            ]);
+    }
+
+    /**
      * Get user's locations that have an active trust relationship with the trusted location.
      *
      * @param  \App\Models\User  $user
@@ -196,10 +218,7 @@ class TrustedInventoryController extends Controller
             return [];
         }
 
-        // Get user's locations where they have at least inventory_manager role
-        $userLocations = $user->activeLocations()
-            ->wherePivotIn('role', ['admin', 'inventory_manager'])
-            ->get();
+        $userLocations = $user->activeLocations()->get();
 
         $result = [];
 

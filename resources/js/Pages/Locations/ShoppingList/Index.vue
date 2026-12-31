@@ -38,6 +38,9 @@ interface ShoppingListItem {
     product_url: string | null;
     needed_by: string | null;
     vendor: { id: number; name: string; product_link: string | null } | null;
+    /** Set when the line is requested from a trusted location instead of ordered from a vendor. */
+    trusted_location: { id: number; name: string } | null;
+    trusted_item_available: boolean;
     added_by: string;
     created_at: string;
 }
@@ -74,7 +77,7 @@ const selectedItems = ref<number[]>([]);
 
 // Filter and sort state
 const searchQuery = ref('');
-const selectedVendorFilter = ref<number | 'unspecified' | ''>('');
+const selectedVendorFilter = ref<number | `trusted-${number}` | 'unspecified' | ''>('');
 const showOverdueOnly = ref(false);
 const sortColumn = ref<'item_name' | 'quantity' | 'vendor' | 'needed_by' | 'added_by' | null>(null);
 const sortDirection = ref<'asc' | 'desc'>('asc');
@@ -236,6 +239,18 @@ const addForm = useForm({
     vendor_id: '',
 });
 
+// Where a line comes from: its vendor or its trusted location
+const sourceName = (item: ShoppingListItem): string | null => item.trusted_location?.name ?? item.vendor?.name ?? null;
+
+// Trusted locations with lines on the list, for the vendor filter
+const trustedLocations = computed(() => {
+    const byId = new Map<number, { id: number; name: string }>();
+    for (const { trusted_location } of props.shoppingListItems) {
+        if (trusted_location) byId.set(trusted_location.id, trusted_location);
+    }
+    return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
+});
+
 // Filtered and sorted items
 const filteredAndSortedItems = computed(() => {
     let items = [...props.shoppingListItems];
@@ -251,7 +266,9 @@ const filteredAndSortedItems = computed(() => {
     // Apply vendor filter
     if (selectedVendorFilter.value !== '') {
         if (selectedVendorFilter.value === 'unspecified') {
-            items = items.filter(item => item.vendor === null);
+            items = items.filter(item => item.vendor === null && item.trusted_location === null);
+        } else if (typeof selectedVendorFilter.value === 'string') {
+            items = items.filter(item => item.trusted_location !== null && `trusted-${item.trusted_location.id}` === selectedVendorFilter.value);
         } else {
             items = items.filter(item =>
                 item.vendor?.id === selectedVendorFilter.value
@@ -280,8 +297,8 @@ const filteredAndSortedItems = computed(() => {
                     bValue = b.quantity;
                     break;
                 case 'vendor':
-                    aValue = a.vendor?.name.toLowerCase() || '';
-                    bValue = b.vendor?.name.toLowerCase() || '';
+                    aValue = sourceName(a)?.toLowerCase() || '';
+                    bValue = sourceName(b)?.toLowerCase() || '';
                     break;
                 case 'needed_by':
                     aValue = a.needed_by ? new Date(a.needed_by).getTime() : 0;
@@ -468,13 +485,33 @@ const totalQuantity = computed(() => {
     return filteredAndSortedItems.value.reduce((sum, item) => sum + item.quantity, 0);
 });
 
+// Lines from a trusted location are requested with a transfer; everything else goes on a
+// purchase order. One order can't mix them, or request from two locations.
+const selectedLines = computed(() => props.shoppingListItems.filter(item => selectedItems.value.includes(item.id)));
+const isTrustedOrder = computed(() => selectedLines.value.some(item => item.trusted_location !== null));
+const orderProblem = computed<string | null>(() => {
+    if (!isTrustedOrder.value) return null;
+    if (new Set(selectedLines.value.map(item => item.trusted_location?.id ?? null)).size > 1) {
+        return 'Trusted location items are requested separately. Select items from one trusted location at a time.';
+    }
+    const missing = selectedLines.value.filter(item => !item.trusted_item_available);
+    return missing.length > 0
+        ? `No longer in ${missing[0].trusted_location?.name}'s inventory: ${missing.map(item => item.item_name).join(', ')}.`
+        : null;
+});
+const orderButtonLabel = computed(() =>
+    `${isTrustedOrder.value ? 'Request Transfer' : 'Create Order'} from Selected (${selectedItems.value.length})`
+);
+
 const createOrderFromSelected = () => {
     if (selectedItems.value.length === 0) {
         alert('Please select at least one item.');
         return;
     }
 
-    router.get(route('locations.purchase-orders.create', {
+    if (orderProblem.value) return;
+
+    router.get(route(isTrustedOrder.value ? 'locations.transfers.create' : 'locations.purchase-orders.create', {
         location: props.location.id,
         shopping_list_items: selectedItems.value.join(',')
     }));
@@ -524,11 +561,11 @@ const createOrderFromSelected = () => {
 
                             <PrimaryButton
                                 @click="createOrderFromSelected"
-                                :disabled="selectedItems.length === 0"
+                                :disabled="selectedItems.length === 0 || orderProblem !== null"
                                 v-if="can.managePurchaseOrders && shoppingListItems.length > 0"
                                 class="min-h-[44px]"
                             >
-                                Create Order from Selected ({{ selectedItems.length }})
+                                {{ orderButtonLabel }}
                             </PrimaryButton>
                         </div>
 
@@ -555,13 +592,17 @@ const createOrderFromSelected = () => {
 
                             <PrimaryButton
                                 @click="createOrderFromSelected"
-                                :disabled="selectedItems.length === 0"
+                                :disabled="selectedItems.length === 0 || orderProblem !== null"
                                 v-if="can.managePurchaseOrders && shoppingListItems.length > 0"
                                 class="w-full justify-center min-h-[44px]"
                             >
-                                Create Order from Selected ({{ selectedItems.length }})
+                                {{ orderButtonLabel }}
                             </PrimaryButton>
                         </div>
+
+                        <p v-if="can.managePurchaseOrders && orderProblem" class="-mt-4 mb-6 text-sm text-red-fg md:text-right" role="alert">
+                            {{ orderProblem }}
+                        </p>
 
                         <p v-if="canSendToCart" class="-mt-4 mb-6 text-xs text-gray-500">
                             Stock was only checked as available/unavailable, not against these quantities —
@@ -595,6 +636,9 @@ const createOrderFromSelected = () => {
                                         <option v-if="hasUnspecifiedVendorItems" value="unspecified">Unspecified</option>
                                         <option v-for="vendor in vendors" :key="vendor.id" :value="vendor.id">
                                             {{ vendor.name }}
+                                        </option>
+                                        <option v-for="trusted in trustedLocations" :key="`trusted-${trusted.id}`" :value="`trusted-${trusted.id}`">
+                                            {{ trusted.name }} (Trusted Location)
                                         </option>
                                     </select>
                                 </div>
@@ -777,7 +821,9 @@ const createOrderFromSelected = () => {
                                             >
                                                 {{ item.vendor?.name || 'View Product' }}
                                             </a>
-                                            <span v-else class="break-words">{{ item.vendor?.name || '-' }}</span>
+                                            <span v-else class="break-words">{{ sourceName(item) || '-' }}</span>
+                                            <p v-if="item.trusted_location" class="text-xs text-gray-500">Trusted Location</p>
+                                            <p v-if="item.trusted_location && !item.trusted_item_available" class="text-xs text-red-fg">No longer in their inventory</p>
                                         </td>
                                         <td class="px-4 py-4 whitespace-nowrap text-sm">
                                             <span :class="{ 'text-red-fg font-semibold': isOverdue(item.needed_by) }">
@@ -892,7 +938,7 @@ const createOrderFromSelected = () => {
                                             {{ formatDateDisplay(item.needed_by) }}
                                         </p>
                                     </div>
-                                    <div v-if="item.vendor || item.product_url">
+                                    <div v-if="item.vendor || item.product_url || item.trusted_location">
                                         <span class="text-gray-500 text-xs">Vendor</span>
                                         <p class="font-medium text-gray-900">
                                             <a
@@ -904,7 +950,9 @@ const createOrderFromSelected = () => {
                                             >
                                                 {{ item.vendor?.name || 'View Product' }}
                                             </a>
-                                            <span v-else>{{ item.vendor?.name }}</span>
+                                            <span v-else>{{ sourceName(item) }}</span>
+                                            <span v-if="item.trusted_location" class="block text-xs text-gray-500">Trusted Location</span>
+                                            <span v-if="item.trusted_location && !item.trusted_item_available" class="block text-xs text-red-fg">No longer in their inventory</span>
                                         </p>
                                     </div>
                                     <div>
