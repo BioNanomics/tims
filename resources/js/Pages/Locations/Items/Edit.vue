@@ -137,13 +137,18 @@ const { addVendor, removeVendor, getAvailableVendors, handleVendorCreated } = us
 const maxVendorRows = computed(() => localVendors.value.length);
 
 const submit = () => {
+    // Only this save's error counts: a server error or lost connection leaves form.errors as it was.
+    let message: string | undefined;
+
     form.patch(route('locations.items.update', [props.location.id, props.item.id]) + `?returnUrl=${encodeURIComponent(props.returnUrl)}`, {
         // Other errors scroll to the top as usual; the dialog should close back to where the user was.
         preserveScroll: (page) => Boolean(page.props.errors?.pack_size_units_confirmed),
+        onError: (errors) => {
+            message = errors.pack_size_units_confirmed;
+        },
         onFinish: async () => {
-            const message = form.errors.pack_size_units_confirmed;
             if (!message) {
-                // Saved, or other errors on the form that the dialog would hide.
+                // Saved, or failed in a way that the dialog would hide.
                 showPackSizeConfirmation.value = false;
                 return;
             }

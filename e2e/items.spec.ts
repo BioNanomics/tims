@@ -473,6 +473,44 @@ test.describe('Items CRUD', () => {
         });
     }
 
+    test('a failed save does not show an old pack size confirmation', async ({
+        authenticatedPage: page,
+    }) => {
+        const itemName = `Pack Size Failure ${Date.now()}`;
+        const itemId = await createItem(page, locationId, itemName, 7);
+        await page.goto(`/locations/${locationId}/items/${itemId}/edit`);
+
+        const updateButton = page.getByRole('button', { name: 'Update Item' });
+        const prompt = page.getByRole('alertdialog', { includeHidden: true });
+        const itemUrl = new RegExp(`/items/${itemId}\\?`);
+
+        await page.getByRole('button', { name: 'Add Vendor' }).click();
+        await page.locator('#vendor_0').selectOption({ index: 1 });
+        await page.locator('#pack_size_0').fill('25');
+        await updateButton.click();
+        await expect(prompt).toBeFocused();
+
+        // A server error closes the dialog, so Inertia's error overlay isn't behind it.
+        await page.route(itemUrl, (route) => route.fulfill({ status: 500, contentType: 'text/html', body: 'Server broke' }));
+        await prompt.getByRole('button', { name: 'Confirm single units and save' }).click();
+        await expect(prompt).toBeHidden();
+        await expect(page.frameLocator('iframe').getByText('Server broke')).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(page.locator('iframe')).toHaveCount(0);
+
+        // A lost connection doesn't bring back the message from the earlier save.
+        await page.unroute(itemUrl);
+        await page.route(itemUrl, (route) => route.abort());
+        await page.locator('#pack_size_0').fill('1');
+        const failed = page.waitForEvent('requestfailed');
+        await updateButton.click();
+        await failed;
+        await expect(updateButton).toBeEnabled();
+        await page.waitForTimeout(300);
+        await expect(prompt).toBeHidden();
+        await expect(page.locator('#pack_size_0')).toHaveValue('1');
+    });
+
     // ── 12. Dismiss delete confirmation ──────────────────────────────────
     test('dismissing delete confirmation keeps item intact', async ({
         authenticatedPage: page,
