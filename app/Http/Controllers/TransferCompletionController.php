@@ -702,11 +702,7 @@ class TransferCompletionController extends Controller
                 'completed_at' => now(),
             ]);
 
-            // Handle balance updates for total transfer value
-            // Skip if charge was already applied at approval time
-            if (! $transfer->trust_relationship_transaction_id) {
-                $this->transferService->applyCompletionTrustCharge($transfer, $request->user(), $totalTransferValue, $itemsProcessed);
-            }
+            $this->transferService->settleCompletedTransfer($transfer, $request->user(), $totalTransferValue, $itemsProcessed);
 
             DB::commit();
 

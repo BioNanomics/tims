@@ -54,29 +54,40 @@ class FinanceService
 
     private function ensureRefineryAccount(Location $location): void
     {
+        $this->refineryAccount($location);
+    }
+
+    /**
+     * The team's REFINERY account, created if it has an active trust relationship with The
+     * REFINERY. With $create it's created even if that ended, for money already on its ledger.
+     */
+    public function refineryAccount(Location $location, bool $create = false): ?FinanceAccount
+    {
         $refineryId = Location::refineryId();
 
         if ($refineryId === null || $location->id === $refineryId) {
-            return;
+            return null;
         }
 
-        if ($location->financeAccounts()->where('type', FinanceAccount::TYPE_REFINERY)->exists()) {
-            return;
+        $accounts = fn () => $location->financeAccounts()->where('type', FinanceAccount::TYPE_REFINERY);
+        if ($account = $accounts()->first()) {
+            return $account;
         }
 
-        if (! TrustRelationship::betweenLocations($location, $refineryId)->active()->exists()) {
-            return;
+        if (! $create && ! TrustRelationship::betweenLocations($location, $refineryId)->active()->exists()) {
+            return null;
         }
 
         try {
-            $location->financeAccounts()->create([
+            return $location->financeAccounts()->create([
                 'type' => FinanceAccount::TYPE_REFINERY,
                 'name' => FinanceAccount::REFINERY_NAME,
                 'opening_balance' => 0,
                 'sort_order' => 0,
             ]);
         } catch (UniqueConstraintViolationException) {
-            // Another request created it first.
+            // Another request created it first. Locked, so MariaDB reads the row just saved.
+            return $accounts()->lockForUpdate()->first();
         }
     }
 

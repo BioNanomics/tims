@@ -14,6 +14,7 @@ import { formatDate } from '@/Utils/dateUtils';
 import {
     emptyTransaction,
     nextTransaction,
+    signedAmount,
     transactionFields,
     type FinanceTransaction,
     type TransactionFields,
@@ -54,14 +55,12 @@ const details = (transaction: FinanceTransaction) => {
         day(transaction.occurred_on),
         from,
         nameOf(props.categories, transaction.finance_category_id),
-        `${transaction.quantity} × ${formatUnitPrice(transaction.unit_cost)}`,
+        `${transaction.quantity} × ${formatUnitPrice(Math.abs(Number(transaction.unit_cost)))}`,
         transaction.type === 'expense' ? (transaction.consumable ? 'Consumable' : 'Durable') : null,
     ]
         .filter(Boolean)
         .join(' · ');
 };
-const signed = (transaction: FinanceTransaction) =>
-    ({ income: '+', expense: '−', move: '' })[transaction.type] + formatCurrency(transaction.amount);
 
 // Filters
 const filters = reactive({ ...props.filters });
@@ -294,13 +293,18 @@ const refineryStatus = {
                                             :class="refineryStatus[transaction.refinery_status].class"
                                         >{{ refineryStatus[transaction.refinery_status].label }}</span>
                                     </p>
-                                    <p class="break-words text-sm text-gray-500">{{ details(transaction) }}</p>
+                                    <p class="break-words text-sm text-gray-500">
+                                        {{ details(transaction) }}
+                                        <template v-if="transaction.source">
+                                            · <Link :href="transaction.source.url" class="text-link hover:underline">{{ transaction.source.label }}</Link>
+                                        </template>
+                                    </p>
                                 </div>
                                 <div class="flex flex-wrap items-center gap-x-4">
                                     <span
                                         class="font-semibold tabular-nums"
-                                        :class="transaction.type === 'income' ? 'text-green-700' : 'text-gray-900'"
-                                    >{{ signed(transaction) }}</span>
+                                        :class="signedAmount(transaction).startsWith('+') ? 'text-green-700' : 'text-gray-900'"
+                                    >{{ signedAmount(transaction) }}</span>
                                     <template v-if="can.manageFinances">
                                         <button v-if="canEdit(transaction)" type="button" :disabled="saving" :class="[actionClass, 'text-brand-600']" :aria-label="`Edit ${transaction.description}`" @click="startEdit(transaction)">Edit</button>
                                         <button v-if="!transaction.automatic" type="button" :disabled="saving" :class="[actionClass, 'text-brand-600']" :aria-label="`Duplicate ${transaction.description}`" @click="duplicate(transaction)">Duplicate</button>

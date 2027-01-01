@@ -57,6 +57,7 @@ Routes live in `routes/web.php` (almost everything, nested under `/locations/{lo
   - Approval is dual: the initiator approves implicitly, and the other side approves through `senderApprove`/`receiverApprove`. If neither location has `require_transfer_approval`, a trusted transfer is approved immediately.
   - On approval (`TransferService::finalizeFullApproval`), source stock is removed and the trust charge is applied.
   - The **destination** then completes the transfer, choosing a new item or a merge target and a storage location. If the receiver set this up in advance, the transfer completes automatically.
+- Trust money with The REFINERY shows up in team finances only through `TrustFinanceRecorder`. After a `credit()`/`debit()`, call it in the same DB transaction, or the REFINERY account's transactions stop matching the trust balance.
 - Stock movement and trust charges for transfers go through `TransferService`. Several `app/Console/Commands/Fix*`/`Backfill*` commands are one-off data repairs for past bugs in this flow, not part of normal operation.
 
 ### Item stock (per storage location)

@@ -1,4 +1,4 @@
-import { unitPriceInput } from './currencyUtils';
+import { formatCurrency, unitPriceInput } from './currencyUtils';
 
 export type TransactionType = 'income' | 'expense' | 'move';
 
@@ -21,9 +21,20 @@ export interface FinanceTransaction extends Omit<TransactionFields, 'trust_trans
     id: number;
     amount: number;
     automatic: boolean;
+    /** What TIMS recorded it from, when the viewer can open it. */
+    source: { label: string; url: string } | null;
     refinery_status: 'pending' | 'approved' | 'rejected' | null;
     editable: boolean;
     deletable: boolean;
+}
+
+/**
+ * The amount with the sign it has for the account. A returned transfer is a negative expense or
+ * income, so it shows the other way round: "+$5.00" for an expense given back.
+ */
+export function signedAmount({ type, amount }: Pick<FinanceTransaction, 'type' | 'amount'>): string {
+    if (type === 'move' || amount === 0) return formatCurrency(Math.abs(amount));
+    return ((type === 'income') === amount > 0 ? '+' : '−') + formatCurrency(Math.abs(amount));
 }
 
 /** A date as YYYY-MM-DD in the user's own time zone (toISOString() would give the UTC day). */

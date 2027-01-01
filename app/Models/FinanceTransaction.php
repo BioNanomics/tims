@@ -9,6 +9,9 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 /**
  * Money that came in, went out, or moved between two of a team's accounts (#299).
+ *
+ * An automatic transaction can be negative: a returned transfer undoes its expense or income,
+ * so totals per type and category stay right by adding up the amounts.
  */
 class FinanceTransaction extends Model
 {
@@ -44,7 +47,10 @@ class FinanceTransaction extends Model
     protected static function booted(): void
     {
         static::saving(function (self $transaction) {
-            $transaction->amount = Transfer::roundTotal($transaction->quantity * (float) $transaction->unit_cost);
+            // Automatic transactions bring their own amount: what the trust balance changed by.
+            if (! $transaction->isAutomatic() || $transaction->amount === null) {
+                $transaction->amount = Transfer::roundTotal($transaction->quantity * (float) $transaction->unit_cost);
+            }
         });
     }
 
@@ -68,6 +74,12 @@ class FinanceTransaction extends Model
         return $this->belongsTo(TrustBalanceAdjustmentRequest::class, 'trust_request_id');
     }
 
+    public function trustTransaction(): BelongsTo
+    {
+        return $this->belongsTo(TrustRelationshipTransaction::class, 'trust_transaction_id');
+    }
+
+    /** The transfer line (TransferItem) or trust balance change an automatic transaction records. */
     public function source(): MorphTo
     {
         return $this->morphTo();

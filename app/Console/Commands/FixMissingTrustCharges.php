@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Transfer;
 use App\Models\TrustRelationship;
 use App\Services\TransferService;
+use App\Services\TrustFinanceRecorder;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -180,6 +181,7 @@ class FixMissingTrustCharges extends Command
                     );
 
                     if ($success) {
+                        app(TrustFinanceRecorder::class)->recordTransfer($transfer);
                         $this->info("  ✓ Charge applied successfully");
                         $totalFixed++;
                         $totalChargeAmount += $effectiveChargeAmount;

@@ -642,6 +642,8 @@ class TransferService
 
         $original->update(['status' => 'cancelled']);
 
+        app(TrustFinanceRecorder::class)->recordTransfer($return);
+
         $this->sendTransferApprovedNotification($return);
     }
 
@@ -683,24 +685,7 @@ class TransferService
     public function copyCatalogLinks(Item $sourceItem, Item $destinationItem): void
     {
         $destinationLocationId = (int) $destinationItem->location_id;
-        $normalize = fn (string $name): string => mb_strtolower(trim($name));
-
-        $destinationCategoriesByName = Category::where('location_id', $destinationLocationId)
-            ->get(['id', 'name'])
-            ->groupBy(fn (Category $category) => $normalize($category->name));
-
-        $categoryIds = $sourceItem->categories
-            ->map(function (Category $category) use ($destinationLocationId, $destinationCategoriesByName, $normalize) {
-                if ((int) $category->location_id === $destinationLocationId) {
-                    return $category->id;
-                }
-                $matches = $destinationCategoriesByName->get($normalize($category->name));
-
-                return $matches?->count() === 1 ? $matches->first()->id : null;
-            })
-            ->filter()
-            ->unique()
-            ->values();
+        $categoryIds = Category::matchingAt($destinationLocationId, $sourceItem->categories)->pluck('id');
         $destinationItem->categories()->attach($categoryIds);
 
         // Custom field values are keyed by field name: keep only the fields defined by the
@@ -915,11 +900,20 @@ class TransferService
             'completed_at' => now(),
         ]);
 
-        // Handle trust relationship balance and charging
-        // Skip if charge has already been applied (e.g., at approval time)
+        $this->settleCompletedTransfer($transfer, $user, $totalTransferValue, $itemsProcessed);
+    }
+
+    /**
+     * Charge a transfer that was just completed, unless approval already did, and bring the
+     * team's finances up to date with it. Call inside the transaction that completes it.
+     */
+    public function settleCompletedTransfer(Transfer $transfer, User $user, float $totalTransferValue, int $itemsProcessed): void
+    {
         if (! $transfer->trust_relationship_transaction_id) {
             $this->applyCompletionTrustCharge($transfer, $user, $totalTransferValue, $itemsProcessed);
         }
+
+        app(TrustFinanceRecorder::class)->recordTransfer($transfer);
     }
 
     /**
@@ -1275,6 +1269,9 @@ class TransferService
      * Adjust inventory quantities when transfer is approved.
      * For permanent transfers, the sender's quantity_on_hand is reduced immediately.
      * For loans, inventory is NOT adjusted (tracked via checkouts instead).
+     *
+     * Every approval runs this once, after any charge, so it also records the transfer in the
+     * team's finances.
      */
     public function adjustInventoryOnApproval(Transfer $transfer, User $user): void
     {
@@ -1344,5 +1341,7 @@ class TransferService
                 );
             }
         }
+
+        app(TrustFinanceRecorder::class)->recordTransfer($transfer);
     }
 }
