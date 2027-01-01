@@ -60,11 +60,13 @@ class TransferItem extends Model
     }
 
     /**
-     * Get the source item.
+     * Get the source item, even if the sender has deleted it since. Teams often hand items over
+     * when the transfer is created and approve it much later, so the line stays valid: it can
+     * still be approved, charged and received. Check trashed() before touching the item's stock.
      */
     public function sourceItem(): BelongsTo
     {
-        return $this->belongsTo(Item::class, 'source_item_id');
+        return $this->belongsTo(Item::class, 'source_item_id')->withTrashed();
     }
 
     /**

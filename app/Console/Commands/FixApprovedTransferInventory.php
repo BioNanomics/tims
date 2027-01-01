@@ -84,7 +84,7 @@ class FixApprovedTransferInventory extends Command
             foreach ($transfer->transferItems as $transferItem) {
                 $sourceItem = $transferItem->sourceItem;
 
-                if (!$sourceItem) {
+                if (!$sourceItem || $sourceItem->trashed()) {
                     $this->warn("  ⚠ Transfer item #{$transferItem->id}: Source item not found (may have been deleted)");
                     $itemsSkipped++;
                     continue;

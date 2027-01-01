@@ -52,7 +52,7 @@ interface TransactionHistoryEntry {
     created_at: string;
     quantity_change: number | null;
     details: string | null;
-    item: { id: number; name: string } | null;
+    item: { id: number; name: string; deleted_at?: string | null } | null;
     user: { id: number; name: string } | null;
     transfer?: {
         id: number;
@@ -576,12 +576,13 @@ function handleRowClick(entry: TransactionHistoryEntry, event: MouseEvent): void
                                             </td>
                                             <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                                                 <Link
-                                                    v-if="entry.item"
+                                                    v-if="entry.item && !entry.item.deleted_at"
                                                     :href="route('locations.items.show', [location.id, entry.item.id])"
                                                     class="text-link hover:text-brand-900"
                                                 >
                                                     {{ entry.item.name }}
                                                 </Link>
+                                                <span v-else-if="entry.item">{{ entry.item.name }}</span>
                                                 <span v-else-if="entry.transfer && entry.transfer.transfer_items.length > 1">
                                                     Multiple items ({{ entry.transfer.transfer_items.length }})
                                                 </span>
@@ -657,12 +658,13 @@ function handleRowClick(entry: TransactionHistoryEntry, event: MouseEvent): void
                                     <div class="mb-2">
                                         <span class="text-xs text-gray-500">Item:</span>
                                         <Link
-                                            v-if="entry.item"
+                                            v-if="entry.item && !entry.item.deleted_at"
                                             :href="route('locations.items.show', [location.id, entry.item.id])"
                                             class="block text-sm font-medium text-link hover:text-brand-900"
                                         >
                                             {{ entry.item.name }}
                                         </Link>
+                                        <span v-else-if="entry.item" class="block text-sm font-medium text-gray-900">{{ entry.item.name }}</span>
                                         <span v-else-if="entry.transfer && entry.transfer.transfer_items.length > 1" class="block text-sm text-gray-900">
                                             Multiple items ({{ entry.transfer.transfer_items.length }})
                                         </span>

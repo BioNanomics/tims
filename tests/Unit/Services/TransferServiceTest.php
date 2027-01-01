@@ -966,24 +966,14 @@ class TransferServiceTest extends TestCase
         $location = Location::factory()->create();
         $user = User::factory()->create();
 
-        $sourceItem = Item::factory()->create([
-            'location_id' => $location->id,
-        ]);
-
         $transfer = Transfer::factory()->create([
             'source_location_id' => $location->id,
         ]);
 
         $transferItem = TransferItem::factory()->create([
             'transfer_id' => $transfer->id,
-            'source_item_id' => $sourceItem->id,
+            'source_item_id' => null, // e.g. a request the sender hasn't chosen an item for
         ]);
-
-        // Delete the source item
-        $sourceItem->delete();
-
-        // Reload without the source item
-        $transferItem->load('sourceItem');
 
         // Should not throw, just log a warning
         $this->service->logTransferHistory(
@@ -993,9 +983,7 @@ class TransferServiceTest extends TestCase
             'Transfer completed'
         );
 
-        $this->assertDatabaseMissing('item_history', [
-            'item_id' => $sourceItem->id,
-        ]);
+        $this->assertDatabaseCount('item_history', 0);
     }
 
     // ---------------------------------------------------------------

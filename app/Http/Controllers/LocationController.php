@@ -328,7 +328,7 @@ class LocationController extends Controller
                 }
             } elseif ($transaction->source_type === 'transfer') {
                 $transfer = Transfer::with([
-                    'transferItems.sourceItem:id,name',
+                    'transferItems.sourceItem:id,name,deleted_at',
                     'transferItems.destinationItem:id,name',
                     'requestedBy:id,name',
                     'sourceLocation:id,name',
