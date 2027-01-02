@@ -199,6 +199,8 @@ The logic is split between `TransferService`, `TransferController`, `TransferApp
 - Each location keeps a shopping list and purchase orders. When you receive a PO, you choose which storage location the stock goes into. Un-receiving takes it back out of those same locations.
 - Items can be imported from CSV/XLSX, including BOM imports.
 
+The [stocking and purchasing proposal](docs/stocking-and-purchasing.md) covers restock targets, scheduled supplier price checks and executive sign-off before ordering.
+
 ## Testing
 
 TIMS uses three testing frameworks:
