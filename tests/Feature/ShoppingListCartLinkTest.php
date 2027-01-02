@@ -933,13 +933,13 @@ class ShoppingListCartLinkTest extends TestCase
     public function test_bigcommerce_sku_that_differs_from_the_product_page_is_reported_missing(): void
     {
         $response = $this->bigCommerceCartFor(
-            ['vendor_sku' => 'BC-1833'],
+            ['vendor_sku' => 'BIN-7', 'item_number' => 'BC-1833'],
             '<html>var BCData = {"product_attributes":{"sku":"BC-1833-PK2","instock":true}};</html>'
         );
 
         $response->assertJson(['platform' => 'bigcommerce', 'cart_lines' => [], 'resolved_count' => 0]);
         $reason = $response->json('missing_items.0.reason');
-        $this->assertStringContainsString('(BC-1833)', $reason);
+        $this->assertStringContainsString('(BIN-7, BC-1833)', $reason);
         $this->assertStringContainsString('(BC-1833-PK2)', $reason);
     }
 

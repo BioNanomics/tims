@@ -374,9 +374,12 @@ class VendorCartLinkService
                     $sku = $this->matchingSku($this->skuCandidates($line), $page['sku']);
 
                     if ($sku === null) {
+                        // List every number tried: the first may be the team's own SKU,
+                        // not the one that needs correcting.
+                        $tried = implode(', ', $this->skuCandidates($line));
                         $missing[] = [
                             'item_name' => $line['list_item']->item_name,
-                            'reason' => "The SKU on file ({$this->skuCandidates($line)[0]}) doesn't match the vendor's product page ({$page['sku']}). Correct the SKU and check the pack size, or fix the product link.",
+                            'reason' => "No SKU or item number on file ({$tried}) matches the vendor's product page ({$page['sku']}). Correct the vendor's SKU or item number and check the pack size, or fix the product link.",
                         ];
                         continue;
                     }
@@ -577,7 +580,9 @@ class VendorCartLinkService
      * for which one holds the vendor's real SKU — it varies by who entered it.
      * Returns whichever are actually set, in that preference order, except that
      * barcodes (UPC/EAN/GTIN, 12-14 digits) go last: they often get saved in a SKU
-     * field, but storefronts don't accept them as SKUs.
+     * field, but storefronts don't accept them as SKUs. The trade-off: a vendor whose
+     * real SKUs are 12-14 digits loses to the item's own SKU when no product page
+     * confirms which is right.
      *
      * @param array{vendor_sku: string|null, item_sku: string|null, item_number: string|null, pack_order: PackOrder} $line
      * @return string[]
