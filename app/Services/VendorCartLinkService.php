@@ -356,9 +356,9 @@ class VendorCartLinkService
             }
 
             foreach ($needsStockCheck as $index => $line) {
-                $inStock = $this->bigCommerceInStock($responses[(string) $index] ?? null);
+                $page = $this->bigCommerceProductPage($responses[(string) $index] ?? null);
 
-                if ($inStock === false) {
+                if ($page['in_stock'] === false) {
                     $missing[] = [
                         'item_name' => $line['list_item']->item_name,
                         'reason' => 'Currently out of stock at this vendor.',
@@ -366,9 +366,28 @@ class VendorCartLinkService
                     continue;
                 }
 
-                // true, or unknown (fetch failed / field missing) — proceed optimistically
-                // when we can't positively confirm it's out of stock either way.
-                $cartLines[$index] = $this->buildBigCommerceCartLine($baseUrl, $line);
+                $sku = null;
+
+                if ($page['sku'] !== null) {
+                    // BigCommerce opens an empty cart, with no error, for a SKU it doesn't
+                    // know, so only send one the product page confirms.
+                    $sku = $this->matchingSku($this->skuCandidates($line), $page['sku']);
+
+                    if ($sku === null) {
+                        // List every number tried: the first may be the team's own SKU,
+                        // not the one that needs correcting.
+                        $tried = implode(', ', $this->skuCandidates($line));
+                        $missing[] = [
+                            'item_name' => $line['list_item']->item_name,
+                            'reason' => "No SKU or item number on file ({$tried}) matches the vendor's product page ({$page['sku']}). Correct the vendor's SKU or item number and check the pack size, or fix the product link.",
+                        ];
+                        continue;
+                    }
+                }
+
+                // Anything the page didn't tell us (fetch failed / field missing) is
+                // treated optimistically: only a confirmed problem excludes an item.
+                $cartLines[$index] = $this->buildBigCommerceCartLine($baseUrl, $line, $sku);
             }
         }
 
@@ -393,12 +412,13 @@ class VendorCartLinkService
 
     /**
      * @param array{list_item: mixed, product_link: string|null, vendor_sku: string|null, item_sku: string|null, item_number: string|null, pack_order: PackOrder} $line
+     * @param string|null $sku The SKU confirmed by the product page, or null to use the first one on file.
      * @return array{id: int, item_name: string, quantity: int, url: string, pack_size: int, units_needed: int, units_ordered: int}
      */
-    private function buildBigCommerceCartLine(string $baseUrl, array $line): array
+    private function buildBigCommerceCartLine(string $baseUrl, array $line, ?string $sku = null): array
     {
         $orderLine = $this->orderLine($line);
-        $sku = $this->skuCandidates($line)[0];
+        $sku ??= $this->skuCandidates($line)[0];
 
         return [
             ...$orderLine,
@@ -428,30 +448,60 @@ class VendorCartLinkService
     }
 
     /**
-     * Read the `instock` flag out of a BigCommerce product page's embedded BCData —
+     * Read the stock flag and SKU out of a BigCommerce product page's embedded BCData —
      * the same object ProductScraperService::scrapeBigCommerce() parses for a
-     * different feature. Returns null (unknown) rather than false whenever the
-     * signal isn't available, so a fetch failure or unfamiliar theme never
-     * excludes an item we simply couldn't verify.
+     * different feature. Each value is null (unknown) whenever the signal isn't
+     * available, so a fetch failure or unfamiliar theme never excludes an item we
+     * simply couldn't verify.
+     *
+     * The SKU is also unknown on a page with options (sizes, colors): each option has
+     * its own valid SKU, and the page only shows the base product's.
+     *
+     * @return array{in_stock: bool|null, sku: string|null}
      */
-    private function bigCommerceInStock(mixed $response): ?bool
+    private function bigCommerceProductPage(mixed $response): array
     {
+        $unknown = ['in_stock' => null, 'sku' => null];
+
         if (!$response instanceof Response || !$response->successful()) {
-            return null;
+            return $unknown;
         }
 
-        if (!preg_match('/var\s+BCData\s*=\s*(\{.*?\});/s', $response->body(), $matches)) {
-            return null;
+        $body = $response->body();
+
+        if (!preg_match('/var\s+BCData\s*=\s*(\{.*?\});/s', $body, $matches)) {
+            return $unknown;
         }
 
-        $bcData = json_decode($matches[1], true);
-        $attrs = $bcData['product_attributes'] ?? null;
+        $attrs = json_decode($matches[1], true)['product_attributes'] ?? null;
 
-        if (!is_array($attrs) || !array_key_exists('instock', $attrs)) {
-            return null;
+        if (!is_array($attrs)) {
+            return $unknown;
         }
 
-        return (bool) $attrs['instock'];
+        $sku = is_string($attrs['sku'] ?? null) ? trim($attrs['sku']) : '';
+        $hasOptions = preg_match('/name="attribute\[\d+\]/', $body) === 1;
+
+        return [
+            'in_stock' => array_key_exists('instock', $attrs) ? (bool) $attrs['instock'] : null,
+            'sku' => $sku !== '' && !$hasOptions ? $sku : null,
+        ];
+    }
+
+    /**
+     * The vendor's own spelling of the SKU when any of ours matches it, or null.
+     *
+     * @param string[] $skuCandidates
+     */
+    private function matchingSku(array $skuCandidates, string $vendorSku): ?string
+    {
+        foreach ($skuCandidates as $sku) {
+            if (strcasecmp(trim($sku), $vendorSku) === 0) {
+                return $vendorSku;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -528,18 +578,29 @@ class VendorCartLinkService
      * number (item/vendor pivot) are three separate, similarly-purposed fields
      * spread across the item and item/vendor forms, with no enforced convention
      * for which one holds the vendor's real SKU — it varies by who entered it.
-     * Returns whichever are actually set, in that preference order.
+     * Returns whichever are actually set, in that preference order, except that
+     * barcodes (UPC/EAN/GTIN, 12-14 digits) go last: they often get saved in a SKU
+     * field, but storefronts don't accept them as SKUs. The trade-off: a vendor whose
+     * real SKUs are 12-14 digits loses to the item's own SKU when no product page
+     * confirms which is right.
      *
      * @param array{vendor_sku: string|null, item_sku: string|null, item_number: string|null, pack_order: PackOrder} $line
      * @return string[]
      */
     private function skuCandidates(array $line): array
     {
-        return array_values(array_unique(array_filter([
+        $skus = array_values(array_unique(array_filter([
             $line['vendor_sku'],
             $line['item_sku'],
             $line['item_number'],
         ])));
+
+        $isBarcode = fn (string $sku) => preg_match('/^\d{12,14}$/', trim($sku)) === 1;
+
+        // usort is stable, so everything else keeps its order.
+        usort($skus, fn (string $a, string $b) => $isBarcode($a) <=> $isBarcode($b));
+
+        return $skus;
     }
 
     /**

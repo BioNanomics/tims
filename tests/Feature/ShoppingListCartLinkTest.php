@@ -10,6 +10,7 @@ use App\Models\Vendor;
 use App\Support\Http2;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class ShoppingListCartLinkTest extends TestCase
@@ -927,6 +928,97 @@ class ShoppingListCartLinkTest extends TestCase
             ->map(fn ($pair) => $pair[0]->toPsrRequest()->getProtocolVersion())
             ->values()
             ->all();
+    }
+
+    public function test_bigcommerce_sku_that_differs_from_the_product_page_is_reported_missing(): void
+    {
+        $response = $this->bigCommerceCartFor(
+            ['vendor_sku' => 'BIN-7', 'item_number' => 'BC-1833'],
+            '<html>var BCData = {"product_attributes":{"sku":"BC-1833-PK2","instock":true}};</html>'
+        );
+
+        $response->assertJson(['platform' => 'bigcommerce', 'cart_lines' => [], 'resolved_count' => 0]);
+        $reason = $response->json('missing_items.0.reason');
+        $this->assertStringContainsString('(BIN-7, BC-1833)', $reason);
+        $this->assertStringContainsString('(BC-1833-PK2)', $reason);
+    }
+
+    public function test_bigcommerce_sends_whichever_sku_on_file_matches_the_product_page(): void
+    {
+        $response = $this->bigCommerceCartFor(
+            ['vendor_sku' => 'OUR-OWN-CODE', 'item_number' => 'bc-1833-pk2'],
+            '<html>var BCData = {"product_attributes":{"sku":"BC-1833-PK2","instock":true}};</html>'
+        );
+
+        $response->assertJson(['resolved_count' => 1, 'missing_items' => []]);
+        $response->assertJsonPath('cart_lines.0.url', 'https://store.example.com/cart.php?action=add&sku=BC-1833-PK2&qty=2');
+    }
+
+    public function test_bigcommerce_option_sku_is_not_compared_with_the_base_product_sku(): void
+    {
+        $response = $this->bigCommerceCartFor(
+            ['vendor_sku' => 'BC-1404'],
+            '<html><input type="radio" name="attribute[384]" value="1519">'
+                . 'var BCData = {"product_attributes":{"sku":"BC-1000","instock":true}};</html>'
+        );
+
+        $response->assertJson(['resolved_count' => 1, 'missing_items' => []]);
+        $response->assertJsonPath('cart_lines.0.url', 'https://store.example.com/cart.php?action=add&sku=BC-1404&qty=2');
+    }
+
+    public function test_bigcommerce_sends_the_item_number_instead_of_a_barcode_saved_as_the_sku(): void
+    {
+        // Options page, so the page can't confirm which number is the real SKU.
+        $response = $this->bigCommerceCartFor(
+            ['vendor_sku' => '722787608025', 'item_number' => 'REV-21-2205'],
+            '<html><input type="radio" name="attribute[384]" value="1519">'
+                . 'var BCData = {"product_attributes":{"sku":null,"instock":true}};</html>'
+        );
+
+        $response->assertJson(['resolved_count' => 1, 'missing_items' => []]);
+        $response->assertJsonPath('cart_lines.0.url', 'https://store.example.com/cart.php?action=add&sku=REV-21-2205&qty=2');
+    }
+
+    public function test_bigcommerce_item_is_included_when_the_product_page_has_no_sku(): void
+    {
+        $response = $this->bigCommerceCartFor(
+            ['vendor_sku' => 'BC-1833'],
+            '<html>var BCData = {"product_attributes":{"sku":null,"instock":true}};</html>'
+        );
+
+        $response->assertJson(['resolved_count' => 1, 'missing_items' => []]);
+    }
+
+    /**
+     * Request the cart link for one BigCommerce line needing 2 units.
+     *
+     * @param array<string, string> $vendorFields
+     */
+    private function bigCommerceCartFor(array $vendorFields, string $productPage): TestResponse
+    {
+        $location = Location::factory()->create();
+        $vendor = Vendor::factory()->create(['website' => 'https://store.example.com']);
+        $item = Item::factory()->create(['location_id' => $location->id, 'sku' => null]);
+        $item->vendors()->attach($vendor->id, ['product_link' => 'https://store.example.com/widget/', ...$vendorFields]);
+
+        ShoppingListItem::factory()->create([
+            'location_id' => $location->id,
+            'item_id' => $item->id,
+            'item_name' => $item->name,
+            'quantity' => 2,
+            'vendor_id' => $vendor->id,
+        ]);
+
+        Http::fake([
+            'store.example.com/products.json' => Http::response('not found', 404),
+            'store.example.com/widget/' => Http::response($productPage, 200),
+            'store.example.com' => Http::response('<html>var BCData = {"foo":"bar"};</html>', 200),
+        ]);
+
+        return $this->actingAs($this->memberFor($location))->postJson(
+            route('locations.shopping-list.cart-link', $location),
+            ['vendor_id' => $vendor->id]
+        )->assertOk();
     }
 
     public function test_bigcommerce_item_is_included_when_bcdata_has_no_instock_field(): void
